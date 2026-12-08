@@ -76,8 +76,6 @@ function startBot() {
     require('./discord-commands').register(c).catch(() => {});
     // Demandes créées pendant que le bot était hors ligne
     setTimeout(() => require('./notify').postMissingPending().catch(e => console.warn('[Notify]', e.message)), 3000);
-    // Veille du compte X → annonces dans le salon réseaux avec @notif reseaux
-    require('./x-watcher').start();
     vocalInterval = setInterval(() => {
       saveAllVocalSessions();
       const limit = Date.now() - MESSAGE_COOLDOWN_MS;
@@ -218,7 +216,6 @@ function saveAllVocalSessions() {
 }
 
 function stopBot() {
-  require('./x-watcher').stop();
   if (vocalInterval) clearInterval(vocalInterval);
   for (const userId of [...vocalSessions.keys()]) flushVocal(userId);
   client?.destroy();

@@ -211,7 +211,6 @@ async function diagnose(testDiscordId) {
       add(false, e.code === 50007 ? 'MP refusé : ce membre bloque les MP des membres du serveur (Paramètres → Confidentialité)' : `MP impossible (${e.message})`);
     }
   }
-  await require('./x-watcher').diagnose(add);
   add(true, `${dbGet('SELECT COUNT(*) AS c FROM users WHERE notify_dm=1 AND discord_id IS NOT NULL').c} membre(s) acceptent les MP`);
   return out;
 }

@@ -1,10 +1,10 @@
 'use strict';
 /**
- * Commandes slash du bot : /daily /points /classement /defis /parrainage /badges
+ * Commandes slash du bot : /daily /points /classement /defis /parrainage /badges /post-x
  * et jeux : /pileouface /roulette /blackjack (boutons Tirer / Rester / Doubler / Séparer).
  * Enregistrées sur le serveur DISCORD_GUILD_ID au démarrage du bot.
  */
-const { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } = require('discord.js');
+const { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, PermissionFlagsBits } = require('discord.js');
 const { dbGet } = require('../models/db');
 
 const RANK_LABEL = { bronze: '🥉 Bronze', silver: '🥈 Silver', gold: '🥇 Gold' };
@@ -31,6 +31,9 @@ const COMMANDS = [
       { name: 'Impair (×2)', value: 'impair' }, { name: '1-18 (×2)', value: 'manque' }, { name: '19-36 (×2)', value: 'passe' },
       { name: 'Douzaine (×3)', value: 'douzaine' }, { name: 'Numéro (×36)', value: 'numero' }))
     .addIntegerOption(o => o.setName('valeur').setDescription('Numéro (0-36) ou douzaine (1-3)').setMinValue(0).setMaxValue(36)),
+  new SlashCommandBuilder().setName('post-x').setDescription('Annonce un post X de K13 dans le salon réseaux avec @Notifs Réseaux (staff)')
+    .addStringOption(o => o.setName('lien').setDescription('Lien du post X (https://x.com/K13esport/status/…)').setRequired(true))
+    .addStringOption(o => o.setName('message').setDescription('Texte optionnel ajouté au-dessus du lien').setMaxLength(1500)),
   new SlashCommandBuilder().setName('blackjack').setDescription('Blackjack contre le croupier')
     .addIntegerOption(o => o.setName('mise').setDescription('Points misés').setRequired(true).setMinValue(1)),
 ].map(c => c.toJSON());
@@ -51,11 +54,42 @@ async function register(client) {
 const userOf = discordId => dbGet('SELECT * FROM users WHERE discord_id=?', [discordId]);
 const notLinked = i => i.reply({ content: `Tu n'as pas encore de compte K13 Loyalty 👉 connecte-toi avec Discord sur ${site() || 'le site'} !`, flags: MessageFlags.Ephemeral });
 
+// ── /post-x : annonce d'un post X dans le salon réseaux ───────────────────────
+// Réservée au staff : rôle DISCORD_ADMIN_ROLE_ID ou permission « Gérer les messages »
+const SOCIAL_CHANNEL_DEFAULT = '1309924454645633025';
+async function postX(i) {
+  const adminRole = process.env.DISCORD_ADMIN_ROLE_ID;
+  const allowed = (adminRole && i.member?.roles?.cache?.has(adminRole))
+    || i.memberPermissions?.has(PermissionFlagsBits.ManageMessages);
+  if (!allowed) return i.reply({ content: '⛔ Commande réservée au staff.', flags: MessageFlags.Ephemeral });
+
+  const m = i.options.getString('lien').trim().match(/^https?:\/\/(?:www\.|mobile\.)?(?:x|twitter)\.com\/(\w{1,15})\/status(?:es)?\/(\d+)/i);
+  if (!m) return i.reply({ content: '❌ Lien invalide : colle le lien d\'un post, du type https://x.com/K13esport/status/123…', flags: MessageFlags.Ephemeral });
+  const url = `https://x.com/${m[1]}/status/${m[2]}`; // sans les paramètres de partage (?s=20…)
+
+  await i.deferReply({ flags: MessageFlags.Ephemeral });
+  const channel = await i.client.channels.fetch(process.env.DISCORD_SOCIAL_CHANNEL_ID || SOCIAL_CHANNEL_DEFAULT);
+  // Rôle : ID du .env, sinon le rôle « Notifs Réseaux » trouvé par son nom
+  let roleId = process.env.DISCORD_SOCIAL_ROLE_ID;
+  if (!roleId) {
+    const roles = await channel.guild.roles.fetch();
+    const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    roleId = roles.find(r => /notifs? ?reseaux/.test(norm(r.name)))?.id;
+  }
+  const text = i.options.getString('message');
+  const msg = await channel.send({
+    content: `${text ? text + '\n' : ''}${url}${roleId ? `\n\n<@&${roleId}>` : ''}`,
+    allowedMentions: { roles: roleId ? [roleId] : [] },
+  });
+  return i.editReply(`✅ Annonce publiée dans ${channel} : ${msg.url}${roleId ? '' : '\n⚠️ Rôle « Notifs Réseaux » introuvable : personne n\'a été mentionné.'}`);
+}
+
 // ── Commandes ──────────────────────────────────────────────────────────────────
 async function handleCommand(i) {
   const loyalty = require('./loyalty'), games = require('./games');
-  const u = userOf(i.user.id);
   const name = i.commandName;
+  if (name === 'post-x') return postX(i);
+  const u = userOf(i.user.id);
   if (name !== 'classement' && name !== 'points' && !u) return notLinked(i);
 
   if (name === 'daily') {
