@@ -119,7 +119,7 @@ const get = () => {
 function logStatus() {
   if (!isEnabled()) return console.log('[Studio] Module désactivé (STUDIO_CHANNEL_ID manquant)');
   const c = config();
-  console.log(`[Studio] Module actif : validation dans le salon ${c.channelId}, Instagram ${c.instagramUserId && c.instagramToken ? 'automatique' : 'manuel'}, pilote automatique ${c.auto ? 'actif (gameday 3 h avant, publication 1 h avant)' : 'coupé'}`);
+  console.log(`[Studio] Module actif : validation dans le salon ${c.channelId}, rien n’est posté par le bot (validation + lien X), pilote automatique ${c.auto ? 'actif (gameday 3 h avant, publication 1 h avant)' : 'coupé'}`);
 }
 
 // Pilote automatique : toutes les 5 minutes (gamedays du planning, demandes de résultats, publications programmées)

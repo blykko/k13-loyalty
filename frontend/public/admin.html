@@ -209,6 +209,7 @@
           <label class="wide">Joueurs <small>(un par ligne : Nom #place)</small><textarea class="fi" id="st-players" rows="3" placeholder="Firen #74&#10;Zuki #80"></textarea></label>
           <label>Heure<input class="fi" id="st-time" maxlength="20" placeholder="19h00"/></label>
           <label>Caster (pseudo X)<input class="fi" id="st-cast" maxlength="30" placeholder="SfamNinja (vide = pas de cast)"/></label>
+          <label>Ton (résultats)<select class="fi" id="st-tone"><option value="auto">Auto (d’après les places)</option><option value="exceptionnel">🌟 Exceptionnel</option><option value="positif">😊 Positif</option><option value="neutre">😐 Neutre</option><option value="negatif">😔 Négatif</option></select></label>
         </div>
         <details class="studio-more"><summary class="studio-meta">Plus d'options (facultatif)</summary>
         <div class="studio-fields">
@@ -247,7 +248,7 @@
     </div>
     <div class="toolbar" style="margin-top:18px">
       <select class="fi" id="studio-filter" style="flex:0 0 auto;width:auto">
-        <option value="pending">À valider</option><option value="published">Publiés</option><option value="refused">Refusés</option><option value="">Tous</option>
+        <option value="pending">À valider</option><option value="published">Validés</option><option value="refused">Refusés</option><option value="">Tous</option>
       </select>
     </div>
     <div class="studio-list" id="studio-list"></div>

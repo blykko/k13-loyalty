@@ -383,7 +383,7 @@ router.post('/studio/:id/:action(regen|choose|refuse|publish)', async (req, res)
       regen: () => s.regenerate(id, { modifier: MODIFIERS[req.body.modifier] ? req.body.modifier : null }),
       choose: () => s.choose(id, int(req.body.index)),
       refuse: () => s.refuse(id, { by: 'Admin (site)' }),
-      publish: () => s.publish(id, { by: 'Admin (site)', instagram: req.body.instagram !== false }),
+      publish: () => s.publish(id, { by: 'Admin (site)' }), // validation seulement : rien n'est posté
     }[req.params.action]();
     res.json({ ok: true, post: withLinks(await post) });
   } catch (e) { studioError(res, e); }

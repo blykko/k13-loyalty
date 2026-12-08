@@ -135,7 +135,7 @@ test('pilote : gameday proposé 3 h avant (ping), rien ne part sans « Valider �
   assert.equal((await autopilot.tick()).published, 1);
   assert.equal(studio.get(post.id).status, 'published');
   assert.deepEqual(calls.published, [post.id]);
-  assert.equal(calls.ig.length, 1);
+  assert.equal(calls.ig.length, 0, 'le bot ne poste jamais lui-même');
 
   setClock('2026-12-10T22:05:00Z'); // 23h05 : cup finie
   assert.equal((await autopilot.tick()).asked, 1);

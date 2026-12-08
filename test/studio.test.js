@@ -17,7 +17,7 @@ const { xIntentUrl, createInstagramPublisher } = require('../backend/services/st
 const { renderPoster } = require('../backend/services/studio/poster');
 
 const KNOWN_VARS = new Set(['cup', 'joueur', 'joueurs', 'top', 'heure', 'gain', 'qual', 'game', 'next', 'classement', 'periode', 'programme']);
-const KNOWN_TAGS = new Set([...Object.keys(CUPS), 'solo', 'duo', 'trio', 'squad']);
+const KNOWN_TAGS = new Set([...Object.keys(CUPS), 'solo', 'duo', 'trio', 'squad', 'exceptionnel', 'positif', 'neutre', 'negatif']);
 // Tirage reproductible
 const seeded = (seed = 1) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 
@@ -126,7 +126,7 @@ test('service : création → affiche, 3 variantes, message de validation Discor
   assert.equal(post.data.players[0].place, 12);
 });
 
-test('service : variantes, retouche, texte modifié, puis validation avec Instagram', async () => {
+test('service : variantes, retouche, texte modifié, puis validation (rien n’est posté)', async () => {
   const { service, calls } = await studioFixture();
   const post = await service.create(resultInput, { by: 'Mao' });
   const regen = await service.regenerate(post.id);
@@ -138,8 +138,8 @@ test('service : variantes, retouche, texte modifié, puis validation avec Instag
   await service.update(post.id, { caption: 'Mon texte 🩵' }, { by: 'Mao' });
   const pub = await service.publish(post.id, { by: 'Mao' });
   assert.equal(pub.status, 'published');
-  assert.deepEqual(calls.ig, [{ imageUrl: 'https://loyalty.k13.test/uploads/studio/1-1.png', caption: 'Mon texte 🩵' }]);
-  assert.deepEqual(pub.results, { x: 'https://loyalty.k13.test/studio/x/1/sig', instagram: { ok: true, id: 'ig-1' } });
+  assert.deepEqual(calls.ig, [], 'valider ne poste rien');
+  assert.deepEqual(pub.results, { x: 'https://loyalty.k13.test/studio/x/1/sig' });
   await assert.rejects(service.publish(post.id), StudioError, 'déjà traité');
   await assert.rejects(service.regenerate(post.id), StudioError);
 });
@@ -147,7 +147,7 @@ test('service : variantes, retouche, texte modifié, puis validation avec Instag
 test('service : échec Instagram → reste à valider avec l\'erreur ; refus', async () => {
   const { service } = await studioFixture({ instagramFails: true });
   const post = await service.create(resultInput);
-  const failed = await service.publish(post.id);
+  const failed = await service.publish(post.id, { instagram: true });
   assert.equal(failed.status, 'pending');
   assert.equal(failed.results.instagram.error, 'Instagram : jeton expiré');
   const ok = await service.publish(post.id, { instagram: false });
@@ -187,11 +187,13 @@ test('message Discord : boutons et menus tant que le post est à valider, lien X
   const post = { id: 4, kind: 'result', status: 'pending', caption: 'Top #3 🩵', variants: ['Top #3 🩵', 'Autre'], data: { cup: 'cash', format: 'duo' }, results: {} };
   const msg = validationMessage(post, { image: Buffer.from('png'), xUrl: 'https://x.test', adminUrl: 'https://admin.test' });
   const ids = msg.components.flatMap(r => r.toJSON().components.map(c => c.custom_id || c.url));
-  assert.deepEqual(ids, ['studio:pub:4', 'studio:edit:4', 'studio:regen:4', 'studio:refuse:4', 'studio:pick:4', 'studio:mod:4', 'https://x.test', 'https://admin.test']);
+  assert.deepEqual(ids, ['studio:pub:4', 'studio:edit:4', 'studio:regen:4', 'studio:refuse:4', 'studio:pick:4', 'studio:tone:4', 'studio:mod:4', 'https://admin.test']);
+  assert.deepEqual(msg.embeds[0].toJSON().fields.map(f => f.value), ['🕓 À valider', '😐 Neutre (auto)']);
+  assert.equal(msg.embeds[0].toJSON().image, undefined, 'affiche jointe hors de l’embed : affichée en grand');
   assert.match(msg.embeds[0].toJSON().title, /Résultat final · Duo Cash Cup/);
-  const done = validationMessage({ ...post, status: 'published', results: { instagram: { ok: false, error: 'jeton expiré' } } }, { xUrl: 'https://x.test' });
+  const done = validationMessage({ ...post, status: 'published' }, { xUrl: 'https://x.test' });
   assert.deepEqual(done.components.flatMap(r => r.toJSON().components.map(c => c.label)), ['Poster sur X']);
-  assert.match(JSON.stringify(done.embeds[0].toJSON()), /Échec : jeton expiré/);
+  assert.match(JSON.stringify(done.embeds[0].toJSON()), /Validé : à poster sur X/);
 });
 
 test('fichiers : type d\'image vérifié aux octets, noms de fichiers contrôlés', async () => {
@@ -231,4 +233,25 @@ test('affiche : PNG 1080×1350 généré', async () => {
   assert.equal(imageExt(png), 'png');
   assert.equal(png.readUInt32BE(16), 1080);
   assert.equal(png.readUInt32BE(20), 1350);
+});
+
+test('résultats : ton deviné d’après la meilleure place, texte du bon ton, modifiable', () => {
+  const { autoTone } = require('../backend/services/studio/caption-engine');
+  const p = (cup, ...places) => ({ kind: 'result', cup, players: places.map((place, i) => ({ name: `J${i}`, place })) });
+  assert.equal(autoTone(p('cash', 12, 900)), 'exceptionnel', 'top 25 en cash cup');
+  assert.equal(autoTone(p('eval', 74, 80)), 'positif');
+  assert.equal(autoTone(p('cash', 400)), 'neutre');
+  assert.equal(autoTone(p('cash', 1108)), 'negatif');
+  assert.equal(autoTone(p('div', 12)), 'positif', 'en Division, #12 est bon mais pas exceptionnel');
+  assert.equal(autoTone(p('grand', 2)), 'exceptionnel');
+  assert.equal(autoTone({ kind: 'result', players: [{ name: 'A' }] }), 'neutre', 'sans place');
+  const bank = [
+    { id: 1, kind: 'result', tags: ['exceptionnel'], text: 'Énorme {cup}' },
+    { id: 2, kind: 'result', tags: ['negatif'], text: 'Dur ce soir' },
+    { id: 3, kind: 'result', tags: null, text: 'Sans ton' },
+  ];
+  const engine = createCaptionEngine({ bank, random: seeded() });
+  const texts = post => engine.variants(post, { count: 5 }).map(v => v.text.split('\n')[0]);
+  assert.deepEqual(texts({ ...p('cash', 3), cupName: 'Cash Cup' }), ['Énorme Cash Cup']);
+  assert.deepEqual(texts({ ...p('cash', 3), tone: 'negatif' }), ['Dur ce soir'], 'ton choisi à la main');
 });

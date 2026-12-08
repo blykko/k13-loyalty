@@ -174,11 +174,11 @@ test('Studio : la semaine part en validation avec le visuel ; erreurs claires', 
   assert.equal(input.kind, 'planning');
   assert.equal(input.week.period, '7 DÉC – 13 DÉC');
   assert.equal(input.week.days[6].events.length, 2);
-  // Le Studio garde une copie propre de la semaine et écrit le texte avec le programme
+  // Le Studio garde une copie propre de la semaine ; le texte ne répète pas les cups (le visuel suffit), pas de lien
   const data = normalize(input);
   const [v] = createCaptionEngine({ bank: loadBank(), random: () => 0 }).variants(data, { count: 1 });
-  assert.match(v.text, /▫️ Lundi • Trios Cash Cup Open • 19h-22h/);
-  assert.match(v.text, /📺 • https:\/\/Twitch\.tv\/k13esport\n\n#K13WIN 🩵$/);
+  assert.doesNotMatch(v.text, /Lundi|Trios Cash Cup|Twitch/);
+  assert.match(v.text, /#K13WIN 🩵$/);
   assert.throws(() => normalize({ kind: 'planning' }), /onglet Planning/);
   studioOff();
   await assert.rejects(service.toStudio(MONDAY), /Studio désactivé/);

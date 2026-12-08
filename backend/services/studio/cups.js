@@ -58,4 +58,7 @@ const FORMAT_RULES = [[/\bsolos?\b/i, 'solo'], [/\bduos?\b/i, 'duo'], [/\btrios?
 const guessCup = name => (CUP_RULES.find(([re]) => re.test(name || '')) || [null, 'autre'])[1];
 const guessFormat = name => (FORMAT_RULES.find(([re]) => re.test(name || '')) || [null, ''])[1];
 
-module.exports = { guessCup, guessFormat, CUPS, FORMATS, KINDS, AUTO_KINDS, HASHTAGS };
+// Ton du texte des résultats (« auto » : deviné d'après la meilleure place)
+const TONES = { exceptionnel: '🌟 Exceptionnel', positif: '😊 Positif', neutre: '😐 Neutre', negatif: '😔 Négatif' };
+
+module.exports = { TONES, guessCup, guessFormat, CUPS, FORMATS, KINDS, AUTO_KINDS, HASHTAGS };

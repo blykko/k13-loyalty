@@ -12,6 +12,7 @@ const SOURCES = [
   require('./extra'),
   require('./planning'),
   require('./results-poster'),
+  require('./gameday-cups'),
 ];
 
 // « fncs,div | Texte ¶ suite » → { tags: ['fncs','div'], text: 'Texte\nsuite' }

@@ -18,7 +18,8 @@ const cut = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const names = list => cut(list.join(', '), 300);
 
 // ── Message de la semaine ──────────────────────────────────────────────────────
-function weekMessage(week, { adminUrl = null } = {}) {
+// image : visuel du planning (PNG), joint hors de l'embed pour qu'il s'affiche en grand
+function weekMessage(week, { adminUrl = null, image = null } = {}) {
   const lines = week.days.map(d => {
     const head = `**${d.dayLabel}**`;
     if (d.off || !d.events.length) return `${head} — 😴 Day off`;
@@ -48,7 +49,7 @@ function weekMessage(week, { adminUrl = null } = {}) {
   ];
   if (adminUrl) buttons.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(adminUrl).setLabel('Modifier dans l\'admin'));
   rows.push(new ActionRowBuilder().addComponents(buttons));
-  return { embeds: [embed], components: rows };
+  return { embeds: [embed], components: rows, files: image ? [new AttachmentBuilder(image, { name: 'planning.png' })] : [] };
 }
 
 // ── Commande /planning ─────────────────────────────────────────────────────────
@@ -86,12 +87,14 @@ function createDiscordPlanning({ service, channelId, staffRoleIds, casterRoleIds
   const ephemeral = content => ({ content, flags: MessageFlags.Ephemeral });
   const weekOf = choice => W.addDays(W.weekStart(today()), choice === 'prochaine' ? 7 : 0);
 
+  // Visuel de la semaine (si le rendu échoue, le message part sans image)
+  const visual = week => service.preview(week.start).catch(e => { console.warn('[Planning] visuel :', e.message); return null; });
   const notifier = {
     async send(week) {
       const client = getClient();
       if (!client?.isReady()) return null;
       const channel = await client.channels.fetch(channelId);
-      const msg = await channel.send(weekMessage(week, { adminUrl: adminUrl() }));
+      const msg = await channel.send(weekMessage(week, { adminUrl: adminUrl(), image: await visual(week) }));
       return { channelId: channel.id, messageId: msg.id };
     },
     async refresh(week) {
@@ -99,7 +102,7 @@ function createDiscordPlanning({ service, channelId, staffRoleIds, casterRoleIds
       if (!client?.isReady() || !week.saved?.message_id) return;
       const channel = await client.channels.fetch(week.saved.channel_id || channelId);
       const msg = await channel.messages.fetch(week.saved.message_id);
-      await msg.edit(weekMessage(week, { adminUrl: adminUrl() }));
+      await msg.edit({ ...weekMessage(week, { adminUrl: adminUrl(), image: await visual(week) }), attachments: [] });
     },
   };
 

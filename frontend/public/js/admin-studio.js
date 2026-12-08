@@ -7,8 +7,8 @@
 const studio = { meta: null, posts: [], editing: null, previewTimer: null, previewUrl: null };
 LOADERS.studio = loadStudio;
 
-const ST_FIELDS = ['kind', 'cup', 'format', 'cupName', 'top', 'time', 'cast', 'gain', 'qual', 'game', 'next', 'hashtag', 'title', 'subtitle'];
-const STATUS_LABEL = { pending: '🕓 À valider', published: '✅ Publié', refused: '❌ Refusé' };
+const ST_FIELDS = ['kind', 'cup', 'format', 'cupName', 'tone', 'top', 'time', 'cast', 'gain', 'qual', 'game', 'next', 'hashtag', 'title', 'subtitle'];
+const STATUS_LABEL = { pending: '🕓 À valider', published: '✅ Validé (à poster sur X)', refused: '❌ Refusé' };
 
 // « Asa @Asafnr #12 » → { name, handle, place } (même règle que la commande /studio)
 function studioPlayers(text) {
@@ -46,7 +46,7 @@ async function loadStudio() {
     fillStudioForm();
   }
   el('studio-lead').textContent = r.enabled
-    ? `Affiche + texte dans le ton K13, validés par les CM sur Discord ou ici. X : lien pré-rempli (gratuit). Instagram : ${r.instagram ? 'publication automatique' : 'à poster à la main (API non configurée)'}.`
+    ? `Affiche + texte dans le ton K13, validés par les CM sur Discord ou ici. Valider ne poste rien : « Poster sur X » ouvre X avec le texte, on joint l’affiche et on poste.`
     : 'Module désactivé : ajoute STUDIO_CHANNEL_ID dans le .env du VPS.';
   studio.posts = r.posts;
   if (el('studio-filter').value === 'pending') setBadge('studio-badge', r.posts.length);
@@ -148,8 +148,7 @@ document.addEventListener('click', async e => {
   } else if (t.dataset.studioPublish) {
     const p = await studioAction(t.dataset.studioPublish, 'publish');
     if (!p) return;
-    const ig = p.results?.instagram;
-    toast(ig && !ig.ok ? `Instagram : ${ig.error}` : 'Validé ! Clique sur « Poster sur X » et ajoute l\'affiche.', ig && !ig.ok ? 'error' : 'success');
+    toast('Validé (rien n’a été posté). Clique sur « Poster sur X » et ajoute l’affiche.', 'success');
   } else if (t.dataset.studioRefuse) {
     if (confirm('Refuser ce post ?')) await studioAction(t.dataset.studioRefuse, 'refuse');
   } else if (t.dataset.studioChoose !== undefined && studio.editing) {

@@ -3,16 +3,31 @@
  * Choix et remplissage des textes du Studio, sans IA (donc sans frais).
  *  - ne garde que les textes de la bonne situation, compatibles avec la cup et le format ;
  *  - écarte ceux dont une variable manque (ex. {gain} sans gain saisi) ;
- *  - privilégie les textes propres à la cup (poids 3) sur les textes génériques ;
- *  - ajoute le pied de post K13 (heure, Twitch, cast, hashtag 🩵).
+ *  - privilégie les textes les plus précis : propres à la cup, puis au format, puis au ton ;
+ *  - résultats : ton deviné d'après la meilleure place (exceptionnel, positif, neutre, négatif), modifiable ;
+ *    les tops ne sont jamais dans le texte (ils sont sur l'affiche) ;
+ *  - ajoute le pied de post K13 (heure, Twitch et cast pour le gameday, hashtag 🩵).
  * Modificateurs : court, hype, sobre.
  */
-const { CUPS, FORMATS } = require('./cups');
+const { CUPS, FORMATS, TONES } = require('./cups');
 
 const TWITCH = 'https://Twitch.tv/k13esport';
 const X_LIMIT = 280;
 const MODIFIERS = { court: 'Plus court', hype: 'Plus hype', sobre: 'Plus sobre' };
 const EMOJI = /\p{Extended_Pictographic}(️|‍\p{Extended_Pictographic}|‍[♀♂]️?)*/gu;
+
+// Cups à petit effectif (finales, divisions, LAN) : une même place y vaut bien plus qu'en cash cup
+const SMALL_FIELD = ['div', 'grand', 'globals', 'lan', 'ewc'];
+/** Ton des résultats d'après la meilleure place : #3 en finale FNCS ou #20 en cash cup = exceptionnel */
+function autoTone(post) {
+  const places = [post.top, ...(post.players || []).map(p => p && p.place)]
+    .map(v => parseInt(String(v ?? '').replace(/[^0-9]/g, ''), 10)).filter(n => n > 0);
+  if (!places.length) return 'neutre';
+  const best = Math.min(...places);
+  const [exc, pos, neu] = SMALL_FIELD.includes(post.cup) ? [3, 15, 40] : [25, 150, 600];
+  return best <= exc ? 'exceptionnel' : best <= pos ? 'positif' : best <= neu ? 'neutre' : 'negatif';
+}
+const toneOf = post => (TONES[post.tone] ? post.tone : autoTone(post));
 
 // Pseudo affiché : @handle si connu, sinon le nom
 const mention = p => (p.handle ? `@${String(p.handle).replace(/^@/, '')}` : p.name || '');
@@ -57,7 +72,6 @@ function footer(post) {
     if (post.cast) lines.push(`📺 • ${TWITCH}`, `🎙️ • @${String(post.cast).replace(/^@/, '')}`);
     else lines.push('🎙️ • Pas de cast');
   }
-  if (post.kind === 'planning') lines.push(`📺 • ${TWITCH}`);
   const tag = post.hashtag === undefined ? '#K13WIN' : post.hashtag;
   return [lines.join('\n'), tag ? `${tag} 🩵` : ''].filter(Boolean).join('\n\n');
 }
@@ -94,13 +108,18 @@ function createCaptionEngine({ bank, random = Math.random }) {
   function candidates(post) {
     const vars = variables(post);
     const keys = [post.cup, post.format, CUPS[post.cup]?.game === 'brawlstars' ? 'bs' : null].filter(Boolean);
+    const tone = post.kind === 'result' ? toneOf(post) : null;
     return bank
       .filter(e => e.kind === post.kind)
-      .filter(e => !e.tags || e.tags.some(t => keys.includes(t)))
-      .filter(e => placeholders(e.text).every(k => vars[k]))
-      // Résultats : les tops restent sur l'affiche, pas dans le texte
-      .filter(e => post.kind !== 'result' || !placeholders(e.text).some(k => k === 'top' || k === 'classement'))
-      .map(e => ({ ...e, weight: e.tags ? 3 : 1 }));
+      .map(e => ({ e, tones: (e.tags || []).filter(t => TONES[t]), other: (e.tags || []).filter(t => !TONES[t]) }))
+      // Ton : obligatoire pour les résultats (jamais « on repart plus fort » après un top 10)
+      .filter(({ tones }) => (tone ? tones.includes(tone) : !tones.length))
+      .filter(({ other }) => !other.length || other.some(t => keys.includes(t)))
+      .filter(({ e }) => placeholders(e.text).every(k => vars[k]))
+      // Résultats : les tops restent sur l'affiche, pas dans le texte ; planning : pas la liste des cups
+      .filter(({ e }) => !placeholders(e.text).some(k => (post.kind === 'result' && (k === 'top' || k === 'classement')) || k === 'programme'))
+      // Le plus précis d'abord : cup (×5), format (×3), sinon générique
+      .map(({ e, other }) => ({ ...e, weight: other.some(t => t === post.cup) ? 5 : other.some(t => t === post.format) ? 3 : other.length ? 2 : 1 }));
   }
 
   // Tirage pondéré sans remise
@@ -135,4 +154,4 @@ function createCaptionEngine({ bank, random = Math.random }) {
   };
 }
 
-module.exports = { createCaptionEngine, variables, footer, applyModifier, xLength, MODIFIERS, X_LIMIT };
+module.exports = { createCaptionEngine, variables, footer, applyModifier, xLength, autoTone, toneOf, MODIFIERS, X_LIMIT };

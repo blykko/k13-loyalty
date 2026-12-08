@@ -6,7 +6,7 @@
  * deps : store, captions (moteur de textes), render (affiche), files (images),
  *        notifier ({ send, refresh } : message de validation, optionnel), instagram (optionnel), xLink
  */
-const { CUPS, FORMATS, KINDS, HASHTAGS, guessCup, guessFormat } = require('./cups');
+const { CUPS, FORMATS, KINDS, HASHTAGS, TONES, guessCup, guessFormat } = require('./cups');
 const { sanitizeWeek } = require('../planning/week');
 
 class StudioError extends Error {}
@@ -41,6 +41,7 @@ function normalize(input = {}) {
     next: str(input.next, 40),
     title: str(input.title, 40),
     subtitle: str(input.subtitle, 60),
+    tone: TONES[input.tone] ? input.tone : 'auto',
     hashtag: input.hashtag === '' ? '' : (HASHTAGS.includes(input.hashtag) ? input.hashtag : '#K13WIN'),
     stream: input.stream !== false,
     date: str(input.date, 30) || new Date().toISOString(),
@@ -162,7 +163,8 @@ function createStudioService({ store, captions, render, files, notifier = null, 
     },
 
     // Validation : lien X prêt à poster + publication Instagram si configurée et demandée
-    async publish(id, { by, instagram: toInstagram = true } = {}) {
+    // Jamais de publication automatique : Instagram seulement si on le demande explicitement (instagram: true)
+    async publish(id, { by, instagram: toInstagram = false } = {}) {
       const post = pending(id);
       const results = { x: xLink(post) };
       if (toInstagram && instagram) {

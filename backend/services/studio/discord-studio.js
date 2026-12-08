@@ -13,11 +13,12 @@ const {
   EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, AttachmentBuilder,
   ModalBuilder, TextInputBuilder, TextInputStyle, SlashCommandBuilder, PermissionFlagsBits, MessageFlags,
 } = require('discord.js');
-const { CUPS, FORMATS, KINDS, AUTO_KINDS } = require('./cups');
-const { MODIFIERS } = require('./caption-engine');
+const { CUPS, FORMATS, KINDS, AUTO_KINDS, TONES } = require('./cups');
+const { MODIFIERS, autoTone } = require('./caption-engine');
 
 const COLOR = { pending: 0x22D3EE, published: 0x059669, refused: 0xDC2626 };
-const STATUS = { pending: '🕓 À valider', published: '✅ Publié', refused: '❌ Refusé' };
+// « Validé » ne publie rien : le texte est prêt dans le lien X, la com poste elle-même
+const STATUS = { pending: '🕓 À valider', published: '✅ Validé : à poster sur X', refused: '❌ Refusé' };
 const unix = iso => Math.floor(Date.parse(iso) / 1000);
 const cut = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
@@ -36,18 +37,16 @@ function validationMessage(post, { image, xUrl, adminUrl }) {
     .setColor(COLOR[post.status])
     .setTitle(`🎬 Studio · ${KINDS[post.kind]}${cup ? ` · ${cut(cup, 60)}` : ''}`)
     .setDescription(cut(post.caption, 4000))
-    .setImage('attachment://affiche.png')
     .addFields({ name: 'Statut', value: status, inline: true })
     .setFooter({ text: `Publication #${post.id}${post.created_by ? ` · proposée par ${post.created_by}` : ''}${post.decided_by ? ` · traitée par ${post.decided_by}` : ''}` });
-  const ig = post.results?.instagram;
-  if (ig) embed.addFields({ name: 'Instagram', value: ig.ok ? '✅ Publié' : `⚠️ Échec : ${cut(ig.error, 900)}`, inline: true });
+  if (post.kind === 'result') embed.addFields({ name: 'Ton du texte', value: TONES[d.tone] || `${TONES[autoTone(d)]} (auto)`, inline: true });
 
   const rows = [];
   if (post.status === 'pending') {
     rows.push(new ActionRowBuilder().addComponents([
       scheduled ? null : auto
         ? new ButtonBuilder().setCustomId(`studio:ok:${post.id}`).setLabel('Valider').setEmoji('✅').setStyle(ButtonStyle.Success)
-        : new ButtonBuilder().setCustomId(`studio:pub:${post.id}`).setLabel('Valider et publier').setEmoji('✅').setStyle(ButtonStyle.Success),
+        : new ButtonBuilder().setCustomId(`studio:pub:${post.id}`).setLabel('Valider (go X)').setEmoji('✅').setStyle(ButtonStyle.Success),
       new ButtonBuilder().setCustomId(`studio:edit:${post.id}`).setLabel('Modifier le texte').setEmoji('✏️').setStyle(ButtonStyle.Primary),
       new ButtonBuilder().setCustomId(`studio:regen:${post.id}`).setLabel(auto ? 'Autre texte' : 'Régénérer').setEmoji('🔄').setStyle(ButtonStyle.Secondary),
       new ButtonBuilder().setCustomId(`studio:refuse:${post.id}`).setLabel(auto ? 'Annuler' : 'Refuser').setEmoji('❌').setStyle(ButtonStyle.Danger),
@@ -57,12 +56,17 @@ function validationMessage(post, { image, xUrl, adminUrl }) {
         .setCustomId(`studio:pick:${post.id}`).setPlaceholder('Choisir une autre variante')
         .addOptions(post.variants.map((v, i) => ({ label: cut(`${i + 1}. ${v.split('\n')[0]}`, 100), value: String(i), default: v === post.caption })))));
     }
+    if (post.kind === 'result') {
+      rows.push(new ActionRowBuilder().addComponents(new StringSelectMenuBuilder()
+        .setCustomId(`studio:tone:${post.id}`).setPlaceholder('Changer le ton : exceptionnel, positif, neutre, négatif')
+        .addOptions([{ label: 'Auto (d’après les places)', value: 'auto', default: !TONES[d.tone] }, ...Object.entries(TONES).map(([value, label]) => ({ label, value, default: d.tone === value }))])));
+    }
     rows.push(new ActionRowBuilder().addComponents(new StringSelectMenuBuilder()
       .setCustomId(`studio:mod:${post.id}`).setPlaceholder('Retoucher : plus court, plus hype, plus sobre…')
       .addOptions(Object.entries(MODIFIERS).map(([value, label]) => ({ label, value })))));
   }
   const links = [];
-  if (post.status !== 'refused' && xUrl) links.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(xUrl).setLabel(post.status === 'published' ? 'Poster sur X' : 'Aperçu sur X'));
+  if (post.status === 'published' && xUrl) links.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(xUrl).setLabel('Poster sur X'));
   if (adminUrl) links.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(adminUrl).setLabel('Ouvrir dans le Studio'));
   if (links.length) rows.push(new ActionRowBuilder().addComponents(links));
 
@@ -118,10 +122,10 @@ function createDiscordStudio({ service, channelId, roleIds, getClient, links, fe
       const client = getClient();
       if (!client?.isReady()) return;
       const channel = await client.channels.fetch(channelId);
-      const ig = post.results?.instagram;
       const what = post.kind === 'result' ? 'Résultats' : 'Gameday';
       await channel.send({
-        content: `${ping()}📣 ${what} « ${cut(post.data.cupName || '', 80)} » publié${ig ? (ig.ok ? ' sur Instagram' : ` (Instagram : ${cut(ig.error, 200)})`) : ''}.\n👉 X : ouvre « Poster sur X », ajoute l'affiche et poste.`,
+        content: `${ping()}📣 C'est l'heure : ${what.toLowerCase()} « ${cut(post.data.cupName || '', 80)} » prêt à poster.
+👉 « Poster sur X » ouvre X avec le texte, joins l'affiche et poste. Le bot ne poste rien lui-même.`,
         components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(links.x(post)).setLabel('Poster sur X'))],
         reply: post.discord_message_id ? { messageReference: post.discord_message_id, failIfNotExists: false } : undefined,
         allowedMentions: { roles: pingRoleId ? [pingRoleId] : [] },
@@ -191,17 +195,17 @@ function createDiscordStudio({ service, channelId, roleIds, getClient, links, fe
     await i.deferUpdate();
     const who = by(i.user);
     if (action === 'pub') {
-      const post = await service.publish(id, { by: who });
-      const ig = post.results.instagram;
+      await service.publish(id, { by: who });
       return i.followUp({
-        content: `✅ Post #${id} validé.\n👉 X : ouvre « Poster sur X », ajoute l'affiche (clic droit → Enregistrer l'image) et poste.${ig ? (ig.ok ? '\n📸 Instagram : publié.' : `\n⚠️ Instagram : ${ig.error}`) : ''}`,
+        content: `✅ Post #${id} validé. Rien n'a été posté : ouvre « Poster sur X » (texte prérempli), joins l'affiche (clic droit → Enregistrer l'image) et poste.`,
         flags: MessageFlags.Ephemeral,
       });
     }
+    if (action === 'tone') return service.update(id, { data: { tone: i.values[0] } }, { by: who });
     if (action === 'ok') {
       const post = await autopilot().approve(id, { by: who });
       return i.followUp({
-        content: post.status === 'published' ? `✅ Post #${id} validé et publié.` : `✅ Post #${id} validé : il partira à <t:${unix(post.data.publishAt)}:t>.`,
+        content: post.status === 'published' ? `✅ Post #${id} validé : ouvre « Poster sur X », joins l'affiche et poste (le bot ne poste rien).` : `✅ Post #${id} validé : il partira à <t:${unix(post.data.publishAt)}:t>.`,
         flags: MessageFlags.Ephemeral,
       });
     }

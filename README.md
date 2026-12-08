@@ -83,16 +83,19 @@ pas d'IA payante, pas d'API X payante.
 1. Un CM crée le post depuis Discord (`/studio type:… cup:… joueurs:…`) ou l'admin, onglet **Studio**
    (aperçu de l'affiche en direct, image de fond facultative).
 2. Le serveur dessine l'**affiche** (PNG 1080×1350 aux couleurs K13) et tire **3 textes** dans une banque
-   de plus de 500 modèles écrits dans le ton du compte X K13 (voir `docs/studio-style-guide.md`).
+   de plus de 800 modèles écrits dans le ton du compte X K13 (voir `docs/studio-style-guide.md`).
    Les modèles propres à la cup (FNCS, Cash Cup, Eval Cup, Brawl Stars…) et au format sont favorisés,
    et ceux dont une info manque (heure, gain, classement…) sont écartés.
+   **Résultats** : le ton est deviné d'après la meilleure place (exceptionnel : top 25 en cash cup ou top 3
+   en finale / Division ; positif ; neutre ; négatif) et se change d'un clic (menu « Ton » sur Discord,
+   champ « Ton » dans l'admin). Les tops ne sont jamais dans le texte, seulement sur l'affiche.
 3. Le message de validation part dans le salon staff : **Valider**, **Modifier** (texte),
    **Autres textes**, choix de la variante, retouches **Plus court / Plus hype / Plus sobre**, **Refuser**.
    Seuls les rôles marketing (`STUDIO_ROLE_IDS`) ou « Gérer le serveur » peuvent cliquer.
-4. Une fois validé :
+4. **« Valider » ne poste rien** : c'est le feu vert de la com. Une fois validé :
    - **X** : le bouton « Poster sur X » ouvre x.com avec le texte déjà rempli, sur le compte connecté ;
      il reste à joindre l'affiche (bouton ⬇️ dans l'admin ou image du message Discord) ;
-   - **Instagram** : publication automatique si l'API Graph est configurée, sinon à la main.
+   - **Instagram** : à poster à la main (le bot ne poste jamais lui-même).
 
 Les résultats sont saisis à la main (« Nom @pseudo #place », un joueur par ligne) : aucune source
 gratuite et fiable des classements Fortnite n'est disponible sans clé.
@@ -101,7 +104,7 @@ gratuite et fiable des classements Fortnite n'est disponible sans clé.
 
 1. **`.env` du VPS** : `STUDIO_CHANNEL_ID` (salon de validation), et au besoin `STUDIO_ROLE_IDS`,
    puis redémarrer. La commande `/studio` est enregistrée au démarrage du bot.
-2. **Instagram (optionnel, gratuit)** : le compte Instagram doit être *professionnel* et relié à une page
+2. **Instagram (non utilisé pour l'instant : le bot ne poste jamais lui-même)** : le compte Instagram doit être *professionnel* et relié à une page
    Facebook. Sur developers.facebook.com, créer une app, ajouter *Instagram Graph API*, générer un jeton
    longue durée avec `instagram_basic` et `instagram_content_publish`, puis remplir `INSTAGRAM_USER_ID`
    et `INSTAGRAM_ACCESS_TOKEN`. Le jeton expire après 60 jours : en cas d'échec, le post reste « à valider »
@@ -116,16 +119,17 @@ Pour chaque cup du planning (module Planning) :
 
 - **3 h avant** : l'affiche et le texte du gameday arrivent dans le salon du Studio avec un ping de l'équipe com
   (`STUDIO_PING_ROLE_ID`). Boutons **Valider**, **Modifier le texte**, **Autre texte**, retouches, **Annuler**.
-  « Valider » programme la publication **1 h avant la cup** (ou la fait tout de suite si l'heure est passée).
-  Sans validation, le post reste en attente : rien ne part.
+  « Valider » ne poste rien : **1 h avant la cup**, le bot pingue la com avec « Poster sur X » (texte prérempli,
+  il reste à joindre l'affiche). Validé après cette heure : le rappel part tout de suite.
+  Sans validation, rien ne se passe. Les posts créés à la main (admin, /lancer) ne pinguent personne ;
+  pour que le ping fonctionne, le rôle doit être mentionnable ou le bot doit avoir « Mentionner tous les rôles ».
 - Le texte s'adapte à la cup (Eval, Cash Cup, FNCS, Reload, Victory…) et au format (solo, duo, trio, squad).
 - **Pied du tweet** : s'il y a un caster (« Je caste » dans le planning), le lien Twitch puis son pseudo X
   (ex. `@SfamNinja`, d'après la liste des casters) ; sinon pas de lien, juste « Pas de cast ».
 - **Fin de la cup** : bouton « Entrer les tops » (une seule case : `Firen : 74`, un joueur par ligne).
   L'affiche des résultats est proposée ; **les tops sont seulement sur l'affiche**, jamais dans le texte.
-  « Valider » la publie.
-- À la publication : Instagram (si l'API est configurée) et ping « Poster sur X »
-  (X n'a pas d'API gratuite : le bouton ouvre x.com avec le texte, il reste à joindre l'affiche).
+  « Valider » donne le lien « Poster sur X ». Le ton du texte suit les places (menu « Ton » pour le changer).
+- Le bot ne poste jamais sur X ni Instagram : X n'a pas d'API gratuite, le bouton ouvre x.com avec le texte.
 
 **Affiches** (admin, onglet Studio → « Affiches par cup ») : on envoie les exports Photoshop (PNG 1200×1500),
 plusieurs d'un coup. **Le nom du fichier suffit** : « Eval Cup gameday.png », « Trio Cup resultats.png »
@@ -163,15 +167,16 @@ Elle est ajoutée à l'import et toutes les 6 h aux cartes qui n'en ont pas. Une
 la banque d'images (choisie par le nom de la cup) reste prioritaire ; sans image Fortnite, la banque sert.
 
 - **Chaque lundi matin** (`PLANNING_POST_HOUR`, 9 h par défaut), le bot poste la semaine dans le salon des
-  casters : une ligne par compétition, avec les menus **✅ Je caste…** et **❌ Pas dispo…**. Le message se met
-  à jour avec les noms à chaque réponse ou modification.
+  casters : le **visuel du planning en grand**, puis une ligne par compétition avec les menus **✅ Je caste…**
+  et **❌ Pas dispo…**, **Visuel → Studio** et **Actualiser**. Le message (visuel compris) se met à jour à chaque
+  réponse ou modification.
 - **Ajustements (staff)** : `/planning ajouter | modifier | retirer | dayoff | publier | visuel | voir`, ou l'admin.
   Les **events perso** ont leur propre texte, horaire et image.
 - **Visuel « PLANNING DES COMPÉTITIONS »** (1600×900, charte 2027) : une colonne par jour, une carte par
   compétition (deux cartes empilées si besoin), « DAY OFF » sinon. Les images des cartes viennent de la
   **banque d'images** gérée dans l'admin (ou de l'image propre à l'event).
-- **Validation** : « Visuel → Studio » crée un post du Studio (visuel + texte avec le programme), validé puis
-  publié comme les autres (Discord, lien X, Instagram).
+- **Post X du planning** : « Visuel → Studio » crée un post dans le salon com (visuel + phrase courte : ni la
+  liste des cups, déjà sur le visuel, ni lien Twitch), validé comme les autres puis posté à la main sur X.
 
 ### Mise en place
 
