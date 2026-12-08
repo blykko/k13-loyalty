@@ -280,6 +280,12 @@ function initDb() {
       db.run("INSERT INTO app_settings (key,value) VALUES ('shop_v2', datetime('now'))");
     }
 
+    // Maillots payés via Stripe (module services/jerseys) : une ligne par session Checkout.
+    // Aucune donnée de livraison ici (nom, adresse, téléphone) : elles vont seulement dans le Google Sheet privé.
+    // E-mail Discord vérifié du membre : sert uniquement à rattacher ses commandes.
+    if (!hasCol('users', 'email')) db.run('ALTER TABLE users ADD COLUMN email TEXT');
+    db.exec(require('../services/jerseys/order-store').SCHEMA);
+
     // Admin
     if (!db.exec('SELECT id FROM admin WHERE id=1')[0]?.values.length)
       db.run('INSERT INTO admin (id,password_hash) VALUES (1,?)', [bcrypt.hashSync(process.env.ADMIN_PASSWORD||'k13admin2025',12)]);

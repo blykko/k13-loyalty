@@ -14,7 +14,8 @@ function getAuthUrl(state) {
     client_id:     DISCORD_CLIENT_ID,
     redirect_uri:  DISCORD_REDIRECT_URI,
     response_type: 'code',
-    scope:         'identify guilds guilds.join',
+    // email : rattache automatiquement les commandes de maillots payées avec la même adresse
+    scope:         'identify email guilds guilds.join',
     state,
   });
   return `https://discord.com/oauth2/authorize?${p}`;

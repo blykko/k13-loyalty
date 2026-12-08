@@ -43,7 +43,7 @@ el('btn-dark').addEventListener('click', () => {
 function syncDarkBtn() { el('btn-dark').textContent = document.documentElement.classList.contains('dark') ? '☀️' : '🌙'; }
 
 // ── Navigation ─────────────────────────────────────────────────────────────────
-const LOADERS = { overview: loadOverview, pending: loadPending, users: loadUsers, challenges: loadChallenges, shop: loadShop, codes: loadCodes, ranking: loadRanking, settings: loadSettings };
+const LOADERS = { overview: loadOverview, pending: loadPending, users: loadUsers, challenges: loadChallenges, shop: loadShop, jerseys: loadJerseys, codes: loadCodes, ranking: loadRanking, settings: loadSettings };
 function adminPage(id, push = true) {
   if (!LOADERS[id]) id = 'overview';
   currentPage = id;
@@ -63,6 +63,7 @@ async function refreshBadges() {
   if (!s.ok) return;
   setBadge('pending-badge', s.pendingVerifs);
   setBadge('orders-badge', s.pendingOrders);
+  setBadge('jerseys-badge', s.unlinkedJerseys);
 }
 function setBadge(id, n) { el(id).textContent = n; el(id).classList.toggle('hidden', !n); }
 
@@ -379,6 +380,43 @@ el('shop-tbl').addEventListener('click', async e => {
 el('orders-tbl').addEventListener('click', async e => {
   const b = e.target.closest('[data-order-done]'); if (!b) return;
   const r = await api('POST', `/api/admin/orders/${b.dataset.orderDone}/complete`); toast(r.message, r.ok ? 'success' : 'error'); loadShop();
+});
+
+// ── Maillots (commandes Stripe) ────────────────────────────────────────────────
+const JERSEY_STATUS = { paid: '<span class="pill active">Payée</span>', refunded: '<span class="pill expired">Remboursée</span>', partially_refunded: '<span class="pill pending">Remb. partiel</span>' };
+async function loadJerseys() {
+  const r = await api('GET', '/api/admin/jerseys');
+  if (!r.ok) return;
+  if (!r.enabled) el('jerseys-lead').textContent = 'Module désactivé : ajoute STRIPE_WEBHOOK_SECRET dans le .env du VPS.';
+  setBadge('jerseys-badge', r.orders.filter(o => !o.user_id && o.status !== 'refunded').length);
+  el('jerseys-tbl').innerHTML = r.orders.map(o => {
+    const buyer = o.user_id ? esc(o.discord_username || o.username || `#${o.user_id}`)
+      : `<span class="pill pending">À rattacher</span>${o.discord_hint ? `<br><small class="muted">Saisi : ${esc(o.discord_hint)}</small>` : ''}`;
+    const reward = [o.points_awarded ? `✅ ${fmtNum(r.points)} pts` : '⏳ pts', o.role_given ? '✅ rôle' : (o.discord_id ? '⏳ rôle' : '– rôle'), o.sheet_synced ? '✅ Sheet' : '⏳ Sheet'].join('<br>');
+    return `<tr>
+      <td class="muted">${fmtDateTime(o.created_at)}</td><td class="mono">${esc(o.order_ref)}</td><td>${o.jersey_count}</td>
+      <td>${(o.amount_cents / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' })}</td>
+      <td>${buyer}</td><td style="font-size:12px">${reward}</td><td>${JERSEY_STATUS[o.status] || esc(o.status)}</td>
+      <td><div class="actions">
+        ${o.user_id || o.status === 'refunded' ? '' : `<button class="btn-sm" data-jersey-link="${o.id}">🔗 Rattacher</button>`}
+        <button class="btn-sm" data-jersey-retry="${o.id}" title="Relancer rôle, Google Sheet et message staff">🔄</button>
+      </div></td></tr>`;
+  }).join('') || '<tr><td colspan="8" class="empty-td">Aucune commande de maillot.</td></tr>';
+}
+document.addEventListener('click', async e => {
+  const link = e.target.closest('[data-jersey-link]');
+  const retry = e.target.closest('[data-jersey-retry]');
+  if (!link && !retry) return;
+  let r;
+  if (link) {
+    const user = await promptDialog('Rattacher la commande', 'Pseudo du site, pseudo Discord ou ID Discord du membre :');
+    if (!user) return;
+    r = await api('POST', `/api/admin/jerseys/${link.dataset.jerseyLink}/link`, { user });
+  } else {
+    r = await api('POST', `/api/admin/jerseys/${retry.dataset.jerseyRetry}/retry`);
+  }
+  toast(r.message, r.ok ? 'success' : 'error');
+  loadJerseys();
 });
 
 function itemForm(item) {

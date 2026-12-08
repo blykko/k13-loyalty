@@ -79,6 +79,7 @@
       <button class="nav-link" data-page="users">Membres</button>
       <button class="nav-link" data-page="challenges">Challenges</button>
       <button class="nav-link" data-page="shop">Boutique <span class="nav-badge hidden" id="orders-badge"></span></button>
+      <button class="nav-link" data-page="jerseys">Maillots <span class="nav-badge hidden" id="jerseys-badge"></span></button>
       <button class="nav-link" data-page="codes">Codes</button>
       <button class="nav-link" data-page="ranking">Live</button>
       <button class="nav-link" data-page="settings">Paramètres</button>
@@ -176,6 +177,16 @@
     <div class="card"><table class="tbl">
       <thead><tr><th>Membre</th><th>Article</th><th>Résultat</th><th>Date</th><th>Statut</th></tr></thead>
       <tbody id="orders-tbl"></tbody>
+    </table></div>
+  </section>
+
+  <!-- MAILLOTS -->
+  <section class="apage" id="page-jerseys">
+    <div class="h1">Commandes de maillots</div>
+    <p class="lead" id="jerseys-lead">Commandes payées sur la boutique (Stripe). Le détail de livraison est uniquement dans le Google Sheet privé.</p>
+    <div class="card"><table class="tbl">
+      <thead><tr><th>Date</th><th>Commande</th><th>Maillots</th><th>Montant</th><th>Acheteur</th><th>Récompense</th><th>Statut</th><th></th></tr></thead>
+      <tbody id="jerseys-tbl"></tbody>
     </table></div>
   </section>
 

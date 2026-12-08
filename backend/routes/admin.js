@@ -30,6 +30,7 @@ router.get('/stats', (req, res) => res.json({ ok: true,
   usedCodes:     dbGet('SELECT COUNT(*) AS c FROM promo_codes WHERE used=1').c,
   pendingVerifs: dbGet('SELECT COUNT(*) AS c FROM user_challenges WHERE verified=0').c,
   pendingOrders: dbGet("SELECT COUNT(*) AS c FROM shop_orders WHERE status='pending'").c,
+  unlinkedJerseys: require('../services/jerseys').get()?.countUnlinked() || 0,
 }));
 
 router.get('/stats/detailed', (req, res) => {
@@ -281,6 +282,35 @@ router.get('/orders', (req, res) => res.json({ ok: true, orders: dbAll(`
 router.post('/orders/:id/complete', (req, res) => {
   const r = dbRun("UPDATE shop_orders SET status='completed' WHERE id=? AND status='pending'", [int(req.params.id)]);
   res.json(r.changes ? { ok: true, message: 'Commande marquée traitée.' } : { ok: false, message: 'Commande introuvable ou déjà traitée.' });
+});
+
+// ── Commandes de maillots (Stripe) ─────────────────────────────────────────────
+// Aucune donnée de livraison ici : elles sont seulement dans le Google Sheet privé
+const jerseys = require('../services/jerseys');
+const jerseyService = res => jerseys.get() || (res.json({ ok: false, message: 'Module maillots désactivé (STRIPE_WEBHOOK_SECRET manquant).' }), null);
+
+router.get('/jerseys', (req, res) => {
+  const s = jerseys.get();
+  res.json({ ok: true, enabled: !!s, points: jerseys.config().points, orders: s ? s.list() : [] });
+});
+// Rattache une commande à un membre : pseudo du site, pseudo Discord ou ID Discord
+router.post('/jerseys/:id/link', async (req, res) => {
+  const s = jerseyService(res); if (!s) return;
+  const q = String(req.body.user || '').trim().replace(/^@/, '');
+  const user = q && dbGet('SELECT id FROM users WHERE discord_id=? OR LOWER(username)=LOWER(?) OR LOWER(discord_username)=LOWER(?)', [q, q, q]);
+  if (!user) return res.json({ ok: false, message: 'Membre introuvable (pseudo du site, pseudo Discord ou ID Discord).' });
+  try {
+    const o = await s.linkUser(int(req.params.id), user.id);
+    res.json({ ok: true, message: `Commande rattachée${o.points_awarded ? ' : points crédités' : ''}${o.role_given ? ', rôle donné' : ''}.` });
+  } catch (e) { res.json({ ok: false, message: e.message }); }
+});
+// Relance les étapes en échec (rôle, Google Sheet, message staff)
+router.post('/jerseys/:id/retry', async (req, res) => {
+  const s = jerseyService(res); if (!s) return;
+  try {
+    const { errors } = await s.retry(int(req.params.id));
+    res.json(errors.length ? { ok: false, message: errors.join(' ; ') } : { ok: true, message: 'Commande à jour.' });
+  } catch (e) { res.json({ ok: false, message: e.message }); }
 });
 
 // ── Resets ─────────────────────────────────────────────────────────────────────

@@ -54,6 +54,10 @@ router.get('/discord/callback', async (req, res) => {
       dbRun("UPDATE users SET discord_token=?,discord_refresh=?,discord_avatar=?,discord_username=?,last_seen=datetime('now') WHERE id=?",
         [tokens.access_token, tokens.refresh_token, dUser.avatar, displayName, user.id]);
     }
+    // E-mail Discord, seulement s'il est vérifié (jamais exposé : sert à rattacher les commandes de maillots)
+    if (dUser.email && dUser.verified) dbRun('UPDATE users SET email=? WHERE id=?', [dUser.email.toLowerCase(), user.id]);
+    require('../services/jerseys').get()?.onUserLogin(user.id)
+      .catch(e => console.warn('[Maillots] rattachement à la connexion :', e.message));
 
     // Challenge "Rejoindre le Discord" : validé seulement si réellement membre du serveur
     const userId = user.id;

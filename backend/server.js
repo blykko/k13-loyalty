@@ -16,6 +16,8 @@ app.disable('x-powered-by');
 // Derrière un reverse proxy (nginx, Traefik…) : nécessaire pour que le cookie
 // "secure" soit posé en HTTPS, sinon la session est perdue après l'OAuth.
 if (isProduction) app.set('trust proxy', 1);
+// Webhook Stripe : corps brut obligatoire pour vérifier la signature (express.json l'ignore ensuite)
+app.use('/api/shop/webhook', express.raw({ type: '*/*', limit: '1mb' }));
 app.use(express.json({ limit: '100kb' }));
 app.use(express.urlencoded({ extended: true, limit: '100kb' }));
 
@@ -97,6 +99,7 @@ initDb().then(() => {
   app.use('/auth',      require('./routes/auth'));
   app.use('/api/user',  require('./routes/user'));
   app.use('/api/admin', require('./routes/admin'));
+  app.use('/api/shop',  require('./routes/shop'));
   app.use('/api', (_, res) => res.status(404).json({ ok: false, message: 'Route inconnue.' }));
 
   app.get('/admin*', (_, res) => res.sendFile(path.join(PUBLIC, 'admin.html')));
@@ -115,6 +118,13 @@ initDb().then(() => {
   setInterval(backup, 6 * 3600_000);
 
   discordBot.startBot();
+
+  // Commandes de maillots : relance des étapes restées en échec (Sheet, rôle, message staff),
+  // une fois le bot connecté
+  const jerseys = require('./services/jerseys');
+  jerseys.logStatus();
+  setTimeout(() => jerseys.get()?.retryUnfinished().catch(e => console.warn('[Maillots] relance :', e.message)), 30_000);
+
   const server = app.listen(PORT, () => {
     console.log(`\n🎮 K13 Loyalty  →  http://localhost:${PORT}`);
     console.log(`   Admin        →  http://localhost:${PORT}/admin\n`);
