@@ -47,7 +47,7 @@ async function register(client) {
     const studio = require('./studio').get();
     const planning = require('./planning').get();
     const contracts = require('./contracts').get();
-    const commands = [...COMMANDS, studio?.discord.command, planning?.discord.command, ...(contracts?.discord.commands || []), ...(require('./compta').get()?.discord.commands || []), require('./ideas').get()?.discord.command].filter(Boolean);
+    const commands = [...COMMANDS, studio?.discord.command, planning?.discord.command, ...(contracts?.discord.commands || []), ...(require('./compta').get()?.discord.commands || []), require('./ideas').get()?.discord.command, require('./launch-command').COMMAND].filter(Boolean);
     await guild.commands.set(commands);
     console.log(`[Bot Discord] ${commands.length} commandes slash enregistrées`);
   } catch (e) {
@@ -212,6 +212,8 @@ async function handleGift(i) {
 }
 
 async function handle(i) {
+  // /lancer : déclenche un module tout de suite (aperçu privé ou envoi réel, admin)
+  if (await require('./launch-command').get().handle(i)) return true;
   // Studio de publication : /studio, boutons, menus et formulaire « studio:… »
   const studio = require('./studio').get();
   if (studio && await studio.discord.handle(i)) return true;

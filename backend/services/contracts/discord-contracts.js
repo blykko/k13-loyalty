@@ -11,6 +11,12 @@ const frDate = iso => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice
 const when = d => (d === null ? '' : d > 0 ? `dans ${d} jour${d > 1 ? 's' : ''}` : d === 0 ? 'aujourd\'hui' : `terminé depuis ${-d} jour${d < -1 ? 's' : ''}`);
 const line = c => `**#${c.id} ${c.person}** · fin ${frDate(c.end_date)}${c.daysLeft !== null ? ` (${when(c.daysLeft)})` : ''}${c.message_url ? ` · [message](${c.message_url})` : ''}`;
 
+// Rappel : nom, date de fin et lien seulement
+const buildReminder = (c, stage) => new EmbedBuilder().setColor(stage === 0 ? 0xDC2626 : stage <= 7 ? 0xF59E0B : 0x12AAAA)
+  .setTitle(stage === 0 ? `📄 Fin de contrat aujourd'hui · ${c.person}` : `📄 Fin de contrat dans ${c.daysLeft} jours · ${c.person}`)
+  .setDescription(`Fin : **${frDate(c.end_date)}**${c.message_url ? `\n[Voir le contrat](${c.message_url})` : ''}`)
+  .setFooter({ text: '/contrat archiver une fois traité' });
+
 const idOption = o => o.setName('contrat').setDescription('Contrat (tape un nom)').setRequired(true).setAutocomplete(true);
 const COMMANDS = [
   new SlashCommandBuilder().setName('contrats').setDescription('Contrats en cours et dates de fin (staff, réponse privée)')
@@ -35,10 +41,7 @@ function createDiscordContracts({ service, channelId, alertChannelId, roleIds, g
   const hasRole = i => roleIds.some(r => i.member?.roles?.cache?.has?.(r) || i.member?.roles?.includes?.(r));
   const isStaff = i => hasRole(i) || i.memberPermissions?.has(PermissionFlagsBits.Administrator);
   const ephemeral = content => ({ content, flags: MessageFlags.Ephemeral });
-  const reminderEmbed = (c, stage) => new EmbedBuilder().setColor(stage === 0 ? 0xDC2626 : stage <= 7 ? 0xF59E0B : 0x12AAAA)
-    .setTitle(stage === 0 ? `📄 Fin de contrat aujourd'hui · ${c.person}` : `📄 Fin de contrat dans ${c.daysLeft} jours · ${c.person}`)
-    .setDescription(`Fin : **${frDate(c.end_date)}**${c.message_url ? `\n[Voir le contrat](${c.message_url})` : ''}`)
-    .setFooter({ text: '/contrat archiver une fois traité' });
+  const reminderEmbed = (c, stage) => buildReminder(c, stage);
 
   // Membres qui ont le rôle (MP) : lus dans le serveur du salon des contrats
   async function roleMembers() {
@@ -107,4 +110,4 @@ function createDiscordContracts({ service, channelId, alertChannelId, roleIds, g
   return { commands: COMMANDS, handle, notifier, toInput, frDate, line };
 }
 
-module.exports = { createDiscordContracts, COMMANDS, frDate };
+module.exports = { createDiscordContracts, COMMANDS, frDate, buildReminder };

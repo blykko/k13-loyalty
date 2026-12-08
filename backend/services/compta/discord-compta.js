@@ -105,4 +105,4 @@ function createDiscordCompta({ service, store, channelId, roleIds, getClient, fe
   return { commands: COMMANDS, handle, notifier };
 }
 
-module.exports = { createDiscordCompta, COMMANDS, summaryEmbed };
+module.exports = { createDiscordCompta, COMMANDS, summaryEmbed, recapImages };

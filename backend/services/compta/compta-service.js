@@ -90,6 +90,7 @@ function createComptaService({ store, stripe = null, isJersey = () => false, she
 
     month: (month = today().slice(0, 7)) => monthSummary(store.all(), month),
     year: (year = today().slice(0, 4)) => yearSummary(store.all(), year),
+    all: () => store.all(),
     recent: n => store.recent(n),
     readReceipt: name => files.read(name),
     contentType: name => files.contentType(name),

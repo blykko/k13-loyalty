@@ -136,6 +136,18 @@ français, les autres régions et les doublons sont ignorés. À chaque nouvelle
 
 Sans `PLANNING_CHANNEL_ID`, le module est désactivé (une ligne dans les logs au démarrage).
 
+## Tester ou lancer un module tout de suite : `/lancer`
+
+Commande réservée aux admins : `/lancer module:<Tout | Planning | Rapports sponsors | Contrats | Compta | Idées> mode:<…>`.
+
+- **Aperçu privé** (défaut) : planning (message + visuel), rapport sponsor du mois en cours (PDF + HTML),
+  rappels de contrat sur un contrat fictif, récap compta avec graphiques, digest d'idées. Tout arrive dans des
+  réponses visibles par toi seul ; rien n'est envoyé dans les salons.
+- **Envoyer pour de vrai** : publie maintenant, pour la semaine ou le mois en cours, dans les salons configurés
+  (planning des casters, rapports dans le salon staff, rappels dus, synchro Stripe + récap, digest comm).
+
+Un module désactivé est signalé avec la variable du `.env` qui manque.
+
 ## Module « Rapports sponsors »
 
 Gratuit. Le bot relève chaque jour les statistiques de K13 et, **le 1er du mois** (`SPONSOR_REPORT_HOUR`, 9 h
