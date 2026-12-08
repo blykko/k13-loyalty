@@ -367,6 +367,53 @@ router.post('/studio/:id/:action(regen|choose|refuse|publish)', async (req, res)
   } catch (e) { studioError(res, e); }
 });
 
+// ── Planning hebdo des compétitions et des casts ──────────────────────────────
+const planning = require('../services/planning');
+const { PlanningError } = require('../services/planning/planning-service');
+const planningService = res => planning.get()?.service || (res.json({ ok: false, message: 'Planning désactivé (PLANNING_CHANNEL_ID manquant dans le .env).' }), null);
+const planningError = (res, e) => {
+  if (!(e instanceof PlanningError) && !e.user && !(e instanceof StudioError)) console.error('[Planning]', e.message);
+  res.json({ ok: false, message: e instanceof PlanningError || e instanceof StudioError || e.user ? e.message : `Erreur : ${e.message}` });
+};
+const planningRoute = fn => async (req, res) => {
+  const s = planningService(res); if (!s) return;
+  try { res.json({ ok: true, ...(await fn(s, req)) }); } catch (e) { planningError(res, e); }
+};
+const imageUrl = file => (file ? `/uploads/${file}` : null);
+const weekView = w => ({ ...w, days: w.days.map(d => ({ ...d, events: d.events.map(e => ({ ...e, imageUrl: imageUrl(e.image) })) })) });
+// Champs d'une compétition : multipart (champ « data » en JSON + fichier « image » optionnel)
+const eventBody = req => ({ input: req.body.data ? JSON.parse(req.body.data) : {}, image: req.file?.buffer || null });
+
+router.get('/planning/week', (req, res) => {
+  const s = planning.get()?.service;
+  if (!s) return res.json({ ok: true, enabled: false });
+  try { res.json({ ok: true, enabled: true, week: weekView(s.week(req.query.start || undefined)), images: s.images().map(i => ({ ...i, url: imageUrl(i.file) })) }); }
+  catch (e) { planningError(res, e); }
+});
+router.get('/planning/preview', async (req, res) => {
+  const s = planningService(res); if (!s) return;
+  try { res.set('Content-Type', 'image/png').set('Cache-Control', 'no-store').send(await s.preview(req.query.start || undefined)); }
+  catch (e) { res.status(400).json({ ok: false, message: e.message }); }
+});
+router.post('/planning/import', planningRoute(async (s, req) => ({ report: await s.importText(String(req.body.text || '').slice(0, 200_000), { by: 'Admin (site)' }) })));
+router.post('/planning/events', studioUpload.single('image'), planningRoute(async (s, req) => {
+  const { input, image } = eventBody(req);
+  return { event: await s.addEvent(input, { by: 'Admin (site)', image }) };
+}));
+router.post('/planning/events/:id', studioUpload.single('image'), planningRoute(async (s, req) => {
+  const { input, image } = eventBody(req);
+  return { event: await s.updateEvent(int(req.params.id), input, { image }) };
+}));
+router.delete('/planning/events/:id', planningRoute(async (s, req) => ({ event: await s.removeEvent(int(req.params.id)) })));
+router.post('/planning/days/:date', planningRoute(async (s, req) => ({ date: await s.setDayOff(req.params.date, req.body.off !== false) })));
+router.post('/planning/publish', planningRoute(async (s, req) => ({ week: weekView(await s.post(req.body.start || undefined)) })));
+router.post('/planning/studio', planningRoute(async (s, req) => ({ post: withLinks(await s.toStudio(req.body.start || undefined, { by: 'Admin (site)' })) })));
+router.post('/planning/images', studioUpload.single('image'), planningRoute(async (s, req) => {
+  if (!req.file) throw new PlanningError('Image manquante.');
+  return { image: await s.addImage(req.file.buffer, req.body.label) };
+}));
+router.delete('/planning/images/:id', planningRoute(async (s, req) => ({ image: await s.removeImage(int(req.params.id)) })));
+
 // ── Resets ─────────────────────────────────────────────────────────────────────
 // Remet à zéro les compteurs d'activité (les compteurs SE repartent du cumul actuel)
 function resetActivity(userId = null) {

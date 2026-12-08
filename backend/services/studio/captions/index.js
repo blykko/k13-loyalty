@@ -10,6 +10,7 @@ const SOURCES = [
   require('./live'),
   require('./results'),
   require('./extra'),
+  require('./planning'),
 ];
 
 // « fncs,div | Texte ¶ suite » → { tags: ['fncs','div'], text: 'Texte\nsuite' }

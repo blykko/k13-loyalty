@@ -16,6 +16,7 @@ const { dbGet, dbAll, dbRun } = require('../../models/db');
 const { loadBank } = require('./captions');
 const { createCaptionEngine } = require('./caption-engine');
 const { renderPoster } = require('./poster');
+const { renderPlanning } = require('../planning/planning-render');
 const { createPostStore } = require('./post-store');
 const { createStudioFiles } = require('./files');
 const { createStudioService } = require('./studio-service');
@@ -52,6 +53,9 @@ async function fetchImage(url) {
 function build() {
   const c = config();
   const files = createStudioFiles({ root: UPLOADS, publicUrl: siteUrl });
+  // Images des cartes du planning (module Planning)
+  const planningFiles = createStudioFiles({ root: UPLOADS, publicUrl: siteUrl, folder: 'planning' });
+  const render = (data, opts) => (data.kind === 'planning' ? renderPlanning(data.week, { readImage: planningFiles.read }) : renderPoster(data, opts));
   const xLink = post => `${siteUrl()}/studio/x/${post.id}/${sign(post.id)}`;
   const instagram = c.instagramUserId && c.instagramToken
     ? createInstagramPublisher({ userId: c.instagramUserId, accessToken: c.instagramToken }) : null;
@@ -61,7 +65,7 @@ function build() {
   const service = createStudioService({
     store: createPostStore({ dbGet, dbAll, dbRun }),
     captions: createCaptionEngine({ bank: loadBank() }),
-    render: renderPoster,
+    render,
     files,
     notifier,
     instagram,

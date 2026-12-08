@@ -38,6 +38,10 @@ function variables(post) {
     game: post.game ? String(post.game) : '',
     next: post.next || '',
     classement: ranked.map(p => `${place(p.place)} : ${mention(p)}`).join('\n'),
+    // Planning de la semaine : « 🗓️ Lundi • Cash Cup Trio Open • 19h-22h »
+    periode: post.week?.period || '',
+    programme: (post.week?.days || []).flatMap(d => (d.off ? [] : d.events.map(e =>
+      `▫️ ${d.label.charAt(0)}${d.label.slice(1).toLowerCase()} • ${e.name || [e.line1, e.line2].filter(Boolean).join(' ')}${e.time ? ` • ${e.time}` : ''}`))).join('\n'),
   };
 }
 
@@ -52,6 +56,7 @@ function footer(post) {
     if (post.stream !== false) lines.push(`📺 • ${TWITCH}`);
     lines.push(post.cast ? `🎙️ • @${String(post.cast).replace(/^@/, '')}` : '🎙️ • Pas de cast');
   }
+  if (post.kind === 'planning') lines.push(`📺 • ${TWITCH}`);
   const tag = post.hashtag === undefined ? '#K13WIN' : post.hashtag;
   return [lines.join('\n'), tag ? `${tag} 🩵` : ''].filter(Boolean).join('\n\n');
 }

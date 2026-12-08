@@ -1,0 +1,94 @@
+'use strict';
+/**
+ * Module « Planning hebdo des compétitions et des casts » : assemble les briques avec les vraies dépendances.
+ * Gratuit : les compétitions viennent du copier-coller de Fortnite Tracker (le site bloque les robots).
+ *
+ * .env (VPS uniquement) :
+ *   PLANNING_CHANNEL_ID        active le module : salon des casters (sur ce serveur ou un autre où est le bot)
+ *   PLANNING_GUILD_ID          serveur de ce salon, si ce n'est pas DISCORD_GUILD_ID (pour la commande /planning)
+ *   PLANNING_CASTER_ROLE_IDS   rôles qui peuvent répondre « Je caste » (vide = tout le monde dans le salon)
+ *   PLANNING_STAFF_ROLE_IDS    rôles qui gèrent le planning (défaut : rôles du Studio + rôle admin)
+ *   PLANNING_POST_HOUR         heure de publication du lundi, heure de Paris (défaut : 9)
+ */
+const path = require('path');
+const fetch = require('node-fetch');
+const { dbGet, dbAll, dbRun } = require('../../models/db');
+const { parisDate } = require('../time');
+const { createStudioFiles } = require('../studio/files');
+const { createPlanningStore } = require('./planning-store');
+const { createPlanningService } = require('./planning-service');
+const { renderPlanning } = require('./planning-render');
+const { createDiscordPlanning } = require('./discord-planning');
+
+const UPLOADS = path.join(__dirname, '../../../frontend/public/uploads');
+const MAX_DOWNLOAD = 8 * 1024 * 1024;
+const list = v => (v || '').split(',').map(s => s.trim()).filter(Boolean);
+
+const config = () => ({
+  channelId: process.env.PLANNING_CHANNEL_ID || '',
+  guildId: process.env.PLANNING_GUILD_ID || '',
+  casterRoleIds: list(process.env.PLANNING_CASTER_ROLE_IDS),
+  staffRoleIds: [...(process.env.PLANNING_STAFF_ROLE_IDS ? list(process.env.PLANNING_STAFF_ROLE_IDS) : require('../studio').config().roleIds),
+    process.env.DISCORD_ADMIN_ROLE_ID].filter(Boolean),
+  postHour: Math.min(23, Math.max(0, parseInt(process.env.PLANNING_POST_HOUR, 10) || 9)),
+});
+const isEnabled = () => !!config().channelId;
+const siteUrl = () => require('../notify').siteUrl();
+
+// Fichier ou image envoyé sur Discord : téléchargé depuis le CDN Discord uniquement
+async function fetchFile(url) {
+  if (!/^https:\/\/(cdn|media)\.discordapp\.(com|net)\//.test(url)) throw new Error('Fichier : lien Discord attendu.');
+  const res = await fetch(url, { size: MAX_DOWNLOAD });
+  if (!res.ok) throw new Error('Fichier introuvable.');
+  return res.buffer();
+}
+
+function build() {
+  const c = config();
+  const files = createStudioFiles({ root: UPLOADS, publicUrl: siteUrl, folder: 'planning' });
+  const notifier = { send: w => discord.notifier.send(w), refresh: w => discord.notifier.refresh(w) };
+  const service = createPlanningService({
+    store: createPlanningStore({ dbGet, dbAll, dbRun }),
+    files,
+    render: renderPlanning,
+    notifier,
+    studio: () => require('../studio').get()?.service || null,
+  });
+  const discord = createDiscordPlanning({
+    service,
+    channelId: c.channelId,
+    staffRoleIds: c.staffRoleIds,
+    casterRoleIds: c.casterRoleIds,
+    getClient: () => require('../discord-bot').getClient(),
+    fetchFile,
+    adminUrl: () => (siteUrl() ? `${siteUrl()}/admin.html#planning` : null),
+    today: () => parisDate(),
+  });
+  return { service, discord, files };
+}
+
+let instance = null;
+const get = () => {
+  if (!isEnabled()) return null;
+  instance ||= build();
+  return instance;
+};
+
+function logStatus() {
+  if (!isEnabled()) return console.log('[Planning] Module désactivé (PLANNING_CHANNEL_ID manquant)');
+  const c = config();
+  console.log(`[Planning] Module actif : salon ${c.channelId}, publication le lundi à ${c.postHour}h`);
+}
+
+// Vérifie toutes les 10 minutes s'il faut poster le planning du lundi
+function startScheduler() {
+  const p = get();
+  if (!p) return;
+  const run = () => p.service.tick({ hour: config().postHour })
+    .then(w => w && console.log(`[Planning] Planning du ${w.period} publié`))
+    .catch(e => console.warn('[Planning] publication du lundi :', e.message));
+  setTimeout(run, 60_000);
+  setInterval(run, 10 * 60_000);
+}
+
+module.exports = { get, isEnabled, logStatus, config, startScheduler };

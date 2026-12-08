@@ -436,3 +436,20 @@ button.nav-avatar{border:none;padding:0}
 .studio-item .body{padding:12px;display:flex;flex-direction:column;gap:8px;flex:1}
 .studio-item .txt{font-size:12.5px;white-space:pre-line;max-height:110px;overflow:hidden;color:var(--text)}
 .studio-item .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto}
+/* Planning des compétitions (admin) */
+.pl-day{border-top:1px solid rgba(255,255,255,.08);padding:10px 0}
+.pl-day:first-child{border-top:0}
+.pl-day-head{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.pl-day-head strong{flex:1;text-transform:capitalize}
+.pl-off{display:flex;align-items:center;gap:4px;font-size:.8rem;opacity:.8}
+.pl-event{display:flex;gap:10px;align-items:center;padding:6px 0}
+.pl-event.muted{opacity:.45}
+.pl-event img,.pl-noimg{width:44px;height:56px;border-radius:10px;object-fit:cover;flex:0 0 auto}
+.pl-noimg{display:grid;place-items:center;background:linear-gradient(135deg,#23B2B3,#045455);font-size:.7rem;font-weight:800}
+.pl-event .body{flex:1;min-width:0}
+.pl-event .acts{display:flex;gap:4px}
+.pl-bank{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px}
+.pl-bank figure{margin:0}
+.pl-bank img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:12px}
+.pl-bank figcaption{display:flex;justify-content:space-between;align-items:center;font-size:.75rem;gap:4px}
+#pl-preview{aspect-ratio:16/9;object-fit:contain}

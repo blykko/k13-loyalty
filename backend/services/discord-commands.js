@@ -45,12 +45,24 @@ async function register(client) {
     const guild = await client.guilds.fetch(guildId);
     // /studio seulement si le module Studio est actif
     const studio = require('./studio').get();
-    const commands = studio ? [...COMMANDS, studio.discord.command] : COMMANDS;
+    const planning = require('./planning').get();
+    const commands = [...COMMANDS, studio?.discord.command, planning?.discord.command].filter(Boolean);
     await guild.commands.set(commands);
     console.log(`[Bot Discord] ${commands.length} commandes slash enregistrées`);
   } catch (e) {
     console.warn('[Bot Discord] Enregistrement des commandes impossible :', e.message,
       '→ réinvite le bot avec le scope "applications.commands"');
+  }
+  // /planning aussi sur le serveur des casters s'il est différent
+  const planningGuild = require('./planning').config().guildId;
+  if (require('./planning').get() && planningGuild && planningGuild !== guildId) {
+    try {
+      const guild = await client.guilds.fetch(planningGuild);
+      await guild.commands.set([require('./planning').get().discord.command]);
+      console.log('[Planning] /planning enregistrée sur le serveur des casters');
+    } catch (e) {
+      console.warn('[Planning] /planning non enregistrée sur le serveur des casters :', e.message, '→ invite le bot sur ce serveur');
+    }
   }
 }
 
@@ -202,6 +214,9 @@ async function handle(i) {
   // Studio de publication : /studio, boutons, menus et formulaire « studio:… »
   const studio = require('./studio').get();
   if (studio && await studio.discord.handle(i)) return true;
+  // Planning des compétitions : /planning, menus « Je caste » / « Pas dispo »
+  const planning = require('./planning').get();
+  if (planning && await planning.discord.handle(i)) return true;
   try {
     if (i.isButton() && i.customId.startsWith('gift:')) return await handleGift(i);
     if (i.isButton()) return await require('./discord-games').handleButton(i, userOf, notLinked);

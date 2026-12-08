@@ -38,7 +38,7 @@ async function loadStudio() {
   if (!r.ok) return toast(r.message, 'error');
   if (!studio.meta) {
     studio.meta = r;
-    el('st-kind').innerHTML = opts(r.kinds);
+    el('st-kind').innerHTML = opts(Object.fromEntries(Object.entries(r.kinds).filter(([k]) => k !== 'planning')));
     el('st-cup').innerHTML = opts(r.cups);
     el('st-format').innerHTML = '<option value="">—</option>' + opts(r.formats);
     el('st-hashtag').innerHTML = r.hashtags.map(h => `<option>${esc(h)}</option>`).join('') + '<option value="">(aucun)</option>';
@@ -77,7 +77,10 @@ function editStudioPost(post) {
   studio.editing = post;
   el('studio-form-title').textContent = post ? `Modifier le post #${post.id}` : 'Nouveau post';
   el('studio-submit').textContent = post ? 'Enregistrer l\'affiche' : 'Créer et envoyer en validation';
-  fillStudioForm(post?.data);
+  // Planning : visuel fait par le module Planning, seul le texte se modifie ici
+  const planning = post?.kind === 'planning';
+  el('studio-form').classList.toggle('hidden', planning);
+  if (!planning) fillStudioForm(post?.data);
   el('studio-caption-box').classList.toggle('hidden', !post);
   if (post) renderCaption(post);
   schedulePreview();
@@ -99,6 +102,7 @@ function schedulePreview() {
   clearTimeout(studio.previewTimer);
   studio.previewTimer = setTimeout(async () => {
     if (!studio.meta?.enabled) return;
+    if (studio.editing?.kind === 'planning') { el('studio-preview').src = studio.editing.imageUrl; return; }
     const res = await fetch('/api/admin/studio/preview', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ data: studioData(), postId: studio.editing?.id }) }).catch(() => null);
     if (!res?.ok || !res.headers.get('content-type')?.startsWith('image/')) return;

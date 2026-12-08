@@ -2,27 +2,16 @@
 /**
  * Affiche du Studio (1080×1350, format portrait accepté par X et Instagram), rendue côté serveur
  * avec @napi-rs/canvas. Polices de la charte K13 : Cinzel (titres) et Montserrat (texte),
- * fournies par les paquets npm @fontsource (licence OFL). Couleurs : bleu nuit et cyan K13 (🩵).
+ * fournies par les paquets npm @fontsource (licence OFL). Couleurs : charte 2027 (turquoise, deep teal, ivory).
  */
 const path = require('path');
-const { createCanvas, loadImage, GlobalFonts } = require('@napi-rs/canvas');
+const { createCanvas, loadImage } = require('@napi-rs/canvas');
+const { COLORS, LOGO, registerFonts, TITLE, BODY, fit: fitText, roundRect, cover: coverBox, drawLogo } = require('../brand');
 const { CUPS, FORMATS } = require('./cups');
 
 const W = 1080, H = 1350;
-const C = { night: '#0B1220', deep: '#0C4A6E', cyan: '#22D3EE', ice: '#A5F3FC', white: '#F8FAFC', navy: '#0F172A' };
-const LOGO = path.join(__dirname, '../../../frontend/public/img/k13-logo.png');
-
-// ── Polices (enregistrées une seule fois) ─────────────────────────────────────
-let fontsReady = false;
-function registerFonts() {
-  if (fontsReady) return;
-  const dir = pkg => path.join(path.dirname(require.resolve(`@fontsource/${pkg}/package.json`)), 'files');
-  for (const w of [700, 900]) GlobalFonts.registerFromPath(path.join(dir('cinzel'), `cinzel-latin-${w}-normal.woff2`), 'K13 Cinzel');
-  for (const w of [600, 800]) GlobalFonts.registerFromPath(path.join(dir('montserrat'), `montserrat-latin-${w}-normal.woff2`), 'K13 Montserrat');
-  fontsReady = true;
-}
-const TITLE = (size, w = 900) => `${w} ${size}px "K13 Cinzel"`;
-const BODY = (size, w = 800) => `${w} ${size}px "K13 Montserrat"`;
+// Couleurs de la charte 2027 (voir backend/services/brand.js)
+const C = { night: COLORS.abyss, deep: COLORS.teal, cyan: COLORS.turquoise, ice: COLORS.lagoon, white: COLORS.ivory, navy: COLORS.abyss };
 
 // ── Contenu selon la situation ─────────────────────────────────────────────────
 const LABEL = { gameday: 'GAMEDAY', final: 'FINALE', live_top1: 'TOP 1', live: 'EN DIRECT', result: 'RÉSULTATS', qualif: 'QUALIFIÉ', cash: 'CASH', miss: 'RÉSULTATS' };
@@ -54,35 +43,22 @@ function content(post) {
 }
 
 // ── Outils de dessin ──────────────────────────────────────────────────────────
-// Plus grande taille (≤ max) qui fait tenir le texte dans la largeur
-function fit(ctx, text, width, max, font) {
-  let size = max;
-  for (; size > 20; size -= 4) { ctx.font = font(size); if (ctx.measureText(text).width <= width) break; }
-  return size;
-}
-function roundRect(ctx, x, y, w, h, r) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
-}
-function cover(ctx, img) {
-  const s = Math.max(W / img.width, H / img.height);
-  ctx.drawImage(img, (W - img.width * s) / 2, (H - img.height * s) / 2, img.width * s, img.height * s);
-}
+const fit = (ctx, text, width, max, font) => fitText(ctx, text, width, max, font, 20);
+const cover = (ctx, img) => coverBox(ctx, img, 0, 0, W, H);
 
 function drawBackground(ctx, bg) {
   if (bg) {
     cover(ctx, bg);
     const shade = ctx.createLinearGradient(0, 0, 0, H);
-    shade.addColorStop(0, 'rgba(11,18,32,0.55)'); shade.addColorStop(0.55, 'rgba(11,18,32,0.75)'); shade.addColorStop(1, 'rgba(11,18,32,0.95)');
+    shade.addColorStop(0, 'rgba(2,43,44,0.5)'); shade.addColorStop(0.55, 'rgba(2,43,44,0.75)'); shade.addColorStop(1, 'rgba(2,43,44,0.95)');
     ctx.fillStyle = shade; ctx.fillRect(0, 0, W, H);
     return;
   }
   const g = ctx.createLinearGradient(0, 0, W, H);
-  g.addColorStop(0, C.night); g.addColorStop(1, C.deep);
+  g.addColorStop(0, C.deep); g.addColorStop(1, C.night);
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   const glow = ctx.createRadialGradient(W * 0.85, H * 0.12, 10, W * 0.85, H * 0.12, W * 0.9);
-  glow.addColorStop(0, 'rgba(34,211,238,0.35)'); glow.addColorStop(1, 'rgba(34,211,238,0)');
+  glow.addColorStop(0, 'rgba(18,170,170,0.45)'); glow.addColorStop(1, 'rgba(18,170,170,0)');
   ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
   // Rayures diagonales discrètes
   ctx.save(); ctx.globalAlpha = 0.05; ctx.strokeStyle = C.cyan; ctx.lineWidth = 2;
@@ -104,7 +80,7 @@ async function renderPoster(post, { background = null, logo = LOGO } = {}) {
   drawBackground(ctx, background ? await loadImage(background) : null);
 
   // En-tête : logo + compte X
-  try { const img = await loadImage(logo); const h = 130; ctx.drawImage(img, 70, 60, img.width * h / img.height, h); } catch { /* logo absent : on continue */ }
+  try { drawLogo(ctx, await loadImage(logo), 70, 60, 130); } catch { /* logo absent : on continue */ }
   ctx.fillStyle = C.white; ctx.globalAlpha = 0.85; ctx.font = BODY(32, 600); ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
   ctx.fillText('@K13esport', W - 70, 125); ctx.globalAlpha = 1;
 
@@ -116,12 +92,12 @@ async function renderPoster(post, { background = null, logo = LOGO } = {}) {
   const shift = rows.length ? 0 : 210;
   const pillY = 270 + shift;
   ctx.fillStyle = C.cyan; roundRect(ctx, 70, pillY, pw, 70, 35); ctx.fill();
-  ctx.fillStyle = C.navy; ctx.fillText(label, 102, pillY + 36);
+  ctx.fillStyle = C.white; ctx.fillText(label, 102, pillY + 36);
 
   // Titre
   const tSize = fit(ctx, title.toUpperCase(), W - 140, 190, s => TITLE(s));
   const top0 = 400 + shift;
-  ctx.save(); ctx.shadowColor = 'rgba(34,211,238,0.6)'; ctx.shadowBlur = 40;
+  ctx.save(); ctx.shadowColor = 'rgba(18,170,170,0.6)'; ctx.shadowBlur = 40;
   ctx.fillStyle = C.white; ctx.font = TITLE(tSize); ctx.textBaseline = 'alphabetic';
   ctx.fillText(title.toUpperCase(), 66, top0 + tSize * 0.8); ctx.restore();
   let y = top0 + tSize * 0.8 + 30;

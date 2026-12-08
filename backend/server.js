@@ -129,6 +129,9 @@ initDb().then(() => {
   const jerseys = require('./services/jerseys');
   jerseys.logStatus();
   require('./services/studio').logStatus();
+  // Planning des compétitions : publication automatique du lundi
+  require('./services/planning').logStatus();
+  require('./services/planning').startScheduler();
   setTimeout(() => jerseys.get()?.retryUnfinished().catch(e => console.warn('[Maillots] relance :', e.message)), 30_000);
 
   const server = app.listen(PORT, () => {

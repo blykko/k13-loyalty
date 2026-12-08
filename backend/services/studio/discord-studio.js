@@ -11,7 +11,7 @@ const {
   EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, AttachmentBuilder,
   ModalBuilder, TextInputBuilder, TextInputStyle, SlashCommandBuilder, PermissionFlagsBits, MessageFlags,
 } = require('discord.js');
-const { CUPS, FORMATS, KINDS } = require('./cups');
+const { CUPS, FORMATS, KINDS, AUTO_KINDS } = require('./cups');
 const { MODIFIERS } = require('./caption-engine');
 
 const COLOR = { pending: 0x22D3EE, published: 0x059669, refused: 0xDC2626 };
@@ -21,7 +21,7 @@ const cut = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 // ── Message de validation ──────────────────────────────────────────────────────
 function validationMessage(post, { image, xUrl, adminUrl }) {
   const d = post.data;
-  const cup = d.cupName || [FORMATS[d.format], CUPS[d.cup]?.label].filter(Boolean).join(' ');
+  const cup = d.week ? d.week.period : d.cupName || [FORMATS[d.format], CUPS[d.cup]?.label].filter(Boolean).join(' ');
   const embed = new EmbedBuilder()
     .setColor(COLOR[post.status])
     .setTitle(`🎬 Studio · ${KINDS[post.kind]}${cup ? ` · ${cut(cup, 60)}` : ''}`)
@@ -60,7 +60,7 @@ function validationMessage(post, { image, xUrl, adminUrl }) {
 // ── Commande /studio ───────────────────────────────────────────────────────────
 const choices = obj => Object.entries(obj).map(([value, name]) => ({ name: typeof name === 'string' ? name : name.label, value }));
 const COMMAND = new SlashCommandBuilder().setName('studio').setDescription('Prépare un post X / Instagram (affiche + texte) à valider (CM)')
-  .addStringOption(o => o.setName('type').setDescription('Ce que raconte le post').setRequired(true).addChoices(...choices(KINDS)))
+  .addStringOption(o => o.setName('type').setDescription('Ce que raconte le post').setRequired(true).addChoices(...choices(Object.fromEntries(Object.entries(KINDS).filter(([k]) => !AUTO_KINDS.includes(k))))))
   .addStringOption(o => o.setName('cup').setDescription('Type de compétition').setRequired(true).addChoices(...choices(CUPS)))
   .addStringOption(o => o.setName('joueurs').setDescription('Ex. : Asa @Asafnr #12, Firen @Firenfn1 #31'))
   .addStringOption(o => o.setName('format').setDescription('Solo, duo, trio, squad').addChoices(...choices(FORMATS)))

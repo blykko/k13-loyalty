@@ -7,6 +7,7 @@
  *        notifier ({ send, refresh } : message de validation, optionnel), instagram (optionnel), xLink
  */
 const { CUPS, FORMATS, KINDS, HASHTAGS } = require('./cups');
+const { sanitizeWeek } = require('../planning/week');
 
 class StudioError extends Error {}
 
@@ -18,6 +19,9 @@ const handle = v => str(v, 30).replace(/^@/, '').replace(/[^\w]/g, '');
 function normalize(input = {}) {
   const kind = KINDS[input.kind] ? input.kind : null;
   if (!kind) throw new StudioError('Type de post inconnu.');
+  // Planning : la semaine vient du module Planning (onglet Planning ou /planning visuel)
+  const week = kind === 'planning' ? sanitizeWeek(input.week) : undefined;
+  if (kind === 'planning' && !week) throw new StudioError('Le planning se prépare depuis l\'onglet Planning ou /planning visuel.');
   const players = (Array.isArray(input.players) ? input.players : []).slice(0, 12)
     .map(p => ({ name: str(p?.name, 40), handle: handle(p?.handle), place: int(p?.place, 1, 9999) }))
     .filter(p => p.name || p.handle);
@@ -39,6 +43,7 @@ function normalize(input = {}) {
     hashtag: input.hashtag === '' ? '' : (HASHTAGS.includes(input.hashtag) ? input.hashtag : '#K13WIN'),
     stream: input.stream !== false,
     date: str(input.date, 30) || new Date().toISOString(),
+    ...(week ? { week } : {}),
   };
 }
 

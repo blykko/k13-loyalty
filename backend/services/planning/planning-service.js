@@ -1,0 +1,207 @@
+'use strict';
+/**
+ * Planning hebdo des compétitions et des casts. Ne connaît ni Discord ni Express : dépendances injectées.
+ *
+ * deps : store (planning-store), files (images, dossier planning/), render (visuel 1600×900),
+ *        notifier ({ send(week), refresh(week) } : message des casters, optionnel),
+ *        studio (() => service du Studio ou null), now (horloge, pour les tests)
+ */
+const W = require('./week');
+const { parseTrackerText, describe } = require('./tracker-parser');
+
+class PlanningError extends Error {}
+
+const str = (v, max) => String(v ?? '').trim().slice(0, max);
+const up = (v, max) => str(v, max).toUpperCase();
+
+function createPlanningService({ store, files, render, notifier = null, studio = () => null, now = () => new Date() }) {
+  const today = () => require('../time').parisDate(now());
+  const getEvent = id => store.event(id) || (() => { throw new PlanningError('Compétition introuvable.'); })();
+
+  // Image d'une carte : celle choisie, sinon une image de la banque (toujours la même pour un nom donné)
+  function imageFor(ev, bank) {
+    if (ev.image) return ev.image;
+    if (!bank.length) return null;
+    const hash = [...ev.line1].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+    return bank[hash % bank.length].file;
+  }
+
+  // Semaine complète : jours, compétitions, réponses des casters
+  function week(start = W.weekStart(today())) {
+    if (!W.isDate(start)) throw new PlanningError('Semaine invalide.');
+    start = W.weekStart(start);
+    const days = W.weekDays(start);
+    const events = store.eventsBetween(days[0], days[6]);
+    const casts = store.casts(events.map(e => e.id));
+    const off = new Set(store.offDays(days[0], days[6]));
+    const bank = store.images();
+    return {
+      start,
+      period: W.periodLabel(start),
+      saved: store.week(start),
+      days: days.map((date, i) => {
+        const list = events.filter(e => e.date === date).map(e => ({
+          ...e,
+          time: W.timeLabel(e.start, e.end_time),
+          image: imageFor(e, bank),
+          ownImage: e.image,
+          yes: casts.filter(c => c.event_id === e.id && c.status === 'yes').map(c => c.user_name),
+          no: casts.filter(c => c.event_id === e.id && c.status === 'no').map(c => c.user_name),
+          answers: Object.fromEntries(casts.filter(c => c.event_id === e.id).map(c => [c.user_id, c.status])),
+        }));
+        return { date, label: W.DAYS[i], dayLabel: W.dayLabel(date), off: off.has(date), events: list };
+      }),
+    };
+  }
+  const weekEvents = start => week(start).days.flatMap(d => d.events);
+
+  // Le message des casters suit les changements ; une panne Discord ne bloque rien
+  async function refresh(start) {
+    if (!notifier) return;
+    const w = week(start);
+    if (!w.saved?.message_id) return;
+    try { await notifier.refresh(w); } catch (e) { console.warn('[Planning] Discord :', e.message); }
+  }
+
+  // Données nettoyées d'une compétition saisie à la main (formulaire, commande)
+  function clean(input, current = {}) {
+    const date = input.date !== undefined ? W.parseDay(input.date, current.date || today()) : current.date;
+    if (!date) throw new PlanningError('Jour invalide (ex. : lundi, 08/12 ou 2026-12-08).');
+    let start = current.start ?? null, end = current.end_time ?? null;
+    if (input.time !== undefined) {
+      const range = input.time ? W.parseRange(input.time) : { start: null, end: null };
+      if (!range) throw new PlanningError('Horaire invalide (ex. : 19h, 19h-22h, 18h30-21h).');
+      ({ start, end } = range);
+    }
+    const name = input.name !== undefined ? str(input.name, 80) : current.name;
+    if (!name) throw new PlanningError('Nom de la compétition manquant.');
+    const auto = describe(name);
+    return {
+      date, start, end_time: end, name,
+      line1: input.line1 !== undefined ? up(input.line1, 40) || auto.line1 : (current.line1 || auto.line1),
+      line2: input.line2 !== undefined ? up(input.line2, 40) : (current.line2 ?? auto.line2),
+    };
+  }
+
+  return {
+    week,
+
+    // Copier-coller de Fortnite Tracker → compétitions ajoutées (les doublons sont ignorés)
+    async importText(text, { by } = {}) {
+      const found = parseTrackerText(text, { now: now() });
+      if (!found.length) throw new PlanningError('Aucune compétition reconnue : copie toute la page Events de Fortnite Tracker (Ctrl+A, Ctrl+C).');
+      let added = 0;
+      for (const e of found) {
+        if (store.findEvent(e)) continue;
+        store.addEvent({ ...e, end_time: e.end, ...describe(e.name), source: 'import', created_by: by });
+        added++;
+      }
+      const weeks = [...new Set(found.map(e => W.weekStart(e.date)))];
+      for (const w of weeks) await refresh(w);
+      return { found: found.length, added, skipped: found.length - added, weeks };
+    },
+
+    // Compétition ou event perso (image, texte, horaire)
+    async addEvent(input, { by, image = null } = {}) {
+      const data = clean(input);
+      const ev = store.addEvent({ ...data, source: input.source === 'import' ? 'import' : 'perso', created_by: by });
+      if (image) store.updateEvent(ev.id, { image: await files.saveBackground(`ev${ev.id}`, image) });
+      else if (input.imageId) store.updateEvent(ev.id, { image: store.image(Number(input.imageId))?.file || null });
+      await refresh(W.weekStart(data.date));
+      return store.event(ev.id);
+    },
+    async updateEvent(id, input, { image = null } = {}) {
+      const current = getEvent(id);
+      const data = clean(input, current);
+      const patch = { ...data };
+      if (image) patch.image = await files.saveBackground(`ev${id}`, image);
+      else if (input.imageId !== undefined) patch.image = input.imageId ? store.image(Number(input.imageId))?.file || null : null;
+      const ev = store.updateEvent(id, patch);
+      if (current.image && current.image !== ev.image && !store.imageUsed(current.image)) await files.remove(current.image).catch(() => {});
+      for (const w of new Set([W.weekStart(current.date), W.weekStart(ev.date)])) await refresh(w);
+      return ev;
+    },
+    async removeEvent(id) {
+      const ev = getEvent(id);
+      store.removeEvent(id);
+      if (ev.image && !store.imageUsed(ev.image)) await files.remove(ev.image).catch(() => {});
+      await refresh(W.weekStart(ev.date));
+      return ev;
+    },
+    async setDayOff(day, off = true) {
+      const date = W.parseDay(day, today());
+      if (!date) throw new PlanningError('Jour invalide.');
+      store.setOff(date, !!off);
+      await refresh(W.weekStart(date));
+      return date;
+    },
+
+    // Réponses d'un caster pour la semaine : ids « je caste » ou « pas dispo » (les autres réponses restent)
+    async answer(start, user, status, eventIds) {
+      if (!['yes', 'no'].includes(status)) throw new PlanningError('Réponse invalide.');
+      const events = weekEvents(start);
+      const ids = new Set(eventIds.map(Number));
+      for (const e of events) {
+        const mine = e.answers[user.id] || null;
+        if (ids.has(e.id)) store.setCast(e.id, user, status);
+        else if (mine === status) store.setCast(e.id, user, null);
+      }
+      await refresh(start);
+      return week(start);
+    },
+
+    // Message des casters (lundi matin ou à la demande)
+    async post(start = W.weekStart(today())) {
+      if (!notifier) throw new PlanningError('Discord non configuré.');
+      const w = week(start);
+      if (w.saved?.message_id) { await notifier.refresh(w); return week(start); }
+      const sent = await notifier.send(w);
+      if (!sent) throw new PlanningError('Bot Discord non connecté.');
+      store.saveWeek(w.start, { channel_id: sent.channelId, message_id: sent.messageId, posted_at: now().toISOString() });
+      return week(start);
+    },
+    // Lundi à partir de l'heure choisie (Paris) : publication automatique, une fois par semaine
+    async tick({ hour = 9 } = {}) {
+      const p = require('../time');
+      const d = today();
+      const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: p.TZ, hour: 'numeric', hourCycle: 'h23' }).formatToParts(now()).find(x => x.type === 'hour').value);
+      if (W.weekday(d) !== 0 || h < hour) return null;
+      const start = W.weekStart(d);
+      if (store.week(start)?.message_id) return null;
+      return this.post(start);
+    },
+
+    // Visuel PNG de la semaine
+    preview: async start => { const w = week(start); return render(w, { readImage: files.read }); },
+
+    // Envoi du visuel + texte au Studio pour validation (puis Discord, X, Instagram)
+    async toStudio(start, { by } = {}) {
+      const s = studio();
+      if (!s) throw new PlanningError('Studio désactivé (STUDIO_CHANNEL_ID manquant).');
+      const w = week(start);
+      if (!w.days.some(d => !d.off && d.events.length)) throw new PlanningError('Aucune compétition cette semaine.');
+      const snapshot = {
+        start: w.start, period: w.period,
+        days: w.days.map(d => ({ label: d.label, off: d.off, events: d.off ? [] : d.events.map(e => ({ line1: e.line1, line2: e.line2, time: e.time, image: e.image, name: e.name })) })),
+      };
+      const post = await s.create({ kind: 'planning', week: snapshot }, { by });
+      store.saveWeek(w.start, { studio_post_id: post.id });
+      return post;
+    },
+
+    // ── Banque d'images des cartes ──
+    images: () => store.images(),
+    async addImage(buffer, label) {
+      const file = await files.saveBackground('bank', buffer);
+      return store.addImage(file, str(label, 60));
+    },
+    async removeImage(id) {
+      const img = store.removeImage(Number(id));
+      if (!img) throw new PlanningError('Image introuvable.');
+      if (!store.imageUsed(img.file)) await files.remove(img.file).catch(() => {});
+      return img;
+    },
+  };
+}
+
+module.exports = { createPlanningService, PlanningError };

@@ -16,12 +16,14 @@ function imageExt(buf) {
   return null;
 }
 
-function createStudioFiles({ root, publicUrl }) {
-  const dir = path.join(root, 'studio');
+// folder : sous-dossier de uploads/ (studio pour les affiches, planning pour la banque d'images du planning)
+function createStudioFiles({ root, publicUrl, folder = 'studio' }) {
+  const dir = path.join(root, folder);
+  const NAME_RE = new RegExp(`^${folder}/[\\w-]+\\.(png|jpg|webp)$`);
   const token = () => crypto.randomBytes(8).toString('hex');
   // Noms relatifs à uploads/ : « studio/12-ab12….png » (jamais de chemin fourni par l'utilisateur)
   const full = name => {
-    if (!/^studio\/[\w-]+\.(png|jpg|webp)$/.test(name)) throw new Error('Nom de fichier invalide');
+    if (!NAME_RE.test(name)) throw new Error('Nom de fichier invalide');
     return path.join(root, name);
   };
   async function write(name, buf) {
@@ -30,12 +32,12 @@ function createStudioFiles({ root, publicUrl }) {
     return name;
   }
   return {
-    save: (id, png) => write(`studio/${id}-${token()}.png`, png),
+    save: (id, png) => write(`${folder}/${id}-${token()}.png`, png),
     async saveBackground(id, buf) {
       const ext = imageExt(buf);
       if (!ext) throw Object.assign(new Error('Image de fond : PNG, JPEG ou WebP uniquement.'), { user: true });
       if (buf.length > MAX_BACKGROUND) throw Object.assign(new Error('Image de fond trop lourde (8 Mo max).'), { user: true });
-      return write(`studio/bg-${id}-${token()}.${ext}`, buf);
+      return write(`${folder}/bg-${id}-${token()}.${ext}`, buf);
     },
     read: name => fs.readFile(full(name)),
     remove: name => fs.unlink(full(name)),

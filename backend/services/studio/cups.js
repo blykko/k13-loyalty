@@ -37,9 +37,12 @@ const KINDS = {
   cash:      'Cash / gains',
   miss:      'Pas qualifié / défaite',
   final:     'Annonce d\'une finale',
+  planning:  'Planning de la semaine',
 };
+// Situations créées par un autre module (le planning arrive du module Planning, pas du formulaire)
+const AUTO_KINDS = ['planning'];
 
 // Hashtag par défaut et hashtags partenaires possibles
 const HASHTAGS = ['#K13WIN', '#K13xATK'];
 
-module.exports = { CUPS, FORMATS, KINDS, HASHTAGS };
+module.exports = { CUPS, FORMATS, KINDS, AUTO_KINDS, HASHTAGS };

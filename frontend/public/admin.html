@@ -81,6 +81,7 @@
       <button class="nav-link" data-page="shop">Boutique <span class="nav-badge hidden" id="orders-badge"></span></button>
       <button class="nav-link" data-page="jerseys">Maillots <span class="nav-badge hidden" id="jerseys-badge"></span></button>
       <button class="nav-link" data-page="studio">Studio <span class="nav-badge hidden" id="studio-badge"></span></button>
+      <button class="nav-link" data-page="planning">Planning</button>
       <button class="nav-link" data-page="codes">Codes</button>
       <button class="nav-link" data-page="ranking">Live</button>
       <button class="nav-link" data-page="settings">Paramètres</button>
@@ -247,6 +248,64 @@
     <div class="studio-list" id="studio-list"></div>
   </section>
 
+  <!-- PLANNING -->
+  <section class="apage" id="page-planning">
+    <div class="toolbar" style="justify-content:space-between;flex-wrap:wrap">
+      <div class="h1">Planning des compétitions</div>
+      <div class="toolbar" style="margin:0">
+        <button class="btn-sm ghost" type="button" id="pl-prev">‹</button>
+        <strong id="pl-period">—</strong>
+        <button class="btn-sm ghost" type="button" id="pl-next">›</button>
+        <button class="btn-sm ghost" type="button" id="pl-publish">📣 Publier sur Discord</button>
+        <button class="btn-primary sm" type="button" id="pl-studio">🖼️ Visuel → Studio</button>
+      </div>
+    </div>
+    <p class="lead" id="pl-lead">Compétitions de la semaine, réponses des casters et visuel « PLANNING DES COMPÉTITIONS ». Publication automatique le lundi matin.</p>
+    <div class="studio-grid">
+      <div class="card">
+        <div class="card-title">Semaine</div>
+        <div id="pl-days"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Visuel <button class="btn-sm ghost" type="button" id="pl-refresh-preview">🔄</button></div>
+        <img id="pl-preview" alt="Visuel du planning" class="studio-preview"/>
+      </div>
+    </div>
+    <div class="studio-grid" style="margin-top:16px">
+      <form class="card" id="pl-form">
+        <div class="card-title" id="pl-form-title">Ajouter une compétition ou un event perso</div>
+        <div class="studio-fields">
+          <label>Jour<input class="fi" id="pl-date" type="date" required/></label>
+          <label>Horaire<input class="fi" id="pl-time" maxlength="20" placeholder="19h-22h"/></label>
+          <label class="wide">Nom<input class="fi" id="pl-name" maxlength="80" required placeholder="Trios Cash Cup Open, Showmatch K13…"/></label>
+          <label>Carte, ligne 1 <small>(auto si vide)</small><input class="fi" id="pl-line1" maxlength="40" placeholder="CASH CUP"/></label>
+          <label>Carte, ligne 2<input class="fi" id="pl-line2" maxlength="40" placeholder="TRIO OPEN"/></label>
+          <label>Image de la banque<select class="fi" id="pl-image-id"><option value="">Automatique</option></select></label>
+          <label>Ou nouvelle image <small>(PNG, JPEG, WebP)</small><input class="fi" id="pl-image" type="file" accept="image/png,image/jpeg,image/webp"/></label>
+        </div>
+        <div class="toolbar" style="margin:14px 0 0">
+          <button class="btn-primary sm" type="submit" id="pl-submit">Ajouter</button>
+          <button class="btn-sm ghost hidden" type="button" id="pl-cancel">Annuler</button>
+        </div>
+      </form>
+      <div class="card">
+        <div class="card-title">Import Fortnite Tracker</div>
+        <p class="lead" style="margin:0 0 8px">Sur la page Events de Fortnite Tracker (région EU) : Ctrl+A, Ctrl+C, puis colle ici. Les doublons sont ignorés.</p>
+        <textarea class="fi" id="pl-import-text" rows="6" placeholder="Colle la page ici…"></textarea>
+        <div class="toolbar" style="margin:10px 0 0"><button class="btn-sm ghost" type="button" id="pl-import">📥 Importer</button></div>
+      </div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <div class="card-title">Banque d'images des cartes</div>
+      <div class="toolbar" style="margin:0 0 10px;flex-wrap:wrap">
+        <input class="fi" id="pl-bank-label" maxlength="60" placeholder="Nom (ex. Skin Zuki)" style="flex:0 1 220px"/>
+        <input class="fi" id="pl-bank-file" type="file" accept="image/png,image/jpeg,image/webp" style="flex:0 1 260px"/>
+        <button class="btn-sm ghost" type="button" id="pl-bank-add">+ Ajouter</button>
+      </div>
+      <div class="pl-bank" id="pl-bank"></div>
+    </div>
+  </section>
+
   <!-- CODES -->
   <section class="apage" id="page-codes">
     <div class="h1">Codes promo</div>
@@ -323,5 +382,6 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="/js/admin.js"></script>
 <script src="/js/admin-studio.js"></script>
+<script src="/js/admin-planning.js"></script>
 </body>
 </html>

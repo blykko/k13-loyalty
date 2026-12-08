@@ -27,6 +27,8 @@ et le dossier `data/` du VPS (ignorés par git). Vérifier `git diff` avant chaq
 | `backend/services/shop/` | boutique Odoo → Stripe Checkout : catalogue, livraison, client Stripe, signature des webhooks |
 | `backend/services/jerseys/` | module « Commandes maillots » (voir ci-dessous) |
 | `backend/services/studio/` | module « Studio de publication » (voir ci-dessous) |
+| `backend/services/planning/` | module « Planning hebdo des compétitions et des casts » (voir ci-dessous) |
+| `backend/services/brand.js` | charte K13 2027 (couleurs, polices) commune aux visuels générés |
 | `backend/services/google/` | authentification par compte de service et client Google Sheets |
 | `frontend/public/` | site membre et page admin |
 | `test/` | tests automatiques (mocks Stripe, Google, Discord ; base en mémoire) |
@@ -106,3 +108,30 @@ gratuite et fiable des classements Fortnite n'est disponible sans clé.
    avec l'erreur affichée.
 
 Sans `STUDIO_CHANNEL_ID`, le module est désactivé (une ligne dans les logs au démarrage).
+
+## Module « Planning hebdo des compétitions et des casts »
+
+Gratuit. Fortnite Tracker bloque les robots, donc les compétitions arrivent par **copier-coller** :
+sur la page Events (région EU), Ctrl+A puis Ctrl+C, et on colle dans `/planning import` (ou un fichier .txt
+joint) ou dans l'admin, onglet **Planning**. Les noms, jours et horaires sont reconnus en anglais comme en
+français, les autres régions et les doublons sont ignorés. À chaque nouvelle saison, un import suffit.
+
+- **Chaque lundi matin** (`PLANNING_POST_HOUR`, 9 h par défaut), le bot poste la semaine dans le salon des
+  casters : une ligne par compétition, avec les menus **✅ Je caste…** et **❌ Pas dispo…**. Le message se met
+  à jour avec les noms à chaque réponse ou modification.
+- **Ajustements (staff)** : `/planning ajouter | modifier | retirer | dayoff | publier | visuel | voir`, ou l'admin.
+  Les **events perso** ont leur propre texte, horaire et image.
+- **Visuel « PLANNING DES COMPÉTITIONS »** (1600×900, charte 2027) : une colonne par jour, une carte par
+  compétition (deux cartes empilées si besoin), « DAY OFF » sinon. Les images des cartes viennent de la
+  **banque d'images** gérée dans l'admin (ou de l'image propre à l'event).
+- **Validation** : « Visuel → Studio » crée un post du Studio (visuel + texte avec le programme), validé puis
+  publié comme les autres (Discord, lien X, Instagram).
+
+### Mise en place
+
+1. Inviter le bot sur le serveur des casters (Discord Developer Portal → OAuth2 → URL Generator :
+   `bot` + `applications.commands`) et lui donner l'accès au salon.
+2. **`.env` du VPS** : `PLANNING_CHANNEL_ID`, `PLANNING_GUILD_ID` (si autre serveur), `PLANNING_CASTER_ROLE_IDS`
+   et au besoin `PLANNING_STAFF_ROLE_IDS`, puis redémarrer.
+
+Sans `PLANNING_CHANNEL_ID`, le module est désactivé (une ligne dans les logs au démarrage).

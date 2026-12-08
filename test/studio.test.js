@@ -16,7 +16,7 @@ const { imageExt, createStudioFiles } = require('../backend/services/studio/file
 const { xIntentUrl, createInstagramPublisher } = require('../backend/services/studio/publishers');
 const { renderPoster } = require('../backend/services/studio/poster');
 
-const KNOWN_VARS = new Set(['cup', 'joueur', 'joueurs', 'top', 'heure', 'gain', 'qual', 'game', 'next', 'classement']);
+const KNOWN_VARS = new Set(['cup', 'joueur', 'joueurs', 'top', 'heure', 'gain', 'qual', 'game', 'next', 'classement', 'periode', 'programme']);
 const KNOWN_TAGS = new Set([...Object.keys(CUPS), 'solo', 'duo', 'trio', 'squad']);
 // Tirage reproductible
 const seeded = (seed = 1) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
