@@ -291,8 +291,9 @@
       </form>
       <div class="card">
         <div class="card-title">Import Fortnite Tracker</div>
-        <p class="lead" style="margin:0 0 8px">Sur la page Events de Fortnite Tracker (région EU) : Ctrl+A, Ctrl+C, puis colle ici. Les doublons sont ignorés.</p>
-        <textarea class="fi" id="pl-import-text" rows="6" placeholder="Colle la page ici…"></textarea>
+        <p class="lead" style="margin:0 0 8px">Sur le calendrier Fortnite Tracker (région EU), clique sur <strong>Download iCal</strong> puis choisis le fichier .ics ici. Semaine en cours et 8 suivantes ; les doublons sont ignorés.</p>
+        <input class="fi" id="pl-import-file" type="file" accept=".ics,text/calendar,.txt"/>
+        <textarea class="fi" id="pl-import-text" rows="3" style="margin-top:8px" placeholder="…ou colle la page Events (Ctrl+A, Ctrl+C)"></textarea>
         <div class="toolbar" style="margin:10px 0 0"><button class="btn-sm ghost" type="button" id="pl-import">📥 Importer</button></div>
       </div>
     </div>

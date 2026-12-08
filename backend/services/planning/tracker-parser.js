@@ -113,7 +113,7 @@ function describe(name) {
   const format = take(FORMAT_WORDS);
   const mode = take(MODE_WORDS);
   const phase = take(PHASE_WORDS);
-  const base = clean(rest.replace(/\b(fortnite|eu|europe)\b/gi, ' ').replace(/\bperformance( evaluation)?\b/gi, 'Perf')).toUpperCase();
+  const base = clean(rest.replace(/[,;:]/g, ' ').replace(/\bevent \d+\b/gi, ' ').replace(/\b(fortnite|eu|europe)\b/gi, ' ').replace(/\bperformance( evaluation)?\b/gi, 'Perf')).toUpperCase();
   return { line1: (base || String(name).toUpperCase()).slice(0, 40), line2: [...format, ...mode, ...new Set(phase)].join(' ').slice(0, 40) };
 }
 

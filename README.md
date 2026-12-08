@@ -111,9 +111,12 @@ Sans `STUDIO_CHANNEL_ID`, le module est désactivé (une ligne dans les logs au 
 
 ## Module « Planning hebdo des compétitions et des casts »
 
-Gratuit. Fortnite Tracker bloque les robots, donc les compétitions arrivent par **copier-coller** :
-sur la page Events (région EU), Ctrl+A puis Ctrl+C, et on colle dans `/planning import` (ou un fichier .txt
-joint) ou dans l'admin, onglet **Planning**. Les noms, jours et horaires sont reconnus en anglais comme en
+Gratuit. Les compétitions viennent du **calendrier iCal** de Fortnite Tracker : sur le calendrier (région EU),
+**Download iCal**, puis on importe le fichier .ics dans l'admin (onglet **Planning**) ou avec
+`/planning import fichier:` (semaine en cours et 8 suivantes, heures converties en heure de Paris, régions hors
+Europe écartées). Avec `PLANNING_ICS_URL`, le serveur tente aussi l'import tout seul chaque lundi ; Fortnite
+Tracker protège ce lien (Cloudflare), donc s'il refuse, on garde l'import du fichier. Le copier-coller de la
+page Events reste accepté. Les noms, jours et horaires sont reconnus en anglais comme en
 français, les autres régions et les doublons sont ignorés. À chaque nouvelle saison, un import suffit.
 
 - **Chaque lundi matin** (`PLANNING_POST_HOUR`, 9 h par défaut), le bot poste la semaine dans le salon des

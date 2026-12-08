@@ -72,7 +72,7 @@ test('cartes : nom de la cup puis format / mode / phase', () => {
 });
 
 // ── Service avec base en mémoire, faux Discord, faux fichiers, faux Studio ────
-async function fixture({ now = NOW } = {}) {
+async function fixture({ now = NOW, ...extra } = {}) {
   const SQL = await initSqlJs();
   const db = new SQL.Database();
   db.exec(SCHEMA);
@@ -92,6 +92,7 @@ async function fixture({ now = NOW } = {}) {
     notifier: { send: async w => { calls.sent.push(w.start); return { channelId: 'c1', messageId: 'm1' }; }, refresh: async w => calls.refreshed.push(w.start) },
     studio: () => (studioOn ? studioService : null),
     now: () => now,
+    ...extra,
   });
   return { service, calls, studioOff: () => { studioOn = false; } };
 }
@@ -208,4 +209,61 @@ test('visuel : PNG 1600×900, jours vides en DAY OFF, images manquantes sans pla
   const png = await renderPlanning({ period: '7 DÉC – 13 DÉC', days }, { readImage: async () => Buffer.from('pas une image') });
   assert.equal(png.readUInt32BE(16), 1600);
   assert.equal(png.readUInt32BE(20), 900);
+});
+
+// ── Calendrier iCal (bouton « Download iCal » de Fortnite Tracker) ─────────────
+const { parseIcs, isIcs } = require('../backend/services/planning/ical-parser');
+const ICS = [
+  'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Fortnite Tracker//EN',
+  'BEGIN:VEVENT', 'UID:1', 'SUMMARY:Trios Cash Cup Open', 'DTSTART:20261207T180000Z', 'DTEND:20261207T210000Z', 'END:VEVENT',
+  // Ligne repliée + caractères échappés
+  'BEGIN:VEVENT', 'UID:2', 'SUMMARY:Fortnite Performance Evaluation\\, Event 1 ', ' Round 1', 'DTSTART;TZID=Europe/Paris:20261210T190000', 'END:VEVENT',
+  // Heure de New York → Paris (+6 h en décembre)
+  'BEGIN:VEVENT', 'UID:3', 'SUMMARY:Solo Ranked Cup Zero Build', 'DTSTART;TZID=America/New_York:20261212T130000', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:4', 'SUMMARY:Duo Cash Cup NA East', 'DTSTART:20261212T230000Z', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:5', 'SUMMARY:Ancienne cup', 'DTSTART:20261101T180000Z', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:6', 'SUMMARY:Cup annulée', 'STATUS:CANCELLED', 'DTSTART:20261209T180000Z', 'END:VEVENT',
+  // Passage à l'heure d'été : 29 mars 2026, 18 h UTC = 20 h à Paris
+  'BEGIN:VEVENT', 'UID:7', 'SUMMARY:Cup été', 'DTSTART:20260329T180000Z', 'END:VEVENT',
+  'END:VCALENDAR',
+].join('\r\n');
+
+test('iCal : fuseaux, lignes repliées, régions hors EU et annulations écartées', () => {
+  assert.ok(isIcs(ICS));
+  const all = parseIcs(ICS);
+  assert.deepEqual(all.find(e => e.name === 'Trios Cash Cup Open'), { name: 'Trios Cash Cup Open', date: '2026-12-07', start: '19:00', end: '22:00' });
+  assert.equal(all.find(e => e.date === '2026-12-10').name, 'Fortnite Performance Evaluation, Event 1 Round 1');
+  assert.deepEqual(all.find(e => e.name.startsWith('Solo')), { name: 'Solo Ranked Cup Zero Build', date: '2026-12-12', start: '19:00', end: null });
+  assert.equal(all.find(e => e.name === 'Cup été').start, '20:00');
+  assert.ok(!all.some(e => /NA East|annulée/.test(e.name)));
+  assert.deepEqual(parseIcs(ICS, { from: '2026-12-07', to: '2026-12-13' }).map(e => e.date), ['2026-12-07', '2026-12-10', '2026-12-12']);
+});
+
+test('service : import du fichier .ics (semaine en cours et suivantes), lien Fortnite Tracker bloqué → message clair', async () => {
+  const { service } = await fixture();
+  const r = await service.importText(ICS, { by: 'Mao' });
+  assert.deepEqual(r, { found: 3, added: 3, skipped: 0, weeks: [MONDAY] }, 'les cups passées sont ignorées');
+  const perf = service.week().days[3].events[0];
+  assert.deepEqual([perf.line1, perf.line2], ['PERF', 'OPEN']);
+  await assert.rejects(service.importText('https://fortnitetracker.com/events.ics?region=EU&platform=PC'), /Download iCal/);
+
+  let asked = null;
+  const ok = await fixture({ fetchCalendar: async url => { asked = url; return ICS; } });
+  assert.equal((await ok.service.importText('https://fortnitetracker.com/events.ics?region=EU&platform=PC')).added, 3);
+  assert.match(asked, /region=EU/);
+  const blocked = await fixture({ fetchCalendar: async () => '<!DOCTYPE html><title>Just a moment...</title>' });
+  await assert.rejects(blocked.service.importText('https://fortnitetracker.com/events.ics'), /Download iCal/);
+  await assert.rejects(ok.service.importText('https://exemple.com/cal.ics'), PlanningError, 'autre site : traité comme du texte, rien reconnu');
+});
+
+test('service : import iCal automatique le lundi avant la publication, sans bloquer si refusé', async () => {
+  const monday = new Date('2026-12-07T09:30:00Z');
+  const { service, calls } = await fixture({ now: monday, calendarUrl: 'https://fortnitetracker.com/events.ics?region=EU', fetchCalendar: async () => ICS });
+  await service.tick({ hour: 9 });
+  assert.equal(service.week().days[0].events.length, 1);
+  assert.deepEqual(calls.sent, [MONDAY]);
+  const refused = await fixture({ now: monday, calendarUrl: 'https://fortnitetracker.com/events.ics', fetchCalendar: async () => { throw new Error('HTTP 403'); } });
+  const warn = console.warn; console.warn = () => {};
+  try { await refused.service.tick({ hour: 9 }); } finally { console.warn = warn; }
+  assert.deepEqual(refused.calls.sent, [MONDAY], 'publié quand même');
 });

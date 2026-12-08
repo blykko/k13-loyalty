@@ -61,8 +61,8 @@ const eventOptions = (sub, required) => sub
   .addStringOption(o => o.setName('ligne2').setDescription('Texte de la carte, ligne 2 (ex. TRIO OPEN)').setMaxLength(40))
   .addAttachmentOption(o => o.setName('image').setDescription('Image de la carte (PNG, JPEG, WebP)'));
 const COMMAND = new SlashCommandBuilder().setName('planning').setDescription('Planning hebdo des compétitions et des casts (staff)')
-  .addSubcommand(s => s.setName('import').setDescription('Colle la page Events de Fortnite Tracker (ou joins un .txt)')
-    .addAttachmentOption(o => o.setName('fichier').setDescription('Fichier .txt avec le copier-coller (sinon une fenêtre s\'ouvre)')))
+  .addSubcommand(s => s.setName('import').setDescription('Joins le .ics de Fortnite Tracker (Download iCal), ou colle la page Events')
+    .addAttachmentOption(o => o.setName('fichier').setDescription('Fichier .ics (Download iCal) ou .txt du copier-coller (sinon une fenêtre s\'ouvre)')))
   .addSubcommand(s => eventOptions(s.setName('ajouter').setDescription('Ajoute une compétition ou un event perso'), true))
   .addSubcommand(s => eventOptions(s.setName('modifier').setDescription('Modifie une compétition (numéro affiché #12)')
     .addIntegerOption(o => o.setName('numero').setDescription('Numéro de la compétition').setRequired(true)), false))

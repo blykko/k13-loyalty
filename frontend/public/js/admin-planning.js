@@ -109,12 +109,20 @@ el('pl-next').addEventListener('click', () => { planning.start = plShift(plannin
 el('pl-refresh-preview').addEventListener('click', refreshPlanningPreview);
 
 el('pl-import').addEventListener('click', async () => {
+  // Fichier .ics (bouton « Download iCal » de Fortnite Tracker) prioritaire sur le texte collé
+  const file = el('pl-import-file').files[0];
   const text = el('pl-import-text').value;
-  if (!text.trim()) return toast('Colle d\'abord la page Fortnite Tracker.', 'error');
-  const r = await api('POST', '/api/admin/planning/import', { text });
+  if (!file && !text.trim()) return toast('Choisis le fichier .ics de Fortnite Tracker (ou colle la page Events).', 'error');
+  let r;
+  if (file) {
+    const fd = new FormData();
+    fd.append('file', file);
+    r = await fetch('/api/admin/planning/import', { method: 'POST', body: fd, credentials: 'same-origin' }).then(x => x.json()).catch(() => ({ ok: false, message: 'Erreur réseau.' }));
+  } else r = await api('POST', '/api/admin/planning/import', { text });
   if (!r.ok) return toast(r.message, 'error');
   toast(`${r.report.added} compétition(s) ajoutée(s), ${r.report.skipped} déjà présente(s).`, 'success');
   el('pl-import-text').value = '';
+  el('pl-import-file').value = '';
   loadPlanning();
 });
 el('pl-publish').addEventListener('click', async () => {

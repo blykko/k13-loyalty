@@ -395,7 +395,10 @@ router.get('/planning/preview', async (req, res) => {
   try { res.set('Content-Type', 'image/png').set('Cache-Control', 'no-store').send(await s.preview(req.query.start || undefined)); }
   catch (e) { res.status(400).json({ ok: false, message: e.message }); }
 });
-router.post('/planning/import', planningRoute(async (s, req) => ({ report: await s.importText(String(req.body.text || '').slice(0, 200_000), { by: 'Admin (site)' }) })));
+// Fichier .ics en multipart (plus lourd que la limite JSON de 100 ko), ou texte collé
+router.post('/planning/import', studioUpload.single('file'), planningRoute(async (s, req) => ({
+  report: await s.importText(req.file ? req.file.buffer.toString('utf8') : String(req.body.text || '').slice(0, 200_000), { by: 'Admin (site)' }),
+})));
 router.post('/planning/events', studioUpload.single('image'), planningRoute(async (s, req) => {
   const { input, image } = eventBody(req);
   return { event: await s.addEvent(input, { by: 'Admin (site)', image }) };

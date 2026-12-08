@@ -9,6 +9,8 @@
  *   PLANNING_CASTER_ROLE_IDS   rôles qui peuvent répondre « Je caste » (vide = tout le monde dans le salon)
  *   PLANNING_STAFF_ROLE_IDS    rôles qui gèrent le planning (défaut : rôles du Studio + rôle admin)
  *   PLANNING_POST_HOUR         heure de publication du lundi, heure de Paris (défaut : 9)
+ *   PLANNING_ICS_URL           lien iCal Fortnite Tracker, importé chaque lundi avant la publication (optionnel :
+ *                              le site peut refuser le serveur ; sinon on importe le fichier .ics à la main)
  */
 const path = require('path');
 const fetch = require('node-fetch');
@@ -31,6 +33,7 @@ const config = () => ({
   staffRoleIds: [...(process.env.PLANNING_STAFF_ROLE_IDS ? list(process.env.PLANNING_STAFF_ROLE_IDS) : require('../studio').config().roleIds),
     process.env.DISCORD_ADMIN_ROLE_ID].filter(Boolean),
   postHour: Math.min(23, Math.max(0, parseInt(process.env.PLANNING_POST_HOUR, 10) || 9)),
+  icsUrl: process.env.PLANNING_ICS_URL || '',
 });
 const isEnabled = () => !!config().channelId;
 const siteUrl = () => require('../notify').siteUrl();
@@ -43,6 +46,14 @@ async function fetchFile(url) {
   return res.buffer();
 }
 
+// Calendrier iCal Fortnite Tracker (seul hôte autorisé), 2 Mo au plus
+async function fetchCalendar(url) {
+  if (!/^https:\/\/(www\.)?fortnitetracker\.com\//i.test(url)) throw new Error('lien Fortnite Tracker attendu');
+  const res = await fetch(url, { size: 2 * 1024 * 1024, timeout: 20000, headers: { 'User-Agent': 'K13-Loyalty (planning)', Accept: 'text/calendar' } });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.text();
+}
+
 function build() {
   const c = config();
   const files = createStudioFiles({ root: UPLOADS, publicUrl: siteUrl, folder: 'planning' });
@@ -53,6 +64,8 @@ function build() {
     render: renderPlanning,
     notifier,
     studio: () => require('../studio').get()?.service || null,
+    fetchCalendar,
+    calendarUrl: c.icsUrl,
   });
   const discord = createDiscordPlanning({
     service,

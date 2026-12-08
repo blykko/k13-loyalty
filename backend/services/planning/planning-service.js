@@ -8,13 +8,18 @@
  */
 const W = require('./week');
 const { parseTrackerText, describe } = require('./tracker-parser');
+const { parseIcs, isIcs } = require('./ical-parser');
+
+// Lien du calendrier iCal de Fortnite Tracker (seul site autorisé pour un téléchargement côté serveur)
+const ICS_URL = /^https:\/\/(www\.)?fortnitetracker\.com\/\S*\.ics(\?\S*)?$/i;
+const BLOCKED = 'Fortnite Tracker bloque les téléchargements automatiques. Sur la page Events, clique sur « Download iCal », puis importe le fichier .ics (admin : bouton Fichier ; Discord : /planning import fichier:).';
 
 class PlanningError extends Error {}
 
 const str = (v, max) => String(v ?? '').trim().slice(0, max);
 const up = (v, max) => str(v, max).toUpperCase();
 
-function createPlanningService({ store, files, render, notifier = null, studio = () => null, now = () => new Date() }) {
+function createPlanningService({ store, files, render, notifier = null, studio = () => null, fetchCalendar = null, calendarUrl = '', now = () => new Date() }) {
   const today = () => require('../time').parisDate(now());
   const getEvent = id => store.event(id) || (() => { throw new PlanningError('Compétition introuvable.'); })();
 
@@ -87,9 +92,18 @@ function createPlanningService({ store, files, render, notifier = null, studio =
     week,
 
     // Copier-coller de Fortnite Tracker → compétitions ajoutées (les doublons sont ignorés)
+    // Import : fichier iCal (.ics), lien iCal Fortnite Tracker, ou copier-coller de la page Events
     async importText(text, { by } = {}) {
-      const found = parseTrackerText(text, { now: now() });
-      if (!found.length) throw new PlanningError('Aucune compétition reconnue : copie toute la page Events de Fortnite Tracker (Ctrl+A, Ctrl+C).');
+      let source = String(text || '').trim();
+      if (ICS_URL.test(source)) {
+        if (!fetchCalendar) throw new PlanningError(BLOCKED);
+        try { source = await fetchCalendar(source); } catch { throw new PlanningError(BLOCKED); }
+        if (!isIcs(source)) throw new PlanningError(BLOCKED);
+      }
+      // iCal : de la semaine en cours à 8 semaines plus tard (pas tout l'historique de la saison)
+      const monday = W.weekStart(today());
+      const found = isIcs(source) ? parseIcs(source, { from: monday, to: W.addDays(monday, 7 * 8 - 1) }) : parseTrackerText(source, { now: now() });
+      if (!found.length) throw new PlanningError(isIcs(source) ? 'Aucune compétition EU à venir dans ce calendrier.' : 'Aucune compétition reconnue : importe le fichier .ics (« Download iCal » sur Fortnite Tracker) ou copie toute la page Events (Ctrl+A, Ctrl+C).');
       let added = 0;
       for (const e of found) {
         if (store.findEvent(e)) continue;
@@ -168,6 +182,8 @@ function createPlanningService({ store, files, render, notifier = null, studio =
       if (W.weekday(d) !== 0 || h < hour) return null;
       const start = W.weekStart(d);
       if (store.week(start)?.message_id) return null;
+      // Lien iCal configuré : import automatique avant la publication (ignoré si Fortnite Tracker refuse)
+      if (calendarUrl) await this.importText(calendarUrl, { by: 'Import automatique' }).catch(e => console.warn('[Planning] import iCal automatique :', e.message.slice(0, 60)));
       return this.post(start);
     },
 
