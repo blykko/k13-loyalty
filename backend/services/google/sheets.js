@@ -29,6 +29,7 @@ function createSheetsClient({ spreadsheetId, accessToken, http = fetch }) {
     batchUpdate: requests => call('POST', ':batchUpdate', { requests }),
     getValues: async r => (await call('GET', `/values/${range(r)}`)).values || [],
     setValues: (r, values) => call('PUT', `/values/${range(r)}?valueInputOption=USER_ENTERED`, { values }),
+    clear: r => call('POST', `/values/${range(r)}:clear`, {}),
     append: (r, values) => call('POST', `/values/${range(r)}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`, { values }),
   };
 }

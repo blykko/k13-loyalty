@@ -470,6 +470,14 @@ router.get('/sponsors/reports/:id/:type(pdf|html)', (req, res) => {
   sendPrivate(s, res, name);
 });
 
+// ── Comptabilité : justificatifs privés (lien depuis le Google Sheet) ─────────────
+router.get('/compta/receipts/:name', async (req, res) => {
+  const s = require('../services/compta').get()?.service;
+  if (!s) return res.status(404).end();
+  try { const buf = await s.readReceipt(req.params.name); res.type(s.contentType(req.params.name)).send(buf); }
+  catch { res.status(404).end(); }
+});
+
 // ── Resets ─────────────────────────────────────────────────────────────────────
 // Remet à zéro les compteurs d'activité (les compteurs SE repartent du cumul actuel)
 function resetActivity(userId = null) {

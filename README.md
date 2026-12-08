@@ -182,3 +182,30 @@ s'il en a le droit).
    **Envoyer des messages**.
 2. **`.env` du VPS** : `CONTRACTS_CHANNEL_ID`, et au besoin `CONTRACTS_ALERT_CHANNEL_ID` et `CONTRACTS_ROLE_IDS`,
    puis redémarrer. Le bot lit l'historique du salon au démarrage.
+
+## Module « Comptabilité »
+
+Gratuit. Un registre local (source de vérité) recopié dans le Google Sheet **« Compta K13 »** :
+onglets **Recettes**, **Dépenses**, **Virements**, **Synthèse mensuelle**, **Bilan annuel** (AG / FDVA) et
+**Graphiques** (recettes / dépenses par mois, solde cumulé, dépenses par catégorie).
+
+- **Stripe** (toutes les heures) : chaque paiement en recette **nette des frais** (brut et frais gardés),
+  classé « Maillots » si c'est une commande de maillots, « Boutique » sinon ; remboursements en négatif ;
+  frais Stripe isolés en dépense « Frais bancaires ». Les **virements Stripe → banque** vont dans l'onglet
+  Virements et ne comptent ni en recette ni en dépense (pas de double comptage).
+- **`/depense montant categorie description justificatif date`** : catégories matériel, déplacements,
+  salaires et défraiements joueurs, maillots, événements, abonnements et outils, frais bancaires, autre.
+  Le justificatif (PDF ou photo) est gardé en privé sur le VPS (`data/compta`) ; le Sheet contient un lien
+  vers l'admin du site (connexion admin obligatoire). Pas de Google Drive : un compte de service n'y a pas
+  d'espace de stockage.
+- **`/recette`** : sponsors, subventions, dons, cotisations, autre. **`/compta`** : chiffres du mois
+  (ou `mois:AAAA-MM`), `annuler:N°` pour supprimer une saisie manuelle.
+- **Récap mensuel** le 1er (`COMPTA_RECAP_HOUR`) dans le salon staff : solde, recettes, dépenses par
+  catégorie, solde cumulé, camembert des dépenses et barres sur 6 mois.
+
+### Mise en place
+
+1. Créer un Google Sheet vide « Compta K13 » et le partager en **Éditeur** avec l'e-mail du compte de service
+   (le même que pour les maillots). Son ID est dans l'URL : `docs.google.com/spreadsheets/d/<ID>/edit`.
+2. **`.env` du VPS** : `COMPTA_CHANNEL_ID`, `COMPTA_SHEET_ID`, au besoin `COMPTA_STRIPE_SINCE`, puis redémarrer.
+   Les onglets et graphiques se créent tout seuls.

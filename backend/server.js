@@ -138,6 +138,9 @@ initDb().then(() => {
   // Rappels de fin de contrat (J-60, J-30, J-7, J-0)
   require('./services/contracts').logStatus();
   require('./services/contracts').startScheduler();
+  // Comptabilité : synchro Stripe, récap mensuel
+  require('./services/compta').logStatus();
+  require('./services/compta').startScheduler();
   setTimeout(() => jerseys.get()?.retryUnfinished().catch(e => console.warn('[Maillots] relance :', e.message)), 30_000);
 
   const server = app.listen(PORT, () => {
