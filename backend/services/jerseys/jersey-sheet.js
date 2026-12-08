@@ -46,8 +46,9 @@ function orderRows(order, discordLabel = '', sep = ',') {
 // ── Onglet Stats ───────────────────────────────────────────────────────────────
 const src = `${ORDERS}!A2:${LAST_COL}`;
 const notRefunded = `${COL.Statut} != '${REFUNDED}'`;
-// Les virgules à l'intérieur de la requête (entre guillemets) restent des virgules dans toutes les langues
-const q = (select, label) => `=QUERY(${src}¦ "select ${select} where A is not null and ${notRefunded} ${label}"¦ 0)`;
+// Les virgules à l'intérieur de la requête (entre guillemets) restent des virgules dans toutes les langues.
+// IFERROR : tant qu'il n'y a aucune commande, QUERY ne sait pas que N et O sont numériques (sum en erreur)
+const q = (select, label) => `=IFERROR(QUERY(${src}¦ "select ${select} where A is not null and ${notRefunded} ${label}"¦ 0)¦ "")`;
 const C = COL;
 const STATS_CELLS = [
   ['A1', [['Ventes par jour']]],
@@ -62,7 +63,8 @@ const STATS_CELLS = [
   ['L2', [
     ['Maillots vendus', `=SUMIF(${ORDERS}!${C.Statut}2:${C.Statut}¦ "<>${REFUNDED}"¦ ${ORDERS}!${C['Quantité']}2:${C['Quantité']})`],
     ["Chiffre d'affaires (€)", `=SUMIF(${ORDERS}!${C.Statut}2:${C.Statut}¦ "<>${REFUNDED}"¦ ${ORDERS}!${C['Montant (€)']}2:${C['Montant (€)']})`],
-    ['Commandes', `=IFERROR(COUNTUNIQUE(FILTER(${ORDERS}!B2:B¦ ${ORDERS}!B2:B<>""¦ ${ORDERS}!${C.Statut}2:${C.Statut}<>"${REFUNDED}"))¦ 0)`],
+    // ROWS(UNIQUE()) plutôt que COUNTUNIQUE, qui compte 1 pour le #N/A d'un FILTER vide
+    ['Commandes', `=IFERROR(ROWS(UNIQUE(FILTER(${ORDERS}!B2:B¦ ${ORDERS}!B2:B<>""¦ ${ORDERS}!${C.Statut}2:${C.Statut}<>"${REFUNDED}")))¦ 0)`],
   ]],
 ];
 // Cellules de Stats avec le séparateur de la langue du classeur

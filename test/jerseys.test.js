@@ -201,7 +201,7 @@ test('sheet : onglets, formules et graphiques créés une seule fois, lignes ajo
   assert.deepEqual(sheets.state.tabs.map(t => t.title), ['Feuille 1', 'Commandes', 'Stats']);
   assert.equal(sheets.state.requests.filter(r => r.addChart).length, 4);
   assert.equal(sheets.state.values['Commandes!A1:R1'][0][17], 'ID Stripe');
-  assert.match(sheets.state.values['Stats!A2'][0][0], /^=QUERY\(Commandes!A2:R, "select toDate\(A\), sum\(N\), sum\(O\) where A is not null and P != 'Remboursée'/);
+  assert.match(sheets.state.values['Stats!A2'][0][0], /^=IFERROR\(QUERY\(Commandes!A2:R, "select toDate\(A\), sum\(N\), sum\(O\) where A is not null and P != 'Remboursée'/);
   assert.equal(sheets.state.appended.length, 2);
 
   const rows = await sheet.setStatus('cs_test_123', 'refunded');
@@ -220,7 +220,7 @@ test('sheet : classeur en français → « ; » entre les arguments, Stats réé
   await createJerseySheet({ sheets }).appendOrder(parseOrder(stripeSession(), [lineItem()]), 'Blykko');
   assert.equal(sheets.state.requests.filter(r => r.addChart).length, 0, 'graphiques existants conservés');
   assert.equal(sheets.state.values['Stats!L2'][0][1], '=SUMIF(Commandes!P2:P; "<>Remboursée"; Commandes!N2:N)');
-  assert.match(sheets.state.values['Stats!A2'][0][0], /^=QUERY\(Commandes!A2:R; "select toDate\(A\), sum\(N\)/, 'virgules gardées dans la requête');
+  assert.match(sheets.state.values['Stats!A2'][0][0], /^=IFERROR\(QUERY\(Commandes!A2:R; "select toDate\(A\), sum\(N\)/, 'virgules gardées dans la requête');
   assert.equal(sheets.state.values['Stats!D2'][1][0], '=SCAN(0; C3:C; LAMBDA(acc; x; IF(x=""; ; acc + x)))');
   assert.equal(sheets.state.appended[0][0], '=DATE(2026;1;1)+TIME(1;0;0)');
 });
