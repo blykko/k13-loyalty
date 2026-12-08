@@ -54,7 +54,11 @@ jobs:
             fi
             echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
             docker compose pull k13-loyalty || true
-            docker compose up -d --build --no-deps k13-loyalty
+            # Image construite avec « docker build » : avec Docker installé en snap, « compose up --build »
+            # échoue en écrivant son fichier de métadonnées dans /tmp et le conteneur n'est jamais recréé.
+            # Le nom est celui que compose attend pour « build: . » : <dossier>-<service>.
+            docker build -t "$(basename "$PWD")-k13-loyalty:latest" .
+            docker compose up -d --no-build --no-deps k13-loyalty
             # Redémarrage automatique si le conteneur s'arrête (crash, reboot du VPS)
             docker update --restart unless-stopped $(docker compose ps -q k13-loyalty) || true
             docker image prune -f
