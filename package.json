@@ -1,7 +1,7 @@
 {
   "name": "k13-loyalty",
   "version": "2.0.0",
-  "description": "K13 Esport \u2014 Programme de fid\u00e9lit\u00e9",
+  "description": "K13 Esport — Programme de fidélité",
   "main": "backend/server.js",
   "scripts": {
     "start": "node backend/server.js",
@@ -9,6 +9,9 @@
     "test": "node --test test/*.test.js"
   },
   "dependencies": {
+    "@fontsource/cinzel": "^5.3.1",
+    "@fontsource/montserrat": "^5.3.1",
+    "@napi-rs/canvas": "^1.2.1",
     "bcryptjs": "^2.4.3",
     "cookie-parser": "^1.4.7",
     "discord.js": "^14.14.1",

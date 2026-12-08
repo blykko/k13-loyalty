@@ -313,6 +313,60 @@ router.post('/jerseys/:id/retry', async (req, res) => {
   } catch (e) { res.json({ ok: false, message: e.message }); }
 });
 
+// ── Studio de publication ─────────────────────────────────────────────────────
+const studio = require('../services/studio');
+const { CUPS, FORMATS, KINDS, HASHTAGS } = require('../services/studio/cups');
+const { MODIFIERS } = require('../services/studio/caption-engine');
+const { StudioError } = require('../services/studio/studio-service');
+const multer = require('multer');
+const studioUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024, files: 1 } });
+const studioService = res => studio.get()?.service || (res.json({ ok: false, message: 'Studio désactivé (STUDIO_CHANNEL_ID manquant dans le .env).' }), null);
+// Erreurs prévues (saisie, statut) affichées telles quelles ; les autres sont journalisées
+const studioError = (res, e) => {
+  if (!(e instanceof StudioError) && !e.user) console.error('[Studio]', e.message);
+  res.json({ ok: false, message: e instanceof StudioError || e.user ? e.message : `Erreur : ${e.message}` });
+};
+// Formulaire multipart : champ « data » en JSON + fichier « background » optionnel
+const studioBody = req => ({ data: req.body.data ? JSON.parse(req.body.data) : undefined, caption: req.body.caption, background: req.file?.buffer });
+const withLinks = p => ({ ...p, imageUrl: p.image ? `/uploads/${p.image}` : null, xUrl: p.status === 'refused' ? null : `/studio/x/${p.id}/${studio.sign(p.id)}` });
+
+router.get('/studio', (req, res) => {
+  const s = studio.get()?.service;
+  res.json({ ok: true, enabled: !!s, instagram: !!s?.instagramEnabled(), cups: CUPS, formats: FORMATS, kinds: KINDS, hashtags: HASHTAGS, modifiers: MODIFIERS,
+    posts: s ? s.list(req.query.status || undefined).map(withLinks) : [] });
+});
+router.post('/studio', studioUpload.single('background'), async (req, res) => {
+  const s = studioService(res); if (!s) return;
+  try { const { data, background } = studioBody(req); res.json({ ok: true, post: withLinks(await s.create(data, { by: 'Admin (site)', background })) }); }
+  catch (e) { studioError(res, e); }
+});
+// Aperçu en direct de l'affiche pendant la saisie (PNG, rien n'est enregistré)
+router.post('/studio/preview', async (req, res) => {
+  const s = studioService(res); if (!s) return;
+  try {
+    const png = await s.preview(req.body.data || {}, { postId: int(req.body.postId) });
+    res.set('Content-Type', 'image/png').set('Cache-Control', 'no-store').send(png);
+  } catch (e) { res.status(400).json({ ok: false, message: e.message }); }
+});
+router.post('/studio/:id', studioUpload.single('background'), async (req, res) => {
+  const s = studioService(res); if (!s) return;
+  try { res.json({ ok: true, post: withLinks(await s.update(int(req.params.id), studioBody(req), { by: 'Admin (site)' })) }); }
+  catch (e) { studioError(res, e); }
+});
+router.post('/studio/:id/:action(regen|choose|refuse|publish)', async (req, res) => {
+  const s = studioService(res); if (!s) return;
+  const id = int(req.params.id);
+  try {
+    const post = {
+      regen: () => s.regenerate(id, { modifier: MODIFIERS[req.body.modifier] ? req.body.modifier : null }),
+      choose: () => s.choose(id, int(req.body.index)),
+      refuse: () => s.refuse(id, { by: 'Admin (site)' }),
+      publish: () => s.publish(id, { by: 'Admin (site)', instagram: req.body.instagram !== false }),
+    }[req.params.action]();
+    res.json({ ok: true, post: withLinks(await post) });
+  } catch (e) { studioError(res, e); }
+});
+
 // ── Resets ─────────────────────────────────────────────────────────────────────
 // Remet à zéro les compteurs d'activité (les compteurs SE repartent du cumul actuel)
 function resetActivity(userId = null) {

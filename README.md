@@ -26,6 +26,7 @@ et le dossier `data/` du VPS (ignorés par git). Vérifier `git diff` avant chaq
 | `backend/services/` | logique métier : défis, fidélité, bot Discord, notifications… |
 | `backend/services/shop/` | boutique Odoo → Stripe Checkout : catalogue, livraison, client Stripe, signature des webhooks |
 | `backend/services/jerseys/` | module « Commandes maillots » (voir ci-dessous) |
+| `backend/services/studio/` | module « Studio de publication » (voir ci-dessous) |
 | `backend/services/google/` | authentification par compte de service et client Google Sheets |
 | `frontend/public/` | site membre et page admin |
 | `test/` | tests automatiques (mocks Stripe, Google, Discord ; base en mémoire) |
@@ -71,3 +72,37 @@ Ni la base, ni les logs, ni Discord ne les contiennent.
 4. Le rôle du bot doit être **au-dessus** du rôle K13 Ultra dans la liste des rôles du serveur.
 
 Sans `STRIPE_WEBHOOK_SECRET`, le module est désactivé (une ligne dans les logs au démarrage).
+
+## Module « Studio de publication »
+
+Prépare les posts réseaux de K13 (gameday, live, résultats, qualifs, cash, finale…) **sans aucun frais** :
+pas d'IA payante, pas d'API X payante.
+
+1. Un CM crée le post depuis Discord (`/studio type:… cup:… joueurs:…`) ou l'admin, onglet **Studio**
+   (aperçu de l'affiche en direct, image de fond facultative).
+2. Le serveur dessine l'**affiche** (PNG 1080×1350 aux couleurs K13) et tire **3 textes** dans une banque
+   de plus de 500 modèles écrits dans le ton du compte X K13 (voir `docs/studio-style-guide.md`).
+   Les modèles propres à la cup (FNCS, Cash Cup, Eval Cup, Brawl Stars…) et au format sont favorisés,
+   et ceux dont une info manque (heure, gain, classement…) sont écartés.
+3. Le message de validation part dans le salon staff : **Valider**, **Modifier** (texte),
+   **Autres textes**, choix de la variante, retouches **Plus court / Plus hype / Plus sobre**, **Refuser**.
+   Seuls les rôles marketing (`STUDIO_ROLE_IDS`) ou « Gérer le serveur » peuvent cliquer.
+4. Une fois validé :
+   - **X** : le bouton « Poster sur X » ouvre x.com avec le texte déjà rempli, sur le compte connecté ;
+     il reste à joindre l'affiche (bouton ⬇️ dans l'admin ou image du message Discord) ;
+   - **Instagram** : publication automatique si l'API Graph est configurée, sinon à la main.
+
+Les résultats sont saisis à la main (« Nom @pseudo #place », un joueur par ligne) : aucune source
+gratuite et fiable des classements Fortnite n'est disponible sans clé.
+
+### Mise en place
+
+1. **`.env` du VPS** : `STUDIO_CHANNEL_ID` (salon de validation), et au besoin `STUDIO_ROLE_IDS`,
+   puis redémarrer. La commande `/studio` est enregistrée au démarrage du bot.
+2. **Instagram (optionnel, gratuit)** : le compte Instagram doit être *professionnel* et relié à une page
+   Facebook. Sur developers.facebook.com, créer une app, ajouter *Instagram Graph API*, générer un jeton
+   longue durée avec `instagram_basic` et `instagram_content_publish`, puis remplir `INSTAGRAM_USER_ID`
+   et `INSTAGRAM_ACCESS_TOKEN`. Le jeton expire après 60 jours : en cas d'échec, le post reste « à valider »
+   avec l'erreur affichée.
+
+Sans `STUDIO_CHANNEL_ID`, le module est désactivé (une ligne dans les logs au démarrage).

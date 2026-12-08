@@ -43,8 +43,11 @@ async function register(client) {
   if (!guildId) return console.warn('[Bot Discord] DISCORD_GUILD_ID manquant : commandes slash non enregistrées');
   try {
     const guild = await client.guilds.fetch(guildId);
-    await guild.commands.set(COMMANDS);
-    console.log(`[Bot Discord] ${COMMANDS.length} commandes slash enregistrées`);
+    // /studio seulement si le module Studio est actif
+    const studio = require('./studio').get();
+    const commands = studio ? [...COMMANDS, studio.discord.command] : COMMANDS;
+    await guild.commands.set(commands);
+    console.log(`[Bot Discord] ${commands.length} commandes slash enregistrées`);
   } catch (e) {
     console.warn('[Bot Discord] Enregistrement des commandes impossible :', e.message,
       '→ réinvite le bot avec le scope "applications.commands"');
@@ -196,6 +199,9 @@ async function handleGift(i) {
 }
 
 async function handle(i) {
+  // Studio de publication : /studio, boutons, menus et formulaire « studio:… »
+  const studio = require('./studio').get();
+  if (studio && await studio.discord.handle(i)) return true;
   try {
     if (i.isButton() && i.customId.startsWith('gift:')) return await handleGift(i);
     if (i.isButton()) return await require('./discord-games').handleButton(i, userOf, notLinked);

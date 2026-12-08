@@ -285,6 +285,8 @@ function initDb() {
     // E-mail Discord vérifié du membre : sert uniquement à rattacher ses commandes.
     if (!hasCol('users', 'email')) db.run('ALTER TABLE users ADD COLUMN email TEXT');
     db.exec(require('../services/jerseys/order-store').SCHEMA);
+    // Studio de publication (services/studio) : posts X / Instagram à valider
+    db.exec(require('../services/studio/post-store').SCHEMA);
 
     // Admin
     if (!db.exec('SELECT id FROM admin WHERE id=1')[0]?.values.length)

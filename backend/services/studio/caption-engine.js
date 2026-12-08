@@ -1,0 +1,130 @@
+'use strict';
+/**
+ * Choix et remplissage des textes du Studio, sans IA (donc sans frais).
+ *  - ne garde que les textes de la bonne situation, compatibles avec la cup et le format ;
+ *  - écarte ceux dont une variable manque (ex. {gain} sans gain saisi) ;
+ *  - privilégie les textes propres à la cup (poids 3) sur les textes génériques ;
+ *  - ajoute le pied de post K13 (heure, Twitch, cast, hashtag 🩵).
+ * Modificateurs : court, hype, sobre.
+ */
+const { CUPS, FORMATS } = require('./cups');
+
+const TWITCH = 'https://Twitch.tv/k13esport';
+const X_LIMIT = 280;
+const MODIFIERS = { court: 'Plus court', hype: 'Plus hype', sobre: 'Plus sobre' };
+const EMOJI = /\p{Extended_Pictographic}(️|‍\p{Extended_Pictographic}|‍[♀♂]️?)*/gu;
+
+// Pseudo affiché : @handle si connu, sinon le nom
+const mention = p => (p.handle ? `@${String(p.handle).replace(/^@/, '')}` : p.name || '');
+function listOf(names) {
+  if (names.length <= 1) return names[0] || '';
+  return `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`;
+}
+const place = n => (n === undefined || n === null || n === '' ? '' : `#${String(n).replace(/^#/, '')}`);
+
+// Valeurs des variables {…} à partir des données du post
+function variables(post) {
+  const players = (post.players || []).filter(p => p && (p.name || p.handle));
+  const cupLabel = CUPS[post.cup]?.label || '';
+  const ranked = players.filter(p => p.place).sort((a, b) => Number(String(a.place).replace('#', '')) - Number(String(b.place).replace('#', '')));
+  return {
+    cup: post.cupName || [FORMATS[post.format], cupLabel].filter(Boolean).join(' '),
+    joueur: players[0] ? mention(players[0]) : '',
+    joueurs: listOf(players.map(mention)),
+    top: place(post.top) || place(ranked[0]?.place),
+    heure: post.time || '',
+    gain: post.gain || '',
+    qual: post.qual || '',
+    game: post.game ? String(post.game) : '',
+    next: post.next || '',
+    classement: ranked.map(p => `${place(p.place)} : ${mention(p)}`).join('\n'),
+  };
+}
+
+const placeholders = text => [...text.matchAll(/\{(\w+)\}/g)].map(m => m[1]);
+const fill = (text, vars) => text.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
+
+// Pied de post : infos pratiques avant la cup, hashtag partout
+function footer(post) {
+  const lines = [];
+  if (post.kind === 'gameday' || post.kind === 'final') {
+    if (post.time) lines.push(`⏰ • ${post.time}`);
+    if (post.stream !== false) lines.push(`📺 • ${TWITCH}`);
+    lines.push(post.cast ? `🎙️ • @${String(post.cast).replace(/^@/, '')}` : '🎙️ • Pas de cast');
+  }
+  const tag = post.hashtag === undefined ? '#K13WIN' : post.hashtag;
+  return [lines.join('\n'), tag ? `${tag} 🩵` : ''].filter(Boolean).join('\n\n');
+}
+
+// Majuscules sans toucher aux @pseudos ni aux liens
+const words = s => s.split(/(\s+)/);
+const isTag = w => /^(@|#|https?:)/.test(w);
+const shout = s => words(s).map(w => (isTag(w) ? w : w.toUpperCase())).join('');
+// Ligne écrite en majuscules (les @pseudos et #hashtags ne comptent pas)
+const isShouting = l => { const t = words(l).filter(w => !isTag(w)).join(''); return /[A-Z]/.test(t) && t === t.toUpperCase(); };
+const sentence = l => { let first = true; return words(l).map(w => { if (isTag(w) || !/\S/.test(w)) return w; const out = first ? w.charAt(0) + w.slice(1).toLowerCase() : w.toLowerCase(); first = false; return out; }).join(''); };
+
+function applyModifier(body, modifier) {
+  if (modifier === 'court') return body.split('\n')[0];
+  if (modifier === 'hype') {
+    const lines = shout(body).split('\n');
+    // Le « !! » va sur la phrase d'accroche (1re ligne), pas sur un classement
+    const m = lines[0].match(/^(.*?)(\s*(?:\p{Extended_Pictographic}|️|‍)*)$/u);
+    if (!/[!?]$/.test(m[1].trim())) lines[0] = `${m[1].replace(/[.…\s]+$/, '')} !!${m[2]}`;
+    return lines.join('\n');
+  }
+  if (modifier === 'sobre') {
+    return body.replace(EMOJI, '').split('\n')
+      .map(l => (isShouting(l) ? sentence(l) : l).replace(/!{2,}/g, '!').replace(/([A-Za-zÀ-ÿ])\1{3,}/g, '$1').replace(/\s+$/, ''))
+      .join('\n').trim();
+  }
+  return body;
+}
+
+// Longueur comptée comme X : un lien vaut 23 caractères
+const xLength = text => text.replace(/https?:\/\/\S+/g, 'x'.repeat(23)).length;
+
+function createCaptionEngine({ bank, random = Math.random }) {
+  function candidates(post) {
+    const vars = variables(post);
+    const keys = [post.cup, post.format, CUPS[post.cup]?.game === 'brawlstars' ? 'bs' : null].filter(Boolean);
+    return bank
+      .filter(e => e.kind === post.kind)
+      .filter(e => !e.tags || e.tags.some(t => keys.includes(t)))
+      .filter(e => placeholders(e.text).every(k => vars[k]))
+      .map(e => ({ ...e, weight: e.tags ? 3 : 1 }));
+  }
+
+  // Tirage pondéré sans remise
+  function pick(list, count) {
+    const pool = [...list], out = [];
+    while (pool.length && out.length < count) {
+      const total = pool.reduce((s, e) => s + e.weight, 0);
+      let r = random() * total, i = 0;
+      while ((r -= pool[i].weight) > 0 && i < pool.length - 1) i++;
+      out.push(pool.splice(i, 1)[0]);
+    }
+    return out;
+  }
+
+  function render(post, entry, modifier) {
+    const body = applyModifier(fill(entry.text, variables(post)), modifier);
+    const text = [body, footer(post)].filter(Boolean).join('\n\n');
+    return { id: entry.id, text, length: xLength(text), tooLong: xLength(text) > X_LIMIT };
+  }
+
+  return {
+    // Variantes : jamais deux fois le même texte tant qu'il en reste d'inédits (exclude = ids déjà vus)
+    variants(post, { count = 3, modifier = null, exclude = [] } = {}) {
+      const all = candidates(post);
+      const fresh = all.filter(e => !exclude.includes(e.id));
+      // D'abord les inédits, puis on complète avec des textes déjà vus s'il n'y en a plus assez
+      const chosen = pick(fresh, count);
+      if (chosen.length < count) chosen.push(...pick(all.filter(e => !chosen.includes(e)), count - chosen.length));
+      return chosen.map(e => render(post, e, modifier));
+    },
+    count: post => candidates(post).length,
+  };
+}
+
+module.exports = { createCaptionEngine, variables, footer, applyModifier, xLength, MODIFIERS, X_LIMIT };
