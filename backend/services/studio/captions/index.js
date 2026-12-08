@@ -11,6 +11,7 @@ const SOURCES = [
   require('./results'),
   require('./extra'),
   require('./planning'),
+  require('./results-poster'),
 ];
 
 // « fncs,div | Texte ¶ suite » → { tags: ['fncs','div'], text: 'Texte\nsuite' }

@@ -6,7 +6,7 @@
  * deps : store, captions (moteur de textes), render (affiche), files (images),
  *        notifier ({ send, refresh } : message de validation, optionnel), instagram (optionnel), xLink
  */
-const { CUPS, FORMATS, KINDS, HASHTAGS } = require('./cups');
+const { CUPS, FORMATS, KINDS, HASHTAGS, guessCup, guessFormat } = require('./cups');
 const { sanitizeWeek } = require('../planning/week');
 
 class StudioError extends Error {}
@@ -27,8 +27,9 @@ function normalize(input = {}) {
     .filter(p => p.name || p.handle);
   return {
     kind,
-    cup: CUPS[input.cup] ? input.cup : 'autre',
-    format: FORMATS[input.format] ? input.format : '',
+    // Compétition et format choisis, sinon devinés d'après le nom de la cup (« Trios Cash Cup » → cash, trio)
+    cup: CUPS[input.cup] ? input.cup : guessCup(input.cupName),
+    format: FORMATS[input.format] ? input.format : guessFormat(input.cupName),
     cupName: str(input.cupName, 80),
     players,
     top: int(input.top, 1, 9999),
@@ -45,6 +46,8 @@ function normalize(input = {}) {
     date: str(input.date, 30) || new Date().toISOString(),
     // Pilote automatique : publication programmée et compétition du planning
     publishAt: input.publishAt && !Number.isNaN(Date.parse(input.publishAt)) ? new Date(input.publishAt).toISOString() : '',
+    // Heure de publication prévue par le pilote : rien ne part tant qu'un humain n'a pas validé (publishAt)
+    plannedAt: input.plannedAt && !Number.isNaN(Date.parse(input.plannedAt)) ? new Date(input.plannedAt).toISOString() : '',
     eventId: int(input.eventId, 1, 1e9),
     ...(week ? { week } : {}),
   };
@@ -150,6 +153,12 @@ function createStudioService({ store, captions, render, files, notifier = null, 
     async refuse(id, { by } = {}) {
       pending(id);
       return sync(store.update(id, { status: 'refused', decided_by: by || null }));
+    },
+
+    // Validation d'un post du pilote : il partira à publishAt (texte et affiche inchangés)
+    async schedule(id, publishAt, { by } = {}) {
+      const post = pending(id);
+      return sync(store.update(id, { data: { ...post.data, publishAt: new Date(publishAt).toISOString() }, decided_by: by || null }));
     },
 
     // Validation : lien X prêt à poster + publication Instagram si configurée et demandée

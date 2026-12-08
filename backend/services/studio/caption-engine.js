@@ -98,6 +98,8 @@ function createCaptionEngine({ bank, random = Math.random }) {
       .filter(e => e.kind === post.kind)
       .filter(e => !e.tags || e.tags.some(t => keys.includes(t)))
       .filter(e => placeholders(e.text).every(k => vars[k]))
+      // Résultats : les tops restent sur l'affiche, pas dans le texte
+      .filter(e => post.kind !== 'result' || !placeholders(e.text).some(k => k === 'top' || k === 'classement'))
       .map(e => ({ ...e, weight: e.tags ? 3 : 1 }));
   }
 

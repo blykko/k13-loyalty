@@ -205,13 +205,16 @@
         <div class="card-title" id="studio-form-title">Nouveau post</div>
         <div class="studio-fields">
           <label>Type de post<select class="fi" id="st-kind"></select></label>
-          <label>Compétition<select class="fi" id="st-cup"></select></label>
-          <label>Format<select class="fi" id="st-format"><option value="">—</option></select></label>
-          <label>Nom exact de la cup<input class="fi" id="st-cupName" maxlength="80" placeholder="ex. FNCS Solo Reload Round 2"/></label>
-          <label class="wide">Joueurs <small>(un par ligne : Nom @pseudoX #place)</small><textarea class="fi" id="st-players" rows="4" placeholder="Asa @Asafnr #12&#10;Firen @Firenfn1 #31"></textarea></label>
-          <label>Top (classement)<input class="fi" id="st-top" type="number" min="1" max="9999" placeholder="7"/></label>
+          <label>Nom de la cup<input class="fi" id="st-cupName" maxlength="80" placeholder="ex. Trios Cash Cup"/></label>
+          <label class="wide">Joueurs <small>(un par ligne : Nom #place)</small><textarea class="fi" id="st-players" rows="3" placeholder="Firen #74&#10;Zuki #80"></textarea></label>
           <label>Heure<input class="fi" id="st-time" maxlength="20" placeholder="19h00"/></label>
           <label>Caster (pseudo X)<input class="fi" id="st-cast" maxlength="30" placeholder="SfamNinja (vide = pas de cast)"/></label>
+        </div>
+        <details class="studio-more"><summary class="studio-meta">Plus d'options (facultatif)</summary>
+        <div class="studio-fields">
+          <label>Compétition<select class="fi" id="st-cup"></select></label>
+          <label>Format<select class="fi" id="st-format"><option value="">—</option></select></label>
+          <label>Top (classement)<input class="fi" id="st-top" type="number" min="1" max="9999" placeholder="7"/></label>
           <label>Gain<input class="fi" id="st-gain" maxlength="20" placeholder="50$"/></label>
           <label>Qualifiés<input class="fi" id="st-qual" maxlength="10" placeholder="3/6"/></label>
           <label>N° de game<input class="fi" id="st-game" type="number" min="1" max="20"/></label>
@@ -221,6 +224,7 @@
           <label>Sous-titre <small>(optionnel)</small><input class="fi" id="st-subtitle" maxlength="60"/></label>
           <label class="wide">Image de fond <small>(PNG, JPEG, WebP – 8 Mo max)</small><input class="fi" id="st-bg" type="file" accept="image/png,image/jpeg,image/webp"/></label>
         </div>
+        </details>
         <div class="toolbar" style="margin:14px 0 0">
           <button class="btn-primary sm" type="submit" id="studio-submit">Créer et envoyer en validation</button>
           <span class="studio-meta" id="studio-count"></span>
@@ -250,23 +254,19 @@
     <div class="studio-grid" style="margin-top:18px">
       <div class="card">
         <div class="card-title">Affiches par cup <small class="studio-meta">gameday et résultats</small></div>
-        <p class="studio-meta">Le nom sert à trouver l'affiche : « Eval » va à toutes les cups qui contiennent « Eval », « Reload Cash Cup » est plus précis que « Cash Cup ». Sans nom : affiche par défaut. Même nom et même type : l'affiche est remplacée.</p>
+        <p class="studio-meta">Envoie tes exports Photoshop (PNG 1200×1500), nommés comme la cup : « Eval Cup gameday.png », « Trio Cup resultats.png ». Le nom du fichier suffit : « Eval » va à toutes les cups qui contiennent « Eval ». « gameday.png » ou « resultats.png » seuls = affiche par défaut. Gameday : utilisé tel quel. Résultats : exporte SANS la date ni les tops, ils sont ajoutés automatiquement. Même nom : l'affiche est remplacée.</p>
         <div class="toolbar" style="margin:0 0 10px;flex-wrap:wrap">
-          <select class="fi" id="lib-tpl-kind" style="flex:0 1 140px"></select>
-          <input class="fi" id="lib-tpl-label" maxlength="60" placeholder="Nom de la cup (ex. Eval Cup)" style="flex:0 1 220px"/>
-          <select class="fi" id="lib-tpl-mode" style="flex:0 1 260px"></select>
-          <input class="fi" id="lib-tpl-file" type="file" accept="image/png,image/jpeg,image/webp" style="flex:0 1 240px"/>
+          <input class="fi" id="lib-tpl-file" type="file" multiple accept="image/png,image/jpeg,image/webp" style="flex:0 1 320px"/>
           <button class="btn-sm ghost" type="button" id="lib-tpl-add">+ Ajouter</button>
         </div>
         <div class="pl-bank" id="lib-templates"></div>
       </div>
       <div class="card">
-        <div class="card-title">Joueurs et casters <small class="studio-meta">pour les tops et le cast du tweet</small></div>
-        <p class="studio-meta">Les joueurs pré-remplissent le formulaire des tops après chaque cup. Le pseudo X d'un caster (ex. SfamNinja) est mis sous le lien Twitch quand il a répondu « Je caste » dans le planning (même nom que sur Discord).</p>
+        <div class="card-title">Casters <small class="studio-meta">pseudo X dans le tweet</small></div>
+        <p class="studio-meta">Seulement si le nom Discord du caster n'est pas son pseudo X : son pseudo (ex. SfamNinja) est mis sous le lien Twitch quand il a répondu « Je caste » dans le planning.</p>
         <div class="toolbar" style="margin:0 0 10px;flex-wrap:wrap">
-          <input class="fi" id="lib-p-name" maxlength="40" placeholder="Nom (ex. Firen)" style="flex:0 1 160px"/>
-          <input class="fi" id="lib-p-handle" maxlength="30" placeholder="Pseudo X (sans @)" style="flex:0 1 160px"/>
-          <select class="fi" id="lib-p-role" style="flex:0 1 120px"></select>
+          <input class="fi" id="lib-p-name" maxlength="40" placeholder="Nom Discord (ex. Sfam)" style="flex:0 1 180px"/>
+          <input class="fi" id="lib-p-handle" maxlength="30" placeholder="Pseudo X (sans @)" style="flex:0 1 180px"/>
           <button class="btn-sm ghost" type="button" id="lib-p-add">+ Ajouter</button>
         </div>
         <div id="lib-people"></div>

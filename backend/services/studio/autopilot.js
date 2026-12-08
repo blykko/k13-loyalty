@@ -1,11 +1,10 @@
 'use strict';
 /**
- * Pilote automatique de la com (aucune validation à faire) :
+ * Pilote automatique de la com. Il prépare tout, mais RIEN n'est publié sans validation humaine :
  *  - 3 h avant chaque cup du planning : affiche + texte du gameday proposés dans le salon du Studio avec un ping
- *    de l'équipe com ; la publication est programmée 1 h avant la cup. On peut modifier le texte, en tirer un autre
- *    ou annuler d'ici là ;
- *  - à la fin de la cup : message « Entrer les tops » (liste des joueurs pré-remplie) → affiche des résultats,
- *    publiée automatiquement après un court délai (même principe : modifier ou annuler si besoin).
+ *    de l'équipe com. « Valider » programme la publication 1 h avant la cup (ou tout de suite si l'heure est passée) ;
+ *  - à la fin de la cup : bouton « Entrer les tops » → affiche des résultats proposée ; « Valider » la publie.
+ * Sans validation, le post reste en attente (rien ne part).
  * Le texte s'adapte à la cup (Eval, Cash Cup, FNCS, Reload…) et au format (solo, duo, trio, squad).
  */
 const W = require('../planning/week');
@@ -13,17 +12,7 @@ const { zonedToUtc } = require('../planning/ical-parser');
 const { TZ, parisDate } = require('../time');
 
 const MIN = 60_000;
-const CUP_RULES = [
-  [/\bglobals?\b/i, 'globals'], [/\bgrande? finale?s?\b/i, 'grand'], [/\b(heats?|lcq|last chance)\b/i, 'heats'],
-  [/\bdiv(ision(al)?)?\b/i, 'div'], [/\bfncs\b/i, 'fncs'], [/\b(eval(uation)?|perf(ormance)?)\b/i, 'eval'],
-  [/\bvictory\b/i, 'victory'], [/\breload\b/i, 'reload'], [/\bzero ?build\b|\bzb\b/i, 'zb'],
-  [/\b(world cup|ewc)\b/i, 'ewc'], [/\blan\b/i, 'lan'], [/\bcash\b/i, 'cash'],
-];
-const FORMAT_RULES = [[/\bsolos?\b/i, 'solo'], [/\bduos?\b/i, 'duo'], [/\btrios?\b/i, 'trio'], [/\bsquads?\b/i, 'squad']];
-
-/** « Reload Cash Cup » → reload ; « Performance Evaluation » → eval */
-const guessCup = name => (CUP_RULES.find(([re]) => re.test(name || '')) || [null, 'autre'])[1];
-const guessFormat = name => (FORMAT_RULES.find(([re]) => re.test(name || '')) || [null, ''])[1];
+const { guessCup, guessFormat } = require('./cups');
 
 // Début et fin d'une compétition du planning (heure de Paris → instant)
 function startOf(e) {
@@ -50,7 +39,7 @@ function parseTops(text) {
   }).filter(p => p && p.name).slice(0, 12);
 }
 
-function createAutopilot({ studio, planning, library, notifier, now = () => new Date(), leadMinutes = 180, publishMinutes = 60, resultMinutes = 15 }) {
+function createAutopilot({ studio, planning, library, notifier, now = () => new Date(), leadMinutes = 180, publishMinutes = 60 }) {
   const BY = 'Pilote automatique';
 
   // Caster : le premier « je caste » du planning, avec son pseudo X s'il est dans la liste (sinon son nom)
@@ -62,15 +51,15 @@ function createAutopilot({ studio, planning, library, notifier, now = () => new 
 
   async function proposeGameday(s, e, t) {
     const start = startOf(e);
-    const publishAt = new Date(Math.max(start.getTime() - publishMinutes * MIN, t.getTime() + 10 * MIN)).toISOString();
+    const plannedAt = new Date(start.getTime() - publishMinutes * MIN).toISOString();
     // Ligne réservée d'abord : jamais deux gamedays pour la même cup, même après une erreur
     const row = library.addAuto({ eventId: e.id, kind: 'gameday', status: 'creating' });
     try {
       const post = await s.create({
         kind: 'gameday', cup: guessCup(e.name), format: guessFormat(e.name), cupName: e.name,
-        time: W.timeLabel(e.start, e.end_time), cast: castOf(e), date: start.toISOString(), publishAt, eventId: e.id,
+        time: W.timeLabel(e.start, e.end_time), cast: castOf(e), date: start.toISOString(), plannedAt, eventId: e.id,
       }, { by: BY });
-      library.setAuto(row.id, { post_id: post.id, publish_at: publishAt, status: 'scheduled' });
+      library.setAuto(row.id, { post_id: post.id, publish_at: plannedAt, status: 'proposed' });
       return post;
     } catch (err) {
       library.setAuto(row.id, { status: 'failed' });
@@ -84,7 +73,7 @@ function createAutopilot({ studio, planning, library, notifier, now = () => new 
     guessFormat,
     castOf,
 
-    // Toutes les 5 minutes : propositions de gameday, demandes de résultats, publications programmées
+    // Toutes les 5 minutes : propositions de gameday, demandes de résultats, publications validées arrivées à l'heure
     async tick() {
       const s = studio(), p = planning();
       const out = { gamedays: 0, asked: 0, published: 0 };
@@ -107,6 +96,7 @@ function createAutopilot({ studio, planning, library, notifier, now = () => new 
       for (const row of library.due(t.toISOString())) {
         let post;
         try { post = s.get(row.post_id); } catch { library.setAuto(row.id, { status: 'cancelled' }); continue; }
+        if (!post.data.publishAt) continue; // jamais publié sans validation
         if (post.status !== 'pending') { library.setAuto(row.id, { status: post.status === 'published' ? 'published' : 'cancelled' }); continue; }
         try {
           const done = await s.publish(post.id, { by: BY });
@@ -117,24 +107,40 @@ function createAutopilot({ studio, planning, library, notifier, now = () => new 
       return out;
     },
 
-    // Texte pré-rempli du formulaire des tops : un joueur par ligne
-    resultsForm: () => library.people('player').map(x => `${x.name} : `).join('\n'),
+    // Validation humaine d'un post du pilote : programmé à l'heure prévue, ou publié tout de suite si elle est passée
+    async approve(postId, { by } = {}) {
+      const s = studio();
+      if (!s) throw new Error('Studio désactivé.');
+      const post = s.get(postId);
+      const row = library.autoByPost(post.id);
+      const at = Date.parse(post.data.plannedAt || '') || 0;
+      if (at <= now().getTime()) {
+        const done = await s.publish(post.id, { by });
+        if (row) library.setAuto(row.id, { status: done.status === 'published' ? 'published' : 'scheduled', publish_at: now().toISOString() });
+        if (done.status === 'published') await notifier.published(done).catch(err => console.warn('[Studio] Discord :', err.message));
+        return done;
+      }
+      const iso = new Date(at).toISOString();
+      const done = await s.schedule(post.id, iso, { by });
+      if (row) library.setAuto(row.id, { status: 'scheduled', publish_at: iso });
+      return done;
+    },
 
-    // Tops saisis → affiche des résultats, publication programmée
+    // Tops saisis → affiche des résultats proposée (publiée seulement après « Valider »)
     async submitResults(eventId, text, { by } = {}) {
       const s = studio(), p = planning();
       if (!s) throw new Error('Studio désactivé.');
       const e = p?.event(eventId);
       if (!e) throw new Error('Compétition introuvable.');
-      const players = parseTops(text).map(x => ({ ...x, handle: library.handleFor(x.name, 'player') || '' }));
+      const players = parseTops(text);
       if (!players.length) throw new Error('Aucun top saisi (ex. « Firen : 74 »).');
-      const publishAt = new Date(now().getTime() + resultMinutes * MIN).toISOString();
+      const plannedAt = now().toISOString();
       const post = await s.create({
         kind: 'result', cup: guessCup(e.name), format: guessFormat(e.name), cupName: e.name, players,
-        top: Math.min(...players.map(x => x.place)), date: startOf(e).toISOString(), publishAt, eventId: e.id,
+        top: Math.min(...players.map(x => x.place)), date: startOf(e).toISOString(), plannedAt, eventId: e.id,
       }, { by });
       const row = library.auto(e.id, 'result') || library.addAuto({ eventId: e.id, kind: 'result' });
-      library.setAuto(row.id, { post_id: post.id, publish_at: publishAt, status: 'scheduled' });
+      library.setAuto(row.id, { post_id: post.id, publish_at: plannedAt, status: 'proposed' });
       return post;
     },
     skipResults(eventId) {

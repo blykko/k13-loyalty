@@ -36,21 +36,20 @@ const RUNNERS = {
   studio: {
     async run(m) {
       const r = await m.autopilot.tick();
-      return `${r.gamedays} gameday(s) proposé(s), ${r.asked} demande(s) de tops, ${r.published} publication(s) programmée(s) faite(s) (gameday 3 h avant chaque cup du planning).`;
+      return `${r.gamedays} gameday(s) proposé(s), ${r.asked} demande(s) de tops, ${r.published} publication(s) validée(s) faite(s). Gameday proposé 3 h avant chaque cup, rien ne part sans « Valider ».`;
     },
     // Prochaine cup du planning (ou une cup d'exemple) : affiche + texte du gameday et des résultats
     async preview(m, cfg, { today }) {
-      const { guessCup, guessFormat } = require('./studio/autopilot');
+      const { guessCup, guessFormat } = require('./studio/cups');
       const W = require('./planning/week');
       const e = require('./planning').get()?.service.eventsBetween(today, addDays(today, 13)).find(x => x.start)
         || { name: 'Performance Evaluation', date: today, start: '18:00', end_time: '23:00', yes: [] };
       const base = { cup: guessCup(e.name), format: guessFormat(e.name), cupName: e.name, date: `${e.date}T12:00:00Z` };
       const gameday = m.service.draft({ ...base, kind: 'gameday', time: W.timeLabel(e.start, e.end_time), cast: m.autopilot.castOf(e) });
-      const players = (m.library.people('player').length ? m.library.people('player') : [{ name: 'Joueur 1' }, { name: 'Joueur 2' }])
-        .slice(0, 4).map((p, k) => ({ name: p.name, handle: p.handle || '', place: [12, 74, 158, 1108][k] }));
+      const players = [{ name: 'Joueur 1', place: 74 }, { name: 'Joueur 2', place: 1108 }];
       const result = m.service.draft({ ...base, kind: 'result', players });
       return {
-        content: `🎬 Aperçu du pilote pour **${e.name}** (${W.dayLabel(e.date)}) : gameday proposé 3 h avant avec ping de la com, publié 1 h avant.\n\n**Gameday**\n${gameday.caption}\n\n**Résultats** (places d'exemple)\n${result.caption}`.slice(0, 1990),
+        content: `🎬 Aperçu du pilote pour **${e.name}** (${W.dayLabel(e.date)}) : gameday proposé 3 h avant avec ping de la com, publié 1 h avant après « Valider ».\n\n**Gameday**\n${gameday.caption}\n\n**Résultats** (places d'exemple)\n${result.caption}`.slice(0, 1990),
         files: [file(await m.render(gameday.data), 'gameday.png'), file(await m.render(result.data), 'resultats.png')],
       };
     },

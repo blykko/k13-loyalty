@@ -5,8 +5,8 @@
  *  - boutons Valider et publier / Modifier le texte (modal) / Régénérer / Refuser,
  *    menu des variantes et des retouches (plus court, plus hype, plus sobre) ;
  *  - commande /studio pour créer un post depuis Discord ;
- *  - pilote automatique : gameday et résultats programmés (pas de bouton de validation : modifier, autre texte
- *    ou annuler), ping de l'équipe com, bouton « Entrer les tops » après chaque cup.
+ *  - pilote automatique : gameday et résultats proposés avec un ping de l'équipe com ; rien ne part sans « Valider »
+ *    (gameday : programmé 1 h avant la cup ; résultats : publiés tout de suite), bouton « Entrer les tops » après chaque cup.
  * Réservé aux rôles du Studio (CM, marketing) et au rôle admin.
  */
 const {
@@ -24,15 +24,20 @@ const cut = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 // ── Message de validation ──────────────────────────────────────────────────────
 function validationMessage(post, { image, xUrl, adminUrl }) {
   const d = post.data;
-  // Post du pilote automatique : publication programmée, rien à valider
-  const scheduled = !!d.publishAt && post.status === 'pending';
+  // Post du pilote automatique : à valider, puis programmé (publishAt) jusqu'à l'heure prévue
+  const auto = !!d.eventId && post.status === 'pending';
+  const scheduled = auto && !!d.publishAt;
+  const planned = d.plannedAt && Date.parse(d.plannedAt) > Date.now() ? ` · partira à <t:${unix(d.plannedAt)}:t> (<t:${unix(d.plannedAt)}:R>)` : ' · publié dès la validation';
+  const status = scheduled ? `⏰ Validé, programmé : <t:${unix(d.publishAt)}:t> (<t:${unix(d.publishAt)}:R>)`
+    : auto ? `🕓 À valider${planned}`
+    : (post.status === 'refused' && d.eventId ? '❌ Annulé' : STATUS[post.status]);
   const cup = d.week ? d.week.period : d.cupName || [FORMATS[d.format], CUPS[d.cup]?.label].filter(Boolean).join(' ');
   const embed = new EmbedBuilder()
     .setColor(COLOR[post.status])
     .setTitle(`🎬 Studio · ${KINDS[post.kind]}${cup ? ` · ${cut(cup, 60)}` : ''}`)
     .setDescription(cut(post.caption, 4000))
     .setImage('attachment://affiche.png')
-    .addFields({ name: 'Statut', value: scheduled ? `⏰ Programmé : <t:${unix(d.publishAt)}:t> (<t:${unix(d.publishAt)}:R>)` : (post.status === 'refused' && d.publishAt ? '❌ Annulé' : STATUS[post.status]), inline: true })
+    .addFields({ name: 'Statut', value: status, inline: true })
     .setFooter({ text: `Publication #${post.id}${post.created_by ? ` · proposée par ${post.created_by}` : ''}${post.decided_by ? ` · traitée par ${post.decided_by}` : ''}` });
   const ig = post.results?.instagram;
   if (ig) embed.addFields({ name: 'Instagram', value: ig.ok ? '✅ Publié' : `⚠️ Échec : ${cut(ig.error, 900)}`, inline: true });
@@ -40,10 +45,12 @@ function validationMessage(post, { image, xUrl, adminUrl }) {
   const rows = [];
   if (post.status === 'pending') {
     rows.push(new ActionRowBuilder().addComponents([
-      scheduled ? null : new ButtonBuilder().setCustomId(`studio:pub:${post.id}`).setLabel('Valider et publier').setEmoji('✅').setStyle(ButtonStyle.Success),
+      scheduled ? null : auto
+        ? new ButtonBuilder().setCustomId(`studio:ok:${post.id}`).setLabel('Valider').setEmoji('✅').setStyle(ButtonStyle.Success)
+        : new ButtonBuilder().setCustomId(`studio:pub:${post.id}`).setLabel('Valider et publier').setEmoji('✅').setStyle(ButtonStyle.Success),
       new ButtonBuilder().setCustomId(`studio:edit:${post.id}`).setLabel('Modifier le texte').setEmoji('✏️').setStyle(ButtonStyle.Primary),
-      new ButtonBuilder().setCustomId(`studio:regen:${post.id}`).setLabel(scheduled ? 'Autre texte' : 'Régénérer').setEmoji('🔄').setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId(`studio:refuse:${post.id}`).setLabel(scheduled ? 'Annuler' : 'Refuser').setEmoji('❌').setStyle(ButtonStyle.Danger),
+      new ButtonBuilder().setCustomId(`studio:regen:${post.id}`).setLabel(auto ? 'Autre texte' : 'Régénérer').setEmoji('🔄').setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId(`studio:refuse:${post.id}`).setLabel(auto ? 'Annuler' : 'Refuser').setEmoji('❌').setStyle(ButtonStyle.Danger),
     ].filter(Boolean)));
     if (post.variants.length > 1) {
       rows.push(new ActionRowBuilder().addComponents(new StringSelectMenuBuilder()
@@ -82,13 +89,13 @@ function createDiscordStudio({ service, channelId, roleIds, getClient, links, fe
   const allowed = i => roleIds.some(id => i.member?.roles?.cache?.has(id)) || i.memberPermissions?.has(PermissionFlagsBits.ManageGuild);
   const deny = i => i.reply({ content: '⛔ Réservé aux CM et au staff marketing.', flags: MessageFlags.Ephemeral });
   const ping = () => (pingRoleId ? `<@&${pingRoleId}> ` : '');
-  // Premier message d'un post programmé : ping de l'équipe com
+  // Premier message d'un post du pilote : ping de l'équipe com, qui vérifie et valide
   const announce = post => {
-    if (!post.data.publishAt) return {};
-    const at = unix(post.data.publishAt);
+    if (!post.data.eventId) return {};
+    const later = post.data.plannedAt && Date.parse(post.data.plannedAt) > Date.now();
     const what = post.kind === 'result' ? '🏆 Résultats prêts' : '🗓️ Gameday prêt';
     return {
-      content: `${ping()}${what} : publication automatique à <t:${at}:t> (<t:${at}:R>). Rien à valider : modifie le texte, tire un autre texte ou annule si besoin.`,
+      content: `${ping()}${what} : vérifie l'affiche et le texte, puis clique « Valider »${later ? ` (il partira à <t:${unix(post.data.plannedAt)}:t>)` : ' (publié tout de suite)'}. Rien ne part sans validation.`,
       allowedMentions: { roles: pingRoleId ? [pingRoleId] : [] },
     };
   };
@@ -106,7 +113,7 @@ function createDiscordStudio({ service, channelId, roleIds, getClient, links, fe
       const msg = await channel.send({ ...(await messageFor(post)), ...announce(post) });
       return msg.id;
     },
-    // Publication programmée faite : ping de la com pour X (pas d'API gratuite, on poste via le lien)
+    // Publication validée faite : ping de la com pour X (pas d'API gratuite, on poste via le lien)
     async published(post) {
       const client = getClient();
       if (!client?.isReady()) return;
@@ -120,7 +127,7 @@ function createDiscordStudio({ service, channelId, roleIds, getClient, links, fe
         allowedMentions: { roles: pingRoleId ? [pingRoleId] : [] },
       });
     },
-    // Fin de cup : la com entre les tops, l'affiche des résultats se fait toute seule
+    // Fin de cup : la com entre les tops, l'affiche des résultats est proposée (à valider)
     async askResults(event) {
       const client = getClient();
       if (!client?.isReady()) return;
@@ -169,13 +176,13 @@ function createDiscordStudio({ service, channelId, roleIds, getClient, links, fe
     if (action === 'tops') {
       return i.showModal(new ModalBuilder().setCustomId(`studio:topsave:${id}`).setTitle('Tops des joueurs').addComponents(
         new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('tops').setLabel('Un joueur par ligne : « Firen : 74 »')
-          .setStyle(TextInputStyle.Paragraph).setValue(autopilot()?.resultsForm() || '').setMaxLength(1500).setRequired(true))));
+          .setStyle(TextInputStyle.Paragraph).setPlaceholder('Firen : 74\nZuki : 80').setMaxLength(1500).setRequired(true))));
     }
     if (action === 'topsave') {
       await i.deferReply({ flags: MessageFlags.Ephemeral });
       const post = await autopilot().submitResults(id, i.fields.getTextInputValue('tops'), { by: by(i.user) });
       await i.message?.edit({ components: [] }).catch(() => {});
-      return i.editReply(`✅ Affiche des résultats prête (post #${post.id}), publication programmée <t:${unix(post.data.publishAt)}:R>.`);
+      return i.editReply(`✅ Affiche des résultats prête (post #${post.id}) : vérifie-la et clique « Valider » pour la publier.`);
     }
     if (action === 'notops') {
       autopilot()?.skipResults(id);
@@ -188,6 +195,13 @@ function createDiscordStudio({ service, channelId, roleIds, getClient, links, fe
       const ig = post.results.instagram;
       return i.followUp({
         content: `✅ Post #${id} validé.\n👉 X : ouvre « Poster sur X », ajoute l'affiche (clic droit → Enregistrer l'image) et poste.${ig ? (ig.ok ? '\n📸 Instagram : publié.' : `\n⚠️ Instagram : ${ig.error}`) : ''}`,
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+    if (action === 'ok') {
+      const post = await autopilot().approve(id, { by: who });
+      return i.followUp({
+        content: post.status === 'published' ? `✅ Post #${id} validé et publié.` : `✅ Post #${id} validé : il partira à <t:${unix(post.data.publishAt)}:t>.`,
         flags: MessageFlags.Ephemeral,
       });
     }

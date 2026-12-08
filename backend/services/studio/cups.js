@@ -45,4 +45,17 @@ const AUTO_KINDS = ['planning'];
 // Hashtag par défaut et hashtags partenaires possibles
 const HASHTAGS = ['#K13WIN', '#K13xATK'];
 
-module.exports = { CUPS, FORMATS, KINDS, AUTO_KINDS, HASHTAGS };
+// Type de cup et format devinés d'après le nom (planning, formulaire sans choix)
+const CUP_RULES = [
+  [/\bglobals?\b/i, 'globals'], [/\bgrande? finale?s?\b/i, 'grand'], [/\b(heats?|lcq|last chance)\b/i, 'heats'],
+  [/\bdiv(ision(al)?)?\b/i, 'div'], [/\bfncs\b/i, 'fncs'], [/\b(eval(uation)?|perf(ormance)?)\b/i, 'eval'],
+  [/\bvictory\b/i, 'victory'], [/\breload\b/i, 'reload'], [/\bzero ?build\b|\bzb\b/i, 'zb'],
+  [/\b(world cup|ewc)\b/i, 'ewc'], [/\blan\b/i, 'lan'], [/\bcash\b/i, 'cash'],
+];
+const FORMAT_RULES = [[/\bsolos?\b/i, 'solo'], [/\bduos?\b/i, 'duo'], [/\btrios?\b/i, 'trio'], [/\bsquads?\b/i, 'squad']];
+
+/** « Reload Cash Cup » → reload ; « Performance Evaluation » → eval */
+const guessCup = name => (CUP_RULES.find(([re]) => re.test(name || '')) || [null, 'autre'])[1];
+const guessFormat = name => (FORMAT_RULES.find(([re]) => re.test(name || '')) || [null, ''])[1];
+
+module.exports = { guessCup, guessFormat, CUPS, FORMATS, KINDS, AUTO_KINDS, HASHTAGS };

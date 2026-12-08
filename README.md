@@ -109,33 +109,37 @@ gratuite et fiable des classements Fortnite n'est disponible sans clé.
 
 Sans `STUDIO_CHANNEL_ID`, le module est désactivé (une ligne dans les logs au démarrage).
 
-### Pilote automatique : gameday et résultats sans validation
+### Pilote automatique : gameday et résultats (toujours validés à la main)
 
+Le pilote prépare tout, mais **rien n'est publié sans un clic sur « Valider »** (les résultats peuvent être faux).
 Pour chaque cup du planning (module Planning) :
 
 - **3 h avant** : l'affiche et le texte du gameday arrivent dans le salon du Studio avec un ping de l'équipe com
-  (`STUDIO_PING_ROLE_ID`). La **publication est programmée 1 h avant la cup** : pas de bouton « Valider »,
-  seulement **Modifier le texte**, **Autre texte**, les retouches et **Annuler**.
+  (`STUDIO_PING_ROLE_ID`). Boutons **Valider**, **Modifier le texte**, **Autre texte**, retouches, **Annuler**.
+  « Valider » programme la publication **1 h avant la cup** (ou la fait tout de suite si l'heure est passée).
+  Sans validation, le post reste en attente : rien ne part.
 - Le texte s'adapte à la cup (Eval, Cash Cup, FNCS, Reload, Victory…) et au format (solo, duo, trio, squad).
 - **Pied du tweet** : s'il y a un caster (« Je caste » dans le planning), le lien Twitch puis son pseudo X
   (ex. `@SfamNinja`, d'après la liste des casters) ; sinon pas de lien, juste « Pas de cast ».
-- **Fin de la cup** : message « Entrer les tops » avec la liste des joueurs pré-remplie (`Firen : 74`).
-  L'affiche des résultats (étiquettes roses `#74 K13 FIREN`) est publiée 15 min plus tard
-  (`STUDIO_RESULT_DELAY_MIN`), même principe : modifier ou annuler d'ici là.
-- À l'heure dite : publication Instagram automatique (si l'API est configurée) et ping « Poster sur X »
+- **Fin de la cup** : bouton « Entrer les tops » (une seule case : `Firen : 74`, un joueur par ligne).
+  L'affiche des résultats est proposée ; **les tops sont seulement sur l'affiche**, jamais dans le texte.
+  « Valider » la publie.
+- À la publication : Instagram (si l'API est configurée) et ping « Poster sur X »
   (X n'a pas d'API gratuite : le bouton ouvre x.com avec le texte, il reste à joindre l'affiche).
 
-**Affiches** (admin, onglet Studio → « Affiches par cup ») : une affiche gameday ou résultats par cup, trouvée
-par son nom (« Eval » → toutes les cups qui contiennent Eval ; « Reload Cash Cup » passe avant « Cash Cup »).
-Même nom et même type : l'affiche est remplacée. Deux modes :
-- **Affiche prête** : gameday utilisé tel quel ; résultats : seuls les joueurs, la date et la cup sont ajoutés ;
-- **Fond vierge** : le Studio écrit tout (GAME DAY, nom de la cup, RES/ULTS, date…).
-Sans affiche pour une cup : affiche par défaut (sans nom) en fond vierge, sinon l'affiche K13 dessinée.
+**Affiches** (admin, onglet Studio → « Affiches par cup ») : on envoie les exports Photoshop (PNG 1200×1500),
+plusieurs d'un coup. **Le nom du fichier suffit** : « Eval Cup gameday.png », « Trio Cup resultats.png »
+(« Eval » va à toutes les cups qui contiennent Eval ; « Reload Cash Cup » passe avant « Cash Cup ») ;
+« gameday.png » ou « resultats.png » seuls = affiche par défaut. Même nom : l'affiche est remplacée.
+- **Gameday d'une cup** : utilisé tel quel. Gameday par défaut : le nom de la cup est écrit en bas à gauche.
+- **Résultats** : exporter **sans les calques date et tops** ; « QUALIFIED RESULTS », la date (`10 // 27 // 2026`)
+  et les étiquettes `#74 K13 FIREN` sont posés aux mêmes endroits que sur le modèle K13.
+Sans aucune affiche : affiche K13 de dépannage dessinée (mêmes repères, sans visuel de skin).
 
-**Joueurs et casters** (même onglet) : nom + pseudo X, modifiables à tout moment.
+**Casters** (même onglet) : seulement si le nom Discord n'est pas le pseudo X (Sfam → SfamNinja).
 
 `/lancer module:Gameday et résultats` : aperçu privé des deux affiches et textes pour la prochaine cup,
-ou lancement immédiat du pilote. `STUDIO_AUTO=off` coupe le pilote.
+ou passage immédiat du pilote (propositions, rien n'est publié sans validation). `STUDIO_AUTO=off` coupe le pilote.
 
 ## Module « Planning hebdo des compétitions et des casts »
 
@@ -153,9 +157,10 @@ test sont ignorées. Les rounds d'une même cup le même jour sont rassemblés (
 → 18h-23h) et les noms simplifiés (plus de crochets, « Round 2 », « Event 1 », « EU »). Dans Discord, les
 compétitions se choisissent par leur nom (`/planning modifier competition:` avec autocomplétion).
 
-**Images des cartes** : la banque d'images est choisie par le nom de la cup (une image nommée « Eval » va aux
-cups Eval). Fortnite Tracker bloque le téléchargement de ses images par un serveur (Cloudflare) : on les ajoute
-une fois à la banque, puis elles servent à chaque import.
+**Images des cartes** : l'image officielle de chaque cup est prise sur le **site de Fortnite** (contenu public
+d'Epic, gratuit, sans clé : titre du tournoi le plus proche, saison la plus récente, jamais la version mobile).
+Elle est ajoutée à l'import et toutes les 6 h aux cartes qui n'en ont pas. Une image choisie à la main ou
+la banque d'images (choisie par le nom de la cup) reste prioritaire ; sans image Fortnite, la banque sert.
 
 - **Chaque lundi matin** (`PLANNING_POST_HOUR`, 9 h par défaut), le bot poste la semaine dans le salon des
   casters : une ligne par compétition, avec les menus **✅ Je caste…** et **❌ Pas dispo…**. Le message se met

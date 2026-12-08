@@ -39,7 +39,7 @@ async function loadStudio() {
   if (!studio.meta) {
     studio.meta = r;
     el('st-kind').innerHTML = opts(Object.fromEntries(Object.entries(r.kinds).filter(([k]) => k !== 'planning')));
-    el('st-cup').innerHTML = opts(r.cups);
+    el('st-cup').innerHTML = '<option value="">Devinée d’après le nom</option>' + opts(r.cups);
     el('st-format').innerHTML = '<option value="">—</option>' + opts(r.formats);
     el('st-hashtag').innerHTML = r.hashtags.map(h => `<option>${esc(h)}</option>`).join('') + '<option value="">(aucun)</option>';
     el('studio-modifiers').innerHTML = Object.entries(r.modifiers).map(([k, v]) => `<button class="btn-sm ghost" type="button" data-studio-regen="${esc(k)}">${esc(v)}</button>`).join(' ');

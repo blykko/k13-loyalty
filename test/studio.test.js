@@ -36,16 +36,16 @@ test('banque : environ 500 textes, toutes situations couvertes, variables et ét
 
 // ── Moteur de textes ───────────────────────────────────────────────────────────
 const bank = [
-  { id: 1, kind: 'result', tags: null, text: 'Top {top} pour {joueur} !' },
-  { id: 2, kind: 'result', tags: ['cash'], text: 'Cash Cup : {classement}' },
-  { id: 3, kind: 'result', tags: ['fncs'], text: 'FNCS : Top {top}' },
-  { id: 4, kind: 'result', tags: null, text: 'Gain : {gain}' },
+  { id: 1, kind: 'qualif', tags: null, text: 'Top {top} pour {joueur} !' },
+  { id: 2, kind: 'qualif', tags: ['cash'], text: 'Cash Cup : {classement}' },
+  { id: 3, kind: 'qualif', tags: ['fncs'], text: 'FNCS : Top {top}' },
+  { id: 4, kind: 'qualif', tags: null, text: 'Gain : {gain}' },
   { id: 5, kind: 'gameday', tags: null, text: 'Ce soir {cup} ! 🫡' },
 ];
 
 test('moteur : filtre par cup, écarte les textes dont une variable manque', () => {
   const engine = createCaptionEngine({ bank, random: seeded() });
-  const post = { kind: 'result', cup: 'cash', players: [{ name: 'Asa', handle: 'Asafnr', place: 12 }] };
+  const post = { kind: 'qualif', cup: 'cash', players: [{ name: 'Asa', handle: 'Asafnr', place: 12 }] };
   const texts = engine.variants(post, { count: 10 }).map(v => v.text);
   assert.equal(texts.length, 2, 'ni le texte FNCS ni celui sans gain');
   assert.ok(texts.includes('Top #12 pour @Asafnr !\n\n#K13WIN 🩵'));
@@ -66,7 +66,7 @@ test('moteur : pied de gameday (heure, Twitch, cast) et hashtag', () => {
 
 test('moteur : « Régénérer » ne repropose pas les textes déjà vus tant qu\'il en reste', () => {
   const engine = createCaptionEngine({ bank, random: seeded(7) });
-  const post = { kind: 'result', cup: 'fncs', gain: '50$', players: [{ handle: 'Asafnr', place: 3 }] };
+  const post = { kind: 'qualif', cup: 'fncs', gain: '50$', players: [{ handle: 'Asafnr', place: 3 }] };
   const first = engine.variants(post, { count: 2 }).map(v => v.id);
   const second = engine.variants(post, { count: 2, exclude: first }).map(v => v.id);
   // 3 textes possibles : l'inédit d'abord, puis un déjà vu pour compléter

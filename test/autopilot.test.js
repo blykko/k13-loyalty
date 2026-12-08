@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Pilote automatique de la com : gameday 3 h avant la cup (ping, publication 1 h avant, sans validation),
+ * Pilote automatique de la com : gameday proposé 3 h avant la cup (ping), publié 1 h avant seulement si validé,
  * demande des tops après la cup, affiche des résultats ; bibliothèque d'affiches par cup ; joueurs et casters.
  * Base SQLite en mémoire, Discord / Instagram / fichiers simulés.
  */
@@ -16,7 +16,8 @@ const { createPlanningService } = require('../backend/services/planning/planning
 const { createStudioService } = require('../backend/services/studio/studio-service');
 const { createCaptionEngine, footer } = require('../backend/services/studio/caption-engine');
 const { loadBank } = require('../backend/services/studio/captions');
-const { createAutopilot, guessCup, guessFormat, parseTops } = require('../backend/services/studio/autopilot');
+const { createAutopilot, parseTops } = require('../backend/services/studio/autopilot');
+const { guessCup, guessFormat } = require('../backend/services/studio/cups');
 const { validationMessage } = require('../backend/services/studio/discord-studio');
 const { renderK13, twoLines } = require('../backend/services/studio/k13-poster');
 
@@ -75,16 +76,15 @@ test('bibliothèque : affiche trouvée par le nom de la cup, remplacée si même
   await library.addTemplate({ kind: 'gameday', label: 'eval', mode: 'clean' }, Buffer.from('d'));
   assert.equal(library.templates('gameday').length, 3, 'même nom : remplacée');
   assert.equal(library.findTemplate('gameday', 'Performance Evaluation').label, '', 'pas de mot « eval » seul → défaut');
-  assert.equal(library.findTemplate('gameday', 'Eval Cup').mode, 'clean');
+  assert.equal(library.findTemplate('gameday', 'Eval Cup').label, 'eval');
   assert.equal(library.findTemplate('gameday', 'Reload Cash Cup Solo').label, 'Reload Cash Cup');
   assert.equal(library.findTemplate('result', 'Eval Cup'), null);
   await assert.rejects(library.addTemplate({ kind: 'autre' }, Buffer.from('x')), LibraryError);
 
-  library.addPerson({ name: 'Sfam', handle: '@SfamNinja', role: 'caster' });
-  const p = library.addPerson({ name: 'Firen', handle: 'Firenfn1' });
+  const p = library.addPerson({ name: 'Sfam', handle: '@SfamNinja', role: 'caster' });
   assert.equal(library.handleFor('sfam', 'caster'), 'SfamNinja');
-  library.updatePerson(p.id, { handle: 'Firen_K13' });
-  assert.equal(library.handleFor('Firen'), 'Firen_K13');
+  library.updatePerson(p.id, { handle: 'Sfam_K13' });
+  assert.equal(library.handleFor('Sfam'), 'Sfam_K13');
 });
 
 test('pied du tweet : cast → lien Twitch puis @caster ; pas de cast → pas de lien', () => {
@@ -92,13 +92,11 @@ test('pied du tweet : cast → lien Twitch puis @caster ; pas de cast → pas de
   assert.equal(footer({ kind: 'gameday', time: '18h-23h' }), '⏰ • 18h-23h\n🎙️ • Pas de cast\n\n#K13WIN 🩵');
 });
 
-test('pilote : gameday 3 h avant (ping, sans validation), publié 1 h avant, puis tops et résultats programmés', async () => {
+test('pilote : gameday proposé 3 h avant (ping), rien ne part sans « Valider », puis tops et résultats à valider', async () => {
   const { planning, library, autopilot, studio, calls, setClock } = await fixture();
   const ev = await planning.addEvent({ date: '2026-12-10', time: '18h-23h', name: 'Performance Evaluation' }, { by: 'Mao' });
   await planning.answer('2026-12-07', { id: 'u1', name: 'Sfam' }, 'yes', [ev.id]);
   library.addPerson({ name: 'Sfam', handle: 'SfamNinja', role: 'caster' });
-  library.addPerson({ name: 'Firen', handle: 'Firenfn1' });
-  library.addPerson({ name: 'Zuki' });
 
   assert.deepEqual(await autopilot.tick(), { gamedays: 0, asked: 0, published: 0 }, '13h : trop tôt');
   setClock('2026-12-10T14:05:00Z'); // 15h05 à Paris, cup à 18h
@@ -109,34 +107,51 @@ test('pilote : gameday 3 h avant (ping, sans validation), publié 1 h avant, pui
   assert.equal(post.data.cup, 'eval');
   assert.equal(post.data.cupName, 'Performance Evaluation');
   assert.equal(post.data.time, '18h-23h');
-  assert.equal(post.data.publishAt, '2026-12-10T16:00:00.000Z', 'publication 1 h avant (17h à Paris)');
+  assert.equal(post.data.plannedAt, '2026-12-10T16:00:00.000Z', 'prévu 1 h avant (17h à Paris)');
+  assert.equal(post.data.publishAt, '', 'pas programmé tant que personne n’a validé');
   assert.match(post.caption, /📺 • https:\/\/Twitch\.tv\/k13esport\n🎙️ • @SfamNinja/);
 
-  // Message Discord : pas de « Valider et publier », mais Modifier / Autre texte / Annuler et l'heure programmée
-  const msg = validationMessage(post, { image: null, xUrl: 'https://k13.test/x', adminUrl: null });
-  const labels = msg.components[0].components.map(b => b.data.label);
-  assert.deepEqual(labels, ['Modifier le texte', 'Autre texte', 'Annuler']);
-  assert.match(msg.embeds[0].data.fields[0].value, /Programmé : <t:\d+:t>/);
+  // Message Discord : Valider / Modifier / Autre texte / Annuler, et l'heure prévue
+  let msg = validationMessage(post, { image: null, xUrl: 'https://k13.test/x', adminUrl: null });
+  assert.deepEqual(msg.components[0].components.map(b => b.data.label), ['Valider', 'Modifier le texte', 'Autre texte', 'Annuler']);
+  assert.match(msg.embeds[0].data.fields[0].value, /À valider/);
 
+  // Sans validation, rien n'est publié, même après l'heure prévue
+  setClock('2026-12-10T16:30:00Z');
+  assert.equal((await autopilot.tick()).published, 0);
+  assert.equal(studio.get(post.id).status, 'pending');
+  assert.equal(calls.ig.length, 0);
+
+  // Validé avant l'heure : programmé, puis publié à l'heure
+  setClock('2026-12-10T15:00:00Z');
+  const ok = await autopilot.approve(post.id, { by: 'Mao' });
+  assert.equal(ok.status, 'pending');
+  assert.equal(ok.data.publishAt, '2026-12-10T16:00:00.000Z');
+  msg = validationMessage(ok, { image: null, xUrl: 'https://k13.test/x', adminUrl: null });
+  assert.deepEqual(msg.components[0].components.map(b => b.data.label), ['Modifier le texte', 'Autre texte', 'Annuler']);
+  assert.match(msg.embeds[0].data.fields[0].value, /Validé, programmé : <t:\d+:t>/);
+  assert.equal((await autopilot.tick()).published, 0, 'pas encore l’heure');
   setClock('2026-12-10T16:00:00Z');
   assert.equal((await autopilot.tick()).published, 1);
   assert.equal(studio.get(post.id).status, 'published');
   assert.deepEqual(calls.published, [post.id]);
-  assert.equal(calls.ig.length, 1, 'Instagram publié automatiquement');
+  assert.equal(calls.ig.length, 1);
 
   setClock('2026-12-10T22:05:00Z'); // 23h05 : cup finie
   assert.equal((await autopilot.tick()).asked, 1);
   assert.deepEqual(calls.asked, ['Performance Evaluation']);
   assert.equal((await autopilot.tick()).asked, 0, 'une seule demande');
-  assert.equal(autopilot.resultsForm(), 'Firen : \nZuki : ');
 
   const res = await autopilot.submitResults(ev.id, 'Firen : 74\nZuki : 80\n', { by: 'Mao' });
   assert.equal(res.kind, 'result');
-  assert.deepEqual(res.data.players.map(p => [p.name, p.handle, p.place]), [['Firen', 'Firenfn1', 74], ['Zuki', '', 80]]);
-  assert.equal(res.data.publishAt, '2026-12-10T22:20:00.000Z', 'résultats publiés 15 min après la saisie');
-  await studio.refuse(res.id, { by: 'Mao' });
-  setClock('2026-12-10T22:30:00Z');
-  assert.equal((await autopilot.tick()).published, 0, 'annulé : rien n\'est publié');
+  assert.deepEqual(res.data.players.map(p => [p.name, p.place]), [['Firen', 74], ['Zuki', 80]]);
+  assert.equal(res.data.publishAt, '');
+  assert.doesNotMatch(res.caption, /#74|#80|Top/, 'les tops sont sur l’affiche, pas dans le texte');
+  setClock('2026-12-10T23:30:00Z');
+  assert.equal((await autopilot.tick()).published, 0, 'résultats non validés : rien n’est publié');
+  const pub = await autopilot.approve(res.id, { by: 'Mao' });
+  assert.equal(pub.status, 'published', 'validé après l’heure prévue : publié tout de suite');
+  assert.deepEqual(calls.published, [post.id, res.id]);
 });
 
 test('pilote : sans caster, pas de lien Twitch ; cup déjà commencée : rien', async () => {

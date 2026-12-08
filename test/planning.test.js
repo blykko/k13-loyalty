@@ -314,3 +314,24 @@ test('nettoyage des cups déjà importées : Ranked retirée, rounds rassemblés
   assert.deepEqual(day[0].yes, ['Sfam'], 'réponse du round 2 reportée');
   assert.deepEqual((await service.tidy()).merged, 0);
 });
+
+test('nettoyage : image officielle Fortnite ajoutée aux cups qui n’en ont pas (une seule fois par image)', async () => {
+  const asked = [], downloaded = [];
+  const { service } = await fixture({
+    officialImage: async name => { asked.push(name); return /cash/i.test(name) ? 'https://cdn2.unrealengine.com/cash.jpg' : null; },
+    downloadImage: async url => { downloaded.push(url); return Buffer.from('jpg'); },
+  });
+  const add = (date, name) => service.addEvent({ date, time: '19h-22h', name, source: 'import' });
+  await add('2026-12-10', 'Trios Cash Cup');
+  await add('2026-12-11', 'Duos Cash Cup');
+  await add('2026-12-12', 'Performance Evaluation');
+  const r = await service.tidy();
+  assert.equal(r.images, 2);
+  assert.deepEqual(downloaded, ['https://cdn2.unrealengine.com/cash.jpg'], 'même image : téléchargée une fois');
+  const events = service.week().days.flatMap(d => d.events);
+  assert.match(events.find(e => e.name === 'Trios Cash Cup').ownImage, /^planning\/bg-fn-/);
+  assert.equal(events.find(e => e.name === 'Performance Evaluation').ownImage, null);
+  asked.length = 0;
+  await service.tidy();
+  assert.deepEqual(asked, ['Performance Evaluation'], 'les cups qui ont déjà une image ne sont plus cherchées');
+});

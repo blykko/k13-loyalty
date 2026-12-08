@@ -9,8 +9,7 @@
  *   INSTAGRAM_USER_ID        compte Instagram pro (optionnel : sans lui, l'affiche se poste à la main)
  *   INSTAGRAM_ACCESS_TOKEN   jeton longue durée de la page Facebook liée (secret)
  *   STUDIO_PING_ROLE_ID      rôle pingé pour les gamedays et résultats automatiques (défaut : équipe com)
- *   STUDIO_AUTO              « off » pour couper le pilote automatique (gameday 3 h avant, publication 1 h avant)
- *   STUDIO_RESULT_DELAY_MIN  délai avant la publication des résultats saisis, en minutes (défaut : 15)
+ *   STUDIO_AUTO              « off » pour couper le pilote automatique (gameday proposé 3 h avant, publié 1 h avant après « Valider »)
  */
 const crypto = require('crypto');
 const path = require('path');
@@ -44,7 +43,6 @@ const config = () => ({
   instagramToken: process.env.INSTAGRAM_ACCESS_TOKEN || '',
   pingRoleId: process.env.STUDIO_PING_ROLE_ID || DEFAULT_PING_ROLE,
   auto: String(process.env.STUDIO_AUTO || '').toLowerCase() !== 'off',
-  resultMinutes: Math.min(240, Math.max(0, parseInt(process.env.STUDIO_RESULT_DELAY_MIN, 10) || 15)),
 });
 const isEnabled = () => !!config().channelId;
 const siteUrl = () => require('../notify').siteUrl();
@@ -72,7 +70,7 @@ function build() {
     if (data.kind === 'planning') return renderPlanning(data.week, { readImage: planningFiles.read });
     if (data.kind === 'gameday' || data.kind === 'result') {
       const t = opts.background ? null : library.findTemplate(data.kind, data.cupName);
-      const template = t ? { image: await library.readTemplate(t).catch(() => null), mode: t.mode } : null;
+      const template = t ? { image: await library.readTemplate(t).catch(() => null), label: t.label } : null;
       return renderK13(data, { background: opts.background, template: template?.image ? template : null });
     }
     return renderPoster(data, opts);
@@ -107,7 +105,6 @@ function build() {
     planning: () => require('../planning').get()?.service || null,
     library,
     notifier: { askResults: e => discord.notifier.askResults(e), published: p => discord.notifier.published(p) },
-    resultMinutes: c.resultMinutes,
   });
   return { service, discord, library, autopilot, render };
 }

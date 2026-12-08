@@ -21,6 +21,7 @@ const { createPlanningStore } = require('./planning-store');
 const { createPlanningService } = require('./planning-service');
 const { renderPlanning } = require('./planning-render');
 const { createDiscordPlanning } = require('./discord-planning');
+const { createEpicImages } = require('./epic-images');
 
 const UPLOADS = path.join(__dirname, '../../../frontend/public/uploads');
 const MAX_DOWNLOAD = 8 * 1024 * 1024;
@@ -46,6 +47,14 @@ async function fetchFile(url) {
   return res.buffer();
 }
 
+// Image officielle d'une cup : CDN d'Epic uniquement, 8 Mo au plus
+async function downloadImage(url) {
+  if (!/^https:\/\/[\w.-]+\.(unrealengine|epicgames)\.com\//.test(url)) throw new Error('lien Epic attendu');
+  const res = await fetch(url, { size: MAX_DOWNLOAD, timeout: 20000 });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.buffer();
+}
+
 // Calendrier iCal Fortnite Tracker (seul hôte autorisé), 2 Mo au plus
 async function fetchCalendar(url) {
   if (!/^https:\/\/(www\.)?fortnitetracker\.com\//i.test(url)) throw new Error('lien Fortnite Tracker attendu');
@@ -56,6 +65,7 @@ async function fetchCalendar(url) {
 
 function build() {
   const c = config();
+  const epic = createEpicImages({ fetchJson: url => fetch(url, { timeout: 20000, size: 8 * 1024 * 1024 }).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }) });
   const files = createStudioFiles({ root: UPLOADS, publicUrl: siteUrl, folder: 'planning' });
   const notifier = { send: w => discord.notifier.send(w), refresh: w => discord.notifier.refresh(w) };
   const service = createPlanningService({
@@ -66,6 +76,8 @@ function build() {
     studio: () => require('../studio').get()?.service || null,
     fetchCalendar,
     calendarUrl: c.icsUrl,
+    officialImage: name => epic.find(name),
+    downloadImage,
   });
   const discord = createDiscordPlanning({
     service,
@@ -100,10 +112,13 @@ function startScheduler() {
   const run = () => p.service.tick({ hour: config().postHour })
     .then(w => w && console.log(`[Planning] Planning du ${w.period} publié`))
     .catch(e => console.warn('[Planning] publication du lundi :', e.message));
-  // Au démarrage : cups déjà importées remises aux règles actuelles (cash seulement, rounds rassemblés)
-  setTimeout(() => p.service.tidy()
-    .then(r => (r.removed || r.merged || r.renamed) && console.log(`[Planning] Nettoyage : ${r.removed} cup(s) retirée(s), ${r.merged} round(s) rassemblé(s), ${r.renamed} nom(s) simplifié(s)`))
-    .catch(e => console.warn('[Planning] nettoyage :', e.message)), 20_000);
+  // Au démarrage puis toutes les 6 h : cups importées remises aux règles actuelles (cash seulement, rounds
+  // rassemblés) et images officielles Fortnite ajoutées aux cartes qui n'en ont pas
+  const tidy = () => p.service.tidy()
+    .then(r => (r.removed || r.merged || r.renamed || r.images) && console.log(`[Planning] Nettoyage : ${r.removed} cup(s) retirée(s), ${r.merged} round(s) rassemblé(s), ${r.renamed} nom(s) simplifié(s), ${r.images} image(s) Fortnite`))
+    .catch(e => console.warn('[Planning] nettoyage :', e.message));
+  setTimeout(tidy, 20_000);
+  setInterval(tidy, 6 * 60 * 60_000);
   setTimeout(run, 60_000);
   setInterval(run, 10 * 60_000);
 }

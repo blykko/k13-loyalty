@@ -4,7 +4,8 @@
  *
  * deps : store (planning-store), files (images, dossier planning/), render (visuel 1600×900),
  *        notifier ({ send(week), refresh(week) } : message des casters, optionnel),
- *        studio (() => service du Studio ou null), now (horloge, pour les tests)
+ *        studio (() => service du Studio ou null), now (horloge, pour les tests),
+ *        officialImage (nom → lien de l'image officielle Fortnite ou null) + downloadImage (lien → octets)
  */
 const W = require('./week');
 const { parseTrackerText, describe } = require('./tracker-parser');
@@ -33,7 +34,7 @@ function matchByName(name, list, key = 'label') {
 const str = (v, max) => String(v ?? '').trim().slice(0, max);
 const up = (v, max) => str(v, max).toUpperCase();
 
-function createPlanningService({ store, files, render, notifier = null, studio = () => null, fetchCalendar = null, calendarUrl = '', now = () => new Date() }) {
+function createPlanningService({ store, files, render, notifier = null, studio = () => null, fetchCalendar = null, calendarUrl = '', officialImage = null, downloadImage = null, now = () => new Date() }) {
   const today = () => require('../time').parisDate(now());
   const getEvent = id => store.event(id) || (() => { throw new PlanningError('Compétition introuvable.'); })();
 
@@ -180,6 +181,21 @@ function createPlanningService({ store, files, render, notifier = null, studio =
         store.moveCasts(e.id, k.id);
         store.removeEvent(e.id);
         out.merged++; weeks.add(W.weekStart(e.date));
+      }
+      // Image officielle de la cup (site de Fortnite) pour les cartes qui n'en ont pas
+      out.images = 0;
+      if (officialImage && downloadImage) {
+        const saved = new Map(); // même image Epic → un seul fichier
+        for (const k of kept.values()) {
+          if (k.image) continue;
+          const url = await officialImage(k.name);
+          if (!url) continue;
+          try {
+            if (!saved.has(url)) saved.set(url, await files.saveBackground('fn', await downloadImage(url)));
+            store.updateEvent(k.id, { image: saved.get(url) });
+            out.images++; weeks.add(W.weekStart(k.date));
+          } catch (err) { console.warn('[Planning] Image Fortnite :', err.message); }
+        }
       }
       for (const w of weeks) await refresh(w);
       return { ...out, weeks: [...weeks] };
