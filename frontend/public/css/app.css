@@ -453,3 +453,12 @@ button.nav-avatar{border:none;padding:0}
 .pl-bank img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:12px}
 .pl-bank figcaption{display:flex;justify-content:space-between;align-items:center;font-size:.75rem;gap:4px}
 #pl-preview{aspect-ratio:16/9;object-fit:contain}
+/* Admin : rapports sponsors */
+.sp-latest{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.sp-tile{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.04)}
+.sp-tile strong{font-size:1.3rem}
+.sp-tile small{opacity:.7}
+.sp-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+.sp-row>div:first-of-type{flex:1}
+.sp-row.muted{opacity:.55}
+.sp-row img,.sp-nologo{width:42px;height:42px;object-fit:contain;border-radius:8px;background:#fff1;display:grid;place-items:center}

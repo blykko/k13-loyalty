@@ -76,4 +76,13 @@ function periodKey(repeatSeconds, now = new Date()) {
   return `period-${Math.floor(start.getTime() / 1000 / repeatSeconds)}`;
 }
 
-module.exports = { TZ, DAY, WEEK, MONTH, parisDate, toSql, fromSql, periodStart, periodKey };
+// Bornes UTC (format SQLite) d'un jour de Paris « YYYY-MM-DD » : [début inclus, fin exclue]
+function parisDayBounds(date) {
+  const [y, m, d] = date.split('-').map(Number);
+  const next = new Date(Date.UTC(y, m - 1, d + 1));
+  return [toSql(parisMidnight(y, m, d)), toSql(parisMidnight(next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate()))];
+}
+// Heure de Paris (0-23) à un instant donné
+const parisHour = (date = new Date()) => parisParts(date).h;
+
+module.exports = { TZ, DAY, WEEK, MONTH, parisDate, toSql, fromSql, periodStart, periodKey, parisDayBounds, parisHour };

@@ -168,4 +168,4 @@ function getTotalWatchSeconds(userId) {
   return dbGet('SELECT COALESCE(SUM(seconds),0) AS t FROM twitch_watch_sessions WHERE user_id=?', [userId])?.t || 0;
 }
 
-module.exports = { getAuthUrl, exchangeCode, getTwitchUser, checkFollow, checkSub, isChannelLive, startWatchSession, updateWatchSession, endWatchSession, getTotalWatchSeconds };
+module.exports = { getAuthUrl, exchangeCode, getTwitchUser, checkFollow, checkSub, isChannelLive, startWatchSession, updateWatchSession, endWatchSession, getTotalWatchSeconds, getAppToken, getBroadcasterId };

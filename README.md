@@ -135,3 +135,28 @@ français, les autres régions et les doublons sont ignorés. À chaque nouvelle
    et au besoin `PLANNING_STAFF_ROLE_IDS`, puis redémarrer.
 
 Sans `PLANNING_CHANNEL_ID`, le module est désactivé (une ligne dans les logs au démarrage).
+
+## Module « Rapports sponsors »
+
+Gratuit. Le bot relève chaque jour les statistiques de K13 et, **le 1er du mois** (`SPONSOR_REPORT_HOUR`, 9 h
+par défaut), génère un rapport par sponsor actif (HTML autonome + PDF A4, charte 2027) qu'il dépose dans le
+**salon staff** pour relecture. **Rien n'est envoyé automatiquement au sponsor.**
+
+- **Sources** : Twitch (followers, heures regardées, pic et durée de live, relevés toutes les 10 min),
+  YouTube (abonnés, vues, clé API gratuite), Instagram (abonnés, jeton du Studio), Discord (membres ; messages
+  et vocal des membres liés), inscrits K13 Loyalty, ventes boutique. X et TikTok n'ont pas d'API gratuite :
+  saisie manuelle dans l'admin. Une saisie manuelle n'est jamais écrasée par le relevé automatique.
+- **Rapport** : tuiles avec progression, courbe de croissance par plateforme, barres mois par mois (12 mois),
+  activité jour par jour, camemberts (audience par plateforme, temps passé), résultats sportifs du mois (posts
+  du Studio publiés), utilisations du code promo du sponsor (saisies à la main), logos du sponsor et de K13.
+- **Admin, onglet Sponsors** : sponsors (logo, code promo, notes), utilisations mensuelles du code, saisies
+  manuelles, derniers chiffres, génération à la demande et téléchargement des rapports. Les fichiers restent
+  privés (`data/sponsors`, servis seulement à l'admin connecté).
+
+### Mise en place
+
+1. **`.env` du VPS** : `SPONSOR_REPORT_CHANNEL_ID` (salon staff), et en option `YOUTUBE_API_KEY` +
+   `YOUTUBE_CHANNEL_ID` (Google Cloud → YouTube Data API v3 → Identifiants → Clé API), puis redémarrer.
+2. Ajouter les sponsors dans l'admin. Sans sponsor, un rapport K13 général est produit.
+
+Les courbes se remplissent au fil des jours : la collecte commence au déploiement.

@@ -56,4 +56,33 @@ function drawLogo(ctx, img, x, y, h) {
   return w;
 }
 
-module.exports = { COLORS, LOGO, registerFonts, TITLE, BODY, fit, roundRect, cover, drawLogo };
+// Logo K13 en PNG transparent (le noir devient transparent) : pour les PDF et le HTML, sans mode de fusion
+let logoPng = null;
+async function transparentLogo() {
+  if (logoPng) return logoPng;
+  const { createCanvas, loadImage } = require('@napi-rs/canvas');
+  const img = await loadImage(LOGO);
+  const canvas = createCanvas(img.width, img.height);
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0);
+  const data = ctx.getImageData(0, 0, img.width, img.height);
+  for (let i = 0; i < data.data.length; i += 4) {
+    const lum = Math.max(data.data[i], data.data[i + 1], data.data[i + 2]);
+    data.data[i] = data.data[i + 1] = data.data[i + 2] = 255;
+    data.data[i + 3] = lum;
+  }
+  ctx.putImageData(data, 0, 0);
+  logoPng = await canvas.encode('png');
+  return logoPng;
+}
+// Chemins des polices (pour pdfkit : WOFF, car le découpage des WOFF2 échoue dans fontkit)
+const FONT_FILES = (() => {
+  const dir = pkg => path.join(path.dirname(require.resolve(`@fontsource/${pkg}/package.json`)), 'files');
+  return {
+    title: path.join(dir('cinzel'), 'cinzel-latin-700-normal.woff'),
+    body: path.join(dir('montserrat'), 'montserrat-latin-600-normal.woff'),
+    bold: path.join(dir('montserrat'), 'montserrat-latin-800-normal.woff'),
+  };
+})();
+
+module.exports = { COLORS, LOGO, registerFonts, TITLE, BODY, fit, roundRect, cover, drawLogo, transparentLogo, FONT_FILES };

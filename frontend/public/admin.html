@@ -82,6 +82,7 @@
       <button class="nav-link" data-page="jerseys">Maillots <span class="nav-badge hidden" id="jerseys-badge"></span></button>
       <button class="nav-link" data-page="studio">Studio <span class="nav-badge hidden" id="studio-badge"></span></button>
       <button class="nav-link" data-page="planning">Planning</button>
+      <button class="nav-link" data-page="sponsors">Sponsors</button>
       <button class="nav-link" data-page="codes">Codes</button>
       <button class="nav-link" data-page="ranking">Live</button>
       <button class="nav-link" data-page="settings">Paramètres</button>
@@ -306,6 +307,61 @@
     </div>
   </section>
 
+  <!-- SPONSORS -->
+  <section class="apage" id="page-sponsors">
+    <div class="toolbar" style="justify-content:space-between;flex-wrap:wrap">
+      <div class="h1">Rapports sponsors</div>
+      <div class="toolbar" style="margin:0">
+        <input class="fi" id="sp-month" type="month" style="flex:0 0 160px"/>
+        <select class="fi" id="sp-report-sponsor" style="flex:0 0 200px"><option value="">Tous les sponsors actifs</option></select>
+        <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="sp-post"/> Déposer dans le salon staff</label>
+        <button class="btn-primary sm" type="button" id="sp-generate">📊 Générer le rapport</button>
+      </div>
+    </div>
+    <p class="lead" id="sp-lead">Statistiques relevées chaque jour ; rapport HTML + PDF par sponsor le 1er du mois, déposé dans le salon staff pour relecture. Rien n'est envoyé automatiquement au sponsor.</p>
+    <div class="card"><div class="card-title">Derniers chiffres <button class="btn-sm ghost" type="button" id="sp-collect">🔄 Relever maintenant</button></div><div class="sp-latest" id="sp-latest"></div></div>
+    <div class="studio-grid" style="margin-top:16px">
+      <div class="card"><div class="card-title">Sponsors</div><div id="sp-list"></div></div>
+      <form class="card" id="sp-form">
+        <div class="card-title" id="sp-form-title">Ajouter un sponsor</div>
+        <div class="studio-fields">
+          <label class="wide">Nom<input class="fi" id="sp-name" maxlength="80" required/></label>
+          <label>Code promo<input class="fi" id="sp-code" maxlength="40" placeholder="K13"/></label>
+          <label>Logo <small>(PNG, JPEG, WebP)</small><input class="fi" id="sp-logo" type="file" accept="image/png,image/jpeg,image/webp"/></label>
+          <label class="wide">Notes internes<input class="fi" id="sp-notes" maxlength="500"/></label>
+        </div>
+        <div class="toolbar" style="margin:14px 0 0">
+          <button class="btn-primary sm" type="submit" id="sp-submit">Ajouter</button>
+          <button class="btn-sm ghost hidden" type="button" id="sp-cancel">Annuler</button>
+        </div>
+      </form>
+    </div>
+    <div class="studio-grid" style="margin-top:16px">
+      <form class="card" id="sp-promo-form">
+        <div class="card-title">Utilisations du code promo (saisie mensuelle)</div>
+        <div class="studio-fields">
+          <label>Sponsor<select class="fi" id="sp-promo-sponsor" required></select></label>
+          <label>Mois<input class="fi" id="sp-promo-month" type="month" required/></label>
+          <label>Utilisations<input class="fi" id="sp-promo-uses" type="number" min="0" required/></label>
+          <label>CA généré (€) <small>(optionnel)</small><input class="fi" id="sp-promo-revenue" inputmode="decimal"/></label>
+          <label class="wide">Note<input class="fi" id="sp-promo-note" maxlength="200"/></label>
+        </div>
+        <div class="toolbar" style="margin:14px 0 0"><button class="btn-primary sm" type="submit">Enregistrer</button></div>
+      </form>
+      <form class="card" id="sp-manual-form">
+        <div class="card-title">Saisie manuelle (X, TikTok ou correction)</div>
+        <div class="studio-fields">
+          <label>Date<input class="fi" id="sp-manual-date" type="date" required/></label>
+          <label>Indicateur<select class="fi" id="sp-manual-metric" required></select></label>
+          <label>Valeur<input class="fi" id="sp-manual-value" inputmode="decimal" required/></label>
+        </div>
+        <div class="toolbar" style="margin:14px 0 0"><button class="btn-primary sm" type="submit">Enregistrer</button></div>
+        <div id="sp-manual-list" style="margin-top:10px"></div>
+      </form>
+    </div>
+    <div class="card" style="margin-top:16px"><div class="card-title">Rapports générés</div><div id="sp-reports"></div></div>
+  </section>
+
   <!-- CODES -->
   <section class="apage" id="page-codes">
     <div class="h1">Codes promo</div>
@@ -383,5 +439,6 @@
 <script src="/js/admin.js"></script>
 <script src="/js/admin-studio.js"></script>
 <script src="/js/admin-planning.js"></script>
+<script src="/js/admin-sponsors.js"></script>
 </body>
 </html>

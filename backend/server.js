@@ -132,6 +132,9 @@ initDb().then(() => {
   // Planning des compétitions : publication automatique du lundi
   require('./services/planning').logStatus();
   require('./services/planning').startScheduler();
+  // Rapports sponsors : statistiques quotidiennes, rapport le 1er du mois
+  require('./services/sponsors').logStatus();
+  require('./services/sponsors').startScheduler();
   setTimeout(() => jerseys.get()?.retryUnfinished().catch(e => console.warn('[Maillots] relance :', e.message)), 30_000);
 
   const server = app.listen(PORT, () => {

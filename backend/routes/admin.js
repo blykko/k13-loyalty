@@ -414,6 +414,62 @@ router.post('/planning/images', studioUpload.single('image'), planningRoute(asyn
 }));
 router.delete('/planning/images/:id', planningRoute(async (s, req) => ({ image: await s.removeImage(int(req.params.id)) })));
 
+// ── Rapports sponsors (services/sponsors) ─────────────────────────────────────
+const sponsorsMod = require('../services/sponsors');
+const { SponsorError } = require('../services/sponsors/sponsor-service');
+const { METRICS } = require('../services/sponsors/metrics');
+const sponsorRoute = fn => async (req, res) => {
+  const s = sponsorsMod.get()?.service;
+  if (!s) return res.json({ ok: false, message: 'Rapports sponsors désactivés (SPONSOR_REPORT_CHANNEL_ID manquant dans le .env).' });
+  try { res.json({ ok: true, ...(await fn(s, req)) }); } catch (e) {
+    if (!(e instanceof SponsorError) && !e.user) console.error('[Sponsors]', e.message);
+    res.json({ ok: false, message: e instanceof SponsorError || e.user ? e.message : `Erreur : ${e.message}` });
+  }
+};
+const sponsorView = sp => ({ ...sp, logoUrl: sp.logo ? `/api/admin/sponsors/${sp.id}/logo` : null });
+router.get('/sponsors', (req, res) => {
+  const s = sponsorsMod.get()?.service;
+  if (!s) return res.json({ ok: true, enabled: false });
+  res.json({
+    ok: true, enabled: true,
+    sponsors: s.sponsors().map(sp => ({ ...sponsorView(sp), promo: s.promoHistory(sp.id).slice(-12) })),
+    latest: s.latest(), manual: s.manualStats().slice(0, 60), reports: s.reports(),
+    metrics: Object.fromEntries(Object.entries(METRICS).map(([k, m]) => [k, { label: m.label, manual: !!m.manual }])),
+  });
+});
+router.post('/sponsors', studioUpload.single('logo'), sponsorRoute(async (s, req) => ({ sponsor: sponsorView(await s.saveSponsor(null, req.body, { logo: req.file?.buffer })) })));
+router.post('/sponsors/report', sponsorRoute(async (s, req) => {
+  const r = await s.generate(int(req.body.sponsorId) || null, String(req.body.month || ''), { post: !!req.body.post });
+  return { report: { id: r.id, month: r.month, pdf: r.pdf, html: r.html } };
+}));
+router.post('/sponsors/collect', sponsorRoute(async (s, req) => ({ collected: await s.collect(req.body.date || undefined) })));
+router.post('/sponsors/:id', studioUpload.single('logo'), sponsorRoute(async (s, req) => ({
+  sponsor: sponsorView(await s.saveSponsor(int(req.params.id), { ...req.body, ...(req.body.active !== undefined ? { active: req.body.active === '1' || req.body.active === 'true' || req.body.active === true } : {}) }, { logo: req.file?.buffer })),
+})));
+router.delete('/sponsors/:id', sponsorRoute(async (s, req) => ({ sponsor: await s.removeSponsor(int(req.params.id)) })));
+router.post('/sponsors/:id/promo', sponsorRoute(async (s, req) => ({ promo: s.setPromo(int(req.params.id), String(req.body.month || ''), req.body) })));
+router.post('/stats/manual', sponsorRoute(async (s, req) => ({ stat: s.setManualStat(req.body.date, req.body.metric, req.body.value) })));
+router.delete('/stats/manual', sponsorRoute(async (s, req) => ({ removed: s.removeManualStat(req.body.date, req.body.metric) })));
+// Fichiers privés (logos, rapports) : servis uniquement à l'admin connecté
+const sendPrivate = async (s, res, name) => {
+  try { res.type(s.contentType(name)); res.send(await s.readFile(name)); }
+  catch { res.status(404).end(); }
+};
+router.get('/sponsors/:id/logo', (req, res) => {
+  const s = sponsorsMod.get()?.service;
+  const sp = s?.sponsors().find(x => x.id === int(req.params.id));
+  if (!sp?.logo) return res.status(404).end();
+  sendPrivate(s, res, sp.logo);
+});
+router.get('/sponsors/reports/:id/:type(pdf|html)', (req, res) => {
+  const s = sponsorsMod.get()?.service;
+  let r; try { r = s?.report(int(req.params.id)); } catch { r = null; }
+  if (!r) return res.status(404).end();
+  const name = r[req.params.type];
+  if (req.query.download) res.attachment(name);
+  sendPrivate(s, res, name);
+});
+
 // ── Resets ─────────────────────────────────────────────────────────────────────
 // Remet à zéro les compteurs d'activité (les compteurs SE repartent du cumul actuel)
 function resetActivity(userId = null) {
