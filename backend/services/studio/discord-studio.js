@@ -37,6 +37,7 @@ function validationMessage(post, { image, xUrl, adminUrl }) {
     .setColor(COLOR[post.status])
     .setTitle(`🎬 Studio · ${KINDS[post.kind]}${cup ? ` · ${cut(cup, 60)}` : ''}`)
     .setDescription(cut(post.caption, 4000))
+    .setImage('attachment://affiche.png') // salon com : l'affiche dans l'embed
     .addFields({ name: 'Statut', value: status, inline: true })
     .setFooter({ text: `Publication #${post.id}${post.created_by ? ` · proposée par ${post.created_by}` : ''}${post.decided_by ? ` · traitée par ${post.decided_by}` : ''}` });
   if (post.kind === 'result') embed.addFields({ name: 'Ton du texte', value: TONES[d.tone] || `${TONES[autoTone(d)]} (auto)`, inline: true });

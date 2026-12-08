@@ -189,7 +189,7 @@ test('message Discord : boutons et menus tant que le post est à valider, lien X
   const ids = msg.components.flatMap(r => r.toJSON().components.map(c => c.custom_id || c.url));
   assert.deepEqual(ids, ['studio:pub:4', 'studio:edit:4', 'studio:regen:4', 'studio:refuse:4', 'studio:pick:4', 'studio:tone:4', 'studio:mod:4', 'https://admin.test']);
   assert.deepEqual(msg.embeds[0].toJSON().fields.map(f => f.value), ['🕓 À valider', '😐 Neutre (auto)']);
-  assert.equal(msg.embeds[0].toJSON().image, undefined, 'affiche jointe hors de l’embed : affichée en grand');
+  assert.equal(msg.embeds[0].toJSON().image.url, 'attachment://affiche.png', 'salon com : affiche dans l’embed');
   assert.match(msg.embeds[0].toJSON().title, /Résultat final · Duo Cash Cup/);
   const done = validationMessage({ ...post, status: 'published' }, { xUrl: 'https://x.test' });
   assert.deepEqual(done.components.flatMap(r => r.toJSON().components.map(c => c.label)), ['Poster sur X']);

@@ -335,3 +335,25 @@ test('nettoyage : image officielle Fortnite ajoutée aux cups qui n’en ont pas
   await service.tidy();
   assert.deepEqual(asked, ['Performance Evaluation'], 'les cups qui ont déjà une image ne sont plus cherchées');
 });
+
+test('message des casters : visuel joint, nouveau message si le salon a changé ou si l’ancien est supprimé', async () => {
+  const { createDiscordPlanning } = require('../backend/services/planning/discord-planning');
+  const log = [];
+  let exists = true;
+  const channel = {
+    id: 'casters',
+    send: async m => { log.push(['send', m.files.length]); return { id: 'new' }; },
+    messages: { fetch: async () => (exists ? { edit: async m => log.push(['edit', m.files.length]) } : Promise.reject(new Error('Unknown Message'))) },
+  };
+  const d = createDiscordPlanning({
+    service: { preview: async () => Buffer.from('png') }, channelId: 'casters', staffRoleIds: [], casterRoleIds: [],
+    getClient: () => ({ isReady: () => true, channels: { fetch: async () => channel } }), today: () => MONDAY,
+  });
+  const week = saved => ({ start: MONDAY, period: 'x', saved, days: [{ dayLabel: 'Lundi', label: 'LUNDI', off: true, events: [] }] });
+  assert.equal(await d.notifier.refresh(week({ message_id: 'm', channel_id: 'ancien-salon' })), false, 'autre salon : on n’édite pas');
+  assert.equal(await d.notifier.refresh(week({ message_id: 'm', channel_id: 'casters' })), true);
+  exists = false;
+  assert.equal(await d.notifier.refresh(week({ message_id: 'm', channel_id: 'casters' })), false, 'message supprimé');
+  await d.notifier.send(week(null));
+  assert.deepEqual(log, [['edit', 1], ['send', 1]], 'le visuel est joint à chaque fois');
+});

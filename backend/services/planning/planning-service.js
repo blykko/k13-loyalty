@@ -254,7 +254,8 @@ function createPlanningService({ store, files, render, notifier = null, studio =
     async post(start = W.weekStart(today())) {
       if (!notifier) throw new PlanningError('Discord non configuré.');
       const w = week(start);
-      if (w.saved?.message_id) { await notifier.refresh(w); return week(start); }
+      // Message déjà posté dans le salon des casters : mis à jour ; sinon (autre salon, supprimé) : nouveau message
+      if (w.saved?.message_id && await notifier.refresh(w)) return week(start);
       const sent = await notifier.send(w);
       if (!sent) throw new PlanningError('Bot Discord non connecté.');
       store.saveWeek(w.start, { channel_id: sent.channelId, message_id: sent.messageId, posted_at: now().toISOString() });

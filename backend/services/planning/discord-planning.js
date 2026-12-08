@@ -97,12 +97,17 @@ function createDiscordPlanning({ service, channelId, staffRoleIds, casterRoleIds
       const msg = await channel.send(weekMessage(week, { adminUrl: adminUrl(), image: await visual(week) }));
       return { channelId: channel.id, messageId: msg.id };
     },
+    // Met à jour le message de la semaine. false s'il est dans un autre salon (PLANNING_CHANNEL_ID changé)
+    // ou introuvable (supprimé) : il faut alors en poster un nouveau dans le bon salon.
     async refresh(week) {
       const client = getClient();
-      if (!client?.isReady() || !week.saved?.message_id) return;
-      const channel = await client.channels.fetch(week.saved.channel_id || channelId);
-      const msg = await channel.messages.fetch(week.saved.message_id);
+      if (!client?.isReady() || !week.saved?.message_id) return false;
+      if (week.saved.channel_id && week.saved.channel_id !== channelId) return false;
+      const channel = await client.channels.fetch(channelId);
+      const msg = await channel.messages.fetch(week.saved.message_id).catch(() => null);
+      if (!msg) return false;
       await msg.edit({ ...weekMessage(week, { adminUrl: adminUrl(), image: await visual(week) }), attachments: [] });
+      return true;
     },
   };
 
