@@ -47,7 +47,7 @@ async function register(client) {
     const studio = require('./studio').get();
     const planning = require('./planning').get();
     const contracts = require('./contracts').get();
-    const commands = [...COMMANDS, studio?.discord.command, planning?.discord.command, ...(contracts?.discord.commands || []), ...(require('./compta').get()?.discord.commands || [])].filter(Boolean);
+    const commands = [...COMMANDS, studio?.discord.command, planning?.discord.command, ...(contracts?.discord.commands || []), ...(require('./compta').get()?.discord.commands || []), require('./ideas').get()?.discord.command].filter(Boolean);
     await guild.commands.set(commands);
     console.log(`[Bot Discord] ${commands.length} commandes slash enregistrées`);
   } catch (e) {
@@ -224,6 +224,9 @@ async function handle(i) {
   // Compta : /depense, /recette, /compta
   const compta = require('./compta').get();
   if (compta && await compta.discord.handle(i)) return true;
+  // Idées de contenu : /idees
+  const ideas = require('./ideas').get();
+  if (ideas && await ideas.discord.handle(i)) return true;
   try {
     if (i.isButton() && i.customId.startsWith('gift:')) return await handleGift(i);
     if (i.isButton()) return await require('./discord-games').handleButton(i, userOf, notLinked);

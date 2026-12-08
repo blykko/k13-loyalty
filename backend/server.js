@@ -141,6 +141,9 @@ initDb().then(() => {
   // Comptabilité : synchro Stripe, récap mensuel
   require('./services/compta').logStatus();
   require('./services/compta').startScheduler();
+  // Idées de contenu : digest du lundi dans le salon comm
+  require('./services/ideas').logStatus();
+  require('./services/ideas').startScheduler();
   setTimeout(() => jerseys.get()?.retryUnfinished().catch(e => console.warn('[Maillots] relance :', e.message)), 30_000);
 
   const server = app.listen(PORT, () => {

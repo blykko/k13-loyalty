@@ -209,3 +209,21 @@ onglets **Recettes**, **Dépenses**, **Virements**, **Synthèse mensuelle**, **B
    (le même que pour les maillots). Son ID est dans l'URL : `docs.google.com/spreadsheets/d/<ID>/edit`.
 2. **`.env` du VPS** : `COMPTA_CHANNEL_ID`, `COMPTA_SHEET_ID`, au besoin `COMPTA_STRIPE_SINCE`, puis redémarrer.
    Les onglets et graphiques se créent tout seuls.
+
+## Module « Idées de contenu »
+
+Gratuit, sans clé et sans IA payante. Chaque **lundi** (`IDEAS_POST_HOUR`, 10 h par défaut), un digest part
+dans le salon comm. **Rien n'est publié automatiquement** : l'équipe choisit et crée ses posts (Studio).
+
+- **Actu Fortnite** (fortnite-api.com, en français), **version du jeu** et **nouveaux cosmétiques**.
+- **Compétitions de la semaine** (module Planning) et **derniers résultats / joueurs** (posts publiés du Studio).
+- **Tendances gaming** : flux Google Trends France, filtré sur le jeu vidéo (le reste est écarté).
+- **5 idées de posts** (au moins une TikTok, une X, une Instagram) : format + accroche, tirées d'une banque
+  d'une cinquantaine de modèles complétés avec l'actu, sans répéter les modèles des semaines précédentes.
+- **`/idees`** (rôles du Studio, réponse privée) : 5 autres idées à tout moment, `digest:True` pour le digest complet.
+
+Une génération des idées par Claude est possible mais payante (API Anthropic) : non activée.
+
+### Mise en place
+
+**`.env` du VPS** : `IDEAS_CHANNEL_ID` (salon comm), puis redémarrer.

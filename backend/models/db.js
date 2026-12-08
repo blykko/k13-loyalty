@@ -295,6 +295,8 @@ function initDb() {
     db.exec(require('../services/contracts/contract-store').SCHEMA);
     // Comptabilité (services/compta) : registre local, miroir Google Sheet
     db.exec(require('../services/compta/ledger-store').SCHEMA);
+    // Idées de contenu (services/ideas) : digests envoyés
+    db.exec(require('../services/ideas/ideas-service').SCHEMA);
 
     // Admin
     if (!db.exec('SELECT id FROM admin WHERE id=1')[0]?.values.length)
