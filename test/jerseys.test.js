@@ -7,7 +7,7 @@ const { createOrderStore } = require('../backend/services/jerseys/order-store');
 const { createBuyerMatcher } = require('../backend/services/jerseys/buyer-matcher');
 const { createRewarder } = require('../backend/services/jerseys/rewards');
 const { createJerseyService } = require('../backend/services/jerseys/jersey-service');
-const { createJerseySheet, orderRows, parisDateFormula } = require('../backend/services/jerseys/jersey-sheet');
+const { createJerseySheet, orderRows, parisDateFormula, separatorFor } =require('../backend/services/jerseys/jersey-sheet');
 const { paidEmbed } = require('../backend/services/jerseys/staff-notifier');
 
 const silent = { log() {}, warn() {} };
@@ -176,10 +176,11 @@ test('service : remboursement → statut, Sheet et staff', async () => {
 });
 
 // ── Google Sheet ───────────────────────────────────────────────────────────────
-function fakeSheets() {
+function fakeSheets(locale) {
   const state = { tabs: [{ sheetId: 0, title: 'Feuille 1' }], values: {}, appended: [], requests: [] };
   return {
     state,
+    ...(locale && { locale: async () => locale }),
     async sheets() { return state.tabs; },
     async batchUpdate(reqs) {
       state.requests.push(...reqs);
@@ -208,6 +209,20 @@ test('sheet : onglets, formules et graphiques créés une seule fois, lignes ajo
   assert.deepEqual(sheets.state.values.P3, undefined);
   assert.deepEqual(sheets.state.values['Commandes!P3'], [['Remboursée']]);
   assert.deepEqual(sheets.state.values['Commandes!P4'], [['Remboursée']]);
+});
+
+test('sheet : classeur en français → « ; » entre les arguments, Stats réécrit sans recréer les graphiques', async () => {
+  assert.equal(separatorFor('fr_FR'), ';');
+  assert.equal(separatorFor('en_US'), ',');
+  const sheets = fakeSheets('fr_FR');
+  sheets.state.tabs.push({ sheetId: 1, title: 'Commandes' }, { sheetId: 2, title: 'Stats' });
+  sheets.state.values['Stats!L2'] = [['ancienne formule cassée']];
+  await createJerseySheet({ sheets }).appendOrder(parseOrder(stripeSession(), [lineItem()]), 'Blykko');
+  assert.equal(sheets.state.requests.filter(r => r.addChart).length, 0, 'graphiques existants conservés');
+  assert.equal(sheets.state.values['Stats!L2'][0][1], '=SUMIF(Commandes!P2:P; "<>Remboursée"; Commandes!N2:N)');
+  assert.match(sheets.state.values['Stats!A2'][0][0], /^=QUERY\(Commandes!A2:R; "select toDate\(A\), sum\(N\)/, 'virgules gardées dans la requête');
+  assert.equal(sheets.state.values['Stats!D2'][1][0], '=SCAN(0; C3:C; LAMBDA(acc; x; IF(x=""; ; acc + x)))');
+  assert.equal(sheets.state.appended[0][0], '=DATE(2026;1;1)+TIME(1;0;0)');
 });
 
 test('sheet : ligne complète, texte protégé contre les formules', () => {

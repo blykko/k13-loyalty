@@ -24,6 +24,8 @@ function createSheetsClient({ spreadsheetId, accessToken, http = fetch }) {
       const data = await call('GET', '?fields=sheets.properties(sheetId,title)');
       return (data.sheets || []).map(s => s.properties);
     },
+    // Langue du classeur (ex. fr_FR) : décide du séparateur d'arguments des formules
+    locale: async () => (await call('GET', '?fields=properties.locale')).properties?.locale || 'en_US',
     batchUpdate: requests => call('POST', ':batchUpdate', { requests }),
     getValues: async r => (await call('GET', `/values/${range(r)}`)).values || [],
     setValues: (r, values) => call('PUT', `/values/${range(r)}?valueInputOption=USER_ENTERED`, { values }),

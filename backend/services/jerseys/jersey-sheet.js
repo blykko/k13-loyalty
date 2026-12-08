@@ -4,7 +4,9 @@
  *  - onglet « Commandes » : une ligne par maillot commandé (données de livraison complètes)
  *  - onglet « Stats »     : formules (ventes par jour, par taille, par pays, CA cumulé) et 4 graphiques,
  *                           créés une seule fois puis recalculés automatiquement par Sheets
- * Les formules sont écrites en anglais (langue imposée par l'API, quelle que soit la langue du classeur).
+ * Les formules sont écrites avec les noms de fonctions anglais (acceptés dans toutes les langues), mais le
+ * séparateur d'arguments dépend de la langue du classeur : « , » en anglais, « ; » en français.
+ * Dans ce fichier, les formules utilisent ¦ comme séparateur, remplacé au moment de l'écriture.
  */
 const ORDERS = 'Commandes';
 const STATS = 'Stats';
@@ -19,18 +21,22 @@ const LAST_COL = COL['ID Stripe'];
 // Texte saisi par le client : forcé en texte (pas de formule injectée, « +33… » et « 07 » gardés tels quels)
 const text = v => (v === undefined || v === null || v === '' ? '' : `'${String(v)}`);
 
-// Date locale de Paris écrite en formule DATE()+TIME() : indépendante de la langue du classeur
-function parisDateFormula(iso) {
+// Séparateur d'arguments : « ; » pour les langues à virgule décimale (fr_FR, de_DE…), « , » sinon
+const separatorFor = locale => ((1.5).toLocaleString(String(locale || 'en_US').replace('_', '-')).includes(',') ? ';' : ',');
+const localize = (formula, sep) => formula.replaceAll('¦', sep);
+
+// Date locale de Paris écrite en formule DATE()+TIME() : indépendante du format de date du classeur
+function parisDateFormula(iso, sep = ',') {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
   }).formatToParts(new Date(iso)).map(x => [x.type, Number(x.value)]));
-  return `=DATE(${p.year},${p.month},${p.day})+TIME(${p.hour % 24},${p.minute},${p.second})`;
+  return localize(`=DATE(${p.year}¦${p.month}¦${p.day})+TIME(${p.hour % 24}¦${p.minute}¦${p.second})`, sep);
 }
 
 // Lignes à ajouter pour une commande (une par article maillot)
-function orderRows(order, discordLabel = '') {
+function orderRows(order, discordLabel = '', sep = ',') {
   return order.items.map(item => [
-    parisDateFormula(order.createdAt), text(order.ref), text(order.name.last), text(order.name.first), text(order.email), text(order.phone),
+    parisDateFormula(order.createdAt, sep), text(order.ref), text(order.name.last), text(order.name.first), text(order.email), text(order.phone),
     text(order.address.line), text(order.address.postalCode), text(order.address.city), text(order.address.country),
     text(item.size), text(item.flocageName), text(item.flocageNumber), item.quantity, item.amountCents / 100,
     STATUS_LABEL.paid, text(discordLabel), order.sessionId,
@@ -40,24 +46,27 @@ function orderRows(order, discordLabel = '') {
 // ── Onglet Stats ───────────────────────────────────────────────────────────────
 const src = `${ORDERS}!A2:${LAST_COL}`;
 const notRefunded = `${COL.Statut} != '${REFUNDED}'`;
-const q = (select, label) => `=QUERY(${src}, "select ${select} where A is not null and ${notRefunded} ${label}", 0)`;
+// Les virgules à l'intérieur de la requête (entre guillemets) restent des virgules dans toutes les langues
+const q = (select, label) => `=QUERY(${src}¦ "select ${select} where A is not null and ${notRefunded} ${label}"¦ 0)`;
 const C = COL;
 const STATS_CELLS = [
   ['A1', [['Ventes par jour']]],
   ['A2', [[q(`toDate(A), sum(${C['Quantité']}), sum(${C['Montant (€)']})`,
     `group by toDate(A) order by toDate(A) label toDate(A) 'Jour', sum(${C['Quantité']}) 'Maillots', sum(${C['Montant (€)']}) 'CA (€)'`)]]],
-  ['D2', [['CA cumulé (€)'], ['=SCAN(0, C3:C, LAMBDA(acc, x, IF(x="", , acc + x)))']]],
+  ['D2', [['CA cumulé (€)'], ['=SCAN(0¦ C3:C¦ LAMBDA(acc¦ x¦ IF(x=""¦ ¦ acc + x)))']]],
   ['F1', [['Par taille']]],
   ['F2', [[q(`${C.Taille}, sum(${C['Quantité']})`, `group by ${C.Taille} label ${C.Taille} 'Taille', sum(${C['Quantité']}) 'Maillots'`)]]],
   ['I1', [['Par pays']]],
   ['I2', [[q(`${C.Pays}, sum(${C['Quantité']})`, `group by ${C.Pays} label ${C.Pays} 'Pays', sum(${C['Quantité']}) 'Maillots'`)]]],
   ['L1', [['Totaux']]],
   ['L2', [
-    ['Maillots vendus', `=SUMIF(${ORDERS}!${C.Statut}2:${C.Statut}, "<>${REFUNDED}", ${ORDERS}!${C['Quantité']}2:${C['Quantité']})`],
-    ["Chiffre d'affaires (€)", `=SUMIF(${ORDERS}!${C.Statut}2:${C.Statut}, "<>${REFUNDED}", ${ORDERS}!${C['Montant (€)']}2:${C['Montant (€)']})`],
-    ['Commandes', `=IFERROR(COUNTUNIQUE(FILTER(${ORDERS}!B2:B, ${ORDERS}!B2:B<>"", ${ORDERS}!${C.Statut}2:${C.Statut}<>"${REFUNDED}")), 0)`],
+    ['Maillots vendus', `=SUMIF(${ORDERS}!${C.Statut}2:${C.Statut}¦ "<>${REFUNDED}"¦ ${ORDERS}!${C['Quantité']}2:${C['Quantité']})`],
+    ["Chiffre d'affaires (€)", `=SUMIF(${ORDERS}!${C.Statut}2:${C.Statut}¦ "<>${REFUNDED}"¦ ${ORDERS}!${C['Montant (€)']}2:${C['Montant (€)']})`],
+    ['Commandes', `=IFERROR(COUNTUNIQUE(FILTER(${ORDERS}!B2:B¦ ${ORDERS}!B2:B<>""¦ ${ORDERS}!${C.Statut}2:${C.Statut}<>"${REFUNDED}"))¦ 0)`],
   ]],
 ];
+// Cellules de Stats avec le séparateur de la langue du classeur
+const statsCells = sep => STATS_CELLS.map(([cell, rows]) => [cell, rows.map(r => r.map(v => localize(v, sep)))]);
 
 const grid = (sheetId, c0, c1) => ({ sources: [{ sheetId, startRowIndex: 1, endRowIndex: 1000, startColumnIndex: c0, endColumnIndex: c1 }] });
 const at = (sheetId, row, col) => ({ overlayPosition: { anchorCell: { sheetId, rowIndex: row, columnIndex: col }, widthPixels: 560, heightPixels: 320 } });
@@ -84,8 +93,10 @@ function chartRequests(sheetId) {
 // ── Service ────────────────────────────────────────────────────────────────────
 function createJerseySheet({ sheets }) {
   let layoutReady = null;
+  let sep = ',';
 
   async function setupLayout() {
+    sep = separatorFor(await sheets.locale?.().catch(() => null));
     let tabs = await sheets.sheets();
     const missing = [ORDERS, STATS].filter(t => !tabs.some(s => s.title === t));
     if (missing.length) {
@@ -101,9 +112,11 @@ function createJerseySheet({ sheets }) {
         { repeatCell: { range: { sheetId: ordersTab.sheetId, startRowIndex: 1, startColumnIndex: 0, endColumnIndex: 1 }, cell: { userEnteredFormat: { numberFormat: { type: 'DATE_TIME', pattern: 'dd/mm/yyyy hh:mm' } } }, fields: 'userEnteredFormat.numberFormat' } },
       ]);
     }
+    // Formules réécrites à chaque démarrage (corrige un onglet créé avec un mauvais séparateur) ;
+    // mise en forme et graphiques seulement à la création de l'onglet
+    const statsTab = tabs.find(s => s.title === STATS);
+    for (const [cell, values] of statsCells(sep)) await sheets.setValues(`${STATS}!${cell}`, values);
     if (missing.includes(STATS)) {
-      const statsTab = tabs.find(s => s.title === STATS);
-      for (const [cell, values] of STATS_CELLS) await sheets.setValues(`${STATS}!${cell}`, values);
       await sheets.batchUpdate([
         { repeatCell: { range: { sheetId: statsTab.sheetId, startRowIndex: 2, startColumnIndex: 0, endColumnIndex: 1 }, cell: { userEnteredFormat: { numberFormat: { type: 'DATE', pattern: 'dd/mm/yyyy' } } }, fields: 'userEnteredFormat.numberFormat' } },
         ...chartRequests(statsTab.sheetId),
@@ -121,7 +134,7 @@ function createJerseySheet({ sheets }) {
     ensureLayout,
     async appendOrder(order, discordLabel) {
       await ensureLayout();
-      if (order.items.length) await sheets.append(`${ORDERS}!A:${LAST_COL}`, orderRows(order, discordLabel));
+      if (order.items.length) await sheets.append(`${ORDERS}!A:${LAST_COL}`, orderRows(order, discordLabel, sep));
     },
     // Change le statut de toutes les lignes d'une session Stripe
     async setStatus(sessionId, status) {
@@ -135,4 +148,4 @@ function createJerseySheet({ sheets }) {
   };
 }
 
-module.exports = { createJerseySheet, orderRows, parisDateFormula, COLUMNS, STATUS_LABEL };
+module.exports = { createJerseySheet, orderRows, parisDateFormula, separatorFor, COLUMNS, STATUS_LABEL };
