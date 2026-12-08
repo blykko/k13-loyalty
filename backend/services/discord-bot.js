@@ -74,6 +74,8 @@ function startBot() {
     console.log(`[Bot Discord] Connecté en tant que ${c.user.tag}`);
     if (!process.env.DISCORD_ADMIN_CHANNEL_ID) console.warn('[Bot Discord] DISCORD_ADMIN_CHANNEL_ID non défini : pas de validations sur Discord');
     require('./discord-commands').register(c).catch(() => {});
+    // Contrats : vérifie les droits du bot dans le salon et lit l'historique
+    require('./contracts').onReady(c).catch(() => {});
     // Demandes créées pendant que le bot était hors ligne
     setTimeout(() => require('./notify').postMissingPending().catch(e => console.warn('[Notify]', e.message)), 3000);
     vocalInterval = setInterval(() => {
@@ -103,6 +105,8 @@ function startBot() {
   client.on(Events.MessageCreate, message => {
     // Ignore les bots et les DM
     if (message.author.bot) return;
+    // Salon privé des contrats : lu par le module Contrats uniquement (aucun point, aucun log du contenu)
+    if (message.channelId === process.env.CONTRACTS_CHANNEL_ID) { require('./contracts').onMessage(message); return; }
     if (!message.guild || message.guild.id !== guildId) return;
     // Ignore les messages trop courts et le flood (anti-spam)
     if (message.content.trim().length < 2) return;

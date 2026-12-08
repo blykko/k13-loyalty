@@ -160,3 +160,25 @@ par défaut), génère un rapport par sponsor actif (HTML autonome + PDF A4, cha
 2. Ajouter les sponsors dans l'admin. Sans sponsor, un rapport K13 général est produit.
 
 Les courbes se remplissent au fil des jours : la collecte commence au déploiement.
+
+## Module « Rappels de fin de contrat » (confidentiel)
+
+Gratuit. Le bot **lit** le salon privé où le staff dépose les contrats (message + PDF) et n'en garde que
+**le nom, la date de début, la date de fin et le lien du message**. Ni rémunération, ni clauses, ni texte :
+le PDF est lu en mémoire puis oublié, rien de son contenu n'est écrit dans les logs, et le document reste
+uniquement dans le salon privé. Le bot n'écrit jamais dans ce salon (un avertissement s'affiche au démarrage
+s'il en a le droit).
+
+- **Dates** : retenues seulement si elles suivent une formule claire (« du … au … », « prendra fin le … »,
+  « date de fin : … »). Sinon le bot demande au staff dans le salon des rappels : `/contrat date`.
+- **Rappels** à J-60, J-30, J-7 et J-0 dans le salon staff privé et en MP aux rôles admin : nom, date de fin
+  et lien du message, rien d'autre. Au déploiement, seul le rappel le plus urgent part.
+- **Commandes** (staff, réponses visibles par l'auteur seul) : `/contrats` (liste, `archives` en option),
+  `/contrat ajouter | date | archiver`.
+
+### Mise en place
+
+1. Dans le salon des contrats, donner au bot **Voir le salon** et **Lire l'historique**, et lui **retirer**
+   **Envoyer des messages**.
+2. **`.env` du VPS** : `CONTRACTS_CHANNEL_ID`, et au besoin `CONTRACTS_ALERT_CHANNEL_ID` et `CONTRACTS_ROLE_IDS`,
+   puis redémarrer. Le bot lit l'historique du salon au démarrage.

@@ -135,6 +135,9 @@ initDb().then(() => {
   // Rapports sponsors : statistiques quotidiennes, rapport le 1er du mois
   require('./services/sponsors').logStatus();
   require('./services/sponsors').startScheduler();
+  // Rappels de fin de contrat (J-60, J-30, J-7, J-0)
+  require('./services/contracts').logStatus();
+  require('./services/contracts').startScheduler();
   setTimeout(() => jerseys.get()?.retryUnfinished().catch(e => console.warn('[Maillots] relance :', e.message)), 30_000);
 
   const server = app.listen(PORT, () => {

@@ -46,7 +46,8 @@ async function register(client) {
     // /studio seulement si le module Studio est actif
     const studio = require('./studio').get();
     const planning = require('./planning').get();
-    const commands = [...COMMANDS, studio?.discord.command, planning?.discord.command].filter(Boolean);
+    const contracts = require('./contracts').get();
+    const commands = [...COMMANDS, studio?.discord.command, planning?.discord.command, ...(contracts?.discord.commands || [])].filter(Boolean);
     await guild.commands.set(commands);
     console.log(`[Bot Discord] ${commands.length} commandes slash enregistrées`);
   } catch (e) {
@@ -217,6 +218,9 @@ async function handle(i) {
   // Planning des compétitions : /planning, menus « Je caste » / « Pas dispo »
   const planning = require('./planning').get();
   if (planning && await planning.discord.handle(i)) return true;
+  // Contrats : /contrats, /contrat (réponses éphémères, staff seulement)
+  const contracts = require('./contracts').get();
+  if (contracts && await contracts.discord.handle(i)) return true;
   try {
     if (i.isButton() && i.customId.startsWith('gift:')) return await handleGift(i);
     if (i.isButton()) return await require('./discord-games').handleButton(i, userOf, notLinked);

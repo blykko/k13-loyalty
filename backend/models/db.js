@@ -291,6 +291,8 @@ function initDb() {
     db.exec(require('../services/planning/planning-store').SCHEMA);
     // Statistiques quotidiennes et rapports sponsors (services/sponsors)
     db.exec(require('../services/sponsors/stats-store').SCHEMA);
+    // Rappels de fin de contrat (services/contracts) : nom, dates et lien uniquement
+    db.exec(require('../services/contracts/contract-store').SCHEMA);
 
     // Admin
     if (!db.exec('SELECT id FROM admin WHERE id=1')[0]?.values.length)
