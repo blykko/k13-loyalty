@@ -100,6 +100,10 @@ function startScheduler() {
   const run = () => p.service.tick({ hour: config().postHour })
     .then(w => w && console.log(`[Planning] Planning du ${w.period} publié`))
     .catch(e => console.warn('[Planning] publication du lundi :', e.message));
+  // Au démarrage : cups déjà importées remises aux règles actuelles (cash seulement, rounds rassemblés)
+  setTimeout(() => p.service.tidy()
+    .then(r => (r.removed || r.merged || r.renamed) && console.log(`[Planning] Nettoyage : ${r.removed} cup(s) retirée(s), ${r.merged} round(s) rassemblé(s), ${r.renamed} nom(s) simplifié(s)`))
+    .catch(e => console.warn('[Planning] nettoyage :', e.message)), 20_000);
   setTimeout(run, 60_000);
   setInterval(run, 10 * 60_000);
 }

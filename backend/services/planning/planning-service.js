@@ -9,7 +9,7 @@
 const W = require('./week');
 const { parseTrackerText, describe } = require('./tracker-parser');
 const { parseIcs, isIcs } = require('./ical-parser');
-const { selectCups } = require('./cup-filter');
+const { selectCups, isCastCup, cleanName } = require('./cup-filter');
 
 // Lien du calendrier iCal de Fortnite Tracker (seul site autorisé pour un téléchargement côté serveur)
 const ICS_URL = /^https:\/\/(www\.)?fortnitetracker\.com\/\S*\.ics(\?\S*)?$/i;
@@ -147,9 +147,42 @@ function createPlanningService({ store, files, render, notifier = null, studio =
         store.addEvent({ ...e, end_time: e.end, ...describe(e.name), source: 'import', created_by: by });
         added++;
       }
+      await this.tidy();
       const weeks = [...new Set(found.map(e => W.weekStart(e.date)))];
       for (const w of weeks) await refresh(w);
       return { found: found.length, ignored: raw.length - found.length, added, skipped: found.length - added, weeks };
+    },
+
+    /**
+     * Nettoyage des cups déjà importées (semaine en cours et suivantes) avec les règles actuelles :
+     * Ranked / Skin retirées, rounds du même jour rassemblés (réponses des casters conservées), noms simplifiés.
+     */
+    async tidy() {
+      const mins = t => (t ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)) : null);
+      const out = { removed: 0, merged: 0, renamed: 0 };
+      const weeks = new Set();
+      const kept = new Map();
+      for (const e of store.importedFrom(W.weekStart(today()))) {
+        if (!isCastCup(e.name)) { store.removeEvent(e.id); out.removed++; weeks.add(W.weekStart(e.date)); continue; }
+        const name = cleanName(e.name) || e.name;
+        const key = `${e.date}|${name.toLowerCase()}`;
+        const k = kept.get(key);
+        if (!k) {
+          kept.set(key, { ...e, name });
+          if (name !== e.name) { store.updateEvent(e.id, { name, ...describe(name) }); out.renamed++; weeks.add(W.weekStart(e.date)); }
+          continue;
+        }
+        // Même cup, même jour : un seul créneau du premier début à la dernière fin
+        const end = e.end_time || e.start;
+        if (e.start && (!k.start || mins(e.start) < mins(k.start))) k.start = e.start;
+        if (end && (!k.end_time || mins(end) > mins(k.end_time))) k.end_time = end;
+        store.updateEvent(k.id, { start: k.start, end_time: k.end_time });
+        store.moveCasts(e.id, k.id);
+        store.removeEvent(e.id);
+        out.merged++; weeks.add(W.weekStart(e.date));
+      }
+      for (const w of weeks) await refresh(w);
+      return { ...out, weeks: [...weeks] };
     },
 
     // Compétition ou event perso (image, texte, horaire)

@@ -71,6 +71,13 @@ function createPlanningStore({ dbGet, dbAll, dbRun }) {
       return dbRun('DELETE FROM planning_events WHERE id=?', [id]).changes > 0;
     },
 
+    importedFrom: from => dbAll("SELECT * FROM planning_events WHERE source='import' AND date>=? ORDER BY date, id", [from]),
+    // Réponses des casters reportées sur une autre carte (rounds rassemblés)
+    moveCasts(fromId, toId) {
+      dbRun('INSERT OR IGNORE INTO planning_casts (event_id,user_id,user_name,status,updated_at) SELECT ?,user_id,user_name,status,updated_at FROM planning_casts WHERE event_id=?', [toId, fromId]);
+      dbRun('DELETE FROM planning_casts WHERE event_id=?', [fromId]);
+    },
+
     // ── DAY OFF ──
     offDays: (from, to) => dbAll('SELECT date FROM planning_days WHERE off=1 AND date BETWEEN ? AND ?', [from, to]).map(r => r.date),
     setOff(date, off) {

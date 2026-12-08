@@ -297,3 +297,20 @@ test('image de carte : la banque est choisie par le nom de la cup', () => {
   assert.equal(matchByName('Eval Cup', bank).file, 'c');
   assert.equal(matchByName('FNCS', bank), null);
 });
+
+test('nettoyage des cups déjà importées : Ranked retirée, rounds rassemblés avec les réponses des casters, noms simples', async () => {
+  const { service } = await fixture();
+  const add = (name, time) => service.addEvent({ date: '2026-12-10', time, name, source: 'import' });
+  const r1 = await add('[EU] Performance Evaluation - Round 1', '18h-20h');
+  const r2 = await add('[EU] Performance Evaluation - Round 2', '21h-23h');
+  await add('Solo Ranked Cup', '19h-22h');
+  await service.addEvent({ date: '2026-12-10', time: '20h', name: 'Soirée Ranked perso' });
+  await service.answer(MONDAY, { id: 'u1', name: 'Sfam' }, 'yes', [r2.id]);
+  const r = await service.tidy();
+  assert.deepEqual([r.removed, r.merged, r.renamed], [1, 1, 1]);
+  const day = service.week().days[3].events;
+  assert.deepEqual(day.map(e => [e.name, e.time]), [['Performance Evaluation', '18h-23h'], ['Soirée Ranked perso', '20h']], 'events perso jamais touchés');
+  assert.equal(day[0].id, r1.id);
+  assert.deepEqual(day[0].yes, ['Sfam'], 'réponse du round 2 reportée');
+  assert.deepEqual((await service.tidy()).merged, 0);
+});
