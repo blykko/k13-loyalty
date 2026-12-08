@@ -9,12 +9,26 @@
 const W = require('./week');
 const { parseTrackerText, describe } = require('./tracker-parser');
 const { parseIcs, isIcs } = require('./ical-parser');
+const { selectCups } = require('./cup-filter');
 
 // Lien du calendrier iCal de Fortnite Tracker (seul site autorisé pour un téléchargement côté serveur)
 const ICS_URL = /^https:\/\/(www\.)?fortnitetracker\.com\/\S*\.ics(\?\S*)?$/i;
 const BLOCKED = 'Fortnite Tracker bloque les téléchargements automatiques. Sur la page Events, clique sur « Download iCal », puis importe le fichier .ics (admin : bouton Fichier ; Discord : /planning import fichier:).';
 
 class PlanningError extends Error {}
+
+// Mots d'un nom, sans accents ni ponctuation
+const words = v => String(v || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').split(/[^a-z0-9]+/).filter(Boolean);
+/** Élément de la liste dont le libellé est entièrement contenu dans le nom (le plus précis gagne) */
+function matchByName(name, list, key = 'label') {
+  const have = new Set(words(name));
+  let best = null, score = 0;
+  for (const item of list) {
+    const need = words(item[key]);
+    if (need.length && need.every(w => have.has(w)) && need.length > score) { best = item; score = need.length; }
+  }
+  return best;
+}
 
 const str = (v, max) => String(v ?? '').trim().slice(0, max);
 const up = (v, max) => str(v, max).toUpperCase();
@@ -23,10 +37,13 @@ function createPlanningService({ store, files, render, notifier = null, studio =
   const today = () => require('../time').parisDate(now());
   const getEvent = id => store.event(id) || (() => { throw new PlanningError('Compétition introuvable.'); })();
 
-  // Image d'une carte : celle choisie, sinon une image de la banque (toujours la même pour un nom donné)
+  // Image d'une carte : celle choisie, sinon l'image de la banque dont le nom correspond à la cup
+  // (« Eval Cup » → image nommée « eval »), sinon une image de la banque (toujours la même pour un nom donné)
   function imageFor(ev, bank) {
     if (ev.image) return ev.image;
     if (!bank.length) return null;
+    const named = matchByName(ev.name, bank);
+    if (named) return named.file;
     const hash = [...ev.line1].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
     return bank[hash % bank.length].file;
   }
@@ -91,6 +108,24 @@ function createPlanningService({ store, files, render, notifier = null, studio =
   return {
     week,
 
+    // Compétitions d'une période avec les casters « je caste » (pilote automatique du Studio)
+    eventsBetween(from, to) {
+      const events = store.eventsBetween(from, to);
+      const casts = store.casts(events.map(e => e.id));
+      const off = new Set(store.offDays(from, to));
+      return events.filter(e => !off.has(e.date)).map(e => ({ ...e, yes: casts.filter(c => c.event_id === e.id && c.status === 'yes').map(c => c.user_name) }));
+    },
+    event: id => store.event(Number(id)) || null,
+
+    // Compétitions proches (autocomplétion Discord) : de 7 jours avant à 8 semaines après
+    search(query = '') {
+      const d = today();
+      const q = words(query);
+      return store.eventsBetween(W.addDays(d, -7), W.addDays(d, 56))
+        .filter(e => q.every(w => words(`${e.name} ${W.dayLabel(e.date)}`).some(x => x.startsWith(w))))
+        .slice(0, 25);
+    },
+
     // Copier-coller de Fortnite Tracker → compétitions ajoutées (les doublons sont ignorés)
     // Import : fichier iCal (.ics), lien iCal Fortnite Tracker, ou copier-coller de la page Events
     async importText(text, { by } = {}) {
@@ -102,8 +137,10 @@ function createPlanningService({ store, files, render, notifier = null, studio =
       }
       // iCal : de la semaine en cours à 8 semaines plus tard (pas tout l'historique de la saison)
       const monday = W.weekStart(today());
-      const found = isIcs(source) ? parseIcs(source, { from: monday, to: W.addDays(monday, 7 * 8 - 1) }) : parseTrackerText(source, { now: now() });
-      if (!found.length) throw new PlanningError(isIcs(source) ? 'Aucune compétition EU à venir dans ce calendrier.' : 'Aucune compétition reconnue : importe le fichier .ics (« Download iCal » sur Fortnite Tracker) ou copie toute la page Events (Ctrl+A, Ctrl+C).');
+      const raw = isIcs(source) ? parseIcs(source, { from: monday, to: W.addDays(monday, 7 * 8 - 1) }) : parseTrackerText(source, { now: now() });
+      // Seulement les cups castées (cash à la clé), rounds du même jour rassemblés
+      const found = selectCups(raw);
+      if (!found.length) throw new PlanningError(raw.length ? 'Aucune cup à caster (cash) dans cet import : les Ranked et Skin Cups sont ignorées.' : isIcs(source) ? 'Aucune compétition EU à venir dans ce calendrier.' : 'Aucune compétition reconnue : importe le fichier .ics (« Download iCal » sur Fortnite Tracker) ou copie toute la page Events (Ctrl+A, Ctrl+C).');
       let added = 0;
       for (const e of found) {
         if (store.findEvent(e)) continue;
@@ -112,7 +149,7 @@ function createPlanningService({ store, files, render, notifier = null, studio =
       }
       const weeks = [...new Set(found.map(e => W.weekStart(e.date)))];
       for (const w of weeks) await refresh(w);
-      return { found: found.length, added, skipped: found.length - added, weeks };
+      return { found: found.length, ignored: raw.length - found.length, added, skipped: found.length - added, weeks };
     },
 
     // Compétition ou event perso (image, texte, horaire)
@@ -220,4 +257,4 @@ function createPlanningService({ store, files, render, notifier = null, studio =
   };
 }
 
-module.exports = { createPlanningService, PlanningError };
+module.exports = { createPlanningService, PlanningError, matchByName, words };

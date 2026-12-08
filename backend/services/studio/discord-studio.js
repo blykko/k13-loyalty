@@ -4,7 +4,9 @@
  *  - message de validation dans le salon du Studio (affiche + texte + boutons) ;
  *  - boutons Valider et publier / Modifier le texte (modal) / Régénérer / Refuser,
  *    menu des variantes et des retouches (plus court, plus hype, plus sobre) ;
- *  - commande /studio pour créer un post depuis Discord.
+ *  - commande /studio pour créer un post depuis Discord ;
+ *  - pilote automatique : gameday et résultats programmés (pas de bouton de validation : modifier, autre texte
+ *    ou annuler), ping de l'équipe com, bouton « Entrer les tops » après chaque cup.
  * Réservé aux rôles du Studio (CM, marketing) et au rôle admin.
  */
 const {
@@ -16,30 +18,33 @@ const { MODIFIERS } = require('./caption-engine');
 
 const COLOR = { pending: 0x22D3EE, published: 0x059669, refused: 0xDC2626 };
 const STATUS = { pending: '🕓 À valider', published: '✅ Publié', refused: '❌ Refusé' };
+const unix = iso => Math.floor(Date.parse(iso) / 1000);
 const cut = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 // ── Message de validation ──────────────────────────────────────────────────────
 function validationMessage(post, { image, xUrl, adminUrl }) {
   const d = post.data;
+  // Post du pilote automatique : publication programmée, rien à valider
+  const scheduled = !!d.publishAt && post.status === 'pending';
   const cup = d.week ? d.week.period : d.cupName || [FORMATS[d.format], CUPS[d.cup]?.label].filter(Boolean).join(' ');
   const embed = new EmbedBuilder()
     .setColor(COLOR[post.status])
     .setTitle(`🎬 Studio · ${KINDS[post.kind]}${cup ? ` · ${cut(cup, 60)}` : ''}`)
     .setDescription(cut(post.caption, 4000))
     .setImage('attachment://affiche.png')
-    .addFields({ name: 'Statut', value: STATUS[post.status], inline: true })
+    .addFields({ name: 'Statut', value: scheduled ? `⏰ Programmé : <t:${unix(d.publishAt)}:t> (<t:${unix(d.publishAt)}:R>)` : (post.status === 'refused' && d.publishAt ? '❌ Annulé' : STATUS[post.status]), inline: true })
     .setFooter({ text: `Publication #${post.id}${post.created_by ? ` · proposée par ${post.created_by}` : ''}${post.decided_by ? ` · traitée par ${post.decided_by}` : ''}` });
   const ig = post.results?.instagram;
   if (ig) embed.addFields({ name: 'Instagram', value: ig.ok ? '✅ Publié' : `⚠️ Échec : ${cut(ig.error, 900)}`, inline: true });
 
   const rows = [];
   if (post.status === 'pending') {
-    rows.push(new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId(`studio:pub:${post.id}`).setLabel('Valider et publier').setEmoji('✅').setStyle(ButtonStyle.Success),
+    rows.push(new ActionRowBuilder().addComponents([
+      scheduled ? null : new ButtonBuilder().setCustomId(`studio:pub:${post.id}`).setLabel('Valider et publier').setEmoji('✅').setStyle(ButtonStyle.Success),
       new ButtonBuilder().setCustomId(`studio:edit:${post.id}`).setLabel('Modifier le texte').setEmoji('✏️').setStyle(ButtonStyle.Primary),
-      new ButtonBuilder().setCustomId(`studio:regen:${post.id}`).setLabel('Régénérer').setEmoji('🔄').setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId(`studio:refuse:${post.id}`).setLabel('Refuser').setEmoji('❌').setStyle(ButtonStyle.Danger),
-    ));
+      new ButtonBuilder().setCustomId(`studio:regen:${post.id}`).setLabel(scheduled ? 'Autre texte' : 'Régénérer').setEmoji('🔄').setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId(`studio:refuse:${post.id}`).setLabel(scheduled ? 'Annuler' : 'Refuser').setEmoji('❌').setStyle(ButtonStyle.Danger),
+    ].filter(Boolean)));
     if (post.variants.length > 1) {
       rows.push(new ActionRowBuilder().addComponents(new StringSelectMenuBuilder()
         .setCustomId(`studio:pick:${post.id}`).setPlaceholder('Choisir une autre variante')
@@ -72,10 +77,21 @@ const COMMAND = new SlashCommandBuilder().setName('studio').setDescription('Pré
   .addStringOption(o => o.setName('qualifies').setDescription('Qualifiés, ex. 3/6'))
   .addAttachmentOption(o => o.setName('fond').setDescription('Image de fond de l\'affiche (PNG, JPEG, WebP)'));
 
-function createDiscordStudio({ service, channelId, roleIds, getClient, links, fetchImage }) {
+function createDiscordStudio({ service, channelId, roleIds, getClient, links, fetchImage, pingRoleId = '', autopilot = () => null }) {
   const by = u => u.globalName || u.username;
   const allowed = i => roleIds.some(id => i.member?.roles?.cache?.has(id)) || i.memberPermissions?.has(PermissionFlagsBits.ManageGuild);
   const deny = i => i.reply({ content: '⛔ Réservé aux CM et au staff marketing.', flags: MessageFlags.Ephemeral });
+  const ping = () => (pingRoleId ? `<@&${pingRoleId}> ` : '');
+  // Premier message d'un post programmé : ping de l'équipe com
+  const announce = post => {
+    if (!post.data.publishAt) return {};
+    const at = unix(post.data.publishAt);
+    const what = post.kind === 'result' ? '🏆 Résultats prêts' : '🗓️ Gameday prêt';
+    return {
+      content: `${ping()}${what} : publication automatique à <t:${at}:t> (<t:${at}:R>). Rien à valider : modifie le texte, tire un autre texte ou annule si besoin.`,
+      allowedMentions: { roles: pingRoleId ? [pingRoleId] : [] },
+    };
+  };
 
   async function messageFor(post) {
     const image = post.image ? await links.image(post) : null;
@@ -87,8 +103,36 @@ function createDiscordStudio({ service, channelId, roleIds, getClient, links, fe
       const client = getClient();
       if (!client?.isReady()) return null;
       const channel = await client.channels.fetch(channelId);
-      const msg = await channel.send(await messageFor(post));
+      const msg = await channel.send({ ...(await messageFor(post)), ...announce(post) });
       return msg.id;
+    },
+    // Publication programmée faite : ping de la com pour X (pas d'API gratuite, on poste via le lien)
+    async published(post) {
+      const client = getClient();
+      if (!client?.isReady()) return;
+      const channel = await client.channels.fetch(channelId);
+      const ig = post.results?.instagram;
+      const what = post.kind === 'result' ? 'Résultats' : 'Gameday';
+      await channel.send({
+        content: `${ping()}📣 ${what} « ${cut(post.data.cupName || '', 80)} » publié${ig ? (ig.ok ? ' sur Instagram' : ` (Instagram : ${cut(ig.error, 200)})`) : ''}.\n👉 X : ouvre « Poster sur X », ajoute l'affiche et poste.`,
+        components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(links.x(post)).setLabel('Poster sur X'))],
+        reply: post.discord_message_id ? { messageReference: post.discord_message_id, failIfNotExists: false } : undefined,
+        allowedMentions: { roles: pingRoleId ? [pingRoleId] : [] },
+      });
+    },
+    // Fin de cup : la com entre les tops, l'affiche des résultats se fait toute seule
+    async askResults(event) {
+      const client = getClient();
+      if (!client?.isReady()) return;
+      const channel = await client.channels.fetch(channelId);
+      await channel.send({
+        content: `${ping()}🏁 **${cut(event.name, 80)}** est terminée : entre les tops des joueurs pour l'affiche des résultats.`,
+        components: [new ActionRowBuilder().addComponents(
+          new ButtonBuilder().setCustomId(`studio:tops:${event.id}`).setLabel('Entrer les tops').setEmoji('🏆').setStyle(ButtonStyle.Primary),
+          new ButtonBuilder().setCustomId(`studio:notops:${event.id}`).setLabel('Pas de résultats').setStyle(ButtonStyle.Secondary),
+        )],
+        allowedMentions: { roles: pingRoleId ? [pingRoleId] : [] },
+      });
     },
     async refresh(post) {
       const client = getClient();
@@ -121,6 +165,21 @@ function createDiscordStudio({ service, channelId, roleIds, getClient, links, fe
       return i.showModal(new ModalBuilder().setCustomId(`studio:save:${id}`).setTitle(`Texte du post #${id}`).addComponents(
         new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('caption').setLabel('Texte').setStyle(TextInputStyle.Paragraph)
           .setValue(post.caption.slice(0, 4000)).setMaxLength(2200).setRequired(true))));
+    }
+    if (action === 'tops') {
+      return i.showModal(new ModalBuilder().setCustomId(`studio:topsave:${id}`).setTitle('Tops des joueurs').addComponents(
+        new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('tops').setLabel('Un joueur par ligne : « Firen : 74 »')
+          .setStyle(TextInputStyle.Paragraph).setValue(autopilot()?.resultsForm() || '').setMaxLength(1500).setRequired(true))));
+    }
+    if (action === 'topsave') {
+      await i.deferReply({ flags: MessageFlags.Ephemeral });
+      const post = await autopilot().submitResults(id, i.fields.getTextInputValue('tops'), { by: by(i.user) });
+      await i.message?.edit({ components: [] }).catch(() => {});
+      return i.editReply(`✅ Affiche des résultats prête (post #${post.id}), publication programmée <t:${unix(post.data.publishAt)}:R>.`);
+    }
+    if (action === 'notops') {
+      autopilot()?.skipResults(id);
+      return i.update({ content: `${i.message.content}\n➖ Pas de résultats (${by(i.user)}).`, components: [] });
     }
     await i.deferUpdate();
     const who = by(i.user);

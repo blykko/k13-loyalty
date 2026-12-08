@@ -8,6 +8,9 @@
  *   STUDIO_ROLE_IDS          rôles autorisés, séparés par des virgules (défaut : CM X, CM TikTok, marketing)
  *   INSTAGRAM_USER_ID        compte Instagram pro (optionnel : sans lui, l'affiche se poste à la main)
  *   INSTAGRAM_ACCESS_TOKEN   jeton longue durée de la page Facebook liée (secret)
+ *   STUDIO_PING_ROLE_ID      rôle pingé pour les gamedays et résultats automatiques (défaut : équipe com)
+ *   STUDIO_AUTO              « off » pour couper le pilote automatique (gameday 3 h avant, publication 1 h avant)
+ *   STUDIO_RESULT_DELAY_MIN  délai avant la publication des résultats saisis, en minutes (défaut : 15)
  */
 const crypto = require('crypto');
 const path = require('path');
@@ -16,6 +19,9 @@ const { dbGet, dbAll, dbRun } = require('../../models/db');
 const { loadBank } = require('./captions');
 const { createCaptionEngine } = require('./caption-engine');
 const { renderPoster } = require('./poster');
+const { renderK13 } = require('./k13-poster');
+const { createLibrary } = require('./library');
+const { createAutopilot } = require('./autopilot');
 const { renderPlanning } = require('../planning/planning-render');
 const { createPostStore } = require('./post-store');
 const { createStudioFiles } = require('./files');
@@ -25,6 +31,8 @@ const { xIntentUrl, createInstagramPublisher } = require('./publishers');
 
 // CM TWITTER, CM TIKTOK, Chargé de Marketing, Directeur Marketing
 const DEFAULT_ROLES = ['1272993358213677117', '1230843818996273152', '1272995517084733500', '1239669055552487604'];
+// Équipe com, pingée pour les gamedays et résultats automatiques
+const DEFAULT_PING_ROLE = '1349409844913901629';
 const UPLOADS = path.join(__dirname, '../../../frontend/public/uploads');
 const MAX_DOWNLOAD = 8 * 1024 * 1024;
 
@@ -34,6 +42,9 @@ const config = () => ({
     process.env.DISCORD_ADMIN_ROLE_ID].filter(Boolean),
   instagramUserId: process.env.INSTAGRAM_USER_ID || '',
   instagramToken: process.env.INSTAGRAM_ACCESS_TOKEN || '',
+  pingRoleId: process.env.STUDIO_PING_ROLE_ID || DEFAULT_PING_ROLE,
+  auto: String(process.env.STUDIO_AUTO || '').toLowerCase() !== 'off',
+  resultMinutes: Math.min(240, Math.max(0, parseInt(process.env.STUDIO_RESULT_DELAY_MIN, 10) || 15)),
 });
 const isEnabled = () => !!config().channelId;
 const siteUrl = () => require('../notify').siteUrl();
@@ -55,7 +66,17 @@ function build() {
   const files = createStudioFiles({ root: UPLOADS, publicUrl: siteUrl });
   // Images des cartes du planning (module Planning)
   const planningFiles = createStudioFiles({ root: UPLOADS, publicUrl: siteUrl, folder: 'planning' });
-  const render = (data, opts) => (data.kind === 'planning' ? renderPlanning(data.week, { readImage: planningFiles.read }) : renderPoster(data, opts));
+  // Affiches de la bibliothèque (gameday et résultats), choisies d'après le nom de la cup
+  const library = createLibrary({ dbGet, dbAll, dbRun, files: createStudioFiles({ root: UPLOADS, publicUrl: siteUrl, folder: 'templates' }) });
+  async function render(data, opts = {}) {
+    if (data.kind === 'planning') return renderPlanning(data.week, { readImage: planningFiles.read });
+    if (data.kind === 'gameday' || data.kind === 'result') {
+      const t = opts.background ? null : library.findTemplate(data.kind, data.cupName);
+      const template = t ? { image: await library.readTemplate(t).catch(() => null), mode: t.mode } : null;
+      return renderK13(data, { background: opts.background, template: template?.image ? template : null });
+    }
+    return renderPoster(data, opts);
+  }
   const xLink = post => `${siteUrl()}/studio/x/${post.id}/${sign(post.id)}`;
   const instagram = c.instagramUserId && c.instagramToken
     ? createInstagramPublisher({ userId: c.instagramUserId, accessToken: c.instagramToken }) : null;
@@ -78,8 +99,17 @@ function build() {
     getClient: () => require('../discord-bot').getClient(),
     links: { image: p => files.read(p.image), x: xLink, admin: () => `${siteUrl()}/admin.html#studio` },
     fetchImage,
+    pingRoleId: c.pingRoleId,
+    autopilot: () => autopilot,
   });
-  return { service, discord };
+  const autopilot = createAutopilot({
+    studio: () => service,
+    planning: () => require('../planning').get()?.service || null,
+    library,
+    notifier: { askResults: e => discord.notifier.askResults(e), published: p => discord.notifier.published(p) },
+    resultMinutes: c.resultMinutes,
+  });
+  return { service, discord, library, autopilot, render };
 }
 
 let instance = null;
@@ -92,7 +122,18 @@ const get = () => {
 function logStatus() {
   if (!isEnabled()) return console.log('[Studio] Module désactivé (STUDIO_CHANNEL_ID manquant)');
   const c = config();
-  console.log(`[Studio] Module actif : validation dans le salon ${c.channelId}, Instagram ${c.instagramUserId && c.instagramToken ? 'automatique' : 'manuel'}`);
+  console.log(`[Studio] Module actif : validation dans le salon ${c.channelId}, Instagram ${c.instagramUserId && c.instagramToken ? 'automatique' : 'manuel'}, pilote automatique ${c.auto ? 'actif (gameday 3 h avant, publication 1 h avant)' : 'coupé'}`);
+}
+
+// Pilote automatique : toutes les 5 minutes (gamedays du planning, demandes de résultats, publications programmées)
+function startScheduler() {
+  const s = get();
+  if (!s || !config().auto) return;
+  const run = () => s.autopilot.tick()
+    .then(r => (r.gamedays || r.asked || r.published) && console.log(`[Studio] Pilote : ${r.gamedays} gameday(s), ${r.asked} demande(s) de résultats, ${r.published} publication(s)`))
+    .catch(e => console.warn('[Studio] pilote automatique :', e.message));
+  setTimeout(run, 90_000);
+  setInterval(run, 5 * 60_000);
 }
 
 // Redirection publique vers X avec le texte validé
@@ -104,4 +145,4 @@ function xRedirect(id, sig) {
   return post.status !== 'refused' ? xIntentUrl(post.caption) : null;
 }
 
-module.exports = { get, isEnabled, logStatus, config, xRedirect, sign, checkSignature };
+module.exports = { get, isEnabled, logStatus, config, startScheduler, xRedirect, sign, checkSignature };

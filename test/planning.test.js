@@ -100,8 +100,8 @@ const TRACKER = 'Trios Cash Cup Open\nDec 7 7:00 PM - 10:00 PM\nPerformance Eval
 
 test('service : import puis semaine avec DAY OFF automatiques ; un 2e import ne double rien', async () => {
   const { service } = await fixture();
-  assert.deepEqual(await service.importText(TRACKER, { by: 'Mao' }), { found: 4, added: 4, skipped: 0, weeks: [MONDAY] });
-  assert.deepEqual(await service.importText(TRACKER), { found: 4, added: 0, skipped: 4, weeks: [MONDAY] });
+  assert.deepEqual(await service.importText(TRACKER, { by: 'Mao' }), { found: 4, ignored: 0, added: 4, skipped: 0, weeks: [MONDAY] });
+  assert.deepEqual(await service.importText(TRACKER), { found: 4, ignored: 0, added: 0, skipped: 4, weeks: [MONDAY] });
   const w = service.week();
   assert.equal(w.start, MONDAY);
   assert.equal(w.period, '7 DÉC – 13 DÉC');
@@ -192,7 +192,7 @@ test('message Discord : une ligne par compétition, menus des casters, boutons s
   const msg = weekMessage(service.week(), { adminUrl: 'https://k13.test/admin.html#planning' });
   const embed = msg.embeds[0].toJSON();
   assert.equal(embed.title, '🗓️ Planning des compétitions · 7 DÉC – 13 DÉC');
-  assert.match(embed.description, /\*\*Lundi 7 déc\.\*\*\n`#1` Trios Cash Cup Open · \*\*19h-22h\*\*\n> ✅ Sfam/);
+  assert.match(embed.description, /\*\*Lundi 7 déc\.\*\*\nTrios Cash Cup Open · \*\*19h-22h\*\*\n> ✅ Sfam/);
   assert.match(embed.description, /\*\*Mardi 8 déc\.\*\* — 😴 Day off/);
   const comps = msg.components.map(r => r.toJSON().components);
   assert.deepEqual(comps.map(r => r.map(c => c.custom_id || c.url)), [
@@ -242,14 +242,14 @@ test('iCal : fuseaux, lignes repliées, régions hors EU et annulations écarté
 test('service : import du fichier .ics (semaine en cours et suivantes), lien Fortnite Tracker bloqué → message clair', async () => {
   const { service } = await fixture();
   const r = await service.importText(ICS, { by: 'Mao' });
-  assert.deepEqual(r, { found: 3, added: 3, skipped: 0, weeks: [MONDAY] }, 'les cups passées sont ignorées');
+  assert.deepEqual(r, { found: 2, ignored: 1, added: 2, skipped: 0, weeks: [MONDAY] }, 'cups passées et Ranked Cup ignorées');
   const perf = service.week().days[3].events[0];
-  assert.deepEqual([perf.line1, perf.line2], ['PERF', 'OPEN']);
+  assert.deepEqual([perf.name, perf.line1], ['Performance Evaluation', 'PERF'], 'nom simple, sans « Event 1 » ni « Round 1 »');
   await assert.rejects(service.importText('https://fortnitetracker.com/events.ics?region=EU&platform=PC'), /Download iCal/);
 
   let asked = null;
   const ok = await fixture({ fetchCalendar: async url => { asked = url; return ICS; } });
-  assert.equal((await ok.service.importText('https://fortnitetracker.com/events.ics?region=EU&platform=PC')).added, 3);
+  assert.equal((await ok.service.importText('https://fortnitetracker.com/events.ics?region=EU&platform=PC')).added, 2);
   assert.match(asked, /region=EU/);
   const blocked = await fixture({ fetchCalendar: async () => '<!DOCTYPE html><title>Just a moment...</title>' });
   await assert.rejects(blocked.service.importText('https://fortnitetracker.com/events.ics'), /Download iCal/);
@@ -266,4 +266,34 @@ test('service : import iCal automatique le lundi avant la publication, sans bloq
   const warn = console.warn; console.warn = () => {};
   try { await refused.service.tick({ hour: 9 }); } finally { console.warn = warn; }
   assert.deepEqual(refused.calls.sent, [MONDAY], 'publié quand même');
+});
+
+test('tri des cups : seulement le cash, rounds du même jour rassemblés, noms simples', () => {
+  const { selectCups, isCastCup, cleanName } = require('../backend/services/planning/cup-filter');
+  assert.ok(isCastCup('Reload Cash Cup'));
+  assert.ok(isCastCup('FNCS Divisional Cup'));
+  assert.ok(isCastCup('Eval Cup'));
+  assert.ok(!isCastCup('Duos Ranked Cup'));
+  assert.ok(!isCastCup('Icon Series Skin Cup'));
+  assert.ok(!isCastCup('Mobile Cash Cup'));
+  assert.equal(cleanName('[EU] Performance Evaluation - Round 2 (PC)'), 'Performance Evaluation');
+  const out = selectCups([
+    { date: '2026-12-10', start: '18:00', end: '20:00', name: 'Performance Evaluation Round 1' },
+    { date: '2026-12-10', start: '21:00', end: '23:00', name: 'Performance Evaluation Round 2' },
+    { date: '2026-12-10', start: '19:00', end: '22:00', name: 'Solo Ranked Cup' },
+    { date: '2026-12-11', start: '18:00', end: '20:00', name: 'Performance Evaluation Round 1' },
+  ]);
+  assert.deepEqual(out, [
+    { date: '2026-12-10', start: '18:00', end: '23:00', name: 'Performance Evaluation' },
+    { date: '2026-12-11', start: '18:00', end: '20:00', name: 'Performance Evaluation' },
+  ]);
+});
+
+test('image de carte : la banque est choisie par le nom de la cup', () => {
+  const { matchByName } = require('../backend/services/planning/planning-service');
+  const bank = [{ label: 'cash cup', file: 'a' }, { label: 'Reload Cash Cup', file: 'b' }, { label: 'éval', file: 'c' }];
+  assert.equal(matchByName('Reload Cash Cup', bank).file, 'b');
+  assert.equal(matchByName('Trio Cash Cup', bank).file, 'a');
+  assert.equal(matchByName('Eval Cup', bank).file, 'c');
+  assert.equal(matchByName('FNCS', bank), null);
 });

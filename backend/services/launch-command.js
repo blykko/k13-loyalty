@@ -5,13 +5,13 @@
  *    envoyé ni enregistré côté Discord → test visuel sans déranger personne ;
  *  - mode « Envoyer pour de vrai » : publication immédiate dans les salons configurés, pour la semaine
  *    ou le mois en cours.
- * Modules : planning, sponsors, contrats, compta, idées (ou tout).
+ * Modules : planning, gameday et résultats (pilote du Studio), sponsors, contrats, compta, idées (ou tout).
  */
 const { AttachmentBuilder, SlashCommandBuilder, PermissionFlagsBits, MessageFlags } = require('discord.js');
 const T = require('./time');
 
-const MODULES = { planning: 'Planning', sponsors: 'Rapports sponsors', contrats: 'Contrats', compta: 'Compta', idees: 'Idées de contenu' };
-const ENV = { planning: 'PLANNING_CHANNEL_ID', sponsors: 'SPONSOR_REPORT_CHANNEL_ID', contrats: 'CONTRACTS_CHANNEL_ID', compta: 'COMPTA_CHANNEL_ID', idees: 'IDEAS_CHANNEL_ID' };
+const MODULES = { planning: 'Planning', studio: 'Gameday et résultats', sponsors: 'Rapports sponsors', contrats: 'Contrats', compta: 'Compta', idees: 'Idées de contenu' };
+const ENV = { planning: 'PLANNING_CHANNEL_ID', studio: 'STUDIO_CHANNEL_ID', sponsors: 'SPONSOR_REPORT_CHANNEL_ID', contrats: 'CONTRACTS_CHANNEL_ID', compta: 'COMPTA_CHANNEL_ID', idees: 'IDEAS_CHANNEL_ID' };
 
 const COMMAND = new SlashCommandBuilder().setName('lancer').setDescription('Lance un module tout de suite : aperçu privé ou envoi réel (admin)')
   .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
@@ -31,6 +31,28 @@ const RUNNERS = {
       const { weekMessage } = require('./planning/discord-planning');
       const w = m.service.week();
       return { content: `🗓️ Aperçu du planning ${w.period} (message des casters + visuel)`, embeds: weekMessage(w).embeds, files: [file(await m.service.preview(), 'planning.png')] };
+    },
+  },
+  studio: {
+    async run(m) {
+      const r = await m.autopilot.tick();
+      return `${r.gamedays} gameday(s) proposé(s), ${r.asked} demande(s) de tops, ${r.published} publication(s) programmée(s) faite(s) (gameday 3 h avant chaque cup du planning).`;
+    },
+    // Prochaine cup du planning (ou une cup d'exemple) : affiche + texte du gameday et des résultats
+    async preview(m, cfg, { today }) {
+      const { guessCup, guessFormat } = require('./studio/autopilot');
+      const W = require('./planning/week');
+      const e = require('./planning').get()?.service.eventsBetween(today, addDays(today, 13)).find(x => x.start)
+        || { name: 'Performance Evaluation', date: today, start: '18:00', end_time: '23:00', yes: [] };
+      const base = { cup: guessCup(e.name), format: guessFormat(e.name), cupName: e.name, date: `${e.date}T12:00:00Z` };
+      const gameday = m.service.draft({ ...base, kind: 'gameday', time: W.timeLabel(e.start, e.end_time), cast: m.autopilot.castOf(e) });
+      const players = (m.library.people('player').length ? m.library.people('player') : [{ name: 'Joueur 1' }, { name: 'Joueur 2' }])
+        .slice(0, 4).map((p, k) => ({ name: p.name, handle: p.handle || '', place: [12, 74, 158, 1108][k] }));
+      const result = m.service.draft({ ...base, kind: 'result', players });
+      return {
+        content: `🎬 Aperçu du pilote pour **${e.name}** (${W.dayLabel(e.date)}) : gameday proposé 3 h avant avec ping de la com, publié 1 h avant.\n\n**Gameday**\n${gameday.caption}\n\n**Résultats** (places d'exemple)\n${result.caption}`.slice(0, 1990),
+        files: [file(await m.render(gameday.data), 'gameday.png'), file(await m.render(result.data), 'resultats.png')],
+      };
     },
   },
   sponsors: {
@@ -113,7 +135,7 @@ function createLauncher({ modules, adminRoleIds = [], now = () => new Date() } =
 }
 
 // Instance avec les vrais modules
-const realModules = () => Object.fromEntries([['planning', './planning'], ['sponsors', './sponsors'], ['contrats', './contracts'], ['compta', './compta'], ['idees', './ideas']]
+const realModules = () => Object.fromEntries([['planning', './planning'], ['studio', './studio'], ['sponsors', './sponsors'], ['contrats', './contracts'], ['compta', './compta'], ['idees', './ideas']]
   .map(([k, p]) => [k, { get: () => require(p).get(), config: () => require(p).config() }]));
 let instance = null;
 const get = () => (instance ||= createLauncher({ modules: realModules(), adminRoleIds: (process.env.DISCORD_ADMIN_ROLE_ID || '').split(',').map(s => s.trim()).filter(Boolean) }));

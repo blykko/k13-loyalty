@@ -43,6 +43,9 @@ function normalize(input = {}) {
     hashtag: input.hashtag === '' ? '' : (HASHTAGS.includes(input.hashtag) ? input.hashtag : '#K13WIN'),
     stream: input.stream !== false,
     date: str(input.date, 30) || new Date().toISOString(),
+    // Pilote automatique : publication programmée et compétition du planning
+    publishAt: input.publishAt && !Number.isNaN(Date.parse(input.publishAt)) ? new Date(input.publishAt).toISOString() : '',
+    eventId: int(input.eventId, 1, 1e9),
     ...(week ? { week } : {}),
   };
 }
@@ -106,6 +109,9 @@ function createStudioService({ store, captions, render, files, notifier = null, 
       post = await draw(post);
       return sync(post, true);
     },
+
+    // Brouillon sans rien enregistrer : données nettoyées + premier texte (aperçu /lancer)
+    draft(input) { const data = normalize(input); return { data, caption: fresh(data, [], null).caption }; },
 
     // Aperçu sans enregistrer (admin, pendant la saisie)
     async preview(input, { postId } = {}) {

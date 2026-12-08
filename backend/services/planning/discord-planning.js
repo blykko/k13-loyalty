@@ -24,7 +24,7 @@ function weekMessage(week, { adminUrl = null } = {}) {
     if (d.off || !d.events.length) return `${head} — 😴 Day off`;
     return [head, ...d.events.map(e => {
       const who = [e.yes.length ? `✅ ${names(e.yes)}` : '✅ *personne pour l\'instant*', e.no.length ? `❌ ${names(e.no)}` : ''].filter(Boolean).join(' · ');
-      return `\`#${e.id}\` ${e.name}${e.time ? ` · **${e.time}**` : ''}\n> ${who}`;
+      return `${e.name}${e.time ? ` · **${e.time}**` : ''}\n> ${who}`;
     })].join('\n');
   });
   const embed = new EmbedBuilder()
@@ -64,10 +64,10 @@ const COMMAND = new SlashCommandBuilder().setName('planning').setDescription('Pl
   .addSubcommand(s => s.setName('import').setDescription('Joins le .ics de Fortnite Tracker (Download iCal), ou colle la page Events')
     .addAttachmentOption(o => o.setName('fichier').setDescription('Fichier .ics (Download iCal) ou .txt du copier-coller (sinon une fenêtre s\'ouvre)')))
   .addSubcommand(s => eventOptions(s.setName('ajouter').setDescription('Ajoute une compétition ou un event perso'), true))
-  .addSubcommand(s => eventOptions(s.setName('modifier').setDescription('Modifie une compétition (numéro affiché #12)')
-    .addIntegerOption(o => o.setName('numero').setDescription('Numéro de la compétition').setRequired(true)), false))
+  .addSubcommand(s => eventOptions(s.setName('modifier').setDescription('Modifie une compétition')
+    .addStringOption(o => o.setName('competition').setDescription('Compétition (tape son nom)').setRequired(true).setAutocomplete(true)), false))
   .addSubcommand(s => s.setName('retirer').setDescription('Retire une compétition')
-    .addIntegerOption(o => o.setName('numero').setDescription('Numéro de la compétition').setRequired(true)))
+    .addStringOption(o => o.setName('competition').setDescription('Compétition (tape son nom)').setRequired(true).setAutocomplete(true)))
   .addSubcommand(s => s.setName('dayoff').setDescription('Marque un jour DAY OFF (ou l\'annule)')
     .addStringOption(o => o.setName('jour').setDescription('lundi, 08/12…').setRequired(true))
     .addBooleanOption(o => o.setName('actif').setDescription('false pour annuler le DAY OFF')))
@@ -112,7 +112,16 @@ function createDiscordPlanning({ service, channelId, staffRoleIds, casterRoleIds
     const att = i.options.getAttachment('image');
     return { input, image: att ? await fetchFile(att.url) : null };
   };
-  const summary = e => `\`#${e.id}\` ${e.name} — ${W.dayLabel(e.date)}${e.start ? ` · ${W.timeLabel(e.start, e.end_time)}` : ''}`;
+  const summary = e => `${e.name} —${W.dayLabel(e.date)}${e.start ? ` · ${W.timeLabel(e.start, e.end_time)}` : ''}`;
+
+  // Valeur de l'option « competition » : id choisi dans l'autocomplétion (ou nom tapé)
+  const eventId = i => {
+    const v = i.options.getString('competition');
+    const id = Number(v) || service.search(v)[0]?.id;
+    if (!id) throw new Error('Compétition introuvable : choisis-la dans la liste.');
+    return id;
+  };
+  const choice = e => ({ name: cut(`${W.dayLabel(e.date)}${e.start ? ` · ${W.timeLabel(e.start, e.end_time)}` : ''} · ${e.name}`, 100), value: String(e.id) });
 
   async function onCommand(i) {
     if (!isStaff(i)) return i.reply(ephemeral('⛔ Réservé au staff.'));
@@ -126,8 +135,8 @@ function createDiscordPlanning({ service, channelId, staffRoleIds, casterRoleIds
     const who = by(i.user);
     if (sub === 'import') return i.editReply(importReport(await service.importText((await fetchFile(i.options.getAttachment('fichier').url)).toString('utf8'), { by: who })));
     if (sub === 'ajouter') { const { input, image } = await eventInput(i); return i.editReply(`✅ Ajouté : ${summary(await service.addEvent(input, { by: who, image }))}`); }
-    if (sub === 'modifier') { const { input, image } = await eventInput(i); return i.editReply(`✅ Modifié : ${summary(await service.updateEvent(i.options.getInteger('numero'), input, { image }))}`); }
-    if (sub === 'retirer') return i.editReply(`🗑️ Retiré : ${summary(await service.removeEvent(i.options.getInteger('numero')))}`);
+    if (sub === 'modifier') { const { input, image } = await eventInput(i); return i.editReply(`✅ Modifié : ${summary(await service.updateEvent(eventId(i), input, { image }))}`); }
+    if (sub === 'retirer') return i.editReply(`🗑️ Retiré : ${summary(await service.removeEvent(eventId(i)))}`);
     if (sub === 'dayoff') {
       const off = i.options.getBoolean('actif') ?? true;
       const date = await service.setDayOff(i.options.getString('jour'), off);
@@ -139,7 +148,7 @@ function createDiscordPlanning({ service, channelId, staffRoleIds, casterRoleIds
     if (sub === 'voir') return i.editReply({ content: `Aperçu du ${W.periodLabel(start)}`, files: [new AttachmentBuilder(await service.preview(start), { name: 'planning.png' })] });
     return null;
   }
-  const importReport = r => `📥 ${r.found} compétition(s) reconnue(s) : ${r.added} ajoutée(s), ${r.skipped} déjà présente(s).\nSemaines : ${r.weeks.map(W.periodLabel).join(', ')}.\nVérifie avec \`/planning voir\` puis \`/planning publier\`.`;
+  const importReport = r => `📥 ${r.found} cup(s) à caster : ${r.added} ajoutée(s), ${r.skipped} déjà présente(s)${r.ignored ? `, ${r.ignored} ignorée(s) (ranked, skin…)` : ''}.\nSemaines : ${r.weeks.map(W.periodLabel).join(', ')}.\nVérifie avec \`/planning voir\` puis \`/planning publier\`.`;
 
   async function onComponent(i) {
     const [, action, start] = i.customId.split(':');
@@ -163,6 +172,10 @@ function createDiscordPlanning({ service, channelId, staffRoleIds, casterRoleIds
 
   // Renvoie true si l'interaction concernait le planning
   async function handle(i) {
+    if (i.isAutocomplete?.() && i.commandName === 'planning') {
+      await i.respond(isStaff(i) ? service.search(String(i.options.getFocused() || '')).map(choice) : []).catch(() => {});
+      return true;
+    }
     const isCommand = i.isChatInputCommand?.() && i.commandName === 'planning';
     const isComponent = (i.isButton?.() || i.isStringSelectMenu?.() || i.isModalSubmit?.()) && i.customId?.startsWith('planning:');
     if (!isCommand && !isComponent) return false;

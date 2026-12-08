@@ -53,8 +53,9 @@ function footer(post) {
   const lines = [];
   if (post.kind === 'gameday' || post.kind === 'final') {
     if (post.time) lines.push(`⏰ • ${post.time}`);
-    if (post.stream !== false) lines.push(`📺 • ${TWITCH}`);
-    lines.push(post.cast ? `🎙️ • @${String(post.cast).replace(/^@/, '')}` : '🎙️ • Pas de cast');
+    // Cast : lien Twitch puis le caster ; sans cast, pas de lien, juste « Pas de cast »
+    if (post.cast) lines.push(`📺 • ${TWITCH}`, `🎙️ • @${String(post.cast).replace(/^@/, '')}`);
+    else lines.push('🎙️ • Pas de cast');
   }
   if (post.kind === 'planning') lines.push(`📺 • ${TWITCH}`);
   const tag = post.hashtag === undefined ? '#K13WIN' : post.hashtag;

@@ -330,6 +330,28 @@ const studioError = (res, e) => {
 const studioBody = req => ({ data: req.body.data ? JSON.parse(req.body.data) : undefined, caption: req.body.caption, background: req.file?.buffer });
 const withLinks = p => ({ ...p, imageUrl: p.image ? `/uploads/${p.image}` : null, xUrl: p.status === 'refused' ? null : `/studio/x/${p.id}/${studio.sign(p.id)}` });
 
+// ── Bibliothèque du Studio : affiches par cup, joueurs et casters ─────────────
+const { LibraryError } = require('../services/studio/library');
+const studioLibrary = res => studio.get()?.library || (res.json({ ok: false, message: 'Studio désactivé (STUDIO_CHANNEL_ID manquant dans le .env).' }), null);
+const libraryRoute = fn => async (req, res) => {
+  const l = studioLibrary(res); if (!l) return;
+  try { res.json({ ok: true, ...(await fn(l, req)) }); }
+  catch (e) { if (!(e instanceof LibraryError)) console.error('[Studio]', e.message); res.json({ ok: false, message: e instanceof LibraryError ? e.message : `Erreur : ${e.message}` }); }
+};
+const libraryState = l => ({
+  templates: l.templates().map(t => ({ ...t, url: l.templateUrl(t) })), people: l.people(),
+  kinds: l.TEMPLATE_KINDS, modes: l.MODES, roles: l.ROLES,
+});
+router.get('/studio/library', libraryRoute(l => libraryState(l)));
+router.post('/studio/templates', studioUpload.single('image'), libraryRoute(async (l, req) => {
+  await l.addTemplate({ kind: req.body.kind, label: req.body.label, mode: req.body.mode }, req.file?.buffer);
+  return libraryState(l);
+}));
+router.delete('/studio/templates/:id', libraryRoute(async (l, req) => { await l.removeTemplate(int(req.params.id)); return libraryState(l); }));
+router.post('/studio/people', libraryRoute((l, req) => { l.addPerson(req.body || {}); return libraryState(l); }));
+router.post('/studio/people/:id', libraryRoute((l, req) => { l.updatePerson(int(req.params.id), req.body || {}); return libraryState(l); }));
+router.delete('/studio/people/:id', libraryRoute((l, req) => { l.removePerson(int(req.params.id)); return libraryState(l); }));
+
 router.get('/studio', (req, res) => {
   const s = studio.get()?.service;
   res.json({ ok: true, enabled: !!s, instagram: !!s?.instagramEnabled(), cups: CUPS, formats: FORMATS, kinds: KINDS, hashtags: HASHTAGS, modifiers: MODIFIERS,

@@ -109,6 +109,34 @@ gratuite et fiable des classements Fortnite n'est disponible sans clé.
 
 Sans `STUDIO_CHANNEL_ID`, le module est désactivé (une ligne dans les logs au démarrage).
 
+### Pilote automatique : gameday et résultats sans validation
+
+Pour chaque cup du planning (module Planning) :
+
+- **3 h avant** : l'affiche et le texte du gameday arrivent dans le salon du Studio avec un ping de l'équipe com
+  (`STUDIO_PING_ROLE_ID`). La **publication est programmée 1 h avant la cup** : pas de bouton « Valider »,
+  seulement **Modifier le texte**, **Autre texte**, les retouches et **Annuler**.
+- Le texte s'adapte à la cup (Eval, Cash Cup, FNCS, Reload, Victory…) et au format (solo, duo, trio, squad).
+- **Pied du tweet** : s'il y a un caster (« Je caste » dans le planning), le lien Twitch puis son pseudo X
+  (ex. `@SfamNinja`, d'après la liste des casters) ; sinon pas de lien, juste « Pas de cast ».
+- **Fin de la cup** : message « Entrer les tops » avec la liste des joueurs pré-remplie (`Firen : 74`).
+  L'affiche des résultats (étiquettes roses `#74 K13 FIREN`) est publiée 15 min plus tard
+  (`STUDIO_RESULT_DELAY_MIN`), même principe : modifier ou annuler d'ici là.
+- À l'heure dite : publication Instagram automatique (si l'API est configurée) et ping « Poster sur X »
+  (X n'a pas d'API gratuite : le bouton ouvre x.com avec le texte, il reste à joindre l'affiche).
+
+**Affiches** (admin, onglet Studio → « Affiches par cup ») : une affiche gameday ou résultats par cup, trouvée
+par son nom (« Eval » → toutes les cups qui contiennent Eval ; « Reload Cash Cup » passe avant « Cash Cup »).
+Même nom et même type : l'affiche est remplacée. Deux modes :
+- **Affiche prête** : gameday utilisé tel quel ; résultats : seuls les joueurs, la date et la cup sont ajoutés ;
+- **Fond vierge** : le Studio écrit tout (GAME DAY, nom de la cup, RES/ULTS, date…).
+Sans affiche pour une cup : affiche par défaut (sans nom) en fond vierge, sinon l'affiche K13 dessinée.
+
+**Joueurs et casters** (même onglet) : nom + pseudo X, modifiables à tout moment.
+
+`/lancer module:Gameday et résultats` : aperçu privé des deux affiches et textes pour la prochaine cup,
+ou lancement immédiat du pilote. `STUDIO_AUTO=off` coupe le pilote.
+
 ## Module « Planning hebdo des compétitions et des casts »
 
 Gratuit. Les compétitions viennent du **calendrier iCal** de Fortnite Tracker : sur le calendrier (région EU),
@@ -118,6 +146,16 @@ Europe écartées). Avec `PLANNING_ICS_URL`, le serveur tente aussi l'import tou
 Tracker protège ce lien (Cloudflare), donc s'il refuse, on garde l'import du fichier. Le copier-coller de la
 page Events reste accepté. Les noms, jours et horaires sont reconnus en anglais comme en
 français, les autres régions et les doublons sont ignorés. À chaque nouvelle saison, un import suffit.
+
+**Tri à l'import** : seules les cups qu'on caste restent, celles avec du cash à la clé (Cash Cup, FNCS,
+Eval / Performance Evaluation, Victory Cup, Globals, LAN…). Les Ranked Cups, Skin Cups et cups mobile, console ou
+test sont ignorées. Les rounds d'une même cup le même jour sont rassemblés (Round 1 18h-20h + Round 2 21h-23h
+→ 18h-23h) et les noms simplifiés (plus de crochets, « Round 2 », « Event 1 », « EU »). Dans Discord, les
+compétitions se choisissent par leur nom (`/planning modifier competition:` avec autocomplétion).
+
+**Images des cartes** : la banque d'images est choisie par le nom de la cup (une image nommée « Eval » va aux
+cups Eval). Fortnite Tracker bloque le téléchargement de ses images par un serveur (Cloudflare) : on les ajoute
+une fois à la banque, puis elles servent à chaque import.
 
 - **Chaque lundi matin** (`PLANNING_POST_HOUR`, 9 h par défaut), le bot poste la semaine dans le salon des
   casters : une ligne par compétition, avec les menus **✅ Je caste…** et **❌ Pas dispo…**. Le message se met
@@ -141,7 +179,7 @@ Sans `PLANNING_CHANNEL_ID`, le module est désactivé (une ligne dans les logs a
 
 ## Tester ou lancer un module tout de suite : `/lancer`
 
-Commande réservée aux admins : `/lancer module:<Tout | Planning | Rapports sponsors | Contrats | Compta | Idées> mode:<…>`.
+Commande réservée aux admins : `/lancer module:<Tout | Planning | Gameday et résultats | Rapports sponsors | Contrats | Compta | Idées> mode:<…>`.
 
 - **Aperçu privé** (défaut) : planning (message + visuel), rapport sponsor du mois en cours (PDF + HTML),
   rappels de contrat sur un contrat fictif, récap compta avec graphiques, digest d'idées. Tout arrive dans des

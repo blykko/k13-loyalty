@@ -287,6 +287,7 @@ function initDb() {
     db.exec(require('../services/jerseys/order-store').SCHEMA);
     // Studio de publication (services/studio) : posts X / Instagram à valider
     db.exec(require('../services/studio/post-store').SCHEMA);
+    db.exec(require('../services/studio/library').SCHEMA);
     // Planning hebdo des compétitions et des casts (services/planning)
     db.exec(require('../services/planning/planning-store').SCHEMA);
     // Statistiques quotidiennes et rapports sponsors (services/sponsors)

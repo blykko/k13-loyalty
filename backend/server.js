@@ -129,6 +129,7 @@ initDb().then(() => {
   const jerseys = require('./services/jerseys');
   jerseys.logStatus();
   require('./services/studio').logStatus();
+  require('./services/studio').startScheduler();
   // Planning des compétitions : publication automatique du lundi
   require('./services/planning').logStatus();
   require('./services/planning').startScheduler();

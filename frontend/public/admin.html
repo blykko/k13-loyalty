@@ -247,6 +247,31 @@
       </select>
     </div>
     <div class="studio-list" id="studio-list"></div>
+    <div class="studio-grid" style="margin-top:18px">
+      <div class="card">
+        <div class="card-title">Affiches par cup <small class="studio-meta">gameday et résultats</small></div>
+        <p class="studio-meta">Le nom sert à trouver l'affiche : « Eval » va à toutes les cups qui contiennent « Eval », « Reload Cash Cup » est plus précis que « Cash Cup ». Sans nom : affiche par défaut. Même nom et même type : l'affiche est remplacée.</p>
+        <div class="toolbar" style="margin:0 0 10px;flex-wrap:wrap">
+          <select class="fi" id="lib-tpl-kind" style="flex:0 1 140px"></select>
+          <input class="fi" id="lib-tpl-label" maxlength="60" placeholder="Nom de la cup (ex. Eval Cup)" style="flex:0 1 220px"/>
+          <select class="fi" id="lib-tpl-mode" style="flex:0 1 260px"></select>
+          <input class="fi" id="lib-tpl-file" type="file" accept="image/png,image/jpeg,image/webp" style="flex:0 1 240px"/>
+          <button class="btn-sm ghost" type="button" id="lib-tpl-add">+ Ajouter</button>
+        </div>
+        <div class="pl-bank" id="lib-templates"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Joueurs et casters <small class="studio-meta">pour les tops et le cast du tweet</small></div>
+        <p class="studio-meta">Les joueurs pré-remplissent le formulaire des tops après chaque cup. Le pseudo X d'un caster (ex. SfamNinja) est mis sous le lien Twitch quand il a répondu « Je caste » dans le planning (même nom que sur Discord).</p>
+        <div class="toolbar" style="margin:0 0 10px;flex-wrap:wrap">
+          <input class="fi" id="lib-p-name" maxlength="40" placeholder="Nom (ex. Firen)" style="flex:0 1 160px"/>
+          <input class="fi" id="lib-p-handle" maxlength="30" placeholder="Pseudo X (sans @)" style="flex:0 1 160px"/>
+          <select class="fi" id="lib-p-role" style="flex:0 1 120px"></select>
+          <button class="btn-sm ghost" type="button" id="lib-p-add">+ Ajouter</button>
+        </div>
+        <div id="lib-people"></div>
+      </div>
+    </div>
   </section>
 
   <!-- PLANNING -->
@@ -300,7 +325,7 @@
     <div class="card" style="margin-top:16px">
       <div class="card-title">Banque d'images des cartes</div>
       <div class="toolbar" style="margin:0 0 10px;flex-wrap:wrap">
-        <input class="fi" id="pl-bank-label" maxlength="60" placeholder="Nom (ex. Skin Zuki)" style="flex:0 1 220px"/>
+        <input class="fi" id="pl-bank-label" maxlength="60" placeholder="Nom de la cup (ex. Eval, Cash Cup)" style="flex:0 1 220px"/>
         <input class="fi" id="pl-bank-file" type="file" accept="image/png,image/jpeg,image/webp" style="flex:0 1 260px"/>
         <button class="btn-sm ghost" type="button" id="pl-bank-add">+ Ajouter</button>
       </div>
@@ -439,6 +464,7 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="/js/admin.js"></script>
 <script src="/js/admin-studio.js"></script>
+<script src="/js/admin-studio-library.js"></script>
 <script src="/js/admin-planning.js"></script>
 <script src="/js/admin-sponsors.js"></script>
 </body>
