@@ -102,10 +102,24 @@ async function srvGit(view = git.view) {
     git.files = r.files;
   }
   box.innerHTML = `<input class="fi" id="git-q" type="search" placeholder="Filtrer les fichiers (ex. community, admin.html)…" style="margin-bottom:8px"/><div class="git-files" id="git-list"></div>`;
+  // Arbre : dossiers repliables (<details>), fichiers cliquables ; avec un filtre, tout est déplié
   const render = () => {
     const q = el('git-q').value.toLowerCase();
-    el('git-list').innerHTML = git.files.filter(f => f.path.toLowerCase().includes(q)).slice(0, 400)
-      .map(f => `<div data-path="${esc(f.path)}">📄 ${esc(f.path)} <span class="muted">· ${srvBytes(f.size)}</span></div>`).join('') || '<p class="muted">Aucun fichier.</p>';
+    const root = {};
+    for (const f of git.files.filter(x => x.path.toLowerCase().includes(q))) {
+      const parts = f.path.split('/');
+      let node = root;
+      for (const dir of parts.slice(0, -1)) node = (node[dir + '/'] ||= {});
+      node[parts.at(-1)] = f;
+    }
+    const icon = n => (/\.(png|jpe?g|webp|gif|svg|ico)$/i.test(n) ? '🖼️' : /\.(md|txt)$/i.test(n) ? '📝' : /\.(json|ya?ml|env\.example)$/i.test(n) ? '⚙️' : '📄');
+    const count = node => Object.entries(node).reduce((t, [k, v]) => t + (k.endsWith('/') ? count(v) : 1), 0);
+    const draw = (node, depth) => Object.entries(node)
+      .sort(([a], [b]) => (a.endsWith('/') === b.endsWith('/') ? a.localeCompare(b) : a.endsWith('/') ? -1 : 1))
+      .map(([k, v]) => k.endsWith('/')
+        ? `<details${q || depth === 0 && ['backend/', 'frontend/'].includes(k) ? ' open' : ''}><summary>📁 ${esc(k.slice(0, -1))} <span class="muted">${count(v)}</span></summary><div class="git-sub">${draw(v, depth + 1)}</div></details>`
+        : `<div data-path="${esc(v.path)}">${icon(k)} ${esc(k)} <span class="muted">· ${srvBytes(v.size)}</span></div>`).join('');
+    el('git-list').innerHTML = draw(root, 0) || '<p class="muted">Aucun fichier.</p>';
   };
   el('git-q').oninput = render;
   el('git-list').onclick = async e => {
