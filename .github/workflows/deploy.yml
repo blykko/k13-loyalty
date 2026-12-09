@@ -52,6 +52,8 @@ jobs:
               else git -c safe.directory='*' pull --ff-only; fi
               echo "Code déployé : $(git -c safe.directory='*' log --oneline -1)"
             fi
+            # Version affichée dans l'admin (onglet Serveur) : copiée dans l'image par « COPY . . »
+            git -c safe.directory='*' log -1 --format='%h|%s|%cI' > VERSION 2>/dev/null || true
             echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
             docker compose pull k13-loyalty || true
             # Image construite avec « docker build » : avec Docker installé en snap, « compose up --build »

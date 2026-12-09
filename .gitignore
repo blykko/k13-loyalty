@@ -4,3 +4,4 @@ data/
 frontend/public/uploads/
 ngrok.exe
 *.log
+VERSION

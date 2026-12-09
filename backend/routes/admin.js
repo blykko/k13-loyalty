@@ -630,6 +630,26 @@ router.get('/diag/twitch', async (req, res) => {
     message: `Twitch ${process.env.TWITCH_CHANNEL_LOGIN || '?'} : ${live ? '🔴 en live' : 'hors ligne'}` });
 });
 
+// Serveur : journal, état, sauvegardes, redémarrage
+const monitor = require('../services/server-monitor');
+router.get('/server/status', (req, res) => res.json({ ok: true, ...monitor.status() }));
+router.get('/server/logs', (req, res) => res.json({ ok: true, ...monitor.logs({
+  since: int(req.query.since) || 0, level: ['warn', 'error'].includes(req.query.level) ? req.query.level : '',
+  module: String(req.query.module || '').slice(0, 40), q: String(req.query.q || '').slice(0, 100), limit: Math.min(1000, int(req.query.limit) || 500),
+}) }));
+router.post('/server/backup', (req, res) => {
+  try { res.json({ ok: true, file: path.basename(dbBackup(14, 'manuel')) }); } catch (e) { res.json({ ok: false, message: e.message }); }
+});
+router.get('/server/backups/:name', (req, res) => {
+  const f = monitor.backupPath(req.params.name);
+  if (!f) return res.status(404).json({ ok: false, message: 'Sauvegarde introuvable.' });
+  res.download(f);
+});
+router.post('/server/restart', (req, res) => {
+  res.json({ ok: true, message: 'Redémarrage en cours : le site revient dans une dizaine de secondes.' });
+  monitor.restart(req.ip);
+});
+
 // Communauté (ex-accueil_bot) : rétention, grinders, candidatures, pronos, textes, réglages
 router.use('/community', require('./admin-community'));
 

@@ -68,6 +68,11 @@
     .cm-set{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:4px 14px}
     .cm-set select[multiple]{min-height:110px}
     .cm-kpi-sub{font-size:11px;color:var(--t3)}
+    .srv-log{background:#0B1F24;color:#CDE7E7;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;line-height:1.5;border-radius:10px;padding:10px 12px;height:460px;overflow:auto;white-space:pre-wrap;word-break:break-word}
+    .srv-log .l{display:flex;gap:10px}.srv-log .t{color:#6F9C9C;flex-shrink:0}
+    .srv-log .warn{color:#F2B84B}.srv-log .error{color:#FF7B72}.srv-log .sep{color:#45E0D2}
+    .srv-mod{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--border);font-size:13px}
+    .srv-mod small{color:var(--t3)}
     @media(max-width:760px){.cm-charts{grid-template-columns:1fr}}
     @media(max-width:760px){.grid2,.grid-form{grid-template-columns:1fr}}
   </style>
@@ -101,6 +106,7 @@
       <button class="nav-link" data-page="sponsors">Sponsors</button>
       <button class="nav-link" data-page="codes">Codes</button>
       <button class="nav-link" data-page="ranking">Live</button>
+      <button class="nav-link" data-page="server">Serveur <span class="nav-badge hidden" id="server-badge"></span></button>
       <button class="nav-link" data-page="settings">Paramètres</button>
     </div>
     <div class="nav-right">
@@ -456,6 +462,34 @@
     </table></div>
   </section>
 
+  <!-- SERVEUR -->
+  <section class="apage" id="page-server">
+    <div class="toolbar" style="justify-content:space-between">
+      <div class="h1">Serveur</div>
+      <div class="toolbar" style="margin:0">
+        <button class="btn-sm" id="srv-backup" type="button">💾 Sauvegarder la base</button>
+        <button class="btn-sm danger" id="srv-restart" type="button">↻ Redémarrer le bot</button>
+      </div>
+    </div>
+    <p class="lead">État du VPS et des modules, journal en direct, sauvegardes. Pour le reste (système, fichiers, .env), passe par le terminal ou Cockpit.</p>
+    <div class="kpis" id="srv-kpis"></div>
+    <div class="grid2">
+      <div class="card"><div class="card-title">Modules</div><div id="srv-modules"></div></div>
+      <div class="card"><div class="card-title">Sauvegardes <small class="muted">(1 par jour, 14 gardées)</small></div><div id="srv-backups" style="max-height:330px;overflow:auto"></div></div>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <div class="card-title">Journal du serveur
+        <label style="display:flex;gap:6px;align-items:center;font-size:12px;font-weight:500"><input type="checkbox" id="srv-follow" checked/> Suivre en direct</label>
+      </div>
+      <div class="toolbar">
+        <select class="fi" id="srv-level" style="flex:0 0 170px"><option value="">Tout</option><option value="warn">Alertes et erreurs</option><option value="error">Erreurs seulement</option></select>
+        <select class="fi" id="srv-module" style="flex:0 0 200px"><option value="">Tous les modules</option></select>
+        <input class="fi" id="srv-q" type="search" placeholder="Rechercher dans le journal…"/>
+      </div>
+      <div class="srv-log" id="srv-log"></div>
+    </div>
+  </section>
+
   <!-- SETTINGS -->
   <section class="apage" id="page-settings">
     <div class="h1">Paramètres</div>
@@ -508,5 +542,6 @@
 <script src="/js/admin-planning.js"></script>
 <script src="/js/admin-sponsors.js"></script>
 <script src="/js/admin-community.js"></script>
+<script src="/js/admin-server.js"></script>
 </body>
 </html>

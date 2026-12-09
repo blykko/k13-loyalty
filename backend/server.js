@@ -1,5 +1,7 @@
 'use strict';
 require('dotenv').config();
+// Journal du serveur visible dans l'admin (onglet Serveur) : à installer avant tout le reste
+require('./services/server-monitor').install();
 
 const express = require('express');
 const session = require('express-session');
