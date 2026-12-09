@@ -52,6 +52,13 @@ function createDiscordAdapter({ getClient, guildId }) {
         ],
       });
     },
+    // Fil privé dans un salon, avec un seul membre ajouté (non invitable par les autres)
+    async createPrivateThread(channelId, { name, memberId }) {
+      const ch = await channel(channelId);
+      const thread = await ch.threads.create({ name, type: ChannelType.PrivateThread, invitable: false, autoArchiveDuration: 1440, reason: 'Bienvenue d\'un nouveau membre' });
+      await thread.members.add(memberId);
+      return thread;
+    },
     // Auteurs des messages d'un salon depuis une date (absences déclarées)
     async recentAuthors(channelId, since) {
       const out = new Set();

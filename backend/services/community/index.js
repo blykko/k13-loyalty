@@ -186,7 +186,7 @@ async function onMemberAdd(member, inviterId = null, inviteCode = null) {
   m.retention.onJoin({ discordId: member.id, joinedAt: member.joinedAt || new Date(), accountCreated: member.user?.createdAt, inviterId, inviteCode });
   const age = Math.floor(accountAgeDays(member.id));
   await m.discord.logJoinLeave('join', { tag: member.user?.tag || member.user?.username || member.id }, `Compte créé il y a ${age} j${inviterId ? ` · invité par <@${inviterId}>` : ''}`);
-  await safe('accueil', () => m.welcome.onJoin(member.id));
+  await safe('accueil', () => m.welcome.onJoin(member.id, member.displayName || member.user?.globalName || member.user?.username || ''));
 }
 async function onMemberRemove(member) {
   const m = get();

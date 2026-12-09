@@ -1,6 +1,7 @@
 'use strict';
 /**
- * Arrivée guidée : message de bienvenue avec 3 boutons (Fortnite, Brawl Stars, Suivre K13), réponse privée
+ * Arrivée guidée : fil privé « Bienvenue » ouvert pour chaque nouveau membre (lui seul et le bot le voient),
+ * avec 3 boutons (Fortnite, Brawl Stars, Suivre K13), réponse privée
  * avec les bons salons, rôle de parcours optionnel, et quête du premier jour :
  *   1) choisir son parcours  2) dire bonjour dans le salon de discussion  3) passer 1 min en vocal
  * Récompense en points K13 Loyalty : versée tout de suite si le compte est lié, sinon à la connexion.
@@ -35,27 +36,32 @@ function createWelcome({ store, config, guild, loyalty, siteUrl = () => '', now 
     const rewarded = s.welcome.questReward > 0 && loyalty.reward(discordId, s.welcome.questReward, 'Quête d\'arrivée Discord');
     if (rewarded) store.setQuest(discordId, { rewarded_at: iso(now()) });
     const text = config.render('welcome.quest.done', { membre: `<@${discordId}>`, points: s.welcome.questReward.toLocaleString('fr-FR'), site: siteUrl() || 'le site K13 Loyalty' });
-    if (s.channels.hello) await guild.send(s.channels.hello, { content: text, allowedMentions: { users: [discordId] } }).catch(() => {});
+    const where = store.quest(discordId)?.channel_id || s.channels.hello;
+    if (where) await guild.send(where, { content: text, allowedMentions: { users: [discordId] } }).catch(() => {});
     return true;
   }
 
   return {
     PATHS,
     // Nouveau membre : quête + message avec les 3 boutons
-    async onJoin(discordId) {
+    async onJoin(discordId, username = '') {
       const s = S();
       if (!s.welcome.enabled) return null;
       store.startQuest(discordId, iso(now()));
       const payload = {
-        content: config.render('welcome.message', { membre: `<@${discordId}>`, serveur: guild.name() }),
+        content: [config.render('welcome.message', { membre: `<@${discordId}>`, serveur: guild.name() }), questText(discordId)].filter(Boolean).join('\n\n'),
         components: [new ActionRowBuilder().addComponents(Object.entries(PATHS).map(([id, p]) =>
           new ButtonBuilder().setCustomId(`k13c:path:${id}:${discordId}`).setLabel(p.label).setEmoji(p.emoji).setStyle(id === 'fan' ? ButtonStyle.Secondary : ButtonStyle.Primary)))],
         allowedMentions: { users: [discordId] },
       };
-      let msg = null;
-      if (s.channels.welcome) msg = await guild.send(s.channels.welcome, payload).catch(() => null);
+      let msg = null, place = null;
+      // Fil privé dans le salon d'accueil : visible seulement par le nouveau membre (et le staff qui gère les fils)
+      if (s.channels.welcome && s.welcome.mode !== 'channel') {
+        place = await guild.createPrivateThread(s.channels.welcome, { name: `👋 Bienvenue ${username || ''}`.trim().slice(0, 90), memberId: discordId }).catch(e => { console.warn('[Communauté] fil de bienvenue :', e.message); return null; });
+        if (place) msg = await guild.send(place.id, payload).catch(() => null);
+      } else if (s.channels.welcome) msg = await guild.send(s.channels.welcome, payload).catch(() => null);
       if (!msg && s.welcome.dmFallback) msg = await guild.dm(discordId, payload).catch(() => null);
-      if (msg?.id && msg.channelId) store.setQuest(discordId, { message_id: msg.id, channel_id: msg.channelId });
+      if (msg?.id) store.setQuest(discordId, { message_id: msg.id, channel_id: place?.id || msg.channelId || null });
       return msg;
     },
 
@@ -68,8 +74,8 @@ function createWelcome({ store, config, guild, loyalty, siteUrl = () => '', now 
       store.setJoinPath(discordId, pathId);
       let q = store.quest(discordId);
       if (q && !q.rewarded_at) { store.setQuest(discordId, { path: pathId }); q = store.quest(discordId); }
-      // Le nouveau membre a choisi : son message de bienvenue n'a plus d'utilité
-      if (discordId === targetId && q?.message_id) {
+      // En mode salon public, le message de bienvenue disparaît une fois le parcours choisi
+      if (S().welcome.mode === 'channel' && discordId === targetId && q?.message_id) {
         await guild.deleteMessage(q.channel_id, q.message_id).catch(() => {});
         store.setQuest(discordId, { message_id: null });
       }
@@ -98,13 +104,14 @@ function createWelcome({ store, config, guild, loyalty, siteUrl = () => '', now 
       store.setQuest(discordId, { rewarded_at: iso(now()) });
       return true;
     },
-    // Supprime les messages de bienvenue restés sans réponse
+    // Supprime les fils (ou messages) de bienvenue au bout de X heures
     async cleanup() {
       const hours = S().welcome.deleteAfterHours;
       if (!hours) return 0;
       const old = store.questsWithMessageBefore(iso(+now() - hours * 3600e3));
       for (const q of old) {
-        await guild.deleteMessage(q.channel_id, q.message_id).catch(() => {});
+        if (S().welcome.mode === 'channel' || q.channel_id === S().channels.welcome) await guild.deleteMessage(q.channel_id, q.message_id).catch(() => {});
+        else await guild.deleteChannel(q.channel_id).catch(() => {}); // fil privé
         store.setQuest(q.discord_id, { message_id: null });
       }
       return old.length;

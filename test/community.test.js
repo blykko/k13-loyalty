@@ -34,6 +34,7 @@ function fakeGuild(members = {}) {
     async deleteMessage(channelId, id) { deleted.push(id); },
     async deleteChannel(id) { deleted.push(id); },
     async createPrivateChannel(o) { const c = { id: `c${++n}`, ...o }; channels.push(c); return c; },
+    async createPrivateThread(parent, o) { const c = { id: `th${++n}`, parent, ...o }; channels.push(c); return c; },
     async recentAuthors() { return g.absences; },
     async hasServerTag() { return g.tag; },
   };
@@ -157,19 +158,23 @@ test('arrivée : message à boutons, parcours, quête et récompense (tout de su
   const { welcome, guild, store, rewards, config, clock } = t;
   const hello = config.settings().channels.hello;
 
-  const msg = await welcome.onJoin('u1');
-  assert.equal(msg.channelId, config.settings().channels.welcome);
+  const msg = await welcome.onJoin('u1', 'Koya');
+  const thread = guild.channels.at(-1);
+  assert.deepEqual([thread.parent, thread.name, thread.memberId], [config.settings().channels.welcome, '👋 Bienvenue Koya', 'u1'], 'fil privé dans le salon d\'accueil');
+  assert.equal(msg.channelId, thread.id, 'le message est dans le fil, pas dans le salon');
+  assert.match(msg.content, /Bienvenue <@u1>.*Ta quête d'arrivée/s);
   assert.deepEqual(msg.components[0].components.map(b => b.data.custom_id), ['k13c:path:fortnite:u1', 'k13c:path:brawlstars:u1', 'k13c:path:fan:u1']);
 
   const text = await welcome.choosePath('u1', 'fortnite', 'u1');
   assert.match(text, /Fortnite.*✅ Choisis ton parcours.*⬜ Dis bonjour/s);
-  assert.ok(guild.deleted.includes(msg.id), 'le message de bienvenue disparaît une fois le parcours choisi');
+  assert.ok(!guild.deleted.includes(thread.id), 'le fil reste ouvert pour la suite de la quête');
   assert.equal(await welcome.onMessage('u1', 'autre-salon'), false);
   await welcome.onMessage('u1', hello);
   assert.equal(await welcome.onVocal('u1', 30), false, 'moins d\'une minute');
   assert.equal(await welcome.onVocal('u1', 75), true);
   assert.deepEqual(rewards, [{ id: 'u1', pts: 1500, label: 'Quête d\'arrivée Discord' }]);
   assert.match(guild.sent.at(-1).content, /Quête terminée <@u1>/);
+  assert.equal(guild.sent.at(-1).channelId, thread.id, 'félicitations dans le fil privé');
 
   // u2 sans compte K13 Loyalty : récompense versée à la connexion, une seule fois
   await welcome.onJoin('u2');
@@ -182,10 +187,12 @@ test('arrivée : message à boutons, parcours, quête et récompense (tout de su
   assert.equal(welcome.onLoyaltyLinked('u2'), false);
   assert.equal(rewards.length, 2);
 
-  // Nettoyage des messages restés sans réponse après 24 h
+  // Nettoyage : les fils de bienvenue sont supprimés au bout de 48 h
   await welcome.onJoin('u3');
-  clock.now = new Date('2026-12-10T16:00:00Z');
-  assert.equal(await welcome.cleanup(), 1);
+  const t3 = guild.channels.at(-1).id;
+  clock.now = new Date('2026-12-11T16:00:00Z');
+  assert.equal(await welcome.cleanup(), 3);
+  assert.ok(guild.deleted.includes(t3));
   assert.equal(store.quest('u3').message_id, null);
 });
 

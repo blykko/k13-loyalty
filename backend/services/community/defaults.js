@@ -10,7 +10,7 @@ const SETTINGS = {
     grindReport: '1398962773786103900',     // rapport hebdo des grinders
     grindLeaderboard: '1341188044321194050', // #grind : classement hebdo des grinders
     grindApplications: '1398962773786103900', // fiches de candidature (boutons du staff)
-    welcome: '1272871264532566017',         // #discussion : message d'arrivée avec les boutons
+    welcome: '1272871264532566017',         // salon où s'ouvre le fil privé de bienvenue de chaque arrivant
     hello: '1272871264532566017',           // salon où dire bonjour pour la quête
     pronos: '1325219791987937341',          // #concours
     absencesFortnite: '1349671958630891540',
@@ -34,7 +34,7 @@ const SETTINGS = {
     staff: '1231283062701035530',
     signalement: '1266361297876947095',
   },
-  welcome: { enabled: true, deleteAfterHours: 24, questReward: 1500, dmFallback: false },
+  welcome: { enabled: true, mode: 'thread', deleteAfterHours: 48, questReward: 1500, dmFallback: false }, // mode : thread (fil privé) | channel
   applications: { enabled: true, retryDays: 14, ticketReminderHours: 24 },
   grind: {
     inactiveDays: 10,         // alerte au staff si un grinder n'a rien fait depuis X jours (hors absence déclarée)
