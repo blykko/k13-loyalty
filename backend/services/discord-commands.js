@@ -174,9 +174,9 @@ async function handleCommand(i) {
     const site = require('./notify').siteUrl();
     const embed = new EmbedBuilder().setColor(0x21D4C6).setTitle(`🏭 La structure de ${u.discord_username || u.username}`)
       .setDescription([
-        `🪙 **${E.fmt(st.coins)}** pièces · ${E.fmt(ips)}/s`,
-        `🏢 ${st.rooms.length} salle(s) · 🏅 ${st.trophies.toLocaleString('fr-FR')} trophée(s) · 💎 ${st.gems}`,
-        `📈 ${E.fmt(st.earnedTotal)} pièces gagnées au total`,
+        `🏠 **QG niveau ${st.hq}** · ${E.hqStage(st.hq).name} · ${E.divisionName(st.prestiges)}`,
+        `🪙 **${E.fmt(st.coins)}** pièces · ${E.fmt(ips)}/s · 💎 ${st.gems}`,
+        `⚡ ${Math.floor(v.hype.available).toLocaleString('fr-FR')} Hype${v.hype.nextCost ? ` (prochain niveau : ${v.hype.nextCost.hype.toLocaleString('fr-FR')})` : ''}`,
         v.chestReady ? '🎁 Ton coffre du jour t\'attend !' : null,
       ].filter(Boolean).join('\n'));
     const row = site ? [new ActionRowBuilder().addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(`${site}/#tycoon`).setLabel('Jouer').setEmoji('🏭'))] : [];

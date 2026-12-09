@@ -4,7 +4,10 @@
  * Le plus lent des trois fixe le rythme (le goulot) : tout l'intérêt est de garder l'équilibre.
  * Sans manager, un poste ne travaille que quand on le lance (10 s) ; avec un manager il tourne tout seul,
  * et chaque manager a un coup de boost (×3 pendant 5 min, recharge 1 h).
- * Saisons (prestige) : on repart de zéro avec des trophées (+2 % chacun, pour toujours).
+ * Divisions (prestige) : on repart de zéro avec des trophées (+2 % chacun, pour toujours).
+ * Le QG (niveau de la base) ne se monte qu'avec de la Hype ⚡, gagnée par l'activité réelle sur K13
+ * (défis Discord/Twitch, série du jour, invitations…) : il fixe le nombre de salles et leur niveau max,
+ * et donne les vraies récompenses. Skins et pass saison : purement cosmétiques.
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -43,6 +46,74 @@
     regie:    { name: 'La régie',    emoji: '🎛️', verb: 'collecte', base: 3,  cost: 30,  r: 1.12, grow: 1.1, mgr: 400 },
     boutique: { name: 'La boutique', emoji: '🛒', verb: 'vend',     base: 3,  cost: 45,  r: 1.12, grow: 1.1, mgr: 900 },
   };
+  // Les persos de la base (un par salle, puis la régie et la boutique)
+  const CREW = ['Zyko', 'Nayz', 'Tilou', 'Kenji', 'Maé', 'Rayan', 'Lila', 'Sacha', 'Nino', 'Ines', 'Yanis', 'Lou', 'Malo', 'Jade', 'Enzo',
+    'Lina', 'Noah', 'Mia', 'Hugo', 'Zoé', 'Timéo', 'Léa', 'Axel', 'Nour', 'Sami', 'Eva', 'Liam', 'Nina', 'Adam', 'Romy',
+    'Milo', 'Alba', 'Isaac', 'Rose', 'Côme', 'Iris', 'Gabin', 'Luna', 'Oscar', 'Ambre'];
+  // QG : chaque niveau coûte des pièces ET de la Hype (activité réelle)
+  const HQ_MAX = 50;
+  const hqCost = lvl => ({ coins: Math.round(2000 * Math.pow(6.5, lvl - 1)), hype: Math.round(1300 * Math.pow(1.062, lvl - 1)) });
+  const maxRooms = hq => Math.min(ROOMS.length, 1 + Math.floor(hq / 2));
+  const maxLevel = hq => 25 + 25 * hq;
+  const HQ_STAGES = [ // l'extérieur du bâtiment évolue
+    { from: 1, name: 'Le garage' }, { from: 5, name: 'L\'appart' }, { from: 10, name: 'La gaming house' },
+    { from: 18, name: 'Les bureaux K13' }, { from: 26, name: 'La tour K13' }, { from: 36, name: 'Le campus K13' }, { from: 45, name: 'L\'arène K13' },
+  ];
+  const hqStage = hq => [...HQ_STAGES].reverse().find(x => hq >= x.from);
+  const DIVISIONS = ['Division 5', 'Division 4', 'Division 3', 'Division 2', 'Division 1', 'Challenger', 'Pro League', 'Élite', 'Légende'];
+  const divisionName = n => (n < DIVISIONS.length ? DIVISIONS[n] : `Légende ${n - DIVISIONS.length + 2}`);
+
+  // ── Skins (cosmétiques uniquement) ────────────────────────────────────────────
+  // src : base (offert), shop (gemmes), pass (pass saison), jersey (acheteurs du maillot), hq (niveau du QG)
+  const COSMETICS = [
+    // Tenues des persos
+    { id: 'outfit:k13', kind: 'outfit', name: 'Hoodie K13', rarity: 'commun', src: 'base', colors: ['#1eaaa9', '#0d2b26'] },
+    { id: 'outfit:nuit', kind: 'outfit', name: 'Nuit blanche', rarity: 'rare', src: 'shop', gems: 300, colors: ['#1f1b3a', '#7c3aed'] },
+    { id: 'outfit:rouge', kind: 'outfit', name: 'Rush rouge', rarity: 'rare', src: 'shop', gems: 300, colors: ['#dc2626', '#1f2937'] },
+    { id: 'outfit:camo', kind: 'outfit', name: 'Camo', rarity: 'rare', src: 'shop', gems: 400, colors: ['#4d7c0f', '#365314'] },
+    { id: 'outfit:neige', kind: 'outfit', name: 'Neige', rarity: 'rare', src: 'shop', gems: 400, colors: ['#f8fafc', '#93c5fd'] },
+    { id: 'outfit:cyber', kind: 'outfit', name: 'Cyber', rarity: 'épique', src: 'shop', gems: 800, colors: ['#ec4899', '#22d3ee'] },
+    { id: 'outfit:or', kind: 'outfit', name: 'Or massif', rarity: 'légendaire', src: 'shop', gems: 1500, colors: ['#f59e0b', '#fde68a'] },
+    { id: 'outfit:streamer', kind: 'outfit', name: 'Streamer', rarity: 'rare', src: 'pass', colors: ['#9147ff', '#ffffff'] },
+    { id: 'outfit:pro', kind: 'outfit', name: 'Joueur pro', rarity: 'épique', src: 'pass', colors: ['#0f172a', '#21d4c6'] },
+    { id: 'outfit:capitaine', kind: 'outfit', name: 'Capitaine', rarity: 'légendaire', src: 'hq', hq: 25, colors: ['#ffffff', '#1eaaa9'] },
+    { id: 'outfit:maillot', kind: 'outfit', name: 'Maillot officiel', rarity: 'exclusif', src: 'jersey', colors: ['#14532d', '#ffffff'] },
+    // Thèmes du bâtiment
+    { id: 'theme:base', kind: 'theme', name: 'Classique', rarity: 'commun', src: 'base', colors: ['#e2e8f0', '#1eaaa9'] },
+    { id: 'theme:bois', kind: 'theme', name: 'Chalet', rarity: 'rare', src: 'shop', gems: 600, colors: ['#a16207', '#fef3c7'] },
+    { id: 'theme:neon', kind: 'theme', name: 'Néon city', rarity: 'épique', src: 'shop', gems: 1000, colors: ['#111827', '#22d3ee'] },
+    { id: 'theme:cyber', kind: 'theme', name: 'Cyber violet', rarity: 'épique', src: 'pass', colors: ['#2e1065', '#ec4899'] },
+    { id: 'theme:or', kind: 'theme', name: 'Palace', rarity: 'légendaire', src: 'shop', gems: 2000, colors: ['#fef3c7', '#d97706'] },
+    { id: 'theme:k13', kind: 'theme', name: 'K13 Turquoise', rarity: 'épique', src: 'pass', colors: ['#0d2b26', '#21d4c6'] },
+    // Néons
+    { id: 'neon:cyan', kind: 'neon', name: 'Cyan', rarity: 'commun', src: 'base', colors: ['#22d3ee'] },
+    { id: 'neon:rose', kind: 'neon', name: 'Rose', rarity: 'commun', src: 'shop', gems: 150, colors: ['#f472b6'] },
+    { id: 'neon:vert', kind: 'neon', name: 'Vert', rarity: 'commun', src: 'shop', gems: 150, colors: ['#4ade80'] },
+    { id: 'neon:violet', kind: 'neon', name: 'Violet', rarity: 'rare', src: 'pass', colors: ['#a78bfa'] },
+    { id: 'neon:orange', kind: 'neon', name: 'Orange', rarity: 'commun', src: 'shop', gems: 150, colors: ['#fb923c'] },
+    { id: 'neon:rgb', kind: 'neon', name: 'RGB', rarity: 'légendaire', src: 'pass', colors: ['#ff0000', '#00ff00', '#0000ff'] },
+    // Mascottes
+    { id: 'mascot:none', kind: 'mascot', name: 'Aucune', rarity: 'commun', src: 'base', colors: [] },
+    { id: 'mascot:chat', kind: 'mascot', name: 'Le chat', rarity: 'rare', src: 'shop', gems: 500, colors: ['#f97316'] },
+    { id: 'mascot:robot', kind: 'mascot', name: 'Robot', rarity: 'épique', src: 'shop', gems: 900, colors: ['#94a3b8'] },
+    { id: 'mascot:renard', kind: 'mascot', name: 'Renard', rarity: 'épique', src: 'pass', colors: ['#ea580c'] },
+    { id: 'mascot:dragon', kind: 'mascot', name: 'Dragon', rarity: 'légendaire', src: 'pass', colors: ['#16a34a'] },
+    { id: 'mascot:k13', kind: 'mascot', name: 'Mascotte K13', rarity: 'légendaire', src: 'hq', hq: 40, colors: ['#21d4c6'] },
+  ];
+  const COS_BY_ID = Object.fromEntries(COSMETICS.map(c => [c.id, c]));
+  const DEFAULT_EQ = { outfit: 'outfit:k13', theme: 'theme:base', neon: 'neon:cyan', mascot: 'mascot:none' };
+
+  // ── Pass saison : 30 paliers, gratuit + premium ───────────────────────────────
+  const PASS_TIERS = 30, PASS_XP = 1000; // 1 Hype gagnée = 1 XP, mission = 150 XP, coffre = 100 XP
+  const PASS_REWARDS = Array.from({ length: PASS_TIERS }, (_, n) => {
+    const t = n + 1;
+    const free = t % 5 === 0 ? { gems: 50 } : t === 3 ? { cos: 'neon:violet' } : t === 12 ? { cos: 'outfit:streamer' } : t % 2 ? { warp: 30 } : null;
+    const prem = { 1: { cos: 'outfit:pro' }, 4: { gems: 100 }, 6: { cos: 'mascot:renard' }, 9: { gems: 100 }, 10: { cos: 'theme:cyber' },
+      14: { gems: 150 }, 15: { cos: 'neon:rgb' }, 18: { boost: 4 }, 20: { cos: 'theme:k13' }, 22: { gems: 150 }, 25: { boost: 24 },
+      27: { gems: 200 }, 30: { cos: 'mascot:dragon' } }[t] || { warp: 60 };
+    return { tier: t, free, prem };
+  });
+
   const SHIFT_MS = 10e3;                // un lancement à la main = 10 s de travail
   const ABILITY = { x: 3, ms: 5 * 60e3, cooldown: 60 * 60e3 };
   const TROPHY_BONUS = 0.02;
@@ -51,10 +122,13 @@
   const post = () => ({ lvl: 1, mgr: false, shift: 0, ab: 0, abReady: 0 });
   function create(now) {
     const s = {
-      v: 2, coins: 0, gems: 0, earnedSeason: 0, earnedTotal: 0, trophies: 0, prestiges: 0,
+      v: 3, coins: 0, gems: 0, earnedSeason: 0, earnedTotal: 0, trophies: 0, prestiges: 0,
       rooms: [post()], regie: post(), boutique: post(),
       stock: 0, surface: 0, boostUntil: 0, last: now,
       missions: [], missionSeq: 0, missionsDone: 0, chestDay: '', rewards: [],
+      hq: 1, hypeSpent: 0,
+      cos: { owned: Object.values(DEFAULT_EQ), eq: { ...DEFAULT_EQ } },
+      pass: { id: '', xp: 0, premium: false, free: [], prem: [] },
     };
     fillMissions(s);
     return s;
@@ -143,8 +217,9 @@
   function maxLevels(s, tg) {
     const r = growth(tg);
     const k = Math.floor(Math.log(s.coins * (r - 1) / (baseCost(tg) * Math.pow(r, lvlOf(s, tg) - 1)) + 1) / Math.log(r));
-    return Math.max(0, Math.min(k, MAX_LEVEL - lvlOf(s, tg)));
+    return Math.max(0, Math.min(k, capOf(s) - lvlOf(s, tg)));
   }
+  const capOf = s => Math.min(MAX_LEVEL, maxLevel(s.hq || 1));
   const nextBoost = lvl => BOOST_AT.find(x => x > lvl) || null;
   const mgrCost = tg => (isPost(tg) ? POSTS[tg].mgr : ROOMS[Number(tg)].mgr);
 
@@ -160,7 +235,7 @@
         const lvl = lvlOf(s, tg);
         const k = a.k === 'max' ? maxLevels(s, tg) : a.k === 'next' ? Math.max(1, (nextBoost(lvl) || lvl + 1) - lvl) : Number(a.k);
         if (!Number.isInteger(k) || k < 1 || k > MAX_LEVEL) fail(a.k === 'max' ? 'Pas assez de pièces.' : 'Quantité invalide.');
-        if (lvl + k > MAX_LEVEL) fail('Niveau maximum atteint.');
+        if (lvl + k > capOf(s)) fail(`Niveau max ${capOf(s)} : monte ton QG pour aller plus haut.`);
         const c = levelCost(s, tg, k);
         if (c > s.coins * (1 + 1e-9)) fail('Pas assez de pièces.');
         s.coins = Math.max(0, s.coins - c);
@@ -170,6 +245,7 @@
       case 'open': {
         const i = s.rooms.length;
         if (i >= ROOMS.length) fail('Toutes les salles sont ouvertes.');
+        if (i >= maxRooms(s.hq || 1)) fail(`Ton QG accueille ${maxRooms(s.hq || 1)} salle(s) : monte-le pour en ouvrir plus.`);
         if (ROOMS[i].unlock > s.coins) fail('Pas assez de pièces.');
         s.coins -= ROOMS[i].unlock;
         s.rooms.push(post());
@@ -204,18 +280,74 @@
       }
       case 'prestige': {
         const gain = trophiesGain(s);
-        if (gain < 1) fail('Pas encore de trophée à gagner : continue cette saison.');
+        if (gain < 1) fail('Pas encore de trophée à gagner : continue dans ta division.');
         const keep = { trophies: s.trophies + gain, prestiges: s.prestiges + 1, earnedTotal: s.earnedTotal, gems: s.gems,
-          missionSeq: s.missionSeq, missionsDone: s.missionsDone, chestDay: s.chestDay, boostUntil: s.boostUntil, rewards: s.rewards };
+          missionSeq: s.missionSeq, missionsDone: s.missionsDone, chestDay: s.chestDay, boostUntil: s.boostUntil, rewards: s.rewards,
+          hq: s.hq, hypeSpent: s.hypeSpent, cos: s.cos, pass: s.pass };
         Object.assign(s, create(now), keep);
         s.missions = []; fillMissions(s);
         return { trophies: gain };
+      }
+      case 'hq': {
+        if (s.hq >= HQ_MAX) fail('QG au niveau maximum !');
+        const c = hqCost(s.hq);
+        const hype = Number(a.hype) || 0; // Hype disponible (calculée par le serveur)
+        if (c.hype > hype) fail(`Il te faut ${c.hype.toLocaleString('fr-FR')} ⚡ Hype (tu en as ${Math.floor(hype).toLocaleString('fr-FR')}) : fais des défis K13 !`);
+        if (c.coins > s.coins) fail('Pas assez de pièces.');
+        s.coins -= c.coins; s.hypeSpent += c.hype; s.hq++;
+        return { hq: s.hq, hype: c.hype };
+      }
+      case 'equip': {
+        const c = COS_BY_ID[a.id];
+        if (!c) fail('Skin inconnu.');
+        if (!s.cos.owned.includes(c.id)) fail('Tu n\'as pas ce skin.');
+        s.cos.eq[c.kind] = c.id;
+        return { equipped: c.id };
       }
       default: fail('Action inconnue.');
     }
   }
 
-  // ── Saisons ────────────────────────────────────────────────────────────────────
+  // ── Skins : achat en gemmes (le serveur vérifie la boutique du jour) ──────────
+  function buyCosmetic(s, id) {
+    const c = COS_BY_ID[id];
+    if (!c || c.src !== 'shop') fail('Ce skin ne s\'achète pas.');
+    if (s.cos.owned.includes(id)) fail('Tu l\'as déjà.');
+    if (s.gems < c.gems) fail(`Il te faut ${c.gems} 💎.`);
+    s.gems -= c.gems; s.cos.owned.push(id);
+    return { bought: id };
+  }
+  function grantCosmetic(s, id) { if (COS_BY_ID[id] && !s.cos.owned.includes(id)) { s.cos.owned.push(id); return true; } return false; }
+  // Boutique du jour : 4 skins tirés selon la date (les mêmes pour tout le monde)
+  function dailyShop(day) {
+    const pool = COSMETICS.filter(c => c.src === 'shop');
+    let h = 0; for (const ch of String(day)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    const out = [];
+    while (out.length < Math.min(4, pool.length)) { h = (h * 1103515245 + 12345) >>> 0; const c = pool[h % pool.length]; if (!out.includes(c.id)) out.push(c.id); }
+    return out;
+  }
+
+  // ── Pass saison ─────────────────────────────────────────────────────────────────
+  function passTier(s) { return Math.min(PASS_TIERS, Math.floor((s.pass.xp || 0) / PASS_XP)); }
+  function claimPass(s, tier, track, now, mods) {
+    const r = PASS_REWARDS[tier - 1];
+    if (!r) fail('Palier inconnu.');
+    if (passTier(s) < tier) fail('Palier pas encore atteint.');
+    if (track === 'prem' && !s.pass.premium) fail('Récompense du pass premium.');
+    const list = track === 'prem' ? s.pass.prem : s.pass.free;
+    const rw = track === 'prem' ? r.prem : r.free;
+    if (!rw) fail('Rien à récupérer.');
+    if (list.includes(tier)) fail('Déjà récupéré.');
+    list.push(tier);
+    if (rw.gems) s.gems += rw.gems;
+    if (rw.cos) grantCosmetic(s, rw.cos);
+    let gained = 0;
+    if (rw.warp) gained = warp(s, rw.warp * 60, now, mods);
+    if (rw.boost) s.boostUntil = Math.max(s.boostUntil, now) + rw.boost * 3600e3;
+    return { reward: rw, gained };
+  }
+
+  // ── Divisions ────────────────────────────────────────────────────────────────────
   // Trophées selon les zéros gagnés au total (au-delà d'1 B) : de plus en plus durs à gagner, la partie ne s'emballe pas
   function trophiesTotal(earnedTotal) { const z = Math.log10(Math.max(1, earnedTotal)) - 8; return z > 1 ? Math.floor(8 * z * z) : 0; }
   function trophiesGain(s) { return Math.max(0, trophiesTotal(s.earnedTotal) - s.trophies); }
@@ -223,9 +355,9 @@
   // ── Missions : toujours 3 objectifs adaptés à la partie ───────────────────────
   function makeMission(s) {
     const seq = s.missionSeq++;
-    const warp = [3, 4, 5, 3, 6, 8][seq % 6], gems = [1, 1, 2, 1, 2, 3][seq % 6];
+    const warp = [3, 4, 5, 3, 6, 8][seq % 6], gems = [0, 1, 0, 1, 0, 2][seq % 6];
     let kind = ['level', 'earn', 'post', 'level', 'hire', 'open'][seq % 6];
-    if (kind === 'open' && (s.rooms.length >= ROOMS.length || ROOMS[s.rooms.length].unlock > Math.max(incomePerSec(s, {}, 0), 1) * 3600)) kind = 'level';
+    if (kind === 'open' && (s.rooms.length >= maxRooms(s.hq || 1) || ROOMS[s.rooms.length].unlock > Math.max(incomePerSec(s, {}, 0), 1) * 3600)) kind = 'level';
     if (kind === 'hire') {
       const tg = [...s.rooms.map((_, i) => String(i)), 'regie', 'boutique'].find(x => !postOf(s, x).mgr);
       if (tg !== undefined) return { id: seq, kind, target: tg, goal: 1, warp, gems };
@@ -234,8 +366,9 @@
     if (kind === 'open') return { id: seq, kind, goal: s.rooms.length + 1, warp, gems };
     if (kind === 'post' || kind === 'level') {
       const tg = kind === 'post' ? (bottleneck(s, {}, 0).who === 'boutique' ? 'boutique' : 'regie') : String(seq % s.rooms.length);
-      const l = lvlOf(s, tg), nb = nextBoost(l);
-      return { id: seq, kind: 'level', target: tg, goal: nb && nb - l <= 30 ? nb : l + 10, warp, gems };
+      const l = lvlOf(s, tg), nb = nextBoost(l), cap = capOf(s);
+      if (l >= cap) return { id: seq, kind: 'earn', goal: Math.max(300, Math.round(incomePerSec(s, {}, 0) * 1800)), base: s.earnedSeason, warp, gems };
+      return { id: seq, kind: 'level', target: tg, goal: Math.min(cap, nb && nb - l <= 30 ? nb : l + 10), warp, gems };
     }
     const goal = Math.max(300, Math.round(Math.max(incomePerSec(s, {}, 0) * 1800, s.earnedSeason * 0.5)));
     return { id: seq, kind: 'earn', goal, base: s.earnedSeason, warp, gems };
@@ -302,6 +435,8 @@
 
   return {
     ROOMS, POSTS, BOOST_AT, ROOM_R, SHIFT_MS, ABILITY, TROPHY_BONUS, MAX_LEVEL, GameError,
+    CREW, HQ_MAX, HQ_STAGES, hqCost, maxRooms, maxLevel, capOf, hqStage, divisionName,
+    COSMETICS, COS_BY_ID, DEFAULT_EQ, buyCosmetic, grantCosmetic, dailyShop, PASS_TIERS, PASS_XP, PASS_REWARDS, passTier, claimPass,
     create, clone, settle, act, rates, roomRate, postRate, incomePerSec, bottleneck, globalMult, levelCost, maxLevels, nextBoost, mgrCost, postOf, lvlOf, isPost,
     trophiesTotal, trophiesGain, fillMissions, missionProgress, missionLabel, claimMission, warp, earn, fmt, parseBig, working,
   };

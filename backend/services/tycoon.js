@@ -1,10 +1,13 @@
 'use strict';
 /**
- * K13 Tycoon côté serveur : la partie de chaque membre est recalculée ici (le navigateur ne fait qu'afficher).
- *  - Pièces 🪙 : la monnaie du jeu. Paliers de pièces gagnées au total → vraies récompenses (codes promo, gemmes).
- *  - Gemmes 💎 : monnaie premium. Gagnées en jouant (missions, coffre), échangées contre des points Loyalty,
- *    ou achetées (Stripe). Elles servent dans le jeu uniquement : jamais d'argent ni de points en sortie.
- *  - Bonus permanents : maillot acheté ×2 et 12 h hors ligne, grinder ×1,25.
+ * K13 Tycoon côté serveur (le QG K13) : la partie de chaque membre est recalculée ici, le navigateur ne fait qu'afficher.
+ *  - Pièces 🪙 : la monnaie du jeu (salles, managers, niveaux).
+ *  - Hype ⚡ : gagnée UNIQUEMENT par l'activité réelle sur K13 (défis Discord/Twitch, série du jour, cadeau,
+ *    invitations, grind, pronos), comptée depuis le lancement du jeu. Elle sert à monter le QG, qui débloque
+ *    salles, niveaux et les vraies récompenses (codes promo). Elle fait aussi avancer le pass saison.
+ *  - Gemmes 💎 : monnaie premium (achat Stripe, pass, coffre, échange de points). Skins, pass premium, boosts.
+ *    Jamais d'argent ni de points en sortie.
+ *  - Skin « Maillot officiel » : réservé aux acheteurs du maillot, visible à l'ouverture des précommandes.
  */
 const crypto = require('crypto');
 const E = require('../../frontend/public/js/tycoon-engine');
@@ -12,67 +15,78 @@ const { dbGet, dbAll, dbRun } = require('../models/db');
 const { addPoints, logPoints } = require('./challenges');
 const T = require('./time');
 
+const HYPE_REASONS = ['challenge', 'daily', 'gift', 'referral', 'community'];
 const DEFAULTS = {
   enabled: true,
+  launch: '2026-12-10',          // la Hype compte à partir de cette date
   chestMinutes: 30, chestGems: 5,
-  // Boutique de gemmes (dans le jeu)
   gemShop: {
-    x2_4h:   { label: 'Boost ×2 pendant 4 h', gems: 40, kind: 'x2', hours: 4 },
-    x2_24h:  { label: 'Boost ×2 pendant 24 h', gems: 150, kind: 'x2', hours: 24 },
-    warp_2h: { label: 'Saut de 2 h de revenus', gems: 30, kind: 'warp', hours: 2 },
-    warp_8h: { label: 'Saut de 8 h de revenus', gems: 100, kind: 'warp', hours: 8 },
+    x2_4h:   { label: 'Boost ×2 pendant 4 h', gems: 60, kind: 'x2', hours: 4 },
+    x2_24h:  { label: 'Boost ×2 pendant 24 h', gems: 200, kind: 'x2', hours: 24 },
+    warp_2h: { label: 'Saut de 2 h de revenus', gems: 50, kind: 'warp', hours: 2 },
+    warp_8h: { label: 'Saut de 8 h de revenus', gems: 150, kind: 'warp', hours: 8 },
   },
-  // Points K13 Loyalty → gemmes (sens unique)
   exchange: { points: 500, gems: 10, dailyGems: 50 },
-  // Gemmes en vente (Stripe). Prix en centimes.
   gemsForSale: true,
   packs: [
-    { id: 'p1', gems: 100, price: 199 },
-    { id: 'p2', gems: 550, price: 999, tag: '+10 %' },
-    { id: 'p3', gems: 1200, price: 1999, tag: '+20 %' },
-    { id: 'p4', gems: 3300, price: 4999, tag: '+32 %' },
+    { id: 'p1', gems: 500, price: 499 },
+    { id: 'p2', gems: 1100, price: 999, tag: '+10 %' },
+    { id: 'p3', gems: 2400, price: 1999, tag: '+20 %' },
+    { id: 'p4', gems: 6500, price: 4999, tag: '+30 %' },
   ],
-  // Récompenses réelles : pièces gagnées au total (toutes saisons) → une fois par compte
+  pass: { id: 'S1', name: 'Saison 1 · Hiver', from: '2026-12-10', to: '2027-02-28', gems: 950 },
+  // Vraies récompenses au niveau du QG (une fois par compte)
   rewards: [
-    { id: 'r1', at: '1B', type: 'gems', value: 50 },
-    { id: 'r2', at: '1T', type: 'points', value: 1000 },
-    { id: 'r3', at: '1aa', type: 'promo', value: 5 },
-    { id: 'r4', at: '1ac', type: 'gems', value: 200 },
-    { id: 'r5', at: '1ae', type: 'promo', value: 10 },
-    { id: 'r6', at: '1ag', type: 'gems', value: 500 },
-    { id: 'r7', at: '1ai', type: 'promo', value: 20 },
+    { id: 'q5', hq: 5, type: 'gems', value: 100 },
+    { id: 'q10', hq: 10, type: 'promo', value: 5 },
+    { id: 'q15', hq: 15, type: 'gems', value: 300 },
+    { id: 'q20', hq: 20, type: 'promo', value: 10 },
+    { id: 'q25', hq: 25, type: 'cos', value: 'outfit:capitaine' },
+    { id: 'q30', hq: 30, type: 'gems', value: 500 },
+    { id: 'q35', hq: 35, type: 'promo', value: 20 },
+    { id: 'q40', hq: 40, type: 'cos', value: 'mascot:k13' },
   ],
   promoDays: 60,
   offlineHours: 6, jerseyOfflineHours: 12,
-  sponsor: { name: '', url: '', logo: '' }, // salle « Bureau sponsors » présentée par un partenaire (vide = aucun)
+  sponsor: { name: '', url: '', logo: '' },
 };
 const KEY = 'tycoon_settings';
 function settings() {
   let saved = {};
   try { saved = JSON.parse(dbGet('SELECT value FROM app_settings WHERE key=?', [KEY])?.value || '{}'); } catch {}
+  if (saved.v !== 3) saved = {}; // réglages de l'ancienne version : on repart des défauts
   return {
     ...DEFAULTS, ...saved,
     gemShop: { ...DEFAULTS.gemShop, ...(saved.gemShop || {}) }, exchange: { ...DEFAULTS.exchange, ...(saved.exchange || {}) },
-    sponsor: { ...DEFAULTS.sponsor, ...(saved.sponsor || {}) },
+    sponsor: { ...DEFAULTS.sponsor, ...(saved.sponsor || {}) }, pass: { ...DEFAULTS.pass, ...(saved.pass || {}) },
     packs: Array.isArray(saved.packs) ? saved.packs : DEFAULTS.packs, rewards: Array.isArray(saved.rewards) ? saved.rewards : DEFAULTS.rewards,
   };
 }
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
 function saveSettings(input) {
   const cur = settings();
   const num = (v, d) => (v === undefined ? d : Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : (() => { throw new Error('Nombre positif attendu'); })());
-  const out = { ...cur };
+  const out = { ...cur, v: 3 };
   for (const k of ['chestMinutes', 'chestGems', 'promoDays', 'offlineHours', 'jerseyOfflineHours']) out[k] = num(input[k], cur[k]);
   if (input.enabled !== undefined) out.enabled = !!input.enabled;
   if (input.gemsForSale !== undefined) out.gemsForSale = !!input.gemsForSale;
+  if (input.launch !== undefined) { if (!DATE.test(input.launch)) throw new Error('Date de lancement : AAAA-MM-JJ'); out.launch = input.launch; }
   if (input.exchange) out.exchange = { points: num(input.exchange.points, cur.exchange.points), gems: num(input.exchange.gems, cur.exchange.gems), dailyGems: num(input.exchange.dailyGems, cur.exchange.dailyGems) };
   if (input.gemShop) for (const [k, v] of Object.entries(input.gemShop)) if (out.gemShop[k]) out.gemShop[k] = { ...out.gemShop[k], gems: num(v.gems, out.gemShop[k].gems), hours: num(v.hours, out.gemShop[k].hours) };
   if (input.packs) out.packs = input.packs.slice(0, 6).map((p, n) => ({ id: `p${n + 1}`, gems: Math.round(num(p.gems)), price: Math.round(num(p.price)), tag: String(p.tag || '').slice(0, 12) })).filter(p => p.gems > 0 && p.price >= 50);
+  if (input.pass) {
+    const p = { ...cur.pass, ...input.pass };
+    if (!DATE.test(p.from) || !DATE.test(p.to) || p.to < p.from) throw new Error('Pass : dates AAAA-MM-JJ, fin après le début');
+    out.pass = { id: String(p.id).trim().slice(0, 20) || cur.pass.id, name: String(p.name).slice(0, 40), from: p.from, to: p.to, gems: Math.round(num(p.gems, cur.pass.gems)) };
+  }
   if (input.rewards) {
     out.rewards = input.rewards.slice(0, 30).map((r, n) => {
-      if (!(E.parseBig(r.at) > 0)) throw new Error(`Palier invalide : ${r.at} (ex. 1aa, 500T)`);
-      if (!['promo', 'gems', 'points'].includes(r.type)) throw new Error('Type de récompense : promo, gems ou points');
+      const hq = Math.round(Number(r.hq));
+      if (!(hq >= 2 && hq <= E.HQ_MAX)) throw new Error(`Niveau de QG entre 2 et ${E.HQ_MAX}`);
+      if (!['promo', 'gems', 'points', 'cos'].includes(r.type)) throw new Error('Type : promo, gems, points ou cos');
       if (r.type === 'promo' && ![5, 10, 20].includes(Number(r.value))) throw new Error('Code promo : 5, 10 ou 20 %');
-      return { id: r.id || `r${Date.now().toString(36)}${n}`, at: String(r.at).trim(), type: r.type, value: Number(r.value) };
+      if (r.type === 'cos' && !E.COS_BY_ID[r.value]) throw new Error(`Skin inconnu : ${r.value}`);
+      return { id: r.id || `q${hq}-${n}`, hq, type: r.type, value: r.type === 'cos' ? r.value : Number(r.value) };
     });
   }
   if (input.sponsor) {
@@ -84,13 +98,14 @@ function saveSettings(input) {
   return settings();
 }
 
-// ── Bonus du membre (maillot, grinder) : 5 min en cache pour ne pas interroger Discord à chaque clic ──
+// ── Bonus du membre (maillot, grinder) : 5 min en cache ─────────────────────────
 const modsCache = new Map();
 async function bonusesOf(userId) {
   const hit = modsCache.get(userId);
   if (hit && Date.now() - hit.at < 5 * 60e3) return hit.v;
   const u = dbGet('SELECT discord_id FROM users WHERE id=?', [userId]);
-  let jersey = false, grinder = false;
+  let jersey = false, grinder = false, jerseyLive = false;
+  try { jerseyLive = !!require('./community').get?.()?.jersey?.live(); } catch {}
   if (u?.discord_id) {
     try { jersey = !!dbGet("SELECT 1 AS x FROM jersey_orders WHERE discord_id=? AND status='paid'", [u.discord_id]); } catch {}
     try {
@@ -104,51 +119,79 @@ async function bonusesOf(userId) {
       }
     } catch {}
   }
-  const v = { jersey, grinder };
+  const v = { jersey, grinder, jerseyLive };
   modsCache.set(userId, { at: Date.now(), v });
   return v;
 }
 const modsFor = (b, c = settings()) => ({ jersey: b.jersey, grinder: b.grinder, offlineHours: b.jersey ? c.jerseyOfflineHours : c.offlineHours });
+
+// ── Hype : points gagnés par l'activité réelle depuis le lancement ─────────────
+const sqlDate = d => `${d} 00:00:00`;
+function hypeEarned(userId, since) {
+  return dbGet(`SELECT COALESCE(SUM(delta),0) AS n FROM points_log WHERE user_id=? AND delta>0 AND reason IN (${HYPE_REASONS.map(() => '?').join(',')}) AND created_at>=?`,
+    [userId, ...HYPE_REASONS, sqlDate(since)]).n;
+}
+function hypeSources(userId) {
+  const from = T.toSql(new Date(Date.now() - 7 * 86400e3));
+  const rows = dbAll(`SELECT reason, SUM(delta) AS n FROM points_log WHERE user_id=? AND delta>0 AND reason IN (${HYPE_REASONS.map(() => '?').join(',')}) AND created_at>=? GROUP BY reason`, [userId, ...HYPE_REASONS, from]);
+  const label = { challenge: 'Défis (Discord, Twitch, réseaux…)', daily: 'Série du jour', gift: 'Cadeau du jour', referral: 'Invitations', community: 'Grind et pronos' };
+  return rows.map(r => ({ reason: r.reason, label: label[r.reason] || r.reason, n: r.n })).sort((a, b) => b.n - a.n);
+}
 
 // ── Sauvegarde ─────────────────────────────────────────────────────────────────
 function load(userId, now) {
   const row = dbGet('SELECT data FROM tycoon WHERE user_id=?', [userId]);
   let s = null;
   if (row) { try { s = JSON.parse(row.data); } catch {} }
-  if (s && s.v === 2) return s;
+  if (s && s.v === 3) return s;
   const fresh = E.create(now);
-  if (s) fresh.gems = Number(s.gems) || 0; // ancienne version de test : on repart de zéro
+  if (s) fresh.gems = Number(s.gems) || 0; // ancienne version : on repart de zéro en gardant les gemmes
   if (row) dbRun('UPDATE tycoon SET data=? WHERE user_id=?', [JSON.stringify(fresh), userId]);
   else dbRun('INSERT OR IGNORE INTO tycoon (user_id, data) VALUES (?,?)', [userId, JSON.stringify(fresh)]);
   return fresh;
 }
 function save(userId, s) {
   dbRun("UPDATE tycoon SET data=?, trophies=?, earned_total=?, prestiges=?, updated_at=datetime('now') WHERE user_id=?",
-    [JSON.stringify(s), s.trophies, s.earnedTotal, s.prestiges, userId]);
+    [JSON.stringify(s), s.hq * 1e6 + s.trophies, s.earnedTotal, s.prestiges, userId]);
 }
 
-// ── Récompenses réelles (paliers de pièces gagnées au total) ───────────────────
+// Hype et pass saison à jour (la Hype gagnée depuis le dernier passage fait avancer le pass)
+function syncHype(userId, s) {
+  const c = settings();
+  const total = hypeEarned(userId, c.launch);
+  const today = T.parisDate();
+  const live = today >= c.pass.from && today <= c.pass.to;
+  if (s.pass.id !== c.pass.id) { s.pass = { id: c.pass.id, xp: 0, premium: false, free: [], prem: [] }; s.hypeSeen = total; }
+  if (s.hypeSeen === undefined) s.hypeSeen = total;
+  if (total > s.hypeSeen && live) s.pass.xp += total - s.hypeSeen;
+  s.hypeSeen = total;
+  return { total, available: Math.max(0, total - s.hypeSpent), passLive: live };
+}
+
+// ── Récompenses réelles (niveau du QG) ─────────────────────────────────────────
 function promoCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  return `K13T-${Array.from(crypto.randomBytes(6), b => chars[b % chars.length]).join('')}`;
+  return `K13Q-${Array.from(crypto.randomBytes(6), b => chars[b % chars.length]).join('')}`;
 }
-async function grantRewards(userId, s) {
+async function grantRewards(userId, s, b = {}) {
   const c = settings(), out = [];
-  // Badges K13 Loyalty liés au jeu
+  // Skin réservé aux acheteurs du maillot (visible à l'ouverture des précommandes)
+  if (b.jersey && b.jerseyLive && E.grantCosmetic(s, 'outfit:maillot')) out.push({ id: 'jersey-skin', type: 'cos', value: 'outfit:maillot', text: 'Skin exclusif 👕 Maillot officiel' });
   try {
     const { unlock, BADGES } = require('./loyalty');
     const got = [];
-    if (s.rooms.length >= 5 && unlock(userId, 'tycoon_rooms')) got.push('tycoon_rooms');
+    if (s.hq >= 10 && unlock(userId, 'tycoon_rooms')) got.push('tycoon_rooms');
     if (s.prestiges >= 1 && unlock(userId, 'tycoon_season')) got.push('tycoon_season');
-    if (s.earnedTotal >= 1e15 && unlock(userId, 'tycoon_aa')) got.push('tycoon_aa');
-    for (const id of got) { const b = BADGES.find(x => x.id === id); if (b) out.push({ id: `badge-${id}`, type: 'badge', text: `Badge ${b.icon} ${b.name}` }); }
+    if (s.hq >= 20 && unlock(userId, 'tycoon_aa')) got.push('tycoon_aa');
+    for (const id of got) { const bd = BADGES.find(x => x.id === id); if (bd) out.push({ id: `badge-${id}`, type: 'badge', text: `Badge ${bd.icon} ${bd.name}` }); }
   } catch {}
   for (const r of c.rewards) {
-    if (s.rewards.includes(r.id) || s.earnedTotal < E.parseBig(r.at)) continue;
+    if (s.rewards.includes(r.id) || s.hq < r.hq) continue;
     s.rewards.push(r.id);
-    const label = `K13 Tycoon : palier ${r.at}`;
+    const label = `K13 Tycoon : QG niveau ${r.hq}`;
     if (r.type === 'gems') { s.gems += r.value; out.push({ ...r, text: `+${r.value} 💎` }); }
     if (r.type === 'points') { addPoints(userId, r.value, 'tycoon', label); out.push({ ...r, text: `+${r.value.toLocaleString('fr-FR')} pts K13 Loyalty` }); }
+    if (r.type === 'cos') { E.grantCosmetic(s, r.value); out.push({ ...r, text: `Skin ${E.COS_BY_ID[r.value]?.name || r.value}` }); }
     if (r.type === 'promo') {
       let code = promoCode();
       const stripe = require('./stripe');
@@ -157,7 +200,7 @@ async function grantRewards(userId, s) {
       }
       dbRun(`INSERT INTO promo_codes (code,user_id,discount,tier,expires_at) VALUES (?,?,?,?,datetime('now','+${Math.round(c.promoDays)} days'))`, [code, userId, r.value, 'tycoon']);
       out.push({ ...r, code, text: `Code -${r.value} % : ${code}` });
-      console.log(`[Tycoon] Récompense ${r.at} → code -${r.value} % pour le membre ${userId}`);
+      console.log(`[Tycoon] QG ${r.hq} → code -${r.value} % pour le membre ${userId}`);
     }
   }
   return out;
@@ -182,7 +225,6 @@ async function buyGems(userId, packId, { stripe } = {}) {
   });
   return { url: session.url };
 }
-// Webhook Stripe : crédite une seule fois par session payée
 function creditPurchase(session) {
   const m = session.metadata || {};
   if (m.k13_kind !== 'gems' || session.payment_status !== 'paid') return { status: 'ignored' };
@@ -197,7 +239,6 @@ function creditPurchase(session) {
   console.log(`[Tycoon] ${gems} gemmes achetées par le membre ${userId} (${((session.amount_total || 0) / 100).toFixed(2)} €)`);
   return { status: 'credited', gems };
 }
-// Remboursement : on retire les gemmes (sans descendre sous zéro)
 function refundPurchase(charge) {
   const p = charge.payment_intent && dbGet("SELECT * FROM tycoon_purchases WHERE payment_intent=? AND status='paid'", [charge.payment_intent]);
   if (!p) return { status: 'ignored' };
@@ -208,7 +249,6 @@ function refundPurchase(charge) {
   return { status: 'refunded' };
 }
 
-// Limite anti-spam : 25 actions par seconde et par membre
 const rate = new Map();
 function tooFast(userId) {
   const now = Date.now(), r = rate.get(userId) || { at: now, n: 0 };
@@ -223,15 +263,31 @@ function exchangedToday(userId) {
   return Math.round(pts / c.exchange.points * c.exchange.gems);
 }
 
-// Vue envoyée au navigateur
-function view(userId, s, b, extra = {}) {
+// Catalogue de skins vu par le joueur (possédé, équipé, comment l'avoir)
+function cosmeticsView(s, b) {
+  const shopToday = E.dailyShop(T.parisDate());
+  return E.COSMETICS.map(c => {
+    const owned = s.cos.owned.includes(c.id);
+    const secret = c.src === 'jersey' && !b.jerseyLive;
+    return {
+      id: c.id, kind: c.kind, rarity: c.rarity, src: c.src, gems: c.gems || null, hq: c.hq || null, colors: secret ? ['#334155', '#64748b'] : c.colors,
+      name: secret ? 'Skin secret' : c.name, owned, equipped: s.cos.eq[c.kind] === c.id, featured: shopToday.includes(c.id), secret,
+    };
+  });
+}
+
+function view(userId, s, b, h, extra = {}) {
   const c = settings();
+  const tier = E.passTier(s);
   return {
     ok: true, state: s, now: Date.now(), bonuses: b, mods: modsFor(b, c),
+    hype: { ...h, sources: hypeSources(userId), nextCost: s.hq < E.HQ_MAX ? E.hqCost(s.hq) : null },
     chestReady: s.chestDay !== T.parisDate(), chestGems: c.chestGems, chestMinutes: c.chestMinutes,
     gemShop: c.gemShop, exchange: { ...c.exchange, today: exchangedToday(userId) },
     packs: c.gemsForSale && process.env.STRIPE_SECRET_KEY ? c.packs : [],
-    rewards: c.rewards.map(r => ({ ...r, amount: E.parseBig(r.at), done: s.rewards.includes(r.id) })),
+    pass: { ...c.pass, live: h.passLive, tier, xp: s.pass.xp, xpPer: E.PASS_XP, tiers: E.PASS_TIERS, premium: s.pass.premium, claimedFree: s.pass.free, claimedPrem: s.pass.prem, rewards: E.PASS_REWARDS },
+    cosmetics: cosmeticsView(s, b),
+    rewards: c.rewards.map(r => ({ ...r, done: s.rewards.includes(r.id), cosName: r.type === 'cos' ? E.COS_BY_ID[r.value]?.name : null })),
     codes: dbAll("SELECT code, discount, used, expires_at FROM promo_codes WHERE user_id=? AND tier='tycoon' ORDER BY created_at DESC", [userId]),
     sponsor: c.sponsor.name ? c.sponsor : null,
     balance: dbGet('SELECT points FROM users WHERE id=?', [userId])?.points ?? 0,
@@ -244,10 +300,11 @@ async function state(userId) {
   const s = load(userId, now);
   const before = s.last;
   const gained = E.settle(s, now, mods);
-  const unlocked = await grantRewards(userId, s);
+  const h = syncHype(userId, s);
+  const unlocked = await grantRewards(userId, s, b);
   save(userId, s);
   const away = now - before;
-  return view(userId, s, b, {
+  return view(userId, s, b, h, {
     unlocked,
     ...(away > 5 * 60e3 && gained > 0 ? { offline: { gained, minutes: Math.round(Math.min(away, mods.offlineHours * 3600e3) / 60e3), capped: away > mods.offlineHours * 3600e3 } } : {}),
   });
@@ -261,19 +318,45 @@ async function action(userId, a = {}) {
   const now = Date.now(), b = await bonusesOf(userId), mods = modsFor(b, c);
   const s = load(userId, now);
   E.settle(s, now, mods);
+  let h = syncHype(userId, s);
   let result = {};
   switch (a.type) {
-    case 'level': case 'open': case 'run': case 'runall': case 'hire': case 'ability': case 'prestige':
-      result = E.act(s, { type: a.type, target: a.target === undefined ? undefined : String(a.target), k: a.k }, now);
+    case 'level': case 'open': case 'run': case 'runall': case 'hire': case 'ability': case 'prestige': case 'equip':
+      result = E.act(s, { type: a.type, target: a.target === undefined ? undefined : String(a.target), k: a.k, id: a.id }, now);
+      break;
+    case 'hq':
+      result = E.act(s, { type: 'hq', hype: h.available }, now);
+      h = { ...h, available: h.available - result.hype };
       break;
     case 'mission':
       result = E.claimMission(s, Number(a.id), now, mods);
+      if (h.passLive) s.pass.xp += 150;
       break;
     case 'chest': {
+      // Coffre du jour = bonus quotidien K13 Loyalty (série, points) + pièces + gemmes + XP du pass
       if (s.chestDay === T.parisDate()) throw new E.GameError('Coffre déjà ouvert aujourd\'hui, reviens demain !');
       s.chestDay = T.parisDate();
       s.gems += c.chestGems;
-      result = { gained: E.warp(s, c.chestMinutes * 60, now, mods), gems: c.chestGems };
+      if (h.passLive) s.pass.xp += 100;
+      const daily = require('./loyalty').claimDaily(userId);
+      h = syncHype(userId, s); // la série du jour donne de la Hype tout de suite
+      result = { gained: E.warp(s, c.chestMinutes * 60, now, mods), gems: c.chestGems, daily: daily.ok ? { points: daily.reward + (daily.bonus || 0), streak: daily.streak } : null };
+      break;
+    }
+    case 'skin':
+      result = E.buyCosmetic(s, a.id);
+      break;
+    case 'pass': {
+      if (!h.passLive) throw new E.GameError('Pas de saison en cours.');
+      result = E.claimPass(s, Number(a.tier), a.track === 'prem' ? 'prem' : 'free', now, mods);
+      break;
+    }
+    case 'passbuy': {
+      if (!h.passLive) throw new E.GameError('Pas de saison en cours.');
+      if (s.pass.premium) throw new E.GameError('Tu as déjà le pass premium.');
+      if (s.gems < c.pass.gems) throw new E.GameError(`Il te faut ${c.pass.gems} 💎.`);
+      s.gems -= c.pass.gems; s.pass.premium = true;
+      result = { premium: true };
       break;
     }
     case 'gemshop': {
@@ -282,7 +365,7 @@ async function action(userId, a = {}) {
       if (s.gems < item.gems) throw new E.GameError(`Il te faut ${item.gems} 💎.`);
       if (item.kind === 'x2' && s.boostUntil > now) throw new E.GameError('Un boost ×2 est déjà actif.');
       s.gems -= item.gems;
-      if (item.kind === 'x2') { E.settle(s, now, mods); s.boostUntil = now + item.hours * 3600e3; result = { boostUntil: s.boostUntil }; }
+      if (item.kind === 'x2') { s.boostUntil = now + item.hours * 3600e3; result = { boostUntil: s.boostUntil }; }
       else result = { gained: E.warp(s, item.hours * 3600, now, mods) };
       break;
     }
@@ -299,22 +382,26 @@ async function action(userId, a = {}) {
     }
     default: throw new E.GameError('Action inconnue.');
   }
-  const unlocked = await grantRewards(userId, s);
+  const unlocked = await grantRewards(userId, s, b);
   save(userId, s);
-  return view(userId, s, b, { result, unlocked });
+  return view(userId, s, b, h, { result, unlocked });
 }
 
 function leaderboard(userId, limit = 20) {
-  const rows = dbAll(`SELECT t.user_id, t.trophies, t.earned_total, t.prestiges, u.username, u.discord_username, u.discord_avatar, u.discord_id
-    FROM tycoon t JOIN users u ON u.id=t.user_id ORDER BY t.earned_total DESC LIMIT ?`, [limit]);
-  const me = dbGet('SELECT earned_total FROM tycoon WHERE user_id=?', [userId]);
-  const rank = me ? dbGet('SELECT COUNT(*)+1 AS r FROM tycoon WHERE earned_total>?', [me.earned_total]).r : null;
+  const rows = dbAll(`SELECT t.user_id, t.data, t.earned_total, t.prestiges, u.username, u.discord_username, u.discord_avatar, u.discord_id
+    FROM tycoon t JOIN users u ON u.id=t.user_id ORDER BY t.trophies DESC, t.earned_total DESC LIMIT ?`, [limit]);
+  const me = dbGet('SELECT trophies, earned_total FROM tycoon WHERE user_id=?', [userId]);
+  const rank = me ? dbGet('SELECT COUNT(*)+1 AS r FROM tycoon WHERE trophies>? OR (trophies=? AND earned_total>?)', [me.trophies, me.trophies, me.earned_total]).r : null;
   return {
     ok: true, rank,
-    top: rows.map((r, n) => ({
-      pos: n + 1, me: r.user_id === userId, name: r.discord_username || r.username, trophies: r.trophies, earned: r.earned_total, seasons: r.prestiges,
-      avatar: r.discord_id && r.discord_avatar ? `https://cdn.discordapp.com/avatars/${r.discord_id}/${r.discord_avatar}.png?size=64` : null,
-    })),
+    top: rows.map((r, n) => {
+      let d = {}; try { d = JSON.parse(r.data); } catch {}
+      return {
+        pos: n + 1, me: r.user_id === userId, name: r.discord_username || r.username, hq: d.hq || 1, division: E.divisionName(r.prestiges), earned: r.earned_total,
+        outfit: d.cos?.eq?.outfit || 'outfit:k13',
+        avatar: r.discord_id && r.discord_avatar ? `https://cdn.discordapp.com/avatars/${r.discord_id}/${r.discord_avatar}.png?size=64` : null,
+      };
+    }),
   };
 }
 
@@ -329,4 +416,4 @@ function stats() {
   };
 }
 
-module.exports = { state, action, leaderboard, settings, saveSettings, stats, creditPurchase, refundPurchase, buyGems, grantRewards, bonusesOf, DEFAULTS, _clearCache: () => { modsCache.clear(); rate.clear(); } };
+module.exports = { state, action, leaderboard, settings, saveSettings, stats, creditPurchase, refundPurchase, buyGems, grantRewards, bonusesOf, hypeEarned, HYPE_REASONS, DEFAULTS, _clearCache: () => { modsCache.clear(); rate.clear(); } };

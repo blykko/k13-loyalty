@@ -25,7 +25,8 @@
     "pdf-parse": "^2.4.5",
     "pdfkit": "^0.21.0",
     "sql.js": "^1.11.0",
-    "tesseract.js": "^7.0.0"
+    "tesseract.js": "^7.0.0",
+    "three": "^0.170.0"
   },
   "devDependencies": {
     "nodemon": "^3.0.3"

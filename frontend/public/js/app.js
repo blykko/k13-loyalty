@@ -48,7 +48,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   hide('boot');
   if (me.ok && me.user) {
     show('app');
-    showPage(location.hash.slice(1) || 'dashboard', false);
+    showPage(location.hash.slice(1) || 'tycoon', false);
     await loadAll();
     loadLive();
     loadJersey();
@@ -376,7 +376,7 @@ drop.addEventListener('drop', e => {
   const dt = new DataTransfer(); dt.items.add(f); el('modal-screen-input').files = dt.files;
   previewScreen(f);
 });
-window.addEventListener('hashchange', () => showPage(location.hash.slice(1) || 'dashboard', false));
+window.addEventListener('hashchange', () => showPage(location.hash.slice(1) || 'tycoon', false));
 
 async function withBusy(btn, fn) {
   const txt = btn.textContent;
@@ -712,12 +712,12 @@ function confetti() {
 // ── Navigation ─────────────────────────────────────────────────────────────────
 function showPage(id, push = true) {
   if (id === 'games') id = 'tycoon'; // l'ancien casino est remplacé par le K13 Tycoon
-  if (!el('page-' + id)) id = 'dashboard';
+  if (!el('page-' + id)) id = 'tycoon';
   document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === 'page-' + id));
   document.querySelectorAll('.nav-link[data-page]').forEach(b => b.classList.toggle('active', b.dataset.page === id));
   if (window.Tycoon) (id === 'tycoon' ? Tycoon.open() : Tycoon.close());
   if (id === 'profile') loadProfile();
-  if (push && location.hash.slice(1) !== id) history.pushState({}, '', id === 'dashboard' ? location.pathname : '#' + id);
+  if (push && location.hash.slice(1) !== id) history.pushState({}, '', id === 'tycoon' ? location.pathname : '#' + id);
   window.scrollTo({ top: 0 });
 }
 

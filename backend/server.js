@@ -97,6 +97,11 @@ initDb().then(() => {
   // JS/CSS/HTML : le navigateur revalide à chaque chargement (ETag → 304 si inchangé),
   // sinon après une mise à jour il mélange une page neuve avec un ancien script.
   // Images : cache 1 jour.
+  // Three.js (3D du QG du K13 Tycoon), servi depuis node_modules et gardé en cache (version figée)
+  app.get('/vendor/three.module.min.js', (req, res) => {
+    res.setHeader('Cache-Control', 'public, max-age=604800');
+    res.sendFile(path.join(path.dirname(require.resolve('three')), 'three.module.min.js'));
+  });
   app.use(express.static(PUBLIC, {
     index: false,
     setHeaders: (res, file) => {

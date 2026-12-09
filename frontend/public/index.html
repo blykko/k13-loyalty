@@ -41,11 +41,11 @@
   <nav class="nav">
     <div class="nav-brand"><img src="/img/k13-logo.png" alt="K13" class="logo-img sm"/></div>
     <div class="nav-links" role="tablist">
-      <button class="nav-link active" data-page="dashboard"><span class="nl-ico">🏠</span><span>Accueil</span></button>
-      <button class="nav-link" data-page="challenges"><span class="nl-ico">🎯</span><span>Défis</span><span class="nav-badge hidden" id="nav-badge"></span></button>
-      <button class="nav-link" data-page="tycoon"><span class="nl-ico">🏭</span><span>Tycoon</span></button>
+      <button class="nav-link active" data-page="tycoon"><span class="nl-ico">🏠</span><span>Mon QG</span></button>
+      <button class="nav-link" data-page="challenges"><span class="nl-ico">⚡</span><span>Défis</span><span class="nav-badge hidden" id="nav-badge"></span></button>
       <button class="nav-link" data-page="shop"><span class="nl-ico">🛒</span><span>Boutique</span></button>
       <a class="nav-link" href="/leaderboard"><span class="nl-ico">🏆</span><span>Classement</span></a>
+      <button class="nav-link" data-page="dashboard"><span class="nl-ico">👤</span><span>Compte</span></button>
     </div>
     <div class="nav-right">
       <button class="icon-btn" id="btn-dark" title="Mode sombre" aria-label="Mode sombre">🌙</button>
@@ -157,6 +157,7 @@
       <h1 class="page-title">Défis</h1>
       <label class="switch"><input type="checkbox" id="hide-done"/><span>Masquer les défis terminés</span></label>
     </div>
+    <button class="hype-banner" data-page="tycoon">⚡ <span>Chaque point gagné ici te donne autant de <b>Hype</b> pour monter ton QG (et débloquer les codes promo).</span> <b>Mon QG →</b></button>
     <div class="cat-tabs" id="cat-tabs"></div>
     <div id="challenges-sections"></div>
   </main>
@@ -193,42 +194,37 @@
   </main>
 
   <!-- SHOP -->
-  <!-- K13 TYCOON -->
+  <!-- K13 TYCOON : le QG -->
   <main class="page" id="page-tycoon">
-    <div class="ty-head">
-      <div class="ty-cash-wrap">
-        <div class="ty-label">K13 Tycoon · ta structure</div>
-        <div class="ty-cash"><span id="ty-coins">0</span> <span class="ty-coin">🪙</span></div>
-        <div class="ty-ips" id="ty-ips">0 /s</div>
+    <div class="hq" id="hq">
+      <div class="hq-scene" id="hq-scene"></div>
+      <div class="hq-top">
+        <div class="hq-res">
+          <div class="hq-coins"><span class="hq-coin-ico">🪙</span><span id="hq-coins">0</span><small id="hq-ips">0/s</small></div>
+          <button class="hq-pill hype" data-sheet="hq" title="Hype : gagnée en faisant les défis K13">⚡ <b id="hq-hype">0</b></button>
+          <button class="hq-pill gem" data-sheet="shop" data-shoptab="gems">💎 <b id="hq-gems">0</b></button>
+        </div>
+        <button class="hq-badge" data-sheet="hq"><span class="hq-badge-lvl" id="hq-lvl">1</span><span><b id="hq-stage">Le garage</b><small id="hq-div">Division 5</small></span></button>
       </div>
-      <div class="ty-head-right">
-        <div class="ty-chips" id="ty-chips"></div>
-        <button class="ty-chest hidden" id="ty-chest">🎁 Coffre du jour</button>
+      <div class="hq-chips" id="hq-chips"></div>
+      <div class="hq-tip hidden" id="hq-tip"></div>
+      <div class="hq-offline hidden" id="hq-offline"></div>
+      <button class="hq-chest hidden" id="hq-chest">🎁<span>Coffre du jour</span></button>
+      <div class="hq-dock">
+        <button data-sheet="hq"><span>🏠</span>QG</button>
+        <button data-sheet="missions"><span>🎯</span>Missions<i class="hq-dot hidden" id="dot-missions"></i></button>
+        <button data-sheet="pass"><span>🎫</span>Pass<i class="hq-dot hidden" id="dot-pass"></i></button>
+        <button data-sheet="shop"><span>🛍️</span>Boutique</button>
+        <button data-sheet="list"><span>📋</span>Salles<i class="hq-dot hidden" id="dot-list"></i></button>
+        <button data-sheet="rewards"><span>🎁</span>Récompenses</button>
+        <button data-sheet="top"><span>🏆</span>Top</button>
+      </div>
+      <button class="hq-runall hidden" id="hq-runall">▶ Tout lancer</button>
+      <div class="hq-sheet hidden" id="hq-sheet">
+        <div class="hq-sheet-head"><b id="hq-sheet-title"></b><button class="hq-x" id="hq-sheet-close" aria-label="Fermer">✕</button></div>
+        <div class="hq-sheet-body" id="hq-sheet-body"></div>
       </div>
     </div>
-    <div class="ty-offline hidden" id="ty-offline"></div>
-    <div class="ty-tabs" role="tablist">
-      <button class="ty-tab active" data-ty="biz">🏭 Structure</button>
-      <button class="ty-tab" data-ty="missions">🎯 Missions <span class="ty-dot hidden" id="ty-dot-missions"></span></button>
-      <button class="ty-tab" data-ty="rewards">🎁 Récompenses</button>
-      <button class="ty-tab" data-ty="gems">💎 Gemmes</button>
-      <button class="ty-tab" data-ty="season">🏅 Saison</button>
-      <button class="ty-tab" data-ty="top">🏆 Classement</button>
-    </div>
-    <div class="ty-panel" id="ty-panel-biz">
-      <div class="ty-buybar">
-        <div class="ty-seg" id="ty-qty"><button data-q="1" class="on">×1</button><button data-q="10">×10</button><button data-q="next">Palier</button><button data-q="max">Max</button></div>
-        <button class="btn-sm" id="ty-runall">▶ Tout lancer</button>
-      </div>
-      <div class="ty-surface" id="ty-surface"></div>
-      <div class="ty-flow" id="ty-flow"></div>
-      <div class="ty-list" id="ty-rooms"></div>
-    </div>
-    <div class="ty-panel hidden" id="ty-panel-missions"><div class="ty-list" id="ty-missions"></div></div>
-    <div class="ty-panel hidden" id="ty-panel-rewards"><div id="ty-rewards"></div></div>
-    <div class="ty-panel hidden" id="ty-panel-gems"><div id="ty-gems"></div></div>
-    <div class="ty-panel hidden" id="ty-panel-season"><div id="ty-season"></div></div>
-    <div class="ty-panel hidden" id="ty-panel-top"><div id="ty-top"></div></div>
   </main>
 
   <main class="page" id="page-shop">
