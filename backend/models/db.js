@@ -301,6 +301,8 @@ function initDb() {
     db.exec(require('../services/ideas/ideas-service').SCHEMA);
     // Communauté (services/community, ex-accueil_bot) : activité de tous les membres, arrivées/départs, grinders, pronos
     db.exec(require('../services/community/store').SCHEMA);
+    for (const [col, def] of [['lang', 'TEXT'], ['games', 'TEXT'], ['tag_ok', 'INTEGER NOT NULL DEFAULT 0'], ['applied', 'INTEGER NOT NULL DEFAULT 0']])
+      if (!hasCol('welcome_quests', col)) db.run(`ALTER TABLE welcome_quests ADD COLUMN ${col} ${def}`);
     // Invitations Discord : comptées seulement après X jours de présence (les anciennes restent valides)
     if (!hasCol('discord_invites', 'status')) db.run("ALTER TABLE discord_invites ADD COLUMN status TEXT NOT NULL DEFAULT 'valid'");
     if (!hasCol('discord_invites', 'validated_at')) db.run('ALTER TABLE discord_invites ADD COLUMN validated_at TEXT');

@@ -167,6 +167,11 @@ function startBot() {
     require('./community').onMemberAdd(member, inviterDiscordId, inviteCode).catch(e => console.warn('[Communauté] arrivée :', e.message));
   });
 
+  // ── Fin de l'onboarding Discord : fil de bienvenue (module Communauté)
+  client.on(Events.GuildMemberUpdate, (oldMember, newMember) => {
+    require('./community').onMemberUpdate(oldMember, newMember).catch(e => console.warn('[Communauté] onboarding :', e.message));
+  });
+
   // ── Départ d'un membre (rétention, invitations en attente annulées) ─────────
   client.on(Events.GuildMemberRemove, member => {
     if (member.guild.id !== guildId) return;

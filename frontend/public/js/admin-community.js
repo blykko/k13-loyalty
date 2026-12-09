@@ -51,7 +51,7 @@ async function cmRetention() {
       ${kpi('Partis en moins de 24 h', fmtNum(s.leftWithin24h), `${fmtNum(s.leftWithin7d)} en moins de 7 jours`)}
       ${kpi('Encore là à J+7', cmPct(s.retention.d7.rate), `J+1 ${cmPct(s.retention.d1.rate)} · J+30 ${cmPct(s.retention.d30.rate)}`)}
       ${kpi('Actifs dès le 1er jour', cmPct(s.activation.rate), 'message ou vocal le jour d\'arrivée ou le lendemain')}
-      ${kpi('Quête d\'arrivée', `${s.welcome.completed}/${s.welcome.quests}`, `${s.welcome.chosePath} ont choisi un parcours`)}
+      ${kpi('Nouveaux → candidature grinder', `${s.welcome.applied}/${s.welcome.quests}`, `quête terminée : ${s.welcome.completed}`)}
       ${kpi('Membres actifs', fmtNum(s.activeMembers), 'au moins un message ou du vocal sur la période')}
       ${kpi('Grinders partis', fmtNum(s.grinderLeaves))}
       ${kpi('Tickets', `${s.tickets.open} ouverts`, `${s.tickets.created} créés${s.tickets.avgFirstResponseHours != null ? ` · 1re réponse en ${String(s.tickets.avgFirstResponseHours).replace('.', ',')} h` : ''}`)}
@@ -60,7 +60,7 @@ async function cmRetention() {
       <img class="wide" src="${cmImg('flux')}" alt="Arrivées et départs par jour"/>
       <img src="${cmImg('anciennete')}" alt="Départs selon l'ancienneté"/>
       <img src="${cmImg('retention')}" alt="Rétention J+1, J+7, J+30"/>
-      <img src="${cmImg('parcours')}" alt="Parcours choisis"/>
+      <img src="${cmImg('parcours')}" alt="Nouveaux vers le grind"/>
       <img src="${cmImg('activite')}" alt="Membres actifs par jour"/>
       <img src="${cmImg('messages')}" alt="Messages par jour"/>
       <img src="${cmImg('vocal')}" alt="Heures de vocal par jour"/>
@@ -197,7 +197,7 @@ function cmTexts() {
 // ── Réglages et commandes ──────────────────────────────────────────────────────
 const CM_LABELS = {
   channels: ['Salons', { logs: 'Logs (arrivées, départs, MP reçus, alertes)', grindReport: 'Rapport hebdo staff des grinders', grindLeaderboard: 'Classement hebdo public des grinders', grindApplications: 'Fiches de candidature (boutons du staff)', welcome: 'Salon où s\'ouvrent les fils privés de bienvenue (vide = désactivé)', hello: 'Salon où dire bonjour (quête)', pronos: 'Pronos des cups', absencesFortnite: 'Absences grinders Fortnite', absencesBrawl: 'Absences grinders Brawl Stars' }],
-  roles: ['Rôles', { staff: 'Staff (pingé pour les MP)', grindManager: 'Managers grind (valident les grinders)', grinderFortnite: 'Grinder Fortnite', grinderBrawl: 'Grinder Brawl Stars', ultra: 'K13 Ultra', tiersFortnite: 'Paliers Fortnite (du 1er au dernier)', tiersBrawl: 'Paliers Brawl Stars (du 1er au dernier)', pathFortnite: 'Rôle donné par le bouton Fortnite (optionnel)', pathBrawl: 'Rôle donné par le bouton Brawl Stars (optionnel)', pathFan: 'Rôle donné par le bouton Suivre K13 (optionnel)' }],
+  roles: ['Rôles', { staff: 'Staff (pingé pour les MP)', grindManager: 'Managers grind (valident les grinders)', grinderFortnite: 'Grinder Fortnite', grinderBrawl: 'Grinder Brawl Stars', ultra: 'K13 Ultra', tiersFortnite: 'Paliers Fortnite (du 1er au dernier)', tiersBrawl: 'Paliers Brawl Stars (du 1er au dernier)', pathFan: 'Rôle donné par le bouton « Juste suivre K13 » (optionnel)', langEn: 'Rôle « English » de l\'onboarding (vide = trouvé par son nom)', onboardingFortnite: 'Rôle « Fortnite » de l\'onboarding (vide = par son nom)', onboardingBrawl: 'Rôle « Brawl Stars » de l\'onboarding (vide = par son nom)' }],
   categories: ['Catégories de tickets suivies', { grindFortnite: 'Tickets grind Fortnite (et salons de candidature)', grindBrawl: 'Tickets grind Brawl Stars', question: 'Tickets question', staff: 'Tickets staff', signalement: 'Tickets signalement' }],
   welcome: ['Arrivée guidée', { enabled: 'Fil de bienvenue + quête', mode: 'Mode : thread (fil privé par membre) ou channel (message dans le salon)', deleteAfterHours: 'Supprimer le fil après (heures)', questReward: 'Récompense de la quête (points)', dmFallback: 'MP si le salon est indisponible' }],
   applications: ['Candidatures', { enabled: 'Candidatures ouvertes', retryDays: 'Délai avant de repostuler après un refus (jours)', ticketReminderHours: 'Relancer le staff après (heures sans réponse)' }],

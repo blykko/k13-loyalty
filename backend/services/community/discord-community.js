@@ -167,7 +167,7 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
         { name: 'Encore là à J+7', value: r(st.retention.d7), inline: true },
         { name: 'Encore là à J+30', value: r(st.retention.d30), inline: true },
         { name: '💬 Actifs dès le 1er jour', value: st.activation.rate == null ? '—' : `${st.activation.rate} %`, inline: true },
-        { name: '🗺️ Parcours choisi / quête finie', value: `${st.welcome.chosePath} / ${st.welcome.completed} (sur ${st.welcome.quests})`, inline: true },
+        { name: '🎯 Nouveaux qui postulent', value: `${st.welcome.applied} / ${st.welcome.quests} (quête finie : ${st.welcome.completed})`, inline: true },
         { name: '🎫 Tickets', value: `${st.tickets.created} créés · ${st.tickets.open} ouverts${st.tickets.avgFirstResponseHours != null ? ` · 1re réponse ${st.tickets.avgFirstResponseHours} h` : ''}`, inline: true },
       ).setFooter({ text: 'Données du bot depuis la fusion avec accueil_bot · détail et graphiques : admin → Communauté' });
     const files = [];
@@ -271,6 +271,20 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
     new TextInputBuilder().setCustomId(id).setLabel(label).setStyle(style).setRequired(required).setMaxLength(max).setPlaceholder(placeholder || ''));
   const isManager = i => allowed(i, 'grinder') === true;
 
+  async function openApplyModal(i, gameId, lang) {
+    const err = await applications.canApply(i.user.id, gameId);
+    if (err) { await i.reply({ content: err, flags: EPH }); return true; }
+    const en = lang === 'en';
+    const modal = new ModalBuilder().setCustomId(`k13c:applyform:${gameId}:${en ? 'en' : 'fr'}`).setTitle(en ? `${GAMES[gameId]} grinder application` : `Candidature grinder ${GAMES[gameId]}`).addComponents(
+      input('epic', gameId === 'fortnite' ? (en ? 'Epic username' : 'Pseudo Epic') : (en ? 'Brawl Stars username' : 'Pseudo Brawl Stars'), TextInputStyle.Short, { max: 60 }),
+      input('tracker', gameId === 'fortnite' ? (en ? 'Fortnite Tracker link' : 'Lien Fortnite Tracker') : (en ? 'Profile link (Brawlify…)' : 'Lien du profil (Brawlify…)'), TextInputStyle.Short, { max: 300, placeholder: 'https://fortnitetracker.com/profile/…' }),
+      input('level', gameId === 'fortnite' ? (en ? 'PR / earnings / best result' : 'PR / earnings / meilleur résultat') : (en ? 'Trophies / rank' : 'Trophées / rang'), TextInputStyle.Short, { max: 200 }),
+      input('dispo', en ? 'Your availability' : 'Tes disponibilités', TextInputStyle.Short, { max: 200, placeholder: en ? 'Weeknights, weekends…' : 'Soirs de semaine, week-end…' }),
+      input('motivation', en ? 'Why K13? (optional)' : 'Pourquoi K13 ? (optionnel)', TextInputStyle.Paragraph, { required: false, max: 1000 }));
+    await i.showModal(modal);
+    return true;
+  }
+
   async function onComponent(i) {
     const id = i.customId || '';
     if (!id.startsWith('k13c:')) return false;
@@ -281,27 +295,35 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
       await i.reply({ content: text, flags: EPH });
       return true;
     }
-    if (kind === 'apply' && i.isButton()) {
-      const err = await applications.canApply(i.user.id, a);
-      if (err) { await i.reply({ content: err, flags: EPH }); return true; }
-      const fr = !/^en/.test(i.locale || 'fr');
-      const modal = new ModalBuilder().setCustomId(`k13c:applyform:${a}:${fr ? 'fr' : 'en'}`).setTitle(`Candidature grinder ${GAMES[a]}`).addComponents(
-        input('epic', a === 'fortnite' ? 'Pseudo Epic' : 'Pseudo Brawl Stars', TextInputStyle.Short, { max: 60 }),
-        input('tracker', a === 'fortnite' ? 'Lien Fortnite Tracker' : 'Lien du profil (Brawlify…)', TextInputStyle.Short, { max: 300, placeholder: 'https://fortnitetracker.com/profile/…' }),
-        input('level', a === 'fortnite' ? 'PR / earnings / meilleur résultat' : 'Trophées / rang', TextInputStyle.Short, { max: 200 }),
-        input('dispo', 'Tes disponibilités', TextInputStyle.Short, { max: 200, placeholder: 'Soirs de semaine, week-end…' }),
-        input('motivation', 'Pourquoi K13 ? (optionnel)', TextInputStyle.Paragraph, { required: false, max: 1000 }));
-      await i.showModal(modal);
+    // Carte du fil de bienvenue : boutons propres au nouveau membre, la carte se met à jour (pas d'éphémère)
+    if (kind === 'wl') {
+      const owner = a === 'apply' ? c : b;
+      if (owner !== i.user.id) { await i.reply({ content: '👋 Cette carte appartient à un autre membre.', flags: EPH }); return true; }
+      if (a === 'apply') return openApplyModal(i, b, store.quest(i.user.id)?.lang || 'fr');
+      const r = await welcome.button(i.user.id, a);
+      if (!r) { await i.reply({ content: 'Quête introuvable.', flags: EPH }); return true; }
+      await i.update(r.payload);
+      if (a === 'tag' && !r.tag) {
+        const en = store.quest(i.user.id)?.lang === 'en';
+        await i.followUp({ content: en ? '🏷️ I can\'t see the **K13** tag on your profile yet: Settings → Profile → Server tag → K13, then click again.' : '🏷️ Je ne vois pas encore le tag **K13** sur ton profil : Paramètres → Profil → Tag de serveur → K13, puis reclique.', flags: EPH });
+      }
       return true;
     }
+    if (kind === 'apply' && i.isButton()) return openApplyModal(i, a, /^en/.test(i.locale || 'fr') ? 'en' : 'fr');
     if (kind === 'applyform' && i.isModalSubmit()) {
-      await i.deferReply({ flags: EPH });
+      // Depuis la carte de bienvenue : la carte se met à jour et la confirmation reste dans le fil (pas d'éphémère)
+      const fromCard = !!i.message && (i.message.components?.length || 0) > 0 && i.message.flags?.has?.(MessageFlags.IsComponentsV2);
+      if (fromCard) await i.deferUpdate(); else await i.deferReply({ flags: EPH });
       const err = await applications.canApply(i.user.id, a);
-      if (err) { await i.editReply(err); return true; }
+      if (err) { if (fromCard) await i.followUp({ content: err, flags: EPH }); else await i.editReply(err); return true; }
       const f = k => i.fields.getTextInputValue(k) || '';
       const tagOk = await guild.hasServerTag(i.user.id);
       const r = await applications.submit({ discordId: i.user.id, username: i.user.username, gameId: a, lang: b, tagOk, fields: { epic: f('epic'), tracker: f('tracker'), level: f('level'), dispo: f('dispo'), motivation: f('motivation') } });
-      await i.editReply(config.render('apply.received', { salon: r.channel ? `<#${r.channel.id}>` : '(le staff te contacte en MP)' }));
+      const text = config.render(b === 'en' ? 'apply.received.en' : 'apply.received', { salon: r.channel ? `<#${r.channel.id}>` : (b === 'en' ? '(the staff will DM you)' : '(le staff te contacte en MP)') });
+      if (fromCard) {
+        await welcome.onApplied(i.user.id, a);
+        await i.channel?.send({ content: text, allowedMentions: { parse: [] } }).catch(() => {});
+      } else await i.editReply(text);
       return true;
     }
     if (kind === 'app') {

@@ -130,6 +130,7 @@ async function tick() {
   const dow = new Date(`${today}T12:00:00Z`).getUTCDay();
   await safe('pronos', () => m.pronos.tick());
   await safe('bienvenue', () => m.welcome.cleanup());
+  await safe('bienvenue', () => m.welcome.openPending(10));
   if (once('community_hourly', `${today} ${hour}`)) {
     await safe('tickets', () => m.applications.remind());
     await safe('invitations', () => validateInvites());
@@ -186,7 +187,19 @@ async function onMemberAdd(member, inviterId = null, inviteCode = null) {
   m.retention.onJoin({ discordId: member.id, joinedAt: member.joinedAt || new Date(), accountCreated: member.user?.createdAt, inviterId, inviteCode });
   const age = Math.floor(accountAgeDays(member.id));
   await m.discord.logJoinLeave('join', { tag: member.user?.tag || member.user?.username || member.id }, `Compte créé il y a ${age} j${inviterId ? ` · invité par <@${inviterId}>` : ''}`);
-  await safe('accueil', () => m.welcome.onJoin(member.id, member.displayName || member.user?.globalName || member.user?.username || ''));
+  await safe('accueil', () => m.welcome.onJoin(member.id));
+  // Onboarding déjà terminé (ou absent) : fil tout de suite
+  const { GuildMemberFlags } = require('discord.js');
+  if (member.flags?.has?.(GuildMemberFlags.CompletedOnboarding)) await safe('accueil', () => openThreadFor(member));
+}
+const openThreadFor = member => get()?.welcome.openThread(member.id, require('./discord-adapter').toMember(member), member.displayName || member.user?.globalName || member.user?.username || '');
+// Fin de l'onboarding Discord (langue + jeux choisis) : ouverture du fil de bienvenue
+async function onMemberUpdate(oldMember, newMember) {
+  const m = get();
+  if (!m || newMember.user?.bot || newMember.guild?.id !== m.guildId) return;
+  const { GuildMemberFlags } = require('discord.js');
+  const done = f => !!f?.has?.(GuildMemberFlags.CompletedOnboarding);
+  if (done(newMember.flags) && !done(oldMember?.flags)) await safe('accueil', () => openThreadFor(newMember));
 }
 async function onMemberRemove(member) {
   const m = get();
@@ -212,4 +225,4 @@ const commands = () => (get() ? get().discord.COMMANDS : []);
 // Compte K13 Loyalty lié à un Discord : récompense de quête mise de côté
 function onLoyaltyLinked(discordId) { try { return get()?.welcome.onLoyaltyLinked(discordId) || false; } catch { return false; } }
 
-module.exports = { get, isEnabled, onReady, onAnyMessage, recordMessage, recordVocal, onMemberAdd, onMemberRemove, onChannelCreate, onChannelDelete, handle, commands, onLoyaltyLinked, validateInvites, reengage, tick };
+module.exports = { get, isEnabled, onReady, onAnyMessage, recordMessage, recordVocal, onMemberAdd, onMemberUpdate, onMemberRemove, onChannelCreate, onChannelDelete, handle, commands, onLoyaltyLinked, validateInvites, reengage, tick };

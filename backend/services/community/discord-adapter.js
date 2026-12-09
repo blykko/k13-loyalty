@@ -7,7 +7,7 @@ const { ChannelType, PermissionFlagsBits } = require('discord.js');
 
 const toMember = m => m && ({
   id: m.id, name: m.displayName || m.user?.globalName || m.user?.username || m.id, username: m.user?.username || '',
-  roles: new Set(m.roles?.cache?.keys?.() || []), joinedAt: m.joinedAt || null, bot: !!m.user?.bot,
+  roles: new Set(m.roles?.cache?.keys?.() || []), roleNames: new Set([...(m.roles?.cache?.values?.() || [])].map(r => r.name)), joinedAt: m.joinedAt || null, bot: !!m.user?.bot,
 });
 
 function createDiscordAdapter({ getClient, guildId }) {

@@ -25,6 +25,8 @@ const SETTINGS = {
     tiersFortnite: ['1330616818573906093', '1412423224695980102', '1412422255815819479', '1412421956057436170', '1412421042382704672'],
     tiersBrawl: ['1477449877913866331', '1477454273913684039', '1477454056590020780', '1477453518569996298'],
     pathFortnite: '', pathBrawl: '', pathFan: '', // rôle donné par le bouton d'arrivée (optionnel)
+    // Rôles de l'onboarding Discord (vides = trouvés par leur nom : « English », « Fortnite », « Brawl Stars »)
+    langEn: '', onboardingFortnite: '', onboardingBrawl: '',
   },
   categories: {
     // Catégories des tickets suivis (création, première réponse du staff, fermeture)
@@ -147,16 +149,24 @@ const TEXTS = {
   'apply.ticket.intro': { group: 'Candidatures', label: 'Premier message du salon de candidature', vars: ['membre', 'jeu', 'tag'], text: 'Salut {membre} ! Merci pour ta candidature **{jeu}** 🎯\n\n{tag}\n📸 Envoie ici une **capture du code créateur K13E** actif dans la boutique Fortnite.\nUn manager te répond au plus vite.' },
   'apply.tag.ok': { group: 'Candidatures', label: 'Ligne « tag K13 vérifié »', vars: [], text: '✅ Tag K13 vérifié automatiquement.' },
   'apply.tag.missing': { group: 'Candidatures', label: 'Ligne « tag K13 manquant »', vars: [], text: '⚠️ Je ne vois pas le tag **K13** sur ton profil : Paramètres → Profil → Tag de serveur → K13.' },
-  'apply.received': { group: 'Candidatures', label: 'Réponse privée après le formulaire', vars: ['salon'], text: '✅ Candidature reçue ! Ton salon privé : {salon}' },
+  'apply.received': { group: 'Candidatures', label: 'Confirmation après le formulaire (FR)', vars: ['salon'], text: '✅ Candidature envoyée ! Ton salon avec les managers : {salon}' },
+  'apply.received.en': { group: 'Candidatures', label: 'Confirmation après le formulaire (EN)', vars: ['salon'], text: '✅ Application sent! Your channel with the managers: {salon}' },
   'apply.refused.dm': { group: 'Candidatures', label: 'MP de refus', vars: ['membre', 'jeu', 'raison', 'jours'], text: 'Salut {membre}, ta candidature grinder {jeu} n\'est pas retenue pour l\'instant.\n> {raison}\nTu pourras retenter dans {jours} jours, on compte sur toi 💪' },
   'apply.reminder': { group: 'Candidatures', label: 'Relance du staff (tickets sans réponse)', vars: ['nombre', 'heures', 'liste'], text: '⏰ **{nombre} ticket(s) grind** sans réponse du staff depuis plus de {heures} h :\n{liste}' },
 
-  'welcome.message': { group: 'Arrivée', label: 'Message d\'arrivée (avec les 3 boutons)', vars: ['membre', 'serveur'], text: '👋 Bienvenue {membre} sur **{serveur}** ! Tu viens pour quoi ? Choisis, je te montre les bons salons 👇' },
+  'welcome.card.title': { group: 'Arrivée', label: 'Fil de bienvenue : titre (FR)', vars: ['membre', 'serveur'], text: '## 👋 Bienvenue {membre} !' },
+  'welcome.card.title.en': { group: 'Arrivée', label: 'Fil de bienvenue : titre (EN)', vars: ['membre', 'serveur'], text: '## 👋 Welcome {membre}!' },
+  'welcome.card.grind': { group: 'Arrivée', label: 'Fil de bienvenue : présentation du grind (FR)', vars: ['membre'], text: 'Chez **K13 Esport**, on grind ensemble 🎯\nLes **grinders K13** jouent sous le nom K13, ont leurs salons et vocaux privés, montent de palier en palier et peuvent être **repérés pour le roster**.\nTu as ce qu\'il faut ? Lance-toi 👇' },
+  'welcome.card.grind.en': { group: 'Arrivée', label: 'Fil de bienvenue : présentation du grind (EN)', vars: ['membre'], text: 'At **K13 Esport**, we grind together 🎯\n**K13 grinders** play under the K13 name, get private channels and voice rooms, climb tier after tier and can get **scouted for the roster**.\nGot what it takes? Go for it 👇' },
+  'welcome.card.fan': { group: 'Arrivée', label: 'Fil de bienvenue : « Juste suivre K13 » (FR)', vars: ['membre'], text: 'Pas de souci, tu peux juste suivre K13 💙\n• <#1339926221638602855> les annonces\n• <#1309924495200489563> les lives\n• <#1325219791987937341> concours et pronos\nEt si l\'envie de grind te prend, le bouton est juste en dessous 😉' },
+  'welcome.card.fan.en': { group: 'Arrivée', label: 'Fil de bienvenue : « Juste suivre K13 » (EN)', vars: ['membre'], text: 'No worries, you can just follow K13 💙\n• <#1339926221638602855> announcements\n• <#1309924495200489563> live streams\n• <#1325219791987937341> giveaways and predictions\nAnd if you feel like grinding, the button is right below 😉' },
+  'welcome.card.quest': { group: 'Arrivée', label: 'Fil de bienvenue : titre de la quête (FR)', vars: ['points'], text: '### 🗺️ Ta quête d\'arrivée · {points} pts K13 Loyalty' },
+  'welcome.card.quest.en': { group: 'Arrivée', label: 'Fil de bienvenue : titre de la quête (EN)', vars: ['points'], text: '### 🗺️ Your welcome quest · {points} K13 Loyalty pts' },
+  'welcome.quest.done': { group: 'Arrivée', label: 'Quête terminée (FR)', vars: ['membre', 'points', 'site'], text: '🎉 **Quête terminée !** {points} pts t\'attendent sur K13 Loyalty : connecte-toi avec Discord sur {site}.' },
+  'welcome.quest.done.en': { group: 'Arrivée', label: 'Quête terminée (EN)', vars: ['membre', 'points', 'site'], text: '🎉 **Quest complete!** {points} pts are waiting for you on K13 Loyalty: log in with Discord on {site}.' },
   'welcome.path.fortnite': { group: 'Arrivée', label: 'Réponse au bouton Fortnite', vars: ['membre'], text: '🎮 **Fortnite** : voici tes salons\n• <#1287865839160266874> trouver des mates\n• <#1341183916920279180> devenir **grinder K13**\n• <#1272871264532566017> discuter avec la commu\n• Vocaux Duo / Trio pour jouer ensemble' },
   'welcome.path.brawlstars': { group: 'Arrivée', label: 'Réponse au bouton Brawl Stars', vars: ['membre'], text: '⭐ **Brawl Stars** : voici tes salons\n• <#1477430980896620564> trouver des mates\n• <#1477679870304849981> devenir **grinder K13**\n• <#1272871264532566017> discuter avec la commu' },
   'welcome.path.fan': { group: 'Arrivée', label: 'Réponse au bouton « Suivre K13 »', vars: ['membre'], text: '💙 **Suivre K13** : voici tes salons\n• <#1339926221638602855> les annonces\n• <#1309924495200489563> les lives Twitch\n• <#1325219791987937341> concours et pronos\n• <#1272871264532566017> discuter avec la commu' },
-  'welcome.quest': { group: 'Arrivée', label: 'Quête du premier jour', vars: ['membre', 'salon', 'points', 'etapes'], text: '🗺️ **Ta quête d\'arrivée** ({points} pts K13 Loyalty à la clé)\n{etapes}' },
-  'welcome.quest.done': { group: 'Arrivée', label: 'Quête terminée', vars: ['membre', 'points', 'site'], text: '🎉 Quête terminée {membre} ! **{points} pts** t\'attendent sur K13 Loyalty : connecte-toi avec Discord sur {site} pour les récupérer.' },
 
   'dm.autoreply': { group: 'MP', label: 'Réponse automatique à un MP reçu (vide = aucune)', vars: ['membre'], text: '' },
 
