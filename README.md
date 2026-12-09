@@ -28,6 +28,7 @@ et le dossier `data/` du VPS (ignorés par git). Vérifier `git diff` avant chaq
 | `backend/services/jerseys/` | module « Commandes maillots » (voir ci-dessous) |
 | `backend/services/studio/` | module « Studio de publication » (voir ci-dessous) |
 | `backend/services/planning/` | module « Planning hebdo des compétitions et des casts » (voir ci-dessous) |
+| `backend/services/community/` | module « Communauté » : ex-accueil_bot fusionné (voir ci-dessous) |
 | `backend/services/brand.js` | charte K13 2027 (couleurs, polices) commune aux visuels générés |
 | `backend/services/google/` | authentification par compte de service et client Google Sheets |
 | `frontend/public/` | site membre et page admin |
@@ -293,3 +294,27 @@ Une génération des idées par Claude est possible mais payante (API Anthropic)
 ### Mise en place
 
 **`.env` du VPS** : `IDEAS_CHANNEL_ID` (salon comm), puis redémarrer.
+
+## Module « Communauté » (ex-accueil_bot)
+
+L'ancien bot `accueil_bot` est fusionné ici : **un seul bot, un seul token**. Tout se règle dans l'admin,
+onglet **Communauté** (salons, rôles, catégories de tickets, options, droits des commandes) et chaque message
+du bot est modifiable dans **Textes du bot** (variables `{membre}`, `{jeu}`…). Aucune variable `.env` obligatoire.
+
+| Fonction | Détail |
+| --- | --- |
+| `/grinder` | rôle grinder Fortnite / Brawl Stars, message d'accueil FR/EN dans le salon, MP au joueur |
+| `/rapportvoc`, `/grind classement` | activité réelle des grinders (vocal hors AFK et sourdine, changements de salon compris, messages), score, graphique |
+| Rapport hebdo | dimanche soir : classement public (#grind) + rapport staff + **paliers proposés** (boutons « Passer palier » / « Pas encore ») |
+| Grinders inactifs | alerte au staff après X jours sans activité, sauf absence déclarée dans #absences ; bouton « Relancer en MP » |
+| Candidatures | `/grind panneau` → boutons Fortnite / Brawl Stars → formulaire → salon privé avec les managers, tag K13 vérifié automatiquement, fiche avec Accepter / Refuser (raison en MP, nouveau essai après X jours) |
+| Tickets | création, première réponse du staff et fermeture suivies (bot de tickets compris) ; relance des tickets grind sans réponse |
+| Arrivée guidée | message avec 3 boutons (Fortnite, Brawl Stars, Suivre K13) → bons salons en privé, rôle optionnel ; quête du 1er jour (parcours, bonjour, 1 min de vocal) → points K13 Loyalty, versés à la connexion si le compte n'est pas encore lié |
+| Pronos | 6 h avant chaque cup du planning : « meilleure place K13 ? » ; clôture au départ, résolution avec les tops du Studio, points pour les bonnes réponses |
+| MP | MP reçus relayés dans les logs avec ping du staff, bouton **Répondre** (ou `/reply`) |
+| `/stats` + onglet Rétention | arrivées, départs, partis en < 24 h / 7 j, rétention J+1 / J+7 / J+30, activation, invitations, tickets, graphiques |
+| Relance des inactifs | MP optionnel (désactivé par défaut), limité par jour |
+| Invitations | les défis d'invitation ne comptent une invitation qu'après X jours de présence de l'invité (compte Discord de plus de X jours) |
+
+Droits du bot nécessaires : **Gérer les rôles** (rôle du bot au-dessus des rôles grinders et paliers), **Gérer les salons**
+(salons de candidature), **Mentionner tous les rôles**, intents *Server Members* et *Message Content*.

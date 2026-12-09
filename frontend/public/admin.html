@@ -54,6 +54,21 @@
     .amodal-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px}
     .amodal-title{font-size:17px;font-weight:700}
     .clickable{cursor:pointer}
+    .cm-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+    .cm-tab{border:1px solid var(--border);background:var(--white);border-radius:20px;padding:6px 13px;font-size:13px;font-weight:600;cursor:pointer;color:var(--t2)}
+    .cm-tab.active{background:var(--blue);border-color:var(--blue);color:#fff}
+    .cm-charts{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+    .cm-charts img{width:100%;border-radius:14px;border:1px solid var(--border);background:#fff;display:block}
+    .cm-charts .wide{grid-column:1/-1}
+    .cm-text{border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:10px;background:var(--white)}
+    .cm-text textarea{width:100%;min-height:90px;font-family:inherit;font-size:13px;background:var(--bg);border:1px solid var(--border2);border-radius:8px;color:var(--text);padding:8px 10px;resize:vertical}
+    .cm-vars{display:flex;gap:4px;flex-wrap:wrap;margin:6px 0}
+    .cm-var{font-family:monospace;font-size:11px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:1px 6px;cursor:pointer}
+    .cm-group{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--t3);margin:18px 0 8px}
+    .cm-set{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:4px 14px}
+    .cm-set select[multiple]{min-height:110px}
+    .cm-kpi-sub{font-size:11px;color:var(--t3)}
+    @media(max-width:760px){.cm-charts{grid-template-columns:1fr}}
     @media(max-width:760px){.grid2,.grid-form{grid-template-columns:1fr}}
   </style>
 </head>
@@ -82,6 +97,7 @@
       <button class="nav-link" data-page="jerseys">Maillots <span class="nav-badge hidden" id="jerseys-badge"></span></button>
       <button class="nav-link" data-page="studio">Studio <span class="nav-badge hidden" id="studio-badge"></span></button>
       <button class="nav-link" data-page="planning">Planning</button>
+      <button class="nav-link" data-page="community">Communauté <span class="nav-badge hidden" id="community-badge"></span></button>
       <button class="nav-link" data-page="sponsors">Sponsors</button>
       <button class="nav-link" data-page="codes">Codes</button>
       <button class="nav-link" data-page="ranking">Live</button>
@@ -389,6 +405,29 @@
     <div class="card" style="margin-top:16px"><div class="card-title">Rapports générés</div><div id="sp-reports"></div></div>
   </section>
 
+  <!-- COMMUNAUTÉ -->
+  <section class="apage" id="page-community">
+    <div class="toolbar" style="justify-content:space-between">
+      <div class="h1">Communauté</div>
+      <div class="toolbar" style="margin:0">
+        <select class="fi" id="cm-days" style="flex:0 0 150px"><option value="7">7 jours</option><option value="30" selected>30 jours</option><option value="90">90 jours</option></select>
+      </div>
+    </div>
+    <p class="lead" id="cm-lead">Arrivées, départs et rétention, grinders, candidatures, pronos, textes et réglages du bot (ex-accueil_bot).</p>
+    <div class="cm-tabs" id="cm-tabs">
+      <button class="cm-tab active" data-cm="retention">📈 Rétention</button>
+      <button class="cm-tab" data-cm="grinders">🎯 Grinders</button>
+      <button class="cm-tab" data-cm="apps">📝 Candidatures &amp; pronos</button>
+      <button class="cm-tab" data-cm="texts">✏️ Textes du bot</button>
+      <button class="cm-tab" data-cm="settings">⚙️ Réglages &amp; commandes</button>
+    </div>
+    <div class="cm-pane" id="cm-retention"></div>
+    <div class="cm-pane hidden" id="cm-grinders"></div>
+    <div class="cm-pane hidden" id="cm-apps"></div>
+    <div class="cm-pane hidden" id="cm-texts"></div>
+    <div class="cm-pane hidden" id="cm-settings"></div>
+  </section>
+
   <!-- CODES -->
   <section class="apage" id="page-codes">
     <div class="h1">Codes promo</div>
@@ -468,5 +507,6 @@
 <script src="/js/admin-studio-library.js"></script>
 <script src="/js/admin-planning.js"></script>
 <script src="/js/admin-sponsors.js"></script>
+<script src="/js/admin-community.js"></script>
 </body>
 </html>

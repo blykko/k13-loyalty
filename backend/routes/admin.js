@@ -630,4 +630,7 @@ router.get('/diag/twitch', async (req, res) => {
     message: `Twitch ${process.env.TWITCH_CHANNEL_LOGIN || '?'} : ${live ? '🔴 en live' : 'hors ligne'}` });
 });
 
+// Communauté (ex-accueil_bot) : rétention, grinders, candidatures, pronos, textes, réglages
+router.use('/community', require('./admin-community'));
+
 module.exports = router;

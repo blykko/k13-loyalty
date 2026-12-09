@@ -299,6 +299,11 @@ function initDb() {
     db.exec(require('../services/compta/ledger-store').SCHEMA);
     // Idées de contenu (services/ideas) : digests envoyés
     db.exec(require('../services/ideas/ideas-service').SCHEMA);
+    // Communauté (services/community, ex-accueil_bot) : activité de tous les membres, arrivées/départs, grinders, pronos
+    db.exec(require('../services/community/store').SCHEMA);
+    // Invitations Discord : comptées seulement après X jours de présence (les anciennes restent valides)
+    if (!hasCol('discord_invites', 'status')) db.run("ALTER TABLE discord_invites ADD COLUMN status TEXT NOT NULL DEFAULT 'valid'");
+    if (!hasCol('discord_invites', 'validated_at')) db.run('ALTER TABLE discord_invites ADD COLUMN validated_at TEXT');
 
     // Admin
     if (!db.exec('SELECT id FROM admin WHERE id=1')[0]?.values.length)

@@ -83,6 +83,7 @@ const { parisDate } = require('./time');
 const autoCheck = (...a) => require('./challenges').autoCheck(...a);
 
 function recordMessage(discordId) {
+  require('./community').recordMessage(discordId); // activité de tous les membres (grinders, rétention)
   const user = dbGet('SELECT id FROM users WHERE discord_id=?', [discordId]);
   if (!user) return;
   dbRun(`INSERT INTO discord_activity (user_id,date,messages,vocal_seconds) VALUES (?,?,1,0)
@@ -93,6 +94,7 @@ function recordMessage(discordId) {
 
 function recordVocalSeconds(discordId, seconds) {
   if (!seconds || seconds <= 0) return;
+  require('./community').recordVocal(discordId, seconds);
   const user = dbGet('SELECT id FROM users WHERE discord_id=?', [discordId]);
   if (!user) return;
   dbRun(`INSERT INTO discord_activity (user_id,date,messages,vocal_seconds) VALUES (?,?,0,?)
@@ -148,21 +150,24 @@ function recordInvite(inviterDiscordId, invitedDiscordId) {
   const existing = dbGet('SELECT id FROM discord_invites WHERE invited_discord_id=?', [invitedDiscordId]);
   if (existing) return;
 
-  dbRun('INSERT INTO discord_invites (inviter_id, invited_discord_id) VALUES (?,?)',
+  // En attente : comptée seulement si l'invité reste X jours (vérification horaire, module Communauté)
+  dbRun("INSERT INTO discord_invites (inviter_id, invited_discord_id, status) VALUES (?,?,'pending')",
     [inviter.id, invitedDiscordId]);
-  console.log(`[Discord] Invitation enregistrée : user ${inviter.id} a invité ${invitedDiscordId}`);
-  autoCheck(inviter.id, { types: ['invite'] });
+  console.log(`[Discord] Invitation en attente : user ${inviter.id} a invité ${invitedDiscordId}`);
 }
 
-// Nombre d'invitations depuis une date SQL UTC (null = depuis toujours)
+// Nombre d'invitations VALIDÉES (invité resté assez longtemps) depuis une date SQL UTC (null = depuis toujours)
 function getInviteCount(userId, sinceSql = null) {
-  if (!sinceSql) return dbGet('SELECT COUNT(*) AS c FROM discord_invites WHERE inviter_id=?', [userId])?.c || 0;
-  return dbGet('SELECT COUNT(*) AS c FROM discord_invites WHERE inviter_id=? AND invited_at>=?', [userId, sinceSql])?.c || 0;
+  if (!sinceSql) return dbGet("SELECT COUNT(*) AS c FROM discord_invites WHERE inviter_id=? AND status='valid'", [userId])?.c || 0;
+  return dbGet("SELECT COUNT(*) AS c FROM discord_invites WHERE inviter_id=? AND status='valid' AND COALESCE(validated_at,invited_at)>=?", [userId, sinceSql])?.c || 0;
+}
+function getPendingInviteCount(userId) {
+  return dbGet("SELECT COUNT(*) AS c FROM discord_invites WHERE inviter_id=? AND status='pending'", [userId])?.c || 0;
 }
 
 module.exports = {
   getAuthUrl, exchangeCode, refreshToken, getDiscordUser,
   checkGuildMember, assignRole, removeRole, syncRoleForUser,
   recordMessage, recordVocalSeconds,
-  checkDiscordChallenges, checkDiscordChallenges_byDiscordId, recordInvite, getInviteCount,
+  checkDiscordChallenges, checkDiscordChallenges_byDiscordId, recordInvite, getInviteCount, getPendingInviteCount,
 };

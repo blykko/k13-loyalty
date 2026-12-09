@@ -14,7 +14,7 @@
  *   ✅ PRESENCE INTENT (optionnel, pour le vocal)
  */
 
-const { Client, GatewayIntentBits, Events, PermissionFlagsBits, MessageFlags } = require('discord.js');
+const { Client, GatewayIntentBits, Events, PermissionFlagsBits, MessageFlags, Partials } = require('discord.js');
 const discord = require('./discord');
 
 let client = null;
@@ -64,7 +64,9 @@ function startBot() {
       GatewayIntentBits.GuildVoiceStates,
       GatewayIntentBits.GuildMembers,
       GatewayIntentBits.GuildInvites,
+      GatewayIntentBits.DirectMessages, // MP reçus → salon de logs (module Communauté)
     ],
+    partials: [Partials.Channel, Partials.GuildMember],
   });
 
   // Cache des invitations (inviteCode → { uses, inviterId })
@@ -76,6 +78,8 @@ function startBot() {
     require('./discord-commands').register(c).catch(() => {});
     // Contrats : vérifie les droits du bot dans le salon et lit l'historique
     require('./contracts').onReady(c).catch(() => {});
+    // Communauté : membres en cache (rôles grinders), tâches planifiées
+    require('./community').onReady(c).catch(e => console.warn('[Communauté]', e.message));
     // Demandes créées pendant que le bot était hors ligne
     setTimeout(() => require('./notify').postMissingPending().catch(e => console.warn('[Notify]', e.message)), 3000);
     vocalInterval = setInterval(() => {
@@ -103,8 +107,9 @@ function startBot() {
 
   // ── Messages ────────────────────────────────────────────────────────────────
   client.on(Events.MessageCreate, message => {
-    // Ignore les bots et les DM
+    // Ignore les bots ; MP, tickets et quête d'arrivée : module Communauté
     if (message.author.bot) return;
+    require('./community').onAnyMessage(message);
     // Salon privé des contrats : lu par le module Contrats uniquement (aucun point, aucun log du contenu)
     if (message.channelId === process.env.CONTRACTS_CHANNEL_ID) { require('./contracts').onMessage(message); return; }
     if (!message.guild || message.guild.id !== guildId) return;
@@ -139,14 +144,15 @@ function startBot() {
     discord.checkDiscordChallenges_byDiscordId(member.user.id);
 
     // Identifie qui a invité ce nouveau membre
+    let inviterDiscordId = null, inviteCode = null;
     try {
       const newInvites = await member.guild.invites.fetch();
       // Trouve l'invitation dont le compteur a augmenté
-      let inviterDiscordId = null;
       newInvites.forEach(inv => {
         const cached = inviteCache.get(inv.code);
-        if (cached && inv.uses > cached.uses && inv.inviter?.id) {
-          inviterDiscordId = inv.inviter.id;
+        if (cached && inv.uses > cached.uses) {
+          inviteCode = inv.code;
+          if (inv.inviter?.id) inviterDiscordId = inv.inviter.id;
         }
         // Met à jour le cache
         inviteCache.set(inv.code, { uses: inv.uses, inviterId: inv.inviter?.id });
@@ -157,7 +163,18 @@ function startBot() {
         discord.recordInvite(inviterDiscordId, member.user.id);
       }
     } catch(e) { console.warn('[Bot Discord] Invite tracking error:', e.message); }
+    // Communauté : arrivée enregistrée, log, message de bienvenue et quête
+    require('./community').onMemberAdd(member, inviterDiscordId, inviteCode).catch(e => console.warn('[Communauté] arrivée :', e.message));
   });
+
+  // ── Départ d'un membre (rétention, invitations en attente annulées) ─────────
+  client.on(Events.GuildMemberRemove, member => {
+    if (member.guild.id !== guildId) return;
+    require('./community').onMemberRemove(member).catch(e => console.warn('[Communauté] départ :', e.message));
+  });
+  // Tickets (bot de tickets ou candidatures) : création et fermeture
+  client.on(Events.ChannelCreate, channel => { if (channel.guildId === guildId) require('./community').onChannelCreate(channel); });
+  client.on(Events.ChannelDelete, channel => { if (channel.guildId === guildId) require('./community').onChannelDelete(channel); });
 
   // ── Boutons Accepter / Refuser du salon admin ─────────────────────────────
   client.on(Events.InteractionCreate, async interaction => {

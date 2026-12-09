@@ -116,7 +116,8 @@ function getProgress(userId, ch) {
     return { current: cur, required: req };
   }
   if (ch.type === 'invite') {
-    return { current: discord.getInviteCount(userId, start ? T.toSql(start) : null), required: req };
+    // Invitations comptées après X jours de présence de l'invité : on affiche aussi celles en attente
+    return { current: discord.getInviteCount(userId, start ? T.toSql(start) : null), required: req, pending: discord.getPendingInviteCount(userId) };
   }
   if (ch.type === 'watchtime') {
     const from = start ? T.toSql(start) : '0000-00-00';

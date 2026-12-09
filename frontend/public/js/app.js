@@ -222,7 +222,7 @@ function chItem(c) {
     const pct = Math.min(100, Math.round(c.progress.current / c.progress.required * 100));
     const cur = isTime ? fmtSecs(c.progress.current) : fmtNum(c.progress.current);
     const req = isTime ? fmtSecs(c.progress.required) : fmtNum(c.progress.required);
-    prog = `<div class="ch-progress"><div class="ch-prog-bg"><div class="ch-prog-fill" style="width:${pct}%"></div></div><div class="ch-prog-text">${cur} / ${req}</div></div>`;
+    prog = `<div class="ch-progress"><div class="ch-prog-bg"><div class="ch-prog-fill" style="width:${pct}%"></div></div><div class="ch-prog-text">${cur} / ${req}${c.progress.pending ? ` · ${fmtNum(c.progress.pending)} en attente (comptée si la personne reste sur le serveur)` : ''}</div></div>`;
   }
 
   const data = `data-slug="${esc(c.slug)}" data-id="${c.id}"`;

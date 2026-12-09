@@ -56,6 +56,8 @@ router.get('/discord/callback', async (req, res) => {
     }
     // E-mail Discord, seulement s'il est vérifié (jamais exposé : sert à rattacher les commandes de maillots)
     if (dUser.email && dUser.verified) dbRun('UPDATE users SET email=? WHERE id=?', [dUser.email.toLowerCase(), user.id]);
+    // Quête d'arrivée Discord terminée avant l'inscription : points versés maintenant
+    require('../services/community').onLoyaltyLinked(dUser.id);
     require('../services/jerseys').get()?.onUserLogin(user.id)
       .catch(e => console.warn('[Maillots] rattachement à la connexion :', e.message));
 
