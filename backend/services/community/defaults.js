@@ -55,6 +55,13 @@ const SETTINGS = {
   },
   pronos: { enabled: true, reward: 1000, choices: ['top10', 'top50', 'top100', 'top500', 'plus'] },
   reengage: { enabled: false, inactiveDays: 21, cooldownDays: 60, maxPerDay: 15 },
+  // Maillot mis en avant auprès des grinders. Rien n'est montré avant opensOn (ouverture des précommandes).
+  jersey: {
+    enabled: true, opensOn: '2027-01-16', closesOn: '',
+    url: 'https://www.k13-esport.com/produit?p=maillot-2027', image: '', // image : URL du visuel (à coller quand le nouveau site est en ligne)
+    title: 'Maillot officiel 2027', price: '50 €', button: 'Commander mon maillot',
+    goal: 250, soldBase: 80, countFrom: '2026-12-10', showCount: true, // ventes = soldBase + commandes payées depuis countFrom
+  },
   invites: { minStayDays: 7, minAccountDays: 14 },
   commands: {
     grinder:    { enabled: true, roles: [] }, // rôles vides = Administrateur, rôle « grindManager » ou modos/staff
@@ -179,6 +186,12 @@ const TEXTS = {
   'apply.code.found': { group: 'Candidatures', label: 'Capture lue : code trouvé', vars: ['code'], text: 'Bien vu, je vois le code **{code}** sur ta capture ✅ Un manager valide ça très vite.' },
   'apply.code.unreadable': { group: 'Candidatures', label: 'Capture lue : code pas trouvé', vars: ['code'], text: 'J\'ai bien ta capture 📸 mais je n\'arrive pas à lire le code **{code}** dessus. Pas grave, un manager va regarder.' },
   'grinder.week.dm': { group: 'Grinders', label: 'MP de semaine validée', vars: ['jeu', 'score', 'points', 'serie'], text: 'Semaine validée ✅ (score {score} en {jeu})\n{points}\n{serie}' },
+  'grinder.loyalty': { group: 'Grinders', label: 'MP d\'acceptation : invitation à lier K13 Loyalty', vars: [], text: '💎 Lie ton Discord sur K13 Loyalty : chaque semaine de grind validée te rapporte des points, à dépenser en récompenses.' },
+  'jersey.pitch': { group: 'Maillot', label: 'Carte maillot (MP d\'acceptation)', vars: ['points'], text: 'Tu joues sous nos couleurs, porte-les aussi 🔥 Ton maillot officiel, floqué à ton pseudo et ton numéro.\n> - **+{points} pts** sur K13 Loyalty\n> - Le rôle **Ultra K13** sur le Discord' },
+  'jersey.week': { group: 'Maillot', label: 'Ligne maillot dans le MP de semaine validée', vars: ['points'], text: '👕 Et si tu grindais en maillot K13 ? Floqué à ton pseudo, **+{points} pts** et le rôle Ultra 👇' },
+  'jersey.me': { group: 'Maillot', label: 'Ligne maillot dans « Ma progression »', vars: ['points'], text: 'Pas encore le tien : **+{points} pts** et le rôle Ultra en le commandant 👇' },
+  'jersey.count': { group: 'Maillot', label: 'Compteur de ventes', vars: ['vendus', 'objectif'], text: '🎯 Déjà **{vendus}** maillots commandés cette saison, objectif **{objectif}** !' },
+  'jersey.site': { group: 'Maillot', label: 'Carte maillot sur le site K13 Loyalty', vars: [], text: 'Porte les couleurs K13 : maillot officiel floqué à ton pseudo et ton numéro. Les points et le rôle Ultra arrivent tout seuls après la commande.' },
   'dm.autoreply': { group: 'MP', label: 'Réponse automatique à un MP reçu (vide = aucune)', vars: ['membre'], text: '' },
 
   'prono.question': { group: 'Pronos', label: 'Question du prono', vars: ['cup', 'heure', 'points'], text: 'Quelle sera la **meilleure place K13** sur **{cup}** ? Choisis ta réponse avec les boutons 👇' },

@@ -50,6 +50,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     showPage(location.hash.slice(1) || 'dashboard', false);
     await loadAll();
     loadLive();
+    loadJersey();
     setInterval(loadLive, 120000);
   } else {
     show('auth-page');
@@ -68,6 +69,26 @@ async function loadAll() {
   } else toast(stats.message || 'Erreur de chargement.', 'error');
   if (shopRes.ok) STATE.shopItems = shopRes.items;
   if (STATE.user) renderAll();
+}
+
+// Maillot : carte mise en avant (grinders en premier), masquée si déjà acheté ou commandes fermées
+async function loadJersey() {
+  const j = await api('GET', '/api/user/jersey');
+  const card = el('jersey-card');
+  if (!card || !j.ok || !j.live || j.owned) return;
+  card.href = j.url;
+  el('jersey-tag').textContent = j.grinder ? '👕 Grinder K13 : porte les couleurs' : '👕 Maillot officiel';
+  el('jersey-title').textContent = `${j.title}${j.price ? ` · ${j.price}` : ''}`;
+  el('jersey-text').textContent = j.text || '';
+  el('jersey-pts').textContent = `💎 +${Number(j.points).toLocaleString('fr-FR')} pts`;
+  if (j.image) { el('jersey-img').src = j.image; el('jersey-img').classList.remove('hidden'); }
+  if (j.goal) {
+    el('jersey-goal-lbl').textContent = `🎯 ${j.sold.toLocaleString('fr-FR')} / ${j.goal.toLocaleString('fr-FR')} maillots commandés cette saison`;
+    el('jersey-goal-bar').style.width = `${Math.min(100, Math.round(j.sold / j.goal * 100))}%`;
+    el('jersey-goal').classList.remove('hidden');
+  }
+  card.classList.toggle('jersey-grinder', !!j.grinder);
+  card.classList.remove('hidden');
 }
 
 async function loadLive() {

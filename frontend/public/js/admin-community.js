@@ -196,7 +196,7 @@ function cmTexts() {
 
 // ── Réglages et commandes ──────────────────────────────────────────────────────
 const CM_LABELS = {
-  channels: ['Salons', { logs: 'Logs (arrivées, départs, MP reçus, alertes)', grindReport: 'Rapport hebdo staff des grinders', grindLeaderboard: 'Classement hebdo public des grinders', grindApplications: 'Fiches de candidature (boutons du staff)', welcome: 'Salon où s\'ouvrent les fils privés de bienvenue (vide = désactivé)', , pronos: 'Pronos des cups', absencesFortnite: 'Absences grinders Fortnite', absencesBrawl: 'Absences grinders Brawl Stars' }],
+  channels: ['Salons', { logs: 'Logs (arrivées, départs, MP reçus, alertes)', grindReport: 'Rapport hebdo staff des grinders', grindLeaderboard: 'Classement hebdo public des grinders', grindApplications: 'Fiches de candidature (boutons du staff)', welcome: 'Salon où s\'ouvrent les fils privés de bienvenue (vide = désactivé)', pronos: 'Pronos des cups', absencesFortnite: 'Absences grinders Fortnite', absencesBrawl: 'Absences grinders Brawl Stars' }],
   roles: ['Rôles', { staff: 'Staff (pingé pour les MP)', grindManager: 'Managers grind (valident les grinders)', moderators: 'Modos et staff (commandes et candidatures, comme les managers)', grinderFortnite: 'Grinder Fortnite', grinderBrawl: 'Grinder Brawl Stars', ultra: 'K13 Ultra', tiersFortnite: 'Paliers Fortnite (du 1er au dernier)', tiersBrawl: 'Paliers Brawl Stars (du 1er au dernier)', pathFan: 'Rôle donné par le bouton « Juste suivre K13 » (optionnel)', langEn: 'Rôle « English » de l\'onboarding (vide = trouvé par son nom)', onboardingFortnite: 'Rôle « Fortnite » de l\'onboarding (vide = par son nom)', onboardingBrawl: 'Rôle « Brawl Stars » de l\'onboarding (vide = par son nom)' }],
   categories: ['Catégories de tickets suivies', { grindFortnite: 'Tickets grind Fortnite (et salons de candidature)', grindBrawl: 'Tickets grind Brawl Stars', question: 'Tickets question', staff: 'Tickets staff', signalement: 'Tickets signalement' }],
   logs: ['Logs', { pingRoles: 'Pinger le staff / les managers dans les logs (MP reçus, candidatures, relances)' }],
@@ -205,6 +205,7 @@ const CM_LABELS = {
   grind: ['Grinders : fidélisation', { weeklyMinScore: 'Score pour valider sa semaine', weeklyReward: 'Points par semaine validée', streakEvery: 'Bonus de série toutes les X semaines', streakBonus: 'Points du bonus de série', autoNudge: 'MP automatique aux grinders inactifs', inactiveDays: 'Alerte d\'inactivité après (jours)', absenceDays: 'Une absence déclarée couvre (jours)', weekly: 'Rapport + classement le dimanche soir', scoreVocalHour: 'Score par heure de vocal', scoreMessage: 'Score par message', tierThresholds: 'Score sur 30 jours pour proposer les paliers 1, 2, 3… (séparés par des virgules)' }],
   pronos: ['Pronos', { enabled: 'Pronos automatiques avant les cups', reward: 'Points pour une bonne réponse', choices: 'Réponses proposées (top10, top50, top100, top500, plus)' }],
   reengage: ['Relance des inactifs (MP)', { enabled: 'Activer (désactivé par défaut)', inactiveDays: 'Relancer après (jours sans activité)', cooldownDays: 'Pas plus d\'une relance tous les (jours)', maxPerDay: 'Maximum de MP par jour' }],
+  jersey: ['Maillot (mis en avant aux grinders)', { enabled: 'Mettre le maillot en avant (MP, classement, « Ma progression », site)', opensOn: 'À partir du (AAAA-MM-JJ) : rien n\'est montré avant', closesOn: 'Jusqu\'au (AAAA-MM-JJ, vide = sans fin)', url: 'Lien de commande', image: 'Visuel du maillot (URL de l\'image)', title: 'Nom affiché', price: 'Prix affiché', button: 'Texte du bouton', goal: 'Objectif de ventes de la saison', soldBase: 'Ventes déjà faites (hors site)', countFrom: 'Compter les commandes du site à partir du (AAAA-MM-JJ)', showCount: 'Afficher le compteur « X / objectif »' }],
   invites: ['Défis d\'invitation', { minStayDays: 'Invitation comptée après (jours de présence)', minAccountDays: 'Compte Discord de plus de (jours)' }],
 };
 
@@ -223,7 +224,7 @@ function cmField(section, key, val) {
     const known = !val || list.some(x => x.id === val);
     return wrap(`<select class="fi" id="${id}"><option value="">— aucun —</option>${known ? '' : `<option value="${esc(val)}" selected>ID ${esc(val)} (introuvable)</option>`}${list.map(x => `<option value="${x.id}"${x.id === val ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`);
   }
-  return wrap(`<input class="fi" id="${id}" value="${esc(val)}" placeholder="ID Discord"/>`);
+  return wrap(`<input class="fi" id="${id}" value="${esc(val)}"${section === 'channels' || section === 'roles' || section === 'categories' ? ' placeholder="ID Discord"' : ''}/>`);
 }
 function cmRead(section, key, val) {
   const f = el(`cms-${section}-${key}`);

@@ -12,6 +12,7 @@ const { createCommunityStore } = require('./store');
 const { createConfig } = require('./config');
 const { createRetention } = require('./retention');
 const { createGrinders } = require('./grinders');
+const { createJersey } = require('./jersey');
 const { createWelcome } = require('./welcome');
 const { createApplications } = require('./applications');
 const { createPronos } = require('./pronos');
@@ -56,14 +57,21 @@ function build() {
   const config = createConfig(store);
   const guild = createDiscordAdapter({ getClient, guildId });
   const retention = createRetention({ store });
-  const grinders = createGrinders({ store, config, guild, loyalty });
+  // Maillot : ventes (commandes Stripe payées) et acheteurs, lus dans la table des commandes si elle existe
+  const jerseyRows = (sql, args) => { try { return dbGet(sql, args); } catch { return null; } };
+  const jersey = createJersey({
+    config, guild, siteUrl: () => require('../notify').siteUrl(),
+    soldSince: from => jerseyRows("SELECT COALESCE(SUM(MAX(jersey_count,1)),0) AS n FROM jersey_orders WHERE status='paid' AND date(created_at) >= date(?)", [from])?.n || 0,
+    ownsOrder: id => !!jerseyRows("SELECT 1 AS x FROM jersey_orders WHERE discord_id=? AND status='paid'", [id]),
+  });
+  const grinders = createGrinders({ store, config, guild, loyalty, jersey });
   // Carte de bienvenue ↔ candidatures : la carte affiche l'état réel de la candidature et se met à jour avec elle
   let welcome = null;
   const applications = createApplications({ store, config, guild, grinders, onChange: id => welcome?.refresh(id), readCode: (url, code) => require('./creator-code').detectUrl(url, code) });
   welcome = createWelcome({ store, config, guild, loyalty, applyState: (id, g) => applications.state(id, g), siteUrl: () => require('../notify').siteUrl() });
   const pronos = createPronos({ store, config, guild, loyalty, upcomingCups, resultFor });
-  const discord = createDiscordCommunity({ store, config, retention, grinders, applications, welcome, pronos, guild, guildId, charts: require('../charts'), parisDate: () => T.parisDate() });
-  return { store, config, guild, retention, grinders, welcome, applications, pronos, discord, guildId };
+  const discord = createDiscordCommunity({ store, config, retention, grinders, applications, welcome, pronos, guild, guildId, charts: require('../charts'), parisDate: () => T.parisDate(), jersey });
+  return { store, config, guild, retention, grinders, welcome, applications, pronos, discord, guildId, jersey };
 }
 
 let instance = null;

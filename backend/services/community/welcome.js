@@ -12,7 +12,7 @@ const PATHS = { fortnite: { label: 'Fortnite', emoji: '🎮' }, brawlstars: { la
 const iso = d => new Date(d).toISOString();
 const dm = d => new Date(d).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris', day: '2-digit', month: '2-digit' });
 
-function createWelcome({ store, config, guild, applyState = async () => ({ state: 'can' }), now = () => new Date() }) {
+function createWelcome({ store, config, guild, applyState = async () => ({ state: 'can' }), siteUrl = () => '', now = () => new Date() }) {
   const S = () => config.settings();
   const L = (key, lang) => `welcome.${key}${lang === 'en' ? '.en' : ''}`;
 
@@ -57,6 +57,9 @@ function createWelcome({ store, config, guild, applyState = async () => ({ state
       return new ButtonBuilder().setCustomId(`k13c:wl:apply:${g}:${discordId}`).setEmoji(PATHS[g].emoji).setLabel(label)
         .setStyle(st === 'can' ? ButtonStyle.Success : ButtonStyle.Secondary).setDisabled(st !== 'can');
     });
+    // Devenu grinder : direction K13 Loyalty (points chaque semaine validée)
+    const site = typeof siteUrl === 'function' ? siteUrl() : '';
+    if (isGrinder && site) btns.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(`${site}/?src=fil-bienvenue`).setEmoji('💎').setLabel('Mon espace K13 Loyalty'));
     if (!isGrinder && q.path !== 'later' && games.some(g => states[g].state === 'can')) {
       btns.push(new ButtonBuilder().setCustomId(`k13c:wl:later:${discordId}`).setLabel(en ? 'Later' : 'Plus tard').setStyle(ButtonStyle.Secondary));
     }

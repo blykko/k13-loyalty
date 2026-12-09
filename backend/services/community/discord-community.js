@@ -47,7 +47,7 @@ const COMMANDS = [
     .addSubcommand(s => s.setName('annuler').setDescription('Annule un prono').addIntegerOption(o => o.setName('id').setDescription('N° du prono').setRequired(true))),
 ].map(c => c.toJSON());
 
-function createDiscordCommunity({ store, config, retention, grinders, applications, welcome, pronos, guild, charts, guildId, parisDate }) {
+function createDiscordCommunity({ store, config, retention, grinders, applications, welcome, pronos, guild, charts, guildId, parisDate, jersey = null }) {
   const S = () => config.settings();
   const by = i => i.member?.displayName || i.user.globalName || i.user.username;
 
@@ -90,6 +90,12 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
     const png = await charts.barChart({ title, labels: top.map(r => r.name.slice(0, 10)), series: [{ name: 'Score', values: top.map(r => r.score) }] }, { width: 1200, height: 520 });
     return [new AttachmentBuilder(png, { name: 'grinders.png' })];
   }
+  // Ajoute « Commander mon maillot » à une ligne de boutons (si les commandes sont ouvertes)
+  const withJersey = (row, source) => {
+    if (!jersey?.live()) return row;
+    const j = jersey.buttons(source, { site: false })[0]?.components?.[0];
+    return j ? row.addComponents(j) : row;
+  };
   const meButton = gameId => new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`k13c:me:${gameId}`).setLabel('Ma progression').setEmoji('📈').setStyle(ButtonStyle.Primary));
   async function leaderboard(gameId, validated = null) {
     const rows = await grinders.report(gameId, 7);
@@ -106,7 +112,7 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
         intro: top.length ? top.map((r, n) => `${medals[n] || `**${n + 1}.**`} <@${r.id}> · **${r.score}**${streaks.get(r.id) > 1 ? ` · 🔥 ${streaks.get(r.id)} sem.` : ''}`).join('\n') : 'Personne cette semaine… on se réveille ? 😴',
         outro: [recap, config.text('grinder.leaderboard.footer') || null].filter(Boolean).join('\n'), image: files.length ? 'attachment://grinders.png' : undefined,
       })],
-      components: [meButton(gameId)], files, allowedMentions: { parse: [] },
+      components: [withJersey(meButton(gameId), 'classement')], files, allowedMentions: { parse: [] },
     };
   }
 
@@ -114,6 +120,7 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
   async function meEmbed(memberId, gameId) {
     const p = await grinders.me(memberId, gameId);
     if (!p) return null;
+    p.owns = jersey?.live() ? await jersey.owns(memberId) : true;
     const pts = n => n.toLocaleString('fr-FR');
     return k13Embed({
       color: p.done ? COLORS.green : COLORS.turquoise, title: `📈 Ta progression · ${p.game}`,
@@ -122,7 +129,8 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
         { icon: '🔥', title: 'Ta série', lines: [`**${p.streak}** semaine(s) validée(s) d'affilée`, p.nextBonusIn ? `Bonus de **${pts(p.streakBonus)} pts** dans ${p.nextBonusIn} semaine(s)` : null] },
         { icon: '🏆', title: 'Classement', lines: [`**${p.rank}e** sur ${p.of} grinders cette semaine`, `${fmtH(p.vocal)} de vocal · ${p.messages} messages`] },
         { icon: '🎯', title: 'Palier', lines: p.next ? [`Palier actuel : **${p.tier || 'aucun'}** → palier **${p.next}**`, `${p.monthScore} / ${p.need} sur 30 jours ${p.bar(p.monthScore, p.need)}`] : ['🏅 Tu es au palier maximum, respect !'] },
-        { icon: '💎', title: 'Déjà gagné', lines: [`${p.weeksValidated} semaine(s) validée(s) · **${pts(p.pointsEarned)} pts** K13 Loyalty`] },
+        { icon: '💎', title: 'Déjà gagné', lines: [`${p.weeksValidated} semaine(s) validée(s) · **${pts(p.pointsEarned)} pts** K13 Loyalty`, p.linked === false ? 'Lie ton Discord sur K13 Loyalty pour toucher tes points 👇' : null] },
+        ...(jersey?.live() ? [{ icon: '👕', title: 'Ton maillot', lines: [p.owns ? 'Tu portes les couleurs K13, merci 💙' : config.render('jersey.me', { points: pts(Number(process.env.JERSEY_REWARD_POINTS) || 20000) }), p.owns ? null : jersey.progressLine() || null] }] : []),
       ],
       footer: 'K13 Esport · score = vocal + messages sur le Discord',
     });
@@ -141,7 +149,8 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
           points: x.points ? `+${x.points.toLocaleString('fr-FR')} pts sur K13 Loyalty${x.bonus ? ` (dont ${x.bonus.toLocaleString('fr-FR')} de bonus pour ta série)` : ''} 💎` : 'Lie ton Discord sur K13 Loyalty pour toucher tes points chaque semaine 💡',
           serie: x.streak > 1 ? `🔥 ${x.streak} semaines d'affilée, continue !` : '',
         }).replace(/\n+$/, '');
-        await guild.dm(x.id, { content, components: [meButton(gameId)] }).catch(() => {});
+        const owns = !jersey?.live() || await jersey.owns(x.id);
+        await guild.dm(x.id, { content: owns ? content : `${content}\n\n${config.render('jersey.week', { points: (Number(process.env.JERSEY_REWARD_POINTS) || 20000).toLocaleString('fr-FR') })}`, components: [owns ? meButton(gameId) : withJersey(meButton(gameId), 'semaine-validee')] }).catch(() => {});
       }
       if (s.channels.grindLeaderboard) await guild.send(gameId === 'fortnite' ? s.channels.grindLeaderboard : (s.channels.grindLeaderboardBrawl || s.channels.grindLeaderboard), await leaderboard(gameId, v)).catch(e => console.warn('[Communauté] classement :', e.message));
       if (s.channels.grindReport) {
@@ -235,8 +244,8 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
       const user = i.options.getUser('user'), gameId = i.options.getString('jeu'), lang = i.options.getString('langue') || 'fr';
       const r = await grinders.accept({ memberId: user.id, gameId, lang, channelId: i.channelId, guildId });
       await i.reply({ content: `✅ ${user.tag || user.username} validé grinder ${r.game.label}.`, flags: EPH });
-      await i.channel.send({ content: r.welcome, allowedMentions: { users: [user.id] } });
-      await guild.dm(user.id, { content: r.dm }).catch(() => {});
+      await i.channel.send(r.welcomePayload || { content: r.welcome, allowedMentions: { users: [user.id] } });
+      await guild.dm(user.id, r.dmPayload || { content: r.dm }).catch(() => {});
       // Candidature en attente pour ce jeu : marquée acceptée
       const app = store.pendingApplicationOf(user.id);
       if (app && app.game === gameId) store.setApplication(app.id, { status: 'accepted', decided_by: by(i), decided_at: new Date().toISOString() });
@@ -279,7 +288,7 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
       } else if (sub === 'palier') {
         const u = i.options.getUser('membre'), gameId = i.options.getString('jeu'), lvl = i.options.getInteger('niveau');
         const r = await grinders.promote(u.id, gameId, lvl);
-        await guild.dm(u.id, { content: r.dm }).catch(() => {});
+        await guild.dm(u.id, { content: r.dm, ...(await grinders.push(u.id, 'palier')) }).catch(() => {});
         await i.reply({ content: `✅ <@${u.id}> passe palier ${lvl} (${GAMES[gameId]}).`, flags: EPH, allowedMentions: { parse: [] } });
       } else if (sub === 'rapport') {
         await i.deferReply({ flags: EPH });
@@ -336,7 +345,8 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
     const m = await guild.member(i.user.id);
     const game = gameId || (m?.roles.has(s.roles.grinderBrawl) && !m?.roles.has(s.roles.grinderFortnite) ? 'brawlstars' : 'fortnite');
     const e = await meEmbed(i.user.id, game);
-    await i.reply({ embeds: e ? [e] : undefined, content: e ? undefined : `Tu n'es pas grinder ${GAMES[game]} (pour l'instant 😉).`, flags: EPH });
+    const extra = e ? await grinders.push(i.user.id, 'progression') : { components: [] };
+    await i.reply({ embeds: e ? [e] : undefined, components: extra.components, content: e ? undefined : `Tu n'es pas grinder ${GAMES[game]} (pour l'instant 😉).`, flags: EPH });
     return true;
   }
 
@@ -443,7 +453,7 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
       if (!isManager(i)) { await i.reply({ content: '⛔ Réservé aux managers grind.', flags: EPH }); return true; }
       if (a === 'promote') {
         const r = await grinders.promote(c, b, +d);
-        await guild.dm(c, { content: r.dm }).catch(() => {});
+        await guild.dm(c, { content: r.dm, ...(await grinders.push(c, 'palier')) }).catch(() => {});
         await i.update({ embeds: i.message.embeds, content: `✅ Palier validé par ${by(i)}.`, components: [] });
       } else await i.update({ embeds: i.message.embeds, content: `⏸️ Pas encore (${by(i)}).`, components: [] });
       return true;

@@ -10,7 +10,7 @@ const { GAMES } = require('./defaults');
 const D = 86400e3;
 const iso = d => new Date(d).toISOString();
 
-function createGrinders({ store, config, guild, loyalty = { reward: () => false }, now = () => new Date() }) {
+function createGrinders({ store, config, guild, loyalty = { reward: () => false, isLinked: () => false }, jersey = null, now = () => new Date() }) {
   const S = () => config.settings();
 
   function game(g) {
@@ -55,9 +55,22 @@ function createGrinders({ store, config, guild, loyalty = { reward: () => false 
       store.upsertTier(memberId, g.id, { updated_at: iso(now()) });
       const l = lang === 'en' ? 'en' : 'fr';
       const welcome = config.render(`grinder.welcome.${g.id}.${l}`, { membre: `<@${memberId}>` });
-      const link = channelId && guildId ? `https://discord.com/channels/${guildId}/${channelId}` : '';
+      const lb = S().channels.grindLeaderboard;
+      const link = channelId && guildId ? `https://discord.com/channels/${guildId}/${channelId}` : lb ? `<#${lb}>` : '';
       const dm = config.render(`grinder.dm.${l}`, { membre: member.name, jeu: g.label, lien: link });
-      return { member, game: g, welcome, dm };
+      // MP : bienvenue + K13 Loyalty (points chaque semaine) + maillot (si les commandes sont ouvertes)
+      const extra = [loyalty.isLinked?.(memberId) ? null : config.text('grinder.loyalty')].filter(Boolean);
+      const dmPayload = { content: [dm, ...extra].join('\n\n'), ...(await this.push(memberId, 'grinder-accepte', { embed: true })) };
+      const welcomePayload = { content: welcome, allowedMentions: { users: [memberId] }, components: jersey ? jersey.buttons('grinder-accueil') : [] };
+      return { member, game: g, welcome, dm, dmPayload, welcomePayload };
+    },
+
+    // Mise en avant du site et du maillot dans un message (rien de plus si déjà acheteur ou commandes fermées)
+    async push(memberId, source, { embed = false, site = true } = {}) {
+      if (!jersey) return { components: [] };
+      const owns = jersey.live() ? await jersey.owns(memberId) : true;
+      const e = embed && !owns ? jersey.embed() : null;
+      return { embeds: e ? [e] : [], components: jersey.buttons(source, { jersey: !owns, site }) };
     },
 
     // Activité des grinders d'un jeu sur `days` jours (du plus actif au moins actif)
@@ -162,7 +175,7 @@ function createGrinders({ store, config, guild, loyalty = { reward: () => false 
         game: g.label, weekScore, min: s.weeklyMinScore, done: doneThisWeek, rank: ranking.findIndex(r => r.id === memberId) + 1, of: ranking.length,
         streak, nextBonusIn: s.streakEvery ? s.streakEvery - (streak % s.streakEvery) : null, streakBonus: s.streakBonus, weeklyReward: s.weeklyReward,
         vocal: mine.vocal, messages: mine.messages, tier, next, need, monthScore: month.score, weeksValidated: weeks.length,
-        pointsEarned: weeks.reduce((t, w) => t + (w.points || 0), 0), bar,
+        pointsEarned: weeks.reduce((t, w) => t + (w.points || 0), 0), bar, linked: loyalty.isLinked ? !!loyalty.isLinked(memberId) : null,
       };
     },
 

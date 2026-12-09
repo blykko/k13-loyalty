@@ -153,8 +153,8 @@ function createApplications({ store, config, guild, grinders, onChange = async (
       const r = await grinders.accept({ memberId: app.discord_id, gameId: app.game, lang: app.lang, channelId: app.channel_id, guildId });
       store.setApplication(app.id, { status: 'accepted', decided_by: by, decided_at: iso(now()) });
       markAnswered(app);
-      if (app.channel_id) await guild.send(app.channel_id, { content: r.welcome, allowedMentions: { users: [app.discord_id] } }).catch(() => {});
-      await guild.dm(app.discord_id, { content: r.dm }).catch(() => {});
+      if (app.channel_id) await guild.send(app.channel_id, r.welcomePayload || { content: r.welcome, allowedMentions: { users: [app.discord_id] } }).catch(() => {});
+      await guild.dm(app.discord_id, r.dmPayload || { content: r.dm }).catch(() => {});
       await sync(store.application(app.id));
       return store.application(app.id);
     },

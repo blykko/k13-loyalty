@@ -27,6 +27,21 @@ router.get('/leaderboard', (req, res) => {
 
 router.use(requireUser);
 
+// ── Maillot : carte du tableau de bord (rien tant que les commandes ne sont pas ouvertes) ──
+router.get('/jersey', async (req, res) => {
+  try {
+    const m = require('../services/community').get?.();
+    if (!m?.jersey) return res.json({ ok: true, live: false });
+    const u = dbGet('SELECT discord_id FROM users WHERE id=?', [req.session.userId]);
+    const info = await m.jersey.publicInfo(u?.discord_id || null);
+    if (info.live && u?.discord_id) {
+      const s = m.config.settings(), mem = await m.guild.member(u.discord_id).catch(() => null);
+      info.grinder = !!mem && [s.roles.grinderFortnite, s.roles.grinderBrawl].some(r => r && mem.roles?.has?.(r));
+    }
+    res.json({ ok: true, ...info });
+  } catch (e) { res.json({ ok: true, live: false }); }
+});
+
 // ── Upload screenshots ─────────────────────────────────────────────────────────
 const uploadsDir = path.join(__dirname, '../../frontend/public/uploads');
 fs.mkdirSync(uploadsDir, { recursive: true });
