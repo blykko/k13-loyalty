@@ -306,6 +306,8 @@ function initDb() {
       if (!hasCol('welcome_quests', col)) db.run(`ALTER TABLE welcome_quests ADD COLUMN ${col} ${def}`);
     if (!hasCol('grind_applications', 'waived')) db.run('ALTER TABLE grind_applications ADD COLUMN waived INTEGER NOT NULL DEFAULT 0');
     if (!hasCol('grind_applications', 'ticket_message_id')) db.run('ALTER TABLE grind_applications ADD COLUMN ticket_message_id TEXT');
+    for (const col of ['code_ok INTEGER', 'code_by TEXT', 'code_note TEXT'])
+      if (!hasCol('grind_applications', col.split(' ')[0])) db.run(`ALTER TABLE grind_applications ADD COLUMN ${col}`);
     // Invitations Discord : comptées seulement après X jours de présence (les anciennes restent valides)
     if (!hasCol('discord_invites', 'status')) db.run("ALTER TABLE discord_invites ADD COLUMN status TEXT NOT NULL DEFAULT 'valid'");
     if (!hasCol('discord_invites', 'validated_at')) db.run('ALTER TABLE discord_invites ADD COLUMN validated_at TEXT');

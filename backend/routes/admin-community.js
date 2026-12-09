@@ -84,6 +84,8 @@ router.post('/applications/:id/:action', route(async (m, req) => {
   if (a === 'refuse') return { application: await m.applications.refuse(id, { by, reason: req.body.reason || '' }) };
   if (a === 'close') return { application: await m.applications.close(id) };
   if (a === 'waive') return { application: await m.applications.waive(id, { by }) };
+  if (a === 'codeok') return { application: await m.applications.setCode(id, true, { by }) };
+  if (a === 'codeko') return { application: await m.applications.setCode(id, false, { by }) };
   throw new Error('Action inconnue.');
 }));
 router.post('/panel', route(async (m, req) => {

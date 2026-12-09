@@ -59,7 +59,7 @@ function build() {
   const grinders = createGrinders({ store, config, guild, loyalty });
   // Carte de bienvenue ↔ candidatures : la carte affiche l'état réel de la candidature et se met à jour avec elle
   let welcome = null;
-  const applications = createApplications({ store, config, guild, grinders, onChange: id => welcome?.refresh(id) });
+  const applications = createApplications({ store, config, guild, grinders, onChange: id => welcome?.refresh(id), readCode: (url, code) => require('./creator-code').detectUrl(url, code) });
   welcome = createWelcome({ store, config, guild, loyalty, applyState: (id, g) => applications.state(id, g), siteUrl: () => require('../notify').siteUrl() });
   const pronos = createPronos({ store, config, guild, loyalty, upcomingCups, resultFor });
   const discord = createDiscordCommunity({ store, config, retention, grinders, applications, welcome, pronos, guild, guildId, charts: require('../charts'), parisDate: () => T.parisDate() });
@@ -171,6 +171,9 @@ function onAnyMessage(message) {
   if (message.guild.id !== m.guildId) return;
   const s = m.config.settings();
   m.applications.onTicketMessage(message.channelId, message.author.id, isStaffMember(message.member, s));
+  // Capture envoyée dans un salon de candidature : lecture du code créateur
+  const images = [...(message.attachments?.values?.() || [])].filter(a => /^image\//.test(a.contentType || '') || /\.(png|jpe?g|webp)$/i.test(a.name || '')).map(a => a.url);
+  if (images.length) safe('capture', () => m.applications.onCandidateImage(message.channelId, message.author.id, images));
   return safe('quête', () => m.welcome.onMessage(message.author.id, message.channelId));
 }
 // Message compté (après l'anti-spam)

@@ -127,14 +127,14 @@ test('parcours complet d\'un nouveau membre jusqu\'à grinder, avec refus et lev
   assert.equal(th.invitable, false);
   assert.equal(th.added, koya.id);
   const card = fake.log.sent.find(m => m.channelId === th.id);
-  assert.match(text(card), /Bienvenue Koya !.*Ici on grind ensemble.*Devenir grinder Fortnite.*Plus tard/s);
+  assert.match(text(card), /Bienvenue chez K13, Koya.*Ici on grind ensemble.*Devenir grinder Fortnite.*Plus tard/s);
   await community.onMemberUpdate(koya, koya);
   assert.equal(fake.log.threads.length, 1, 'pas de second fil');
 
   // « Plus tard » : la carte se réduit, le bouton reste
   let i = interaction('button', `k13c:wl:later:${koya.id}`, koya.id);
   assert.equal(await community.handle(i), true);
-  assert.match(text(i.replies[0][1]), /Pas de souci.*Devenir grinder Fortnite/s);
+  assert.match(text(i.replies[0][1]), /Ça marche.*Devenir grinder Fortnite/s);
 
   // Candidature depuis le fil → salon privé + fiche staff
   i = interaction('button', `k13c:wl:apply:fortnite:${koya.id}`, koya.id);
@@ -155,7 +155,7 @@ test('parcours complet d\'un nouveau membre jusqu\'à grinder, avec refus et lev
   i = interaction('modal', `k13c:refuseform:${app1.id}`, 'mgr', { ...mgr, fields: { reason: 'flop' }, message: fake.messages.get(app1.review_message_id) });
   await community.handle(i);
   assert.equal(store.application(app1.id).status, 'refused');
-  assert.match(text(fake.log.dms.at(-1)), /pas retenue.*flop.*7 jours/s);
+  assert.match(text(fake.log.dms.at(-1)), /on ne prend pas ta candidature.*flop.*7 jours/s);
   assert.match(text(fake.messages.get(card.id)), /Fortnite : \d\d\/\d\d/, 'la carte du fil affiche la date de la prochaine candidature');
 
   // Le candidat retente : bloqué
@@ -167,7 +167,7 @@ test('parcours complet d\'un nouveau membre jusqu\'à grinder, avec refus et lev
   i = interaction('button', `k13c:app:waive:${app1.id}`, 'mgr', { ...mgr, message: fake.messages.get(app1.review_message_id) });
   await community.handle(i);
   assert.match(i.replies.at(-1)[1].content, /Délai levé/);
-  assert.match(text(fake.log.dms.at(-1)), /de nouveau postuler/);
+  assert.match(text(fake.log.dms.at(-1)), /repostuler grinder Fortnite dès maintenant/);
   assert.match(text(fake.messages.get(app1.review_message_id)), /Délai levé : peut repostuler/);
   assert.match(text(fake.messages.get(card.id)), /"label":"Devenir grinder Fortnite","style":3,"disabled":false/);
 
@@ -179,6 +179,16 @@ test('parcours complet d\'un nouveau membre jusqu\'à grinder, avec refus et lev
   await community.handle(i);
   const app2 = store.applications()[0];
   assert.equal(app2.status, 'pending');
+  // Code créateur pas encore validé : Accepter refusé avec un message clair
+  i = interaction('button', `k13c:app:accept:${app2.id}`, 'mgr', { ...mgr, message: fake.messages.get(app2.review_message_id) });
+  await community.handle(i);
+  assert.equal(store.application(app2.id).status, 'pending');
+  assert.match(JSON.stringify(i.replies), /pas encore validé/);
+  // Le manager a vu la capture : « Code OK », puis Accepter
+  i = interaction('button', `k13c:app:codeok:${app2.id}`, 'mgr', { ...mgr, message: fake.messages.get(app2.review_message_id) });
+  await community.handle(i);
+  assert.equal(store.application(app2.id).code_ok, 1);
+  assert.match(text(fake.messages.get(app2.review_message_id)), /Code créateur K13E : ✅ validé par/);
   i = interaction('button', `k13c:app:accept:${app2.id}`, 'mgr', { ...mgr, message: fake.messages.get(app2.review_message_id) });
   await community.handle(i);
   assert.equal(store.application(app2.id).status, 'accepted');
@@ -239,7 +249,7 @@ test('MP relayés, commandes routées, tâches planifiées sans erreur', async (
   i.commandName = 'grind';
   i.options = { getSubcommand: () => 'panneau', getString: () => null, getInteger: () => null, getUser: () => null };
   assert.equal(await community.handle(i), true);
-  assert.match(text(i.replies.find(r => r[0] === 'channel')[1]), /Deviens grinder K13/);
+  assert.match(text(i.replies.find(r => r[0] === 'channel')[1]), /Rejoins les grinders K13/);
   // Commande d'un autre module : non gérée ici
   const other = interaction('command', null, 'x');
   other.commandName = 'daily';

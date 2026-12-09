@@ -17,8 +17,17 @@ const link = s => (/^https?:\/\/\S+$/.test(String(s || '').trim()) ? `[${clip(s,
 
 class AppError extends Error { constructor(m) { super(m); this.user = true; } }
 
-function createApplications({ store, config, guild, grinders, onChange = async () => {}, now = () => new Date() }) {
+function createApplications({ store, config, guild, grinders, onChange = async () => {}, readCode = null, now = () => new Date() }) {
   const S = () => config.settings();
+  // Le code créateur est une condition (Fortnite) : à valider avant d'accepter
+  const needsCode = app => app.game === 'fortnite' && S().applications.requireCode;
+  const codeLine = app => {
+    const code = S().applications.creatorCode;
+    if (app.game !== 'fortnite') return null;
+    if (app.code_ok === 1) return `Code créateur ${code} : ✅ ${app.code_by === 'auto' ? 'repéré automatiquement sur la capture' : `validé par ${app.code_by}`}`;
+    if (app.code_ok === 0) return `Code créateur ${code} : ❌ pas bon (${app.code_by})`;
+    return `Code créateur ${code} : ⏳ ${app.code_note || `en attente de la capture${app.channel_id ? ` dans <#${app.channel_id}>` : ''}`}`;
+  };
   const categoryFor = g => (g === 'brawlstars' ? S().categories.grindBrawl : S().categories.grindFortnite);
 
   function panel() {
@@ -61,15 +70,17 @@ function createApplications({ store, config, guild, grinders, onChange = async (
       intro: `<@${app.discord_id}> veut rejoindre les **K13 Grinders | ${game}** ${app.lang === 'en' ? '🇬🇧' : '🇫🇷'}`,
       sections: [
         { icon: '👤', title: 'Profil', lines: [`Pseudo en jeu : **${clip(app.epic, 60) || '—'}**`, `Tracker : ${link(app.tracker)}`, `Niveau : ${clip(app.level, 200) || '—'}`, `Dispos : ${clip(app.dispo, 200) || '—'}`] },
-        { icon: '📋', title: 'Conditions', lines: [`Tag K13 : ${app.tag_ok ? '✅ vérifié automatiquement' : app.tag_ok === 0 ? '❌ pas sur son profil' : '❔ non vérifiable'}`, `Code créateur K13E : capture à envoyer${app.channel_id ? ` dans <#${app.channel_id}>` : ''}`] },
+        { icon: '📋', title: 'Conditions', lines: [`Tag K13 : ${app.tag_ok ? '✅ vérifié automatiquement' : app.tag_ok === 0 ? '❌ pas sur son profil' : '❔ non vérifiable'}`, codeLine(app)] },
         app.motivation ? { icon: '💬', title: 'Motivation', text: `> ${clip(app.motivation, 900).replace(/\n+/g, '\n> ')}` } : null,
         { icon: '📌', title: 'Statut', lines: [statusLine, next].filter(Boolean) },
       ],
       footer: `K13 Esport · candidature du ${frDate(app.created_at)}`,
     });
     const btn = (id, label, emoji, style) => new ButtonBuilder().setCustomId(`k13c:app:${id}:${app.id}`).setLabel(label).setEmoji(emoji).setStyle(style);
+    const blocked = app.status === 'pending' && needsCode(app) && app.code_ok !== 1;
     const row = app.status === 'pending'
-      ? [btn('accept', 'Accepter', '✅', ButtonStyle.Success), btn('refuse', 'Refuser', '✖️', ButtonStyle.Danger)]
+      ? [btn('accept', blocked ? 'Accepter (code à valider)' : 'Accepter', '✅', ButtonStyle.Success).setDisabled(blocked), btn('refuse', 'Refuser', '✖️', ButtonStyle.Danger),
+        ...(app.game === 'fortnite' ? [app.code_ok === 1 ? btn('codeko', 'Code pas bon', '🚫', ButtonStyle.Secondary) : btn('codeok', 'Code OK', '🧾', ButtonStyle.Primary)] : [])]
       : app.status === 'refused' && !app.waived ? [btn('waive', 'Lever le délai', '⏩', ButtonStyle.Primary)] : [];
     if (app.channel_id && app.status !== 'cancelled') row.push(btn('close', 'Fermer le salon', '🗑️', ButtonStyle.Secondary));
     return { embeds: [e], components: row.length ? [new ActionRowBuilder().addComponents(row)] : [], allowedMentions: { parse: [] } };
@@ -132,6 +143,7 @@ function createApplications({ store, config, guild, grinders, onChange = async (
     async accept(appId, { by, guildId }) {
       const app = get(appId);
       if (app.status !== 'pending') throw new AppError(`Candidature n°${app.id} déjà traitée.`);
+      if (needsCode(app) && app.code_ok !== 1) throw new AppError(`Le code créateur ${S().applications.creatorCode} n'est pas encore validé (capture à vérifier).`);
       const r = await grinders.accept({ memberId: app.discord_id, gameId: app.game, lang: app.lang, channelId: app.channel_id, guildId });
       store.setApplication(app.id, { status: 'accepted', decided_by: by, decided_at: iso(now()) });
       markAnswered(app);
@@ -160,11 +172,40 @@ function createApplications({ store, config, guild, grinders, onChange = async (
       if (app.status !== 'refused') throw new AppError('Seule une candidature refusée a un délai.');
       if (app.waived) { await sync(app); return app; }
       store.setApplication(app.id, { waived: 1 });
-      const en = app.lang === 'en';
-      await guild.dm(app.discord_id, { content: en ? `⏩ Good news: you can apply again as a **${GAMES[app.game]} grinder** right now!` : `⏩ Bonne nouvelle : tu peux de nouveau postuler **grinder ${GAMES[app.game]}** dès maintenant !` }).catch(() => {});
+      await guild.dm(app.discord_id, { content: config.render(app.lang === 'en' ? 'apply.waived.dm.en' : 'apply.waived.dm', { jeu: GAMES[app.game] }) }).catch(() => {});
       console.log(`[Communauté] Délai levé pour la candidature n°${app.id}${by ? ` par ${by}` : ''}`);
       await sync(store.application(app.id));
       return store.application(app.id);
+    },
+
+    // Code créateur validé (ou pas) : à la main par un manager, ou « auto » quand la capture est lue
+    async setCode(appId, ok, { by, note = null } = {}) {
+      const app = get(appId);
+      if (app.status !== 'pending') throw new AppError(`Candidature n°${app.id} déjà traitée.`);
+      store.setApplication(app.id, { code_ok: ok ? 1 : 0, code_by: by, code_note: note });
+      await sync(store.application(app.id));
+      return store.application(app.id);
+    },
+    // Image envoyée par le candidat dans son salon : on cherche le code créateur dessus
+    async onCandidateImage(channelId, authorId, urls) {
+      const s = S();
+      const app = store.applicationByChannel(channelId);
+      if (!app || app.status !== 'pending' || app.discord_id !== authorId || app.game !== 'fortnite' || app.code_ok === 1 || !urls.length) return null;
+      if (!s.applications.readScreenshots || !readCode) {
+        store.setApplication(app.id, { code_note: 'capture reçue, à vérifier' });
+        await sync(store.application(app.id));
+        return { found: false, read: false };
+      }
+      let found = false;
+      for (const url of urls.slice(0, 3)) {
+        const r = await readCode(url, s.applications.creatorCode).catch(e => { console.warn('[Communauté] lecture de capture :', e.message); return { found: false }; });
+        if (r.found) { found = true; break; }
+      }
+      if (found) store.setApplication(app.id, { code_ok: 1, code_by: 'auto', code_note: null });
+      else store.setApplication(app.id, { code_note: 'capture reçue, code pas lu automatiquement : à vérifier' });
+      await guild.send(channelId, { content: config.render(found ? 'apply.code.found' : 'apply.code.unreadable', { code: s.applications.creatorCode }), allowedMentions: { parse: [] } }).catch(() => {});
+      await sync(store.application(app.id));
+      return { found, read: true };
     },
 
     async close(appId) {

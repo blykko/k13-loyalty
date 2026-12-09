@@ -136,8 +136,12 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
       // Semaines validées : points, série, petit MP de félicitations
       const v = await grinders.validateWeek(gameId).catch(e => { console.warn('[Communauté] semaine grind :', e.message); return null; });
       for (const x of v?.validated || []) {
-        const lines = [`✅ **Semaine grind validée** (${g.label}) : score ${x.score} !`, x.points ? `💎 +${x.points.toLocaleString('fr-FR')} pts K13 Loyalty${x.bonus ? ` (dont ${x.bonus.toLocaleString('fr-FR')} de bonus série)` : ''}` : '💡 Lie ton Discord sur K13 Loyalty pour toucher tes points chaque semaine', x.streak > 1 ? `🔥 Série : ${x.streak} semaines d'affilée` : null];
-        await guild.dm(x.id, { content: lines.filter(Boolean).join('\n') }).catch(() => {});
+        const content = config.render('grinder.week.dm', {
+          jeu: g.label, score: x.score,
+          points: x.points ? `+${x.points.toLocaleString('fr-FR')} pts sur K13 Loyalty${x.bonus ? ` (dont ${x.bonus.toLocaleString('fr-FR')} de bonus pour ta série)` : ''} 💎` : 'Lie ton Discord sur K13 Loyalty pour toucher tes points chaque semaine 💡',
+          serie: x.streak > 1 ? `🔥 ${x.streak} semaines d'affilée, continue !` : '',
+        }).replace(/\n+$/, '');
+        await guild.dm(x.id, { content, components: [meButton(gameId)] }).catch(() => {});
       }
       if (s.channels.grindLeaderboard) await guild.send(gameId === 'fortnite' ? s.channels.grindLeaderboard : (s.channels.grindLeaderboardBrawl || s.channels.grindLeaderboard), await leaderboard(gameId, v)).catch(e => console.warn('[Communauté] classement :', e.message));
       if (s.channels.grindReport) {
@@ -384,7 +388,7 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
       const current = store.application(+b);
       if (!current) { await i.reply({ content: '❌ Candidature introuvable.', flags: EPH }); return true; }
       // Fiche périmée (déjà traitée ailleurs) : on la remet à jour au lieu d'afficher une erreur
-      const stale = (a === 'accept' || a === 'refuse') && current.status !== 'pending';
+      const stale = ['accept', 'refuse', 'codeok', 'codeko'].includes(a) && current.status !== 'pending';
       if (stale) {
         await i.update(applications.card(current)).catch(() => {});
         await i.followUp({ content: `ℹ️ Cette candidature a déjà été traitée (${{ accepted: 'acceptée', refused: 'refusée', cancelled: 'annulée' }[current.status] || current.status}${current.decided_by ? ` par ${current.decided_by}` : ''}). La fiche est à jour.`, flags: EPH });
@@ -397,7 +401,8 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
       }
       await i.deferUpdate();
       try {
-        const app = a === 'accept' ? await applications.accept(+b, { by: by(i), guildId }) : a === 'waive' ? await applications.waive(+b, { by: by(i) }) : await applications.close(+b);
+        const app = a === 'accept' ? await applications.accept(+b, { by: by(i), guildId }) : a === 'waive' ? await applications.waive(+b, { by: by(i) })
+          : a === 'codeok' ? await applications.setCode(+b, true, { by: by(i) }) : a === 'codeko' ? await applications.setCode(+b, false, { by: by(i) }) : await applications.close(+b);
         if (a !== 'close' || i.channelId !== app.channel_id) await i.editReply(applications.card(app)).catch(() => {});
         if (a === 'waive') await i.followUp({ content: `⏩ Délai levé : <@${app.discord_id}> peut repostuler tout de suite (MP envoyé).`, flags: EPH, allowedMentions: { parse: [] } });
       } catch (e) {

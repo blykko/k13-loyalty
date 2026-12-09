@@ -34,7 +34,8 @@ CREATE TABLE IF NOT EXISTS grind_applications (
   epic TEXT, tracker TEXT, level TEXT, dispo TEXT, motivation TEXT,
   tag_ok INTEGER, channel_id TEXT, review_message_id TEXT,
   status TEXT NOT NULL DEFAULT 'pending',                 -- pending | accepted | refused | cancelled
-  decided_by TEXT, reason TEXT, created_at TEXT NOT NULL, decided_at TEXT, waived INTEGER NOT NULL DEFAULT 0, ticket_message_id TEXT
+  decided_by TEXT, reason TEXT, created_at TEXT NOT NULL, decided_at TEXT, waived INTEGER NOT NULL DEFAULT 0, ticket_message_id TEXT,
+  code_ok INTEGER, code_by TEXT, code_note TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_grind_app_user ON grind_applications(discord_id, created_at);
 CREATE TABLE IF NOT EXISTS grind_tiers (
@@ -142,6 +143,7 @@ function createCommunityStore({ dbGet, dbAll, dbRun }) {
         a.dispo || null, a.motivation || null, a.tag_ok == null ? null : (a.tag_ok ? 1 : 0), a.created_at]).lastInsertRowid;
     },
     application(id) { return dbGet('SELECT * FROM grind_applications WHERE id=?', [id]); },
+    applicationByChannel(channelId) { return dbGet('SELECT * FROM grind_applications WHERE channel_id=? ORDER BY id DESC LIMIT 1', [channelId]); },
     pendingApplicationOf(discordId) { return dbGet("SELECT * FROM grind_applications WHERE discord_id=? AND status='pending' ORDER BY id DESC LIMIT 1", [discordId]); },
     // Dernier refus pour ce jeu (délai levé ou non) : seul le plus récent compte
     lastRefusalOf(discordId, game = null) {
@@ -149,7 +151,7 @@ function createCommunityStore({ dbGet, dbAll, dbRun }) {
         : dbGet("SELECT * FROM grind_applications WHERE discord_id=? AND status='refused' ORDER BY decided_at DESC, id DESC LIMIT 1", [discordId]);
     },
     setApplication(id, fields) {
-      const ok = ['channel_id', 'review_message_id', 'status', 'decided_by', 'reason', 'decided_at', 'tag_ok', 'waived', 'ticket_message_id'];
+      const ok = ['channel_id', 'review_message_id', 'status', 'decided_by', 'reason', 'decided_at', 'tag_ok', 'waived', 'ticket_message_id', 'code_ok', 'code_by', 'code_note'];
       const keys = Object.keys(fields).filter(k => ok.includes(k));
       if (keys.length) dbRun(`UPDATE grind_applications SET ${keys.map(k => `${k}=?`).join(',')} WHERE id=?`, [...keys.map(k => fields[k]), id]);
     },

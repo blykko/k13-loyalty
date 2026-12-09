@@ -13,6 +13,7 @@
     "@fontsource/inter": "^5.3.1",
     "@fontsource/montserrat": "^5.3.1",
     "@napi-rs/canvas": "^1.2.1",
+    "@tesseract.js-data/eng": "^1.0.0",
     "bcryptjs": "^2.4.3",
     "cookie-parser": "^1.4.7",
     "discord.js": "^14.14.1",
@@ -23,7 +24,8 @@
     "node-fetch": "^2.7.0",
     "pdf-parse": "^2.4.5",
     "pdfkit": "^0.21.0",
-    "sql.js": "^1.11.0"
+    "sql.js": "^1.11.0",
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "nodemon": "^3.0.3"
