@@ -216,7 +216,14 @@ test('candidatures : envoi, salon privé, fiches synchronisées, acceptation, do
   const r = await A.submit({ discordId: 'c1', username: 'Candidat!', gameId: 'fortnite', lang: 'fr', tagOk: false, fields: FIELDS });
   assert.equal(r.channel.name, 'grind-candidat');
   assert.equal(r.channel.parentId, s.categories.grindFortnite);
-  assert.deepEqual(r.channel.roleIds, [s.roles.grindManager]);
+  assert.deepEqual(r.channel.roleIds, [s.roles.grindManager, ...s.roles.moderators], 'managers + modos voient le salon');
+  // Ce qu'il manque est demandé directement dans le chat, en bas : tag (avec bouton) puis capture
+  const inTicket = guild.sent.filter(m => m.channelId === r.channel.id);
+  assert.doesNotMatch(flat(inTicket[0]), /tag|capture/i, 'l\'embed d\'accueil ne liste plus les conditions');
+  const tagMsg = inTicket.find(m => /Mets le tag \*\*K13\*\*/.test(m.content || ''));
+  assert.deepEqual(buttonsOf(tagMsg).map(b => b.custom_id), [`k13c:app:tag:${r.app.id}`]);
+  assert.ok(inTicket.indexOf(tagMsg) > inTicket.findIndex(m => m.id === store.application(r.app.id).ticket_message_id), 'demandes postées après la fiche');
+  assert.ok(inTicket.some(m => /capture de la boutique Fortnite.*K13E/.test(m.content || '')));
   const app = store.application(r.app.id);
   assert.ok(app.review_message_id && app.ticket_message_id, 'fiche staff + fiche dans le salon privé');
   const staffCard = guild.sent.find(m => m.id === app.review_message_id);
@@ -227,12 +234,11 @@ test('candidatures : envoi, salon privé, fiches synchronisées, acceptation, do
   assert.equal(e.title, '🎯 Candidature grinder Fortnite · n°1');
   assert.match(e.description, /<@c1> veut rejoindre les \*\*K13 Grinders \| Fortnite\*\* 🇫🇷/);
   assert.match(e.description, /👤 \*\*Profil\*\*\n> - Pseudo en jeu : \*\*K13 Test\*\*\n> - Tracker : \[https:\/\/fortnitetracker/);
-  assert.match(e.description, /Tag K13 : ❌ pas sur son profil/);
+  assert.match(e.description, /Tag K13 : ⏳ pas encore sur son profil/);
   assert.match(e.description, /> Je veux grind\n> avec vous/);
   assert.deepEqual(buttonsOf(staffCard).map(b => b.custom_id), ['k13c:app:accept:1', 'k13c:app:refuse:1', 'k13c:app:codeok:1', 'k13c:app:close:1']);
   assert.equal(buttonsOf(staffCard)[0].disabled, true, 'Accepter bloqué tant que le code n\'est pas validé');
   assert.match(e.description, /Code créateur K13E : ⏳ en attente de la capture/);
-  assert.match(flat(guild.sent.find(m => m.channelId === r.channel.id)), /Mets le tag \*\*K13\*\*.*capture de la boutique Fortnite/s);
   assert.deepEqual(changes, ['c1'], 'carte de bienvenue prévenue');
 
   // Doublons : impossible de postuler deux fois, ni sur l'autre jeu pendant une candidature en cours
@@ -553,6 +559,48 @@ test('discord : droits, /grinder, /stats, /rapportvoc, panneau, MP relayés', as
   assert.equal(dm.content, undefined);
   assert.match(dm.embeds[0].toJSON().description, /> Salut\n> je veux grind.*<@x1>/s);
   assert.equal(buttonsOf(dm)[0].custom_id, 'k13c:dm:reply:x1');
+});
+
+test('discord : bouton « J\'ai mis le tag » (candidat, autre membre, modo) et droits des modos', async () => {
+  const members = { c: member('c', 'Candidat'), x: member('x', 'Autre') };
+  const { dc, replies, ix, store, guild, config } = await discordSetup(members);
+  const modo = config.settings().roles.moderators[1];
+  // Un modo a accès aux commandes et aux boutons des candidatures
+  await dc.onCommand(ix({ name: 'stats', roles: [modo] }));
+  assert.doesNotMatch(JSON.stringify(replies.at(-1)), /Permission refusée/);
+  await dc.onCommand(ix({ name: 'stats', roles: [] }));
+  assert.match(replies.pop()[1].content, /Permission refusée/);
+
+  guild.tag = false;
+  await dc.onComponent(ix({ kind: 'modal', customId: 'k13c:applyform:fortnite:fr', userId: 'c', fields: FIELDS }));
+  const id = store.applications()[0].id;
+  assert.equal(store.application(id).tag_ok, 0);
+  // Un autre membre ne peut pas cliquer
+  await dc.onComponent(ix({ kind: 'button', customId: `k13c:app:tag:${id}`, userId: 'x' }));
+  assert.match(replies.pop()[1].content, /pour le candidat/);
+  // Le candidat clique sans avoir mis le tag : message privé, rien ne change
+  await dc.onComponent(ix({ kind: 'button', customId: `k13c:app:tag:${id}`, userId: 'c' }));
+  assert.match(replies.pop()[1].content, /ne vois pas encore le tag/);
+  assert.equal(store.application(id).tag_ok, 0);
+  // Il met le tag puis reclique : vérifié, le message passe en ✅ sans bouton, la fiche suit
+  guild.tag = true;
+  await dc.onComponent(ix({ kind: 'button', customId: `k13c:app:tag:${id}`, userId: 'c' }));
+  const done = replies.pop()[1];
+  assert.match(done.content, /✅ Ton tag K13 est bon/);
+  assert.deepEqual(done.components, []);
+  assert.equal(store.application(id).tag_ok, 1);
+  assert.match(flat(guild.edits.filter(e => e.id === store.application(id).review_message_id).at(-1)), /Tag K13 : ✅ vérifié/);
+
+  // Un modo peut valider à la main sur une autre candidature
+  guild.tag = false;
+  await dc.onComponent(ix({ kind: 'modal', customId: 'k13c:applyform:fortnite:fr', userId: 'x', fields: FIELDS }));
+  const id2 = store.applications().find(a => a.discord_id === 'x').id;
+  await dc.onComponent(ix({ kind: 'button', customId: `k13c:app:tag:${id2}`, userId: 'modo1', roles: [modo] }));
+  assert.match(replies.pop()[1].content, /validé par Blykko/);
+  assert.equal(store.application(id2).tag_ok, 1);
+  // Code OK par un modo
+  await dc.onComponent(ix({ kind: 'button', customId: `k13c:app:codeok:${id2}`, userId: 'modo1', roles: [modo], message: { edit: async () => {} } }));
+  assert.equal(store.application(id2).code_ok, 1);
 });
 
 test('discord : refus puis levée du délai de bout en bout, fiches périmées sans erreur', async () => {

@@ -161,7 +161,7 @@ async function onReady(client) {
   } catch (e) { console.warn('[Communauté] chargement des membres :', e.message); }
   startScheduler();
 }
-const isStaffMember = (member, s) => !!member && (member.permissions?.has?.('Administrator') || [s.roles.staff, s.roles.grindManager].some(r => r && member.roles?.cache?.has(r)));
+const isStaffMember = (member, s) => !!member && (member.permissions?.has?.('Administrator') || [s.roles.staff, s.roles.grindManager, ...(s.roles.moderators || [])].some(r => r && member.roles?.cache?.has(r)));
 
 // Tout message du serveur (avant l'anti-spam) : tickets et quête d'arrivée
 function onAnyMessage(message) {

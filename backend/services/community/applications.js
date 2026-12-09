@@ -28,6 +28,8 @@ function createApplications({ store, config, guild, grinders, onChange = async (
     if (app.code_ok === 0) return `Code créateur ${code} : ❌ pas bon (${app.code_by})`;
     return `Code créateur ${code} : ⏳ ${app.code_note || `en attente de la capture${app.channel_id ? ` dans <#${app.channel_id}>` : ''}`}`;
   };
+  const tagAsk = id => ({ content: config.text('apply.tag.missing'), allowedMentions: { parse: [] },
+    components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`k13c:app:tag:${id}`).setLabel("J'ai mis le tag").setEmoji('🏷️').setStyle(ButtonStyle.Primary))] });
   const categoryFor = g => (g === 'brawlstars' ? S().categories.grindBrawl : S().categories.grindFortnite);
 
   function panel() {
@@ -70,7 +72,7 @@ function createApplications({ store, config, guild, grinders, onChange = async (
       intro: `<@${app.discord_id}> veut rejoindre les **K13 Grinders | ${game}** ${app.lang === 'en' ? '🇬🇧' : '🇫🇷'}`,
       sections: [
         { icon: '👤', title: 'Profil', lines: [`Pseudo en jeu : **${clip(app.epic, 60) || '—'}**`, `Tracker : ${link(app.tracker)}`, `Niveau : ${clip(app.level, 200) || '—'}`, `Dispos : ${clip(app.dispo, 200) || '—'}`] },
-        { icon: '📋', title: 'Conditions', lines: [`Tag K13 : ${app.tag_ok ? '✅ vérifié automatiquement' : app.tag_ok === 0 ? '❌ pas sur son profil' : '❔ non vérifiable'}`, codeLine(app)] },
+        { icon: '📋', title: 'Conditions', lines: [`Tag K13 : ${app.tag_ok ? '✅ vérifié' : '⏳ pas encore sur son profil (demandé dans le salon)'}`, codeLine(app)] },
         app.motivation ? { icon: '💬', title: 'Motivation', text: `> ${clip(app.motivation, 900).replace(/\n+/g, '\n> ')}` } : null,
         { icon: '📌', title: 'Statut', lines: [statusLine, next].filter(Boolean) },
       ],
@@ -120,16 +122,18 @@ function createApplications({ store, config, guild, grinders, onChange = async (
       const err = await this.canApply(discordId, gameId, lang);
       if (err) throw new AppError(err);
       const id = store.addApplication({ discord_id: discordId, game: g.id, lang, epic: clip(fields.epic, 100), tracker: clip(fields.tracker, 300), level: clip(fields.level, 200), dispo: clip(fields.dispo, 200), motivation: clip(fields.motivation, 1000), tag_ok: tagOk, created_at: iso(now()) });
-      const allow = [s.roles.grindManager].filter(Boolean);
+      const allow = [s.roles.grindManager, ...(s.roles.moderators || [])].filter(Boolean);
       const name = `grind-${String(username || discordId).toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 20) || discordId}`;
       const channel = await guild.createPrivateChannel({ name, parentId: categoryFor(g.id) || null, memberId: discordId, roleIds: allow }).catch(e => { console.warn('[Communauté] salon de candidature :', e.message); return null; });
       if (channel) {
         store.setApplication(id, { channel_id: channel.id });
         store.addTicket({ channel_id: channel.id, category: g.id === 'brawlstars' ? 'grindBrawl' : 'grindFortnite', opener_id: discordId, created_at: iso(now()) });
-        const tag = config.text(tagOk ? 'apply.tag.ok' : 'apply.tag.missing');
-        await guild.send(channel.id, { embeds: [k13Embed({ title: `🎯 Candidature grinder ${g.label}`, intro: config.render('apply.ticket.intro', { membre: `<@${discordId}>`, jeu: g.label, tag }) })], content: `<@${discordId}>`, allowedMentions: { users: [discordId] } }).catch(() => {});
+        await guild.send(channel.id, { embeds: [k13Embed({ title: `🎯 Candidature grinder ${g.label}`, intro: config.render('apply.ticket.intro', { membre: `<@${discordId}>`, jeu: g.label }) })], content: `<@${discordId}>`, allowedMentions: { users: [discordId] } }).catch(() => {});
         const t = await guild.send(channel.id, card(store.application(id))).catch(() => null);
         if (t) store.setApplication(id, { ticket_message_id: t.id });
+        // Ce qu'il manque, demandé directement dans le chat
+        if (tagOk !== true) await guild.send(channel.id, tagAsk(id)).catch(() => {});
+        if (g.id === 'fortnite') await guild.send(channel.id, { content: config.render('apply.ask.code', { code: s.applications.creatorCode }), allowedMentions: { parse: [] } }).catch(() => {});
       }
       if (s.channels.grindApplications) {
         const ping = s.logs.pingRoles && s.roles.grindManager;
@@ -177,6 +181,16 @@ function createApplications({ store, config, guild, grinders, onChange = async (
       await sync(store.application(app.id));
       return store.application(app.id);
     },
+
+    // Bouton « J'ai mis le tag » : le candidat → on revérifie son profil ; un manager/modo → validé à la main
+    async checkTag(appId, { by = null } = {}) {
+      const app = get(appId);
+      if (app.status !== 'pending') throw new AppError(`Candidature n°${app.id} déjà traitée.`);
+      const ok = by ? true : (await guild.hasServerTag(app.discord_id)) === true;
+      if (ok) { store.setApplication(app.id, { tag_ok: 1 }); await sync(store.application(app.id)); }
+      return { ok, app: store.application(app.id) };
+    },
+    tagDone: by => ({ content: `${config.text('apply.tag.ok')}${by ? ` (validé par ${by})` : ''}`, components: [], allowedMentions: { parse: [] } }),
 
     // Code créateur validé (ou pas) : à la main par un manager, ou « auto » quand la capture est lue
     async setCode(appId, ok, { by, note = null } = {}) {

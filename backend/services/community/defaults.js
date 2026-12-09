@@ -18,6 +18,8 @@ const SETTINGS = {
   roles: {
     staff: '1274411826410422385',           // pingé quand un MP arrive
     grindManager: '1341201533941055561',    // gère les grinders et les tickets grind
+    // Modos et staff : accès aux commandes et aux boutons des candidatures, comme les managers grind
+    moderators: ['1536835296069554206', '1203464287285288960', '1203464345527521330', '1344079596571852841', '1267935453403676683', '1543973855654314024', '1557432953456431124', '1407041838904246365', '1463810943682351125', '1230090353474797588'],
     grinderFortnite: '1341185009935057039',
     grinderBrawl: '1476905033629958175',
     ultra: '1247947119638085772',
@@ -55,10 +57,10 @@ const SETTINGS = {
   reengage: { enabled: false, inactiveDays: 21, cooldownDays: 60, maxPerDay: 15 },
   invites: { minStayDays: 7, minAccountDays: 14 },
   commands: {
-    grinder:    { enabled: true, roles: [] }, // rôles vides = Administrateur ou rôle « grindManager »
+    grinder:    { enabled: true, roles: [] }, // rôles vides = Administrateur, rôle « grindManager » ou modos/staff
     rapportvoc: { enabled: true, roles: [] },
     stats:      { enabled: true, roles: [] },
-    reply:      { enabled: true, roles: [] }, // vides = Administrateur, rôle staff ou grindManager
+    reply:      { enabled: true, roles: [] }, // vides = Administrateur, rôle staff, grindManager ou modos
     grind:      { enabled: true, roles: [] },
     prono:      { enabled: true, roles: [] },
   },
@@ -151,9 +153,9 @@ const TEXTS = {
 
   'apply.panel.title': { group: 'Candidatures', label: 'Titre du panneau « Devenir grinder »', vars: [], text: '🎯 Rejoins les grinders K13' },
   'apply.panel.body': { group: 'Candidatures', label: 'Texte du panneau « Devenir grinder »', vars: [], text: 'Tu veux jouer sous le nom **K13** ? Postule ici, ça prend 2 minutes.\n\n❔ **Ce que t\'as en étant grinder**\n> - Des salons et des vocaux rien que pour les grinders\n> - Des paliers pour progresser, et une chance d\'être repéré pour le roster\n> - Des points K13 Loyalty chaque semaine où t\'es actif\n\n📋 **Ce qu\'il te faut**\n> - Le tag **K13** sur ton profil Discord\n> - Le code créateur **K13E** dans la boutique Fortnite\n> - « K13 » devant ton pseudo Epic, si tu veux\n\nClique sur ton jeu juste en dessous 👇' },
-  'apply.ticket.intro': { group: 'Candidatures', label: 'Premier message du salon de candidature', vars: ['membre', 'jeu', 'tag'], text: 'Yo {membre}, ta candidature **{jeu}** est bien arrivée 🙌\n\nIl manque juste ça :\n> - {tag}\n> - 📸 Envoie ici une **capture de la boutique Fortnite** où on voit le code **K13E**\n\nUn manager passe te répondre très vite.' },
-  'apply.tag.ok': { group: 'Candidatures', label: 'Ligne « tag K13 vérifié »', vars: [], text: '✅ Ton tag K13 est bon' },
-  'apply.tag.missing': { group: 'Candidatures', label: 'Ligne « tag K13 manquant »', vars: [], text: '🏷️ Mets le tag **K13** sur ton profil (Paramètres → Profil → Tag de serveur)' },
+  'apply.ticket.intro': { group: 'Candidatures', label: 'Premier message du salon de candidature', vars: ['membre', 'jeu'], text: 'Yo {membre}, ta candidature **{jeu}** est bien arrivée 🙌 Un manager passe te répondre très vite.' },
+  'apply.tag.ok': { group: 'Candidatures', label: 'Tag K13 vérifié', vars: [], text: '✅ Ton tag K13 est bon, merci !' },
+  'apply.tag.missing': { group: 'Candidatures', label: 'Demande du tag K13 (avec le bouton)', vars: ['membre'], text: '🏷️ Mets le tag **K13** sur ton profil Discord (Paramètres → Profil → Tag de serveur), puis clique sur le bouton 👇' },
   'apply.received': { group: 'Candidatures', label: 'Confirmation après le formulaire (FR)', vars: ['salon'], text: 'C\'est envoyé ✅ On continue ici : {salon}' },
   'apply.received.en': { group: 'Candidatures', label: 'Confirmation après le formulaire (EN)', vars: ['salon'], text: 'Sent ✅ Let\'s continue here: {salon}' },
   'apply.refused.dm': { group: 'Candidatures', label: 'MP de refus (FR)', vars: ['membre', 'jeu', 'raison', 'jours'], text: 'Hey {membre}, on ne prend pas ta candidature grinder {jeu} pour le moment.\n> {raison}\nTu pourras retenter dans {jours} jours, lâche rien 💪' },
@@ -172,6 +174,8 @@ const TEXTS = {
 
   'apply.waived.dm': { group: 'Candidatures', label: 'MP quand le délai est levé (FR)', vars: ['jeu'], text: 'Bonne nouvelle : tu peux repostuler grinder {jeu} dès maintenant 👊' },
   'apply.waived.dm.en': { group: 'Candidatures', label: 'MP quand le délai est levé (EN)', vars: ['jeu'], text: 'Good news: you can apply again as a {jeu} grinder right now 👊' },
+  'apply.tag.notyet': { group: 'Candidatures', label: 'Tag pas encore visible (réponse au bouton)', vars: [], text: 'Je ne vois pas encore le tag **K13** sur ton profil 👀 Vérifie qu\'il est bien affiché, puis reclique.' },
+  'apply.ask.code': { group: 'Candidatures', label: 'Demande de la capture du code créateur', vars: ['code'], text: '📸 Envoie ici une capture de la boutique Fortnite où on voit le code **{code}**.' },
   'apply.code.found': { group: 'Candidatures', label: 'Capture lue : code trouvé', vars: ['code'], text: 'Bien vu, je vois le code **{code}** sur ta capture ✅ Un manager valide ça très vite.' },
   'apply.code.unreadable': { group: 'Candidatures', label: 'Capture lue : code pas trouvé', vars: ['code'], text: 'J\'ai bien ta capture 📸 mais je n\'arrive pas à lire le code **{code}** dessus. Pas grave, un manager va regarder.' },
   'grinder.week.dm': { group: 'Grinders', label: 'MP de semaine validée', vars: ['jeu', 'score', 'points', 'serie'], text: 'Semaine validée ✅ (score {score} en {jeu})\n{points}\n{serie}' },

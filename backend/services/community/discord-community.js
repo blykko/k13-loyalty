@@ -59,7 +59,7 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
     const has = r => r && i.member?.roles?.cache?.has(r);
     if (c.roles.length) return c.roles.some(has);
     const s = S();
-    return has(s.roles.grindManager) || (cmd === 'reply' && has(s.roles.staff));
+    return has(s.roles.grindManager) || (s.roles.moderators || []).some(has) || (cmd === 'reply' && has(s.roles.staff));
   }
   async function deny(i, cmd) {
     const r = allowed(i, cmd);
@@ -381,6 +381,18 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
         await welcome.onApplied(i.user.id, a);
         await i.channel?.send({ content: text, allowedMentions: { parse: [] } }).catch(() => {});
       } else await i.editReply(text);
+      return true;
+    }
+    if (kind === 'app' && a === 'tag') {
+      const app = store.application(+b);
+      if (!app) { await i.reply({ content: '❌ Candidature introuvable.', flags: EPH }); return true; }
+      const staff = isManager(i);
+      if (!staff && i.user.id !== app.discord_id) { await i.reply({ content: '⛔ Ce bouton est pour le candidat.', flags: EPH }); return true; }
+      if (app.status !== 'pending' || app.tag_ok === 1) { await i.update(applications.tagDone()).catch(() => {}); return true; }
+      await i.deferUpdate();
+      const r = await applications.checkTag(app.id, { by: staff && i.user.id !== app.discord_id ? by(i) : null });
+      if (r.ok) await i.editReply(applications.tagDone(staff && i.user.id !== app.discord_id ? by(i) : null)).catch(() => {});
+      else await i.followUp({ content: config.text('apply.tag.notyet'), flags: EPH });
       return true;
     }
     if (kind === 'app') {

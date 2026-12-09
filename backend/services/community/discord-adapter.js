@@ -49,7 +49,7 @@ function createDiscordAdapter({ getClient, guildId }) {
           { id: g.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] },
           { id: memberId, allow: view },
           { id: client().user.id, allow: [...view, PermissionFlagsBits.ManageChannels] },
-          ...roleIds.map(id => ({ id, allow: view })),
+          ...[...new Set(roleIds)].filter(id => !g.roles.cache.size || g.roles.cache.has(id)).map(id => ({ id, allow: view })), // rôles supprimés ignorés
         ],
       });
     },
@@ -81,7 +81,7 @@ function createDiscordAdapter({ getClient, guildId }) {
     async hasServerTag(userId) {
       try {
         const u = await client().users.fetch(userId, { force: true });
-        if (!u.primaryGuild) return null;
+        if (!u.primaryGuild?.identityGuildId) return false;
         return u.primaryGuild.identityGuildId === guildId && u.primaryGuild.identityEnabled !== false;
       } catch { return null; }
     },

@@ -147,7 +147,9 @@ test('parcours complet d\'un nouveau membre jusqu\'à grinder, avec refus et lev
   assert.equal(app1.status, 'pending');
   const ticket = fake.log.channelsCreated.at(-1);
   assert.equal(ticket.parentId, s.categories.grindFortnite);
-  assert.deepEqual(ticket.overwrites.map(o => o.id).sort(), [GID, koya.id, 'bot', s.roles.grindManager].sort(), 'salon privé : candidat + bot + managers');
+  const ow = ticket.overwrites.map(o => o.id);
+  for (const id of [GID, koya.id, 'bot', s.roles.grindManager]) assert.ok(ow.includes(id), 'salon privé : candidat + bot + managers');
+  assert.ok(ow.every(id => [GID, koya.id, 'bot'].includes(id) || fake.guild.roles.cache.has(id)), 'rôles inexistants ignorés (sinon Discord refuse le salon)');
   assert.match(text(fake.messages.get(app1.review_message_id)), /Candidature grinder Fortnite · n°1/);
 
   // Refus par un manager
