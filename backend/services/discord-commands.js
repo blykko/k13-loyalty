@@ -1,7 +1,7 @@
 'use strict';
 /**
  * Commandes slash du bot : /daily /points /classement /defis /parrainage /badges /post-x
- * et jeux : /pileouface /roulette /blackjack (boutons Tirer / Rester / Doubler / Séparer).
+ * et /tycoon (ta structure dans le K13 Tycoon, le jeu du site). Le casino a été retiré.
  * Enregistrées sur le serveur DISCORD_GUILD_ID au démarrage du bot.
  */
 const { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, PermissionFlagsBits } = require('discord.js');
@@ -21,21 +21,10 @@ const COMMANDS = [
   new SlashCommandBuilder().setName('defis').setDescription('Tes défis du jour restants'),
   new SlashCommandBuilder().setName('parrainage').setDescription('Ton lien de parrainage'),
   new SlashCommandBuilder().setName('badges').setDescription('Tes badges débloqués'),
-  new SlashCommandBuilder().setName('pileouface').setDescription('Pile ou face : mise doublée si tu gagnes')
-    .addIntegerOption(o => o.setName('mise').setDescription('Points misés').setRequired(true).setMinValue(1))
-    .addStringOption(o => o.setName('choix').setDescription('Pile ou face').setRequired(true).addChoices({ name: 'Pile', value: 'pile' }, { name: 'Face', value: 'face' })),
-  new SlashCommandBuilder().setName('roulette').setDescription('Roulette européenne')
-    .addIntegerOption(o => o.setName('mise').setDescription('Points misés').setRequired(true).setMinValue(1))
-    .addStringOption(o => o.setName('pari').setDescription('Sur quoi parier').setRequired(true).addChoices(
-      { name: 'Rouge (×2)', value: 'rouge' }, { name: 'Noir (×2)', value: 'noir' }, { name: 'Pair (×2)', value: 'pair' },
-      { name: 'Impair (×2)', value: 'impair' }, { name: '1-18 (×2)', value: 'manque' }, { name: '19-36 (×2)', value: 'passe' },
-      { name: 'Douzaine (×3)', value: 'douzaine' }, { name: 'Numéro (×36)', value: 'numero' }))
-    .addIntegerOption(o => o.setName('valeur').setDescription('Numéro (0-36) ou douzaine (1-3)').setMinValue(0).setMaxValue(36)),
+  new SlashCommandBuilder().setName('tycoon').setDescription('Ta structure dans le K13 Tycoon (le jeu du site)'),
   new SlashCommandBuilder().setName('post-x').setDescription('Annonce un post X de K13 dans le salon réseaux avec @Notifs Réseaux (staff)')
     .addStringOption(o => o.setName('lien').setDescription('Lien du post X (https://x.com/K13esport/status/…)').setRequired(true))
     .addStringOption(o => o.setName('message').setDescription('Texte optionnel ajouté au-dessus du lien').setMaxLength(1500)),
-  new SlashCommandBuilder().setName('blackjack').setDescription('Blackjack contre le croupier')
-    .addIntegerOption(o => o.setName('mise').setDescription('Points misés').setRequired(true).setMinValue(1)),
 ].map(c => c.toJSON());
 
 async function register(client) {
@@ -102,7 +91,7 @@ async function postX(i) {
 
 // ── Commandes ──────────────────────────────────────────────────────────────────
 async function handleCommand(i) {
-  const loyalty = require('./loyalty'), games = require('./games');
+  const loyalty = require('./loyalty');
   const name = i.commandName;
   if (name === 'post-x') return postX(i);
   const u = userOf(i.user.id);
@@ -178,16 +167,21 @@ async function handleCommand(i) {
       .setDescription(list.map(b => `${b.unlocked ? b.icon : '🔒'} **${b.name}** — ${b.desc}`).join('\n'))] });
   }
 
-  const dg = require('./discord-games');
-  if (name === 'pileouface') return dg.playCoin(i, u, i.options.getInteger('mise'), i.options.getString('choix'));
-  if (name === 'roulette') {
-    const type = i.options.getString('pari');
-    const value = i.options.getInteger('valeur');
-    if ((type === 'numero' || type === 'douzaine') && value === null)
-      return i.reply({ content: type === 'numero' ? 'Indique le numéro (0-36) dans « valeur ».' : 'Indique la douzaine (1, 2 ou 3) dans « valeur ».', flags: MessageFlags.Ephemeral });
-    return dg.playRoulette(i, u, i.options.getInteger('mise'), type, value ?? 0);
+  if (name === 'tycoon') {
+    const E = require('../../frontend/public/js/tycoon-engine');
+    const v = await require('./tycoon').state(u.id);
+    const st = v.state, ips = E.incomePerSec(st, v.mods, Date.now());
+    const site = require('./notify').siteUrl();
+    const embed = new EmbedBuilder().setColor(0x21D4C6).setTitle(`🏭 La structure de ${u.discord_username || u.username}`)
+      .setDescription([
+        `🪙 **${E.fmt(st.coins)}** pièces · ${E.fmt(ips)}/s`,
+        `🏢 ${st.rooms.length} salle(s) · 🏅 ${st.trophies.toLocaleString('fr-FR')} trophée(s) · 💎 ${st.gems}`,
+        `📈 ${E.fmt(st.earnedTotal)} pièces gagnées au total`,
+        v.chestReady ? '🎁 Ton coffre du jour t\'attend !' : null,
+      ].filter(Boolean).join('\n'));
+    const row = site ? [new ActionRowBuilder().addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(`${site}/#tycoon`).setLabel('Jouer').setEmoji('🏭'))] : [];
+    return i.reply({ embeds: [embed], components: row, flags: MessageFlags.Ephemeral });
   }
-  if (name === 'blackjack') return dg.playBlackjack(i, u, i.options.getInteger('mise'));
 }
 
 // Ouverture du cadeau : petite animation puis révélation des 3 cadeaux
@@ -233,7 +227,8 @@ async function handle(i) {
   if (ideas && await ideas.discord.handle(i)) return true;
   try {
     if (i.isButton() && i.customId.startsWith('gift:')) return await handleGift(i);
-    if (i.isButton()) return await require('./discord-games').handleButton(i, userOf, notLinked);
+    // Anciens boutons du casino (retiré) : message clair au lieu d'une erreur
+    if (i.isButton() && /^(g|bj):/.test(i.customId)) { await i.reply({ content: '🎲 Le casino a été retiré : découvre le K13 Tycoon avec /tycoon !', flags: MessageFlags.Ephemeral }); return true; }
     if (i.isChatInputCommand()) { await handleCommand(i); return true; }
   } catch (e) {
     console.error('[Commande Discord]', i.commandName || i.customId, e);

@@ -50,7 +50,7 @@ router.get('/status', cors('GET'), async (req, res) => {
 
 router.post('/webhook', async (req, res) => {
   const service = jerseys.get();
-  if (!service) return res.status(503).json({ error: 'Webhook désactivé' });
+  if (!jerseys.config().webhookSecret) return res.status(503).json({ error: 'Webhook désactivé' });
   let event;
   try {
     event = verifyStripeEvent(req.body, req.get('Stripe-Signature'), jerseys.config().webhookSecret);
@@ -58,6 +58,14 @@ router.post('/webhook', async (req, res) => {
     console.warn('[Webhook Stripe] refusé :', e.message);
     return res.status(400).json({ error: 'Signature invalide' });
   }
+  // Gemmes du K13 Tycoon (paiement marqué k13_kind=gems)
+  const obj = event.data?.object || {};
+  if (/^checkout\.session\.(completed|async_payment_succeeded)$/.test(event.type) && obj.metadata?.k13_kind === 'gems') {
+    try { return res.json({ received: true, status: require('../services/tycoon').creditPurchase(obj).status }); }
+    catch (e) { console.error('[Webhook Stripe] gemmes :', e.message); return res.status(500).json({ error: 'Réessai attendu' }); }
+  }
+  if (event.type === 'charge.refunded') { try { require('../services/tycoon').refundPurchase(obj); } catch (e) { console.warn('[Webhook Stripe] remboursement gemmes :', e.message); } }
+  if (!service) return res.json({ received: true, status: 'ignored' });
   try {
     const result = await service.handleEvent(event);
     res.json({ received: true, status: result.status });

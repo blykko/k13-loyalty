@@ -43,7 +43,7 @@
     <div class="nav-links" role="tablist">
       <button class="nav-link active" data-page="dashboard"><span class="nl-ico">🏠</span><span>Accueil</span></button>
       <button class="nav-link" data-page="challenges"><span class="nl-ico">🎯</span><span>Défis</span><span class="nav-badge hidden" id="nav-badge"></span></button>
-      <button class="nav-link" data-page="games"><span class="nl-ico">🎲</span><span>Jeux</span></button>
+      <button class="nav-link" data-page="tycoon"><span class="nl-ico">🏭</span><span>Tycoon</span></button>
       <button class="nav-link" data-page="shop"><span class="nl-ico">🛒</span><span>Boutique</span></button>
       <a class="nav-link" href="/leaderboard"><span class="nl-ico">🏆</span><span>Classement</span></a>
     </div>
@@ -84,6 +84,13 @@
         <span class="jersey-cta" id="jersey-cta">Commander le mien →</span>
       </div>
     </a>
+
+    <!-- K13 Tycoon : raccourci vers le jeu -->
+    <button class="ty-teaser" id="ty-teaser" data-page="tycoon">
+      <span class="ty-teaser-ico">🏭</span>
+      <span class="ty-teaser-main"><b>K13 Tycoon</b><span id="ty-teaser-txt">Monte ta structure esport et débloque de vrais codes promo</span></span>
+      <span class="ty-teaser-cta" id="ty-teaser-cta">Jouer →</span>
+    </button>
 
     <!-- Bonus quotidien + premiers pas -->
     <div class="loyal-row">
@@ -154,65 +161,6 @@
     <div id="challenges-sections"></div>
   </main>
 
-  <!-- JEUX -->
-  <main class="page" id="page-games">
-    <div class="page-head">
-      <h1 class="page-title">Jeux</h1>
-      <div class="pts-chip lg" id="games-pts">0 pts</div>
-    </div>
-    <div class="games-info" id="games-info"></div>
-    <div class="games-grid">
-      <!-- Pile ou face -->
-      <section class="game-card">
-        <div class="game-head"><span class="game-ico">🪙</span><div><h2>Pile ou face</h2><p>Mise doublée si tu gagnes · 1 chance sur 2</p></div></div>
-        <div class="coin" id="coin"><div class="coin-face">P</div></div>
-        <div class="bet-row" data-game="coin"></div>
-        <div class="choice-row">
-          <button class="btn-choice" data-action="coin" data-choice="pile">Pile</button>
-          <button class="btn-choice" data-action="coin" data-choice="face">Face</button>
-        </div>
-        <div class="game-result" id="coin-result"></div>
-      </section>
-      <!-- Roulette -->
-      <section class="game-card">
-        <div class="game-head"><span class="game-ico">🎡</span><div><h2>Roulette</h2><p>Européenne, un seul zéro</p></div></div>
-        <div class="roulette-wrap"><svg id="wheel" class="rwheel" viewBox="-150 -150 300 300" role="img" aria-label="Roulette européenne"></svg><div class="rw-center" id="rw-center" aria-live="polite"></div></div>
-        <div class="rw-last" id="rw-last" title="Derniers numéros sortis"></div>
-        <div class="bet-row" data-game="roulette"></div>
-        <div class="choice-row wrap">
-          <button class="btn-choice red" data-action="roulette" data-type="rouge">Rouge ×2</button>
-          <button class="btn-choice black" data-action="roulette" data-type="noir">Noir ×2</button>
-          <button class="btn-choice" data-action="roulette" data-type="pair">Pair ×2</button>
-          <button class="btn-choice" data-action="roulette" data-type="impair">Impair ×2</button>
-          <button class="btn-choice" data-action="roulette" data-type="manque">1-18 ×2</button>
-          <button class="btn-choice" data-action="roulette" data-type="passe">19-36 ×2</button>
-          <button class="btn-choice" data-action="roulette" data-type="douzaine" data-value="1">1-12 ×3</button>
-          <button class="btn-choice" data-action="roulette" data-type="douzaine" data-value="2">13-24 ×3</button>
-          <button class="btn-choice" data-action="roulette" data-type="douzaine" data-value="3">25-36 ×3</button>
-        </div>
-        <div class="number-row"><input class="input" type="number" id="roulette-number" min="0" max="36" placeholder="N° 0-36"/><button class="btn-choice gold" data-action="roulette" data-type="numero">Numéro ×36</button></div>
-        <div class="game-result" id="roulette-result"></div>
-      </section>
-      <!-- Blackjack -->
-      <section class="game-card wide">
-        <div class="game-head"><span class="game-ico">🃏</span><div><h2>Blackjack</h2><p>Règles casino · Blackjack payé 3:2 · Doubler et séparer</p></div></div>
-        <div class="bj-table">
-          <div class="bj-hand"><div class="bj-label">Croupier <span id="bj-dealer-val"></span></div><div class="bj-cards" id="bj-dealer"></div></div>
-          <div class="bj-hands" id="bj-hands"><div class="bj-hand"><div class="bj-label">Toi</div><div class="bj-cards"></div></div></div>
-        </div>
-        <div class="bet-row" data-game="bj" id="bj-bet"></div>
-        <div class="choice-row" id="bj-start-row"><button class="btn-primary" data-action="bj-start">Distribuer</button></div>
-        <div class="choice-row hidden" id="bj-actions">
-          <button class="btn-choice" data-action="bj" data-move="hit">Tirer</button>
-          <button class="btn-choice" data-action="bj" data-move="stand">Rester</button>
-          <button class="btn-choice gold" data-action="bj" data-move="double" id="bj-double">Doubler</button>
-          <button class="btn-choice gold" data-action="bj" data-move="split" id="bj-split" title="Sépare deux cartes de même valeur en deux mains (mise ajoutée)">Séparer</button>
-        </div>
-        <div class="game-result" id="bj-result"></div>
-      </section>
-    </div>
-    <p class="games-legal">Jeu à points virtuels uniquement : les points ne s'achètent pas et n'ont aucune valeur en argent. Les gains des jeux ne comptent ni pour ton rang ni pour le classement. Tu peux désactiver les jeux depuis ton profil.</p>
-  </main>
 
   <!-- PROFIL -->
   <main class="page" id="page-profile">
@@ -237,7 +185,6 @@
     <div class="section-title">⚙️ Paramètres</div>
     <div class="card settings">
       <label class="switch"><input type="checkbox" id="notify-dm"/><span>🔔 Recevoir les nouveaux défis et les résultats de validation en MP Discord</span></label>
-      <label class="switch"><input type="checkbox" id="games-off"/><span>🚫 Désactiver les jeux pour mon compte</span></label>
       <div class="settings-actions">
         <a class="btn-ghost sm" href="/api/user/export" download>📦 Télécharger mes données</a>
         <button class="btn-ghost sm danger-txt" data-action="delete-account">🗑️ Supprimer mon compte</button>
@@ -246,6 +193,44 @@
   </main>
 
   <!-- SHOP -->
+  <!-- K13 TYCOON -->
+  <main class="page" id="page-tycoon">
+    <div class="ty-head">
+      <div class="ty-cash-wrap">
+        <div class="ty-label">K13 Tycoon · ta structure</div>
+        <div class="ty-cash"><span id="ty-coins">0</span> <span class="ty-coin">🪙</span></div>
+        <div class="ty-ips" id="ty-ips">0 /s</div>
+      </div>
+      <div class="ty-head-right">
+        <div class="ty-chips" id="ty-chips"></div>
+        <button class="ty-chest hidden" id="ty-chest">🎁 Coffre du jour</button>
+      </div>
+    </div>
+    <div class="ty-offline hidden" id="ty-offline"></div>
+    <div class="ty-tabs" role="tablist">
+      <button class="ty-tab active" data-ty="biz">🏭 Structure</button>
+      <button class="ty-tab" data-ty="missions">🎯 Missions <span class="ty-dot hidden" id="ty-dot-missions"></span></button>
+      <button class="ty-tab" data-ty="rewards">🎁 Récompenses</button>
+      <button class="ty-tab" data-ty="gems">💎 Gemmes</button>
+      <button class="ty-tab" data-ty="season">🏅 Saison</button>
+      <button class="ty-tab" data-ty="top">🏆 Classement</button>
+    </div>
+    <div class="ty-panel" id="ty-panel-biz">
+      <div class="ty-buybar">
+        <div class="ty-seg" id="ty-qty"><button data-q="1" class="on">×1</button><button data-q="10">×10</button><button data-q="next">Palier</button><button data-q="max">Max</button></div>
+        <button class="btn-sm" id="ty-runall">▶ Tout lancer</button>
+      </div>
+      <div class="ty-surface" id="ty-surface"></div>
+      <div class="ty-flow" id="ty-flow"></div>
+      <div class="ty-list" id="ty-rooms"></div>
+    </div>
+    <div class="ty-panel hidden" id="ty-panel-missions"><div class="ty-list" id="ty-missions"></div></div>
+    <div class="ty-panel hidden" id="ty-panel-rewards"><div id="ty-rewards"></div></div>
+    <div class="ty-panel hidden" id="ty-panel-gems"><div id="ty-gems"></div></div>
+    <div class="ty-panel hidden" id="ty-panel-season"><div id="ty-season"></div></div>
+    <div class="ty-panel hidden" id="ty-panel-top"><div id="ty-top"></div></div>
+  </main>
+
   <main class="page" id="page-shop">
     <div class="page-head">
       <h1 class="page-title">Boutique</h1>
@@ -291,5 +276,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="/js/app.js"></script>
+<script src="/js/tycoon-engine.js"></script>
+<script src="/js/tycoon.js"></script>
 </body>
 </html>

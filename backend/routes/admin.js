@@ -659,4 +659,11 @@ router.post('/server/restart', (req, res) => {
 // Communauté (ex-accueil_bot) : rétention, grinders, candidatures, pronos, textes, réglages
 router.use('/community', require('./admin-community'));
 
+// ── K13 Tycoon ─────────────────────────────────────────────────────────────────
+router.get('/tycoon', (req, res) => { const t = require('../services/tycoon'); res.json({ ok: true, settings: t.settings(), stats: t.stats(), stripe: !!process.env.STRIPE_SECRET_KEY }); });
+router.post('/tycoon', (req, res) => {
+  try { res.json({ ok: true, settings: require('../services/tycoon').saveSettings(req.body || {}) }); }
+  catch (e) { res.status(400).json({ ok: false, message: e.message }); }
+});
+
 module.exports = router;

@@ -174,8 +174,12 @@ const BADGES = [
   { id: 'referral_1',      icon: '🤝', name: 'Recruteur',     desc: 'Parrainer 1 membre actif' },
   { id: 'referral_5',      icon: '📣', name: 'Ambassadeur',   desc: 'Parrainer 5 membres actifs' },
   { id: 'connected',       icon: '🔗', name: 'Connecté',      desc: 'Lier Discord et Twitch' },
-  { id: 'jackpot',         icon: '🎰', name: 'Jackpot',       desc: 'Gagner sur un numéro à la roulette' },
-  { id: 'blackjack',       icon: '🃏', name: 'Blackjack !',   desc: 'Faire un blackjack naturel' },
+  { id: 'tycoon_rooms',    icon: '🏭', name: 'Patron',        desc: 'Ouvrir 5 salles dans le K13 Tycoon' },
+  { id: 'tycoon_season',   icon: '🏅', name: 'Nouvelle ère',  desc: 'Lancer une nouvelle saison dans le K13 Tycoon' },
+  { id: 'tycoon_aa',       icon: '🚀', name: 'Magnat',        desc: 'Gagner 1aa pièces dans le K13 Tycoon' },
+  // Anciens badges du casino (retiré) : affichés seulement à ceux qui les ont
+  { id: 'jackpot',         icon: '🎰', name: 'Jackpot',       desc: 'Gagner sur un numéro à la roulette', legacy: true },
+  { id: 'blackjack',       icon: '🃏', name: 'Blackjack !',   desc: 'Faire un blackjack naturel', legacy: true },
 ];
 
 function badgeChecks(userId) {
@@ -206,7 +210,7 @@ function afterEvent(userId, event) {
 
 function badgesOf(userId) {
   const have = new Map(dbAll('SELECT badge, unlocked_at FROM user_badges WHERE user_id=?', [userId]).map(r => [r.badge, r.unlocked_at]));
-  return BADGES.map(b => ({ ...b, unlocked: have.has(b.id), unlocked_at: have.has(b.id) ? T.fromSql(have.get(b.id)).toISOString() : null }));
+  return BADGES.filter(b => !b.legacy || have.has(b.id)).map(b => ({ ...b, unlocked: have.has(b.id), unlocked_at: have.has(b.id) ? T.fromSql(have.get(b.id)).toISOString() : null }));
 }
 
 // ── Classements ────────────────────────────────────────────────────────────────

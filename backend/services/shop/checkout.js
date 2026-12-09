@@ -80,6 +80,7 @@ function buildCheckoutParams(body, data, site = siteUrl()) {
   const params = {
     mode: 'payment',
     locale: 'fr',
+    allow_promotion_codes: true, // codes K13 Loyalty et K13 Tycoon
     line_items: lines.map(l => l.line),
     customer_email: email || undefined,
     client_reference_id: orderRef || undefined,

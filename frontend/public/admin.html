@@ -112,6 +112,7 @@
       <button class="nav-link" data-page="jerseys">Maillots <span class="nav-badge hidden" id="jerseys-badge"></span></button>
       <button class="nav-link" data-page="studio">Studio <span class="nav-badge hidden" id="studio-badge"></span></button>
       <button class="nav-link" data-page="planning">Planning</button>
+      <button class="nav-link" data-page="tycoon">Tycoon</button>
       <button class="nav-link" data-page="community">Communauté <span class="nav-badge hidden" id="community-badge"></span></button>
       <button class="nav-link" data-page="sponsors">Sponsors</button>
       <button class="nav-link" data-page="codes">Codes</button>
@@ -472,6 +473,24 @@
     </table></div>
   </section>
 
+  <!-- K13 TYCOON -->
+  <section class="apage" id="page-tycoon">
+    <div class="toolbar" style="justify-content:space-between"><div class="h1">K13 Tycoon</div>
+      <button class="btn-primary sm" id="ty-save" type="button">Enregistrer</button></div>
+    <p class="lead">Le jeu du site : joueurs, ventes de gemmes, récompenses réelles (paliers de pièces gagnées au total, une fois par compte).</p>
+    <div class="kpis" id="tya-kpis"></div>
+    <div class="grid2">
+      <div class="card"><div class="card-title">Général</div><div id="tya-general"></div></div>
+      <div class="card"><div class="card-title">Récompenses réelles <span class="actions"><button class="btn-sm" id="tya-add-reward" type="button">+ Palier</button></span></div>
+        <p class="muted" style="font-size:12px;margin:0 0 8px">Palier en notation du jeu (1B, 500T, 1aa, 1ae…). Code promo : 5, 10 ou 20 % (coupons Stripe).</p>
+        <div id="tya-rewards"></div></div>
+    </div>
+    <div class="grid2" style="margin-top:14px">
+      <div class="card"><div class="card-title">Gemmes en vente (Stripe)</div><div id="tya-packs"></div></div>
+      <div class="card"><div class="card-title">Sponsor dans le jeu</div><div id="tya-sponsor"></div></div>
+    </div>
+  </section>
+
   <!-- SERVEUR -->
   <section class="apage" id="page-server">
     <div class="toolbar" style="justify-content:space-between">
@@ -557,5 +576,6 @@
 <script src="/js/admin-sponsors.js"></script>
 <script src="/js/admin-community.js"></script>
 <script src="/js/admin-server.js"></script>
+<script src="/js/admin-tycoon.js"></script>
 </body>
 </html>

@@ -185,6 +185,18 @@ function initDb() {
         PRIMARY KEY (user_id, badge)
       );
       CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+      -- K13 Tycoon : partie de chaque membre (état JSON calculé côté serveur) + colonnes pour le classement
+      CREATE TABLE IF NOT EXISTS tycoon (
+        user_id INTEGER PRIMARY KEY, data TEXT NOT NULL,
+        trophies INTEGER NOT NULL DEFAULT 0, earned_total REAL NOT NULL DEFAULT 0, prestiges INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      -- Gemmes achetées (Stripe) : une ligne par paiement, jamais créditée deux fois
+      CREATE TABLE IF NOT EXISTS tycoon_purchases (
+        session_id TEXT PRIMARY KEY, payment_intent TEXT, user_id INTEGER NOT NULL, gems INTEGER NOT NULL,
+        amount_cents INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'paid',
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
       CREATE TABLE IF NOT EXISTS blackjack_games (
         user_id INTEGER PRIMARY KEY, bet INTEGER NOT NULL, state TEXT NOT NULL,
         created_at TEXT NOT NULL DEFAULT (datetime('now'))

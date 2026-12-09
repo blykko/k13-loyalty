@@ -14,7 +14,6 @@ const { requireUser } = require('../middleware/auth');
 const router = express.Router();
 
 const loyalty = require('../services/loyalty');
-const games   = require('../services/games');
 
 // ── Classement public (page /leaderboard) : ?period=points|month|all ──────────
 const lbCache = {};
@@ -162,16 +161,16 @@ router.post('/delete', (req, res) => {
 });
 
 // ── Jeux ───────────────────────────────────────────────────────────────────────
-router.get('/games', (req, res) => {
-  const id = req.session.userId;
-  res.json({ ok: true, limits: games.limits(id), blackjack: games.blackjackState(id),
-    balance: dbGet('SELECT points FROM users WHERE id=?', [id]).points });
-});
-const withBadges = (id, r) => { if (r.ok) r.limits = games.limits(id); return r; };
-router.post('/games/coinflip', (req, res) => res.json(withBadges(req.session.userId, games.coinflip(req.session.userId, req.body?.bet, req.body?.choice))));
-router.post('/games/roulette', (req, res) => res.json(withBadges(req.session.userId, games.roulette(req.session.userId, req.body?.bet, req.body?.type, req.body?.value))));
-router.post('/games/blackjack/start', (req, res) => res.json(withBadges(req.session.userId, games.blackjackStart(req.session.userId, req.body?.bet))));
-router.post('/games/blackjack/:action(hit|stand|double|split)', (req, res) => res.json(withBadges(req.session.userId, games.blackjackAction(req.session.userId, req.params.action))));
+// ── K13 Tycoon ─────────────────────────────────────────────────────────────────
+const tycoon = require('../services/tycoon');
+const tycoonErr = (res, e) => (e instanceof require('../../frontend/public/js/tycoon-engine').GameError
+  ? res.json({ ok: false, message: e.message }) : (console.warn('[Tycoon]', e.message), res.status(500).json({ ok: false, message: 'Erreur du jeu, réessaie.' })));
+router.get('/tycoon', async (req, res) => { try { res.json(await tycoon.state(req.session.userId)); } catch (e) { tycoonErr(res, e); } });
+router.post('/tycoon', async (req, res) => { try { res.json(await tycoon.action(req.session.userId, req.body || {})); } catch (e) { tycoonErr(res, e); } });
+router.get('/tycoon/leaderboard', (req, res) => res.json(tycoon.leaderboard(req.session.userId)));
+
+// Le casino (pile ou face, roulette, blackjack) est retiré : remplacé par le K13 Tycoon
+router.all(/^\/games(\/.*)?$/, (req, res) => res.status(410).json({ ok: false, message: 'Les jeux de casino ont été retirés : découvre le K13 Tycoon !' }));
 
 // ── Préférences ────────────────────────────────────────────────────────────────
 router.post('/settings', (req, res) => {

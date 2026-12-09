@@ -40,6 +40,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   syncDarkBtn();
   const params = new URLSearchParams(location.search);
   if (params.get('error')) toast(ERRORS[params.get('error')] || params.get('error').replace(/_/g, ' '), 'error');
+  if (params.get('gems') === 'ok') toast('💎 Merci ! Tes gemmes arrivent dans ton K13 Tycoon dans quelques secondes.', 'success');
   if (params.get('linked')) toast(`✅ Compte ${{ twitch: 'Twitch' }[params.get('linked')] || params.get('linked')} lié avec succès !`, 'success');
   if (location.search) history.replaceState({}, '', location.pathname + location.hash);
 
@@ -51,6 +52,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     await loadAll();
     loadLive();
     loadJersey();
+    loadTycoonTeaser();
     setInterval(loadLive, 120000);
   } else {
     show('auth-page');
@@ -89,6 +91,17 @@ async function loadJersey() {
   }
   card.classList.toggle('jersey-grinder', !!j.grinder);
   card.classList.remove('hidden');
+}
+
+// Raccourci du tableau de bord vers le Tycoon (pièces, coffre du jour)
+async function loadTycoonTeaser() {
+  const r = await api('GET', '/api/user/tycoon');
+  if (!r.ok || !window.TycoonEngine) return;
+  const E = window.TycoonEngine, s = r.state;
+  const parts = [`${E.fmt(s.coins)} 🪙`, `${E.fmt(E.incomePerSec(s, r.mods, r.now))}/s`];
+  if (r.offline) parts.unshift(`+${E.fmt(r.offline.gained)} 🪙 pendant ton absence`);
+  el('ty-teaser-txt').textContent = parts.join(' · ');
+  if (r.chestReady) el('ty-teaser-cta').textContent = '🎁 Coffre du jour →';
 }
 
 async function loadLive() {
@@ -147,7 +160,6 @@ function renderAll() {
   renderDaily();
   renderGift();
   renderOnboarding();
-  el('games-pts').textContent = fmtNum(u.points) + ' pts';
 }
 
 function setAvatar(id, url, letter) {
@@ -330,11 +342,6 @@ document.addEventListener('click', e => {
     case 'copy':        return copyCode(a.dataset.code, a);
     case 'gift':        return openGift(+a.dataset.choice);
     case 'copy-ref':    return copyCode(el('ref-link').value, a);
-    case 'bet-chip':    return setBet(a.dataset.game, a.dataset.value);
-    case 'coin':        return withBusy(a, () => playCoin(a.dataset.choice));
-    case 'roulette':    return withBusy(a, () => playRoulette(a.dataset.type, a.dataset.type === 'numero' ? el('roulette-number').value : a.dataset.value));
-    case 'bj-start':    return withBusy(a, () => bjStart());
-    case 'bj':          return withBusy(a, () => bjMove(a.dataset.move));
     case 'delete-account': return deleteAccount();
     case 'link-twitch': location.href = '/auth/twitch'; return;
     case 'epic-open':   show('epic-form'); el('epic-username').focus(); return;
@@ -674,13 +681,7 @@ async function loadProfile() {
     <td class="${h.delta > 0 ? 'pos' : 'neg'}" style="text-align:right;font-weight:700">${h.delta > 0 ? '+' : ''}${fmtNum(h.delta)}</td>
     <td class="muted" style="text-align:right">${new Date(h.created_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</td></tr>`).join('')
     || '<tr><td class="empty-td">Aucun mouvement pour l\'instant.</td></tr>';
-  el('games-off').checked = STATE.gamesDisabled;
 }
-el('games-off').addEventListener('change', async e => {
-  const r = await api('POST', '/api/user/settings', { games_disabled: e.target.checked });
-  toast(r.ok ? (e.target.checked ? '🚫 Jeux désactivés pour ton compte.' : '🎲 Jeux réactivés.') : r.message, r.ok ? 'success' : 'error');
-  if (r.ok) STATE.gamesDisabled = e.target.checked; else e.target.checked = !e.target.checked;
-});
 function deleteAccount() {
   confirmModal('🗑️', 'Supprimer ton compte ?', 'Tous tes points, défis, codes promo et ton historique seront définitivement effacés. Cette action est irréversible.', 'Continuer', async () => {
     const typed = prompt('Tape SUPPRIMER pour confirmer la suppression définitive :');
@@ -690,197 +691,13 @@ function deleteAccount() {
   });
 }
 
-// ── Jeux ───────────────────────────────────────────────────────────────────────
-let GAMES = { limits: null };
-const CHIPS = [100, 500, 1000, 5000];
-function renderBetRows() {
-  document.querySelectorAll('.bet-row').forEach(row => {
-    const g = row.dataset.game;
-    if (row.dataset.ready) return;
-    row.dataset.ready = '1';
-    row.innerHTML = `<label class="bet-lbl">Mise</label><input class="input bet-input" type="number" id="bet-${g}" min="1" step="10" value="${getBetPref(g)}"/>
-      ${CHIPS.map(v => `<button class="chip" data-action="bet-chip" data-game="${g}" data-value="${v}">${v}</button>`).join('')}
-      <button class="chip" data-action="bet-chip" data-game="${g}" data-value="half">½</button>
-      <button class="chip" data-action="bet-chip" data-game="${g}" data-value="double">×2</button>
-      <button class="chip allin" data-action="bet-chip" data-game="${g}" data-value="all">🔥 Tapis</button>`;
-    el(`bet-${g}`).addEventListener('change', e => { try { localStorage.setItem('k13-bet-' + g, e.target.value); } catch {} });
-  });
-}
-function getBetPref(g) { try { return +localStorage.getItem('k13-bet-' + g) || 500; } catch { return 500; } }
-function setBet(g, v) {
-  const cur = betOf(g);
-  v = v === 'all' ? (STATE.user?.points || 0) : v === 'half' ? Math.max(1, Math.floor(cur / 2)) : v === 'double' ? cur * 2 : v;
-  el(`bet-${g}`).value = v; try { localStorage.setItem('k13-bet-' + g, v); } catch {} }
-const betOf = g => parseInt(el(`bet-${g}`).value, 10) || 0;
-
-async function loadGames() {
-  renderBetRows();
-  buildWheel();
-  const r = await api('GET', '/api/user/games');
-  if (!r.ok) return;
-  GAMES.limits = r.limits;
-  updateBalance(r.balance);
-  renderGamesInfo();
-  if (r.blackjack) renderBJ(r.blackjack); else renderBJ(null);
-}
-function renderGamesInfo() {
-  const l = GAMES.limits; if (!l) return;
-  el('games-info').innerHTML = STATE.gamesDisabled
-    ? '🚫 Les jeux sont désactivés sur ton compte. <a href="#" data-page="profile">Les réactiver</a>'
-    : (l.maxBet ? `Mise de ${l.minBet} à ${fmtNum(l.maxBet)} pts` : 'Mise libre : joue autant que tu veux, avec ce que tu veux 🎲') + (l.left === null ? '' : ` · <strong>${l.left}</strong> partie${l.left > 1 ? 's' : ''} restante${l.left > 1 ? 's' : ''} aujourd'hui`);
-}
+// ── Solde et petites animations ────────────────────────────────────────────────
 function updateBalance(points) {
   if (!STATE.user || points === undefined) return;
   STATE.user.points = points;
-  ['nav-pts', 'games-pts', 'shop-pts'].forEach(id => { el(id).textContent = fmtNum(points) + ' pts'; });
+  ['nav-pts', 'shop-pts'].forEach(id => { const e = el(id); if (e) e.textContent = fmtNum(points) + ' pts'; });
   el('hero-pts').textContent = fmtNum(points);
 }
-function afterGame(r, resultId) {
-  if (r.limits) { GAMES.limits = r.limits; renderGamesInfo(); }
-  if (r.balance !== undefined) updateBalance(r.balance);
-  const box = el(resultId);
-  const playing = r.game === 'blackjack' && !r.done;
-  box.className = 'game-result ' + (r.ok === false ? 'err' : playing || r.outcome === 'push' ? '' : r.win ? 'win' : 'lose');
-  box.textContent = r.message;
-  if (r.win && (r.payout >= r.bet * 3 || r.outcome === 'blackjack')) confetti();
-  if (r.badge) showNewBadges([{ icon: r.badge === 'jackpot' ? '🎰' : '🃏', name: r.badge === 'jackpot' ? 'Jackpot' : 'Blackjack !' }]);
-}
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-
-async function playCoin(choice) {
-  const coin = el('coin');
-  coin.classList.remove('flip'); void coin.offsetWidth; coin.classList.add('flip');
-  const [r] = await Promise.all([api('POST', '/api/user/games/coinflip', { bet: betOf('coin'), choice }), sleep(900)]);
-  if (r.ok) coin.querySelector('.coin-face').textContent = r.result === 'pile' ? 'P' : 'F';
-  coin.classList.remove('flip');
-  afterGame(r, 'coin-result');
-}
-
-const RED = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
-const numColor = n => n === 0 ? 'green' : RED.has(n) ? 'red' : 'black';
-// Roulette européenne dessinée en SVG (ordre réel des cases). La roue tourne dans un sens,
-// la bille dans l'autre, puis la bille descend et s'arrête dans la case tirée par le serveur.
-const WHEEL_ORDER = [0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26];
-const RW = { wheel: 0, ball: 0, spinning: false, last: [] };
-const SEG = 360 / 37;
-const polar = (r, deg) => { const a = deg * Math.PI / 180; return [r * Math.sin(a), -r * Math.cos(a)]; };
-function ringPath(r1, r2, a0, a1) {
-  const [x1, y1] = polar(r2, a0), [x2, y2] = polar(r2, a1), [x3, y3] = polar(r1, a1), [x4, y4] = polar(r1, a0);
-  return `M${x1.toFixed(2)},${y1.toFixed(2)} A${r2},${r2} 0 0 1 ${x2.toFixed(2)},${y2.toFixed(2)} L${x3.toFixed(2)},${y3.toFixed(2)} A${r1},${r1} 0 0 0 ${x4.toFixed(2)},${y4.toFixed(2)}Z`;
-}
-function buildWheel() {
-  const svg = el('wheel');
-  if (!svg || svg.dataset.built) return;
-  const fill = { red: '#C81E1E', black: '#151B26', green: '#0E8A5F' };
-  let segs = '';
-  WHEEL_ORDER.forEach((n, k) => {
-    const a0 = (k - .5) * SEG, a1 = (k + .5) * SEG, c = fill[numColor(n)];
-    segs += `<path d="${ringPath(104, 124, a0, a1)}" fill="${c}" stroke="#D4A84B" stroke-width=".8"/>`
-      + `<path d="${ringPath(84, 104, a0, a1)}" fill="${c}" opacity=".78" stroke="#D4A84B" stroke-width="1.2"/>`
-      + `<text transform="rotate(${(k * SEG).toFixed(2)}) translate(0,-114)" text-anchor="middle" dominant-baseline="central" font-size="10.5" font-weight="700" fill="#fff" font-family="Sora,sans-serif">${n}</text>`;
-  });
-  const spokes = [0, 90, 180, 270].map(d => `<rect x="-3" y="-62" width="6" height="56" rx="3" fill="url(#rw-gold)" transform="rotate(${d})"/>`).join('');
-  svg.innerHTML = `<defs>
-      <radialGradient id="rw-wood" r=".5"><stop offset=".86" stop-color="#3A2314"/><stop offset=".93" stop-color="#7A4A26"/><stop offset="1" stop-color="#2A170C"/></radialGradient>
-      <radialGradient id="rw-cone" r=".5"><stop offset="0" stop-color="#C79A45"/><stop offset=".6" stop-color="#8A5A24"/><stop offset="1" stop-color="#4A2C14"/></radialGradient>
-      <linearGradient id="rw-gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FDE68A"/><stop offset="1" stop-color="#B7791F"/></linearGradient>
-      <radialGradient id="rw-ballg" cx=".35" cy=".35" r=".7"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#C9CED6"/></radialGradient>
-    </defs>
-    <circle r="148" fill="url(#rw-wood)"/>
-    <circle r="142" fill="none" stroke="#B98A3E" stroke-width="2"/>
-    <circle r="126" fill="#24170E"/>
-    <g id="rw-rot">${segs}
-      <circle r="84" fill="url(#rw-cone)"/>
-      ${spokes}<circle r="12" fill="url(#rw-gold)"/><circle r="5" fill="#7C4A12"/>
-    </g>
-    <circle id="rw-ball" r="6" fill="url(#rw-ballg)" cx="0" cy="-134" style="filter:drop-shadow(0 1px 1px rgba(0,0,0,.6))"/>`;
-  svg.dataset.built = '1';
-  setWheel(RW.wheel, RW.ball, 134);
-}
-function setWheel(w, b, r) {
-  el('rw-rot').setAttribute('transform', `rotate(${w.toFixed(3)})`);
-  const [x, y] = polar(r, b);
-  const ball = el('rw-ball'); ball.setAttribute('cx', x.toFixed(2)); ball.setAttribute('cy', y.toFixed(2));
-}
-const smooth = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
-function spinTo(n) {
-  return new Promise(resolve => {
-    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const D = reduce ? 1200 : 5600, k = WHEEL_ORDER.indexOf(n);
-    const W0 = RW.wheel % 360, Wf = W0 + 720 + Math.random() * 360;
-    // Angle final de la bille = case k de la roue à l'arrêt, après au moins 4 tours en sens inverse
-    const target = Wf + k * SEG, base = RW.ball % 360 - 1440;
-    const Bf = base - (((base - target) % 360) + 360) % 360;
-    const M = Math.round((target - Bf) / 360);
-    const B0 = RW.ball % 360;
-    const t0 = performance.now();
-    const frame = now => {
-      const p = Math.min(1, (now - t0) / D);
-      const W = W0 + (Wf - W0) * (1 - Math.pow(1 - p, 3));
-      const free = B0 + (Bf - B0) * (1 - Math.pow(1 - p, 2.4));
-      const inPocket = W + k * SEG - 360 * M;
-      const s = smooth((p - .7) / .3);
-      const B = free + (inPocket - free) * s;
-      // La bille quitte la piste, rebondit sur les losanges puis tombe dans la case
-      const drop = smooth((p - .55) / .25);
-      const bounce = p > .62 && p < .9 ? Math.abs(Math.sin((p - .62) * 34)) * 7 * (1 - (p - .62) / .28) : 0;
-      setWheel(W, B, 134 - 40 * drop + bounce);
-      if (p < 1) requestAnimationFrame(frame);
-      else { RW.wheel = Wf; RW.ball = Bf; resolve(); }
-    };
-    requestAnimationFrame(frame);
-  });
-}
-function showRouletteNumber(n) {
-  const c = el('rw-center');
-  c.className = 'rw-center show ' + numColor(n); c.textContent = n;
-  RW.last = [n, ...RW.last].slice(0, 8);
-  el('rw-last').innerHTML = RW.last.map(x => `<span class="rw-chip ${numColor(x)}">${x}</span>`).join('');
-}
-async function playRoulette(type, value) {
-  if (RW.spinning) return;
-  buildWheel();
-  const r = await api('POST', '/api/user/games/roulette', { bet: betOf('roulette'), type, value });
-  if (!r.ok) return afterGame(r, 'roulette-result');
-  RW.spinning = true;
-  el('rw-center').className = 'rw-center';
-  el('roulette-result').className = 'game-result'; el('roulette-result').textContent = '🎡 Les jeux sont faits, rien ne va plus…';
-  try { await spinTo(r.number); } finally { RW.spinning = false; }
-  showRouletteNumber(r.number);
-  afterGame(r, 'roulette-result');
-}
-
-function cardHTML(c, i = 0) {
-  if (c === '🂠') return `<div class="pcard back" style="animation-delay:${i * 80}ms"></div>`;
-  const suit = c.slice(-1), rank = c.slice(0, -1), red = suit === '♥' || suit === '♦';
-  return `<div class="pcard ${red ? 'red' : ''}" style="animation-delay:${i * 80}ms"><span>${rank}</span><span class="suit">${suit}</span></div>`;
-}
-function renderBJ(g) {
-  el('bj-dealer').innerHTML = g ? g.dealer.map(cardHTML).join('') : '';
-  el('bj-dealer-val').textContent = g ? `(${g.dealerValue}${g.done ? '' : '+?'})` : '';
-  const hands = g?.hands || [{ cards: [], value: null }], multi = hands.length > 1;
-  const TAG = { win: '✅', blackjack: '✅', push: '🤝', lose: '❌', bust: '💥' };
-  el('bj-hands').classList.toggle('multi', multi);
-  el('bj-hands').innerHTML = hands.map((h, n) => `<div class="bj-hand ${multi && g && !g.done && n === g.active ? 'active' : ''}">
-    <div class="bj-label">${multi ? `Main ${n + 1}` : 'Toi'} ${h.value !== null ? `(${h.value})` : ''}${multi ? ` · ${fmtNum(h.bet)} pts` : ''}${h.doubled ? ' · doublée' : ''} ${h.outcome ? TAG[h.outcome] : ''}</div>
-    <div class="bj-cards">${h.cards.map(cardHTML).join('')}</div></div>`).join('');
-  const playing = g && !g.done;
-  el('bj-actions').classList.toggle('hidden', !playing);
-  el('bj-start-row').classList.toggle('hidden', !!playing);
-  el('bj-bet').classList.toggle('hidden', !!playing);
-  if (playing) { el('bj-double').disabled = !g.canDouble; el('bj-split').disabled = !g.canSplit; }
-}
-async function bjStart() {
-  const r = await api('POST', '/api/user/games/blackjack/start', { bet: betOf('bj') });
-  if (r.ok) renderBJ(r);
-  afterGame(r, 'bj-result');
-}
-async function bjMove(move) {
-  const r = await api('POST', `/api/user/games/blackjack/${move}`);
-  if (r.ok) renderBJ(r);
-  afterGame(r, 'bj-result');
-}
-
 function confetti() {
   const colors = ['#F59E0B', '#2563EB', '#10B981', '#EF4444', '#A855F7'];
   for (let i = 0; i < 70; i++) {
@@ -894,10 +711,11 @@ function confetti() {
 
 // ── Navigation ─────────────────────────────────────────────────────────────────
 function showPage(id, push = true) {
+  if (id === 'games') id = 'tycoon'; // l'ancien casino est remplacé par le K13 Tycoon
   if (!el('page-' + id)) id = 'dashboard';
   document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === 'page-' + id));
   document.querySelectorAll('.nav-link[data-page]').forEach(b => b.classList.toggle('active', b.dataset.page === id));
-  if (id === 'games') loadGames();
+  if (window.Tycoon) (id === 'tycoon' ? Tycoon.open() : Tycoon.close());
   if (id === 'profile') loadProfile();
   if (push && location.hash.slice(1) !== id) history.pushState({}, '', id === 'dashboard' ? location.pathname : '#' + id);
   window.scrollTo({ top: 0 });
