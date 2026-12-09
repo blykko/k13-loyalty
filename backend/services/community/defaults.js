@@ -39,7 +39,7 @@ const SETTINGS = {
   },
   logs: { pingRoles: false }, // pings du staff / des managers dans les salons de logs (coupés par défaut)
   welcome: { enabled: true, mode: 'thread', deleteAfterHours: 48, questReward: 1500, dmFallback: false }, // mode : thread (fil privé) | channel
-  applications: { enabled: true, retryDays: 14, ticketReminderHours: 24 },
+  applications: { enabled: true, retryDays: 7, ticketReminderHours: 24 },
   grind: {
     inactiveDays: 10,         // alerte au staff si un grinder n'a rien fait depuis X jours (hors absence déclarée)
     absenceDays: 14,          // un message dans #absences couvre X jours

@@ -83,6 +83,7 @@ router.post('/applications/:id/:action', route(async (m, req) => {
   if (a === 'accept') return { application: await m.applications.accept(id, { by, guildId: m.guildId }) };
   if (a === 'refuse') return { application: await m.applications.refuse(id, { by, reason: req.body.reason || '' }) };
   if (a === 'close') return { application: await m.applications.close(id) };
+  if (a === 'waive') return { application: await m.applications.waive(id, { by }) };
   throw new Error('Action inconnue.');
 }));
 router.post('/panel', route(async (m, req) => {

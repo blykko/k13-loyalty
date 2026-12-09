@@ -120,7 +120,7 @@ async function cmApps() {
       ${(a.applications || []).map(x => `<tr><td>${x.id}</td><td>${fmtDate(x.created_at)}</td><td>${x.game === 'brawlstars' ? 'Brawl Stars' : 'Fortnite'}</td><td><code>${esc(x.discord_id)}</code><br><small>${esc(x.epic || '')}</small></td>
         <td><small>${esc(x.level || '')}${x.dispo ? `<br>${esc(x.dispo)}` : ''}${x.tracker ? `<br><a href="${esc(x.tracker)}" target="_blank" rel="noopener">tracker</a>` : ''}</small></td><td>${x.tag_ok ? '✅' : x.tag_ok === 0 ? '❌' : '—'}</td>
         <td>${st[x.status] || esc(x.status)}${x.decided_by ? `<br><small>${esc(x.decided_by)}</small>` : ''}</td>
-        <td class="actions">${x.status === 'pending' ? `<button class="btn-sm" data-app="accept" data-id="${x.id}">Accepter</button><button class="btn-sm danger" data-app="refuse" data-id="${x.id}">Refuser</button>` : ''}${x.channel_id ? `<button class="btn-sm ghost" data-app="close" data-id="${x.id}">Fermer le salon</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">Aucune candidature pour l\'instant.</td></tr>'}
+        <td class="actions">${x.status === 'pending' ? `<button class="btn-sm" data-app="accept" data-id="${x.id}">Accepter</button><button class="btn-sm danger" data-app="refuse" data-id="${x.id}">Refuser</button>` : ''}${x.status === 'refused' && !x.waived ? `<button class="btn-sm" data-app="waive" data-id="${x.id}">⏩ Lever le délai</button>` : ''}${x.channel_id ? `<button class="btn-sm ghost" data-app="close" data-id="${x.id}">Fermer le salon</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">Aucune candidature pour l\'instant.</td></tr>'}
       </tbody></table></div>
     <div class="card"><div class="card-title">Pronos des cups</div>
       <p class="muted" style="margin-bottom:8px">Ouverts ${'6'} h avant chaque compétition du planning, clôturés au départ, résolus quand les tops sont saisis dans le Studio. Bonne réponse : ${fmtNum(cm.data.settings.pronos.reward)} pts.</p>
@@ -140,7 +140,7 @@ async function cmApps() {
       const reason = await promptDialog('Refuser la candidature', 'Raison envoyée au candidat en MP :');
       if (reason == null) return;
       body = { reason };
-    } else if (!await confirmDialog(action === 'accept' ? 'Accepter' : 'Fermer le salon', action === 'accept' ? 'Donner le rôle grinder, poster le message d\'accueil et envoyer le MP ?' : 'Supprimer le salon privé de cette candidature ?', 'Confirmer')) return;
+    } else if (!await confirmDialog({ accept: 'Accepter', waive: 'Lever le délai', close: 'Fermer le salon' }[action], { accept: 'Donner le rôle grinder, poster le message d\'accueil et envoyer le MP ?', waive: 'Le joueur pourra repostuler tout de suite (il reçoit un MP).', close: 'Supprimer le salon privé de cette candidature ?' }[action], 'Confirmer')) return;
     const x = await api('POST', `/api/admin/community/applications/${b.dataset.id}/${action}`, body);
     toast(x.ok ? 'C\'est fait.' : x.message, x.ok ? 'success' : 'error');
     cmApps();
@@ -201,7 +201,7 @@ const CM_LABELS = {
   categories: ['Catégories de tickets suivies', { grindFortnite: 'Tickets grind Fortnite (et salons de candidature)', grindBrawl: 'Tickets grind Brawl Stars', question: 'Tickets question', staff: 'Tickets staff', signalement: 'Tickets signalement' }],
   logs: ['Logs', { pingRoles: 'Pinger le staff / les managers dans les logs (MP reçus, candidatures, relances)' }],
   welcome: ['Arrivée guidée', { enabled: 'Fil de bienvenue + mission', mode: 'Mode : thread (fil privé par membre) ou channel (message dans le salon)', deleteAfterHours: 'Supprimer le fil après (heures)', questReward: 'Récompense de la mission (points)', dmFallback: 'MP si le salon est indisponible' }],
-  applications: ['Candidatures', { enabled: 'Candidatures ouvertes', retryDays: 'Délai avant de repostuler après un refus (jours)', ticketReminderHours: 'Relancer le staff après (heures sans réponse)' }],
+  applications: ['Candidatures', { enabled: 'Candidatures ouvertes', retryDays: 'Délai avant de repostuler après un refus (jours, levable au cas par cas)', ticketReminderHours: 'Relancer le staff après (heures sans réponse)' }],
   grind: ['Grinders', { inactiveDays: 'Alerte d\'inactivité après (jours)', absenceDays: 'Une absence déclarée couvre (jours)', weekly: 'Rapport + classement le dimanche soir', scoreVocalHour: 'Score par heure de vocal', scoreMessage: 'Score par message', tierThresholds: 'Score sur 30 jours pour proposer les paliers 1, 2, 3… (séparés par des virgules)' }],
   pronos: ['Pronos', { enabled: 'Pronos automatiques avant les cups', reward: 'Points pour une bonne réponse', choices: 'Réponses proposées (top10, top50, top100, top500, plus)' }],
   reengage: ['Relance des inactifs (MP)', { enabled: 'Activer (désactivé par défaut)', inactiveDays: 'Relancer après (jours sans activité)', cooldownDays: 'Pas plus d\'une relance tous les (jours)', maxPerDay: 'Maximum de MP par jour' }],

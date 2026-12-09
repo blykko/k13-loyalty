@@ -240,10 +240,13 @@ test('candidatures : formulaire, salon privé, acceptation, refus avec délai, r
 
   const r2 = await A.submit({ discordId: 'c2', username: 'c2', gameId: 'brawlstars', lang: 'fr', tagOk: true, fields: {} });
   await A.refuse(r2.app.id, { by: 'Manager', reason: 'Niveau un peu juste' });
-  assert.match(guild.dms.at(-1).content, /Niveau un peu juste.*14 jours/s);
-  assert.match(await A.canApply('c2', 'brawlstars'), /retenter à partir du 23\/12\/2026/);
-  clock.now = new Date('2026-12-24T15:00:00Z');
-  assert.equal(await A.canApply('c2', 'brawlstars'), null);
+  assert.match(guild.dms.at(-1).content, /Niveau un peu juste.*7 jours/s);
+  assert.match(await A.canApply('c2', 'brawlstars'), /retenter à partir du 16\/12\/2026/);
+  const w = await A.waive(r2.app.id, { by: 'Manager' });
+  assert.equal(w.waived, 1);
+  assert.match(guild.dms.at(-1).content, /de nouveau postuler/);
+  assert.equal(await A.canApply('c2', 'brawlstars'), null, 'délai levé : candidature possible tout de suite');
+  await assert.rejects(() => A.waive(r.app.id), /refusée/);
 
   // Relance : ticket grind du bot de tickets sans réponse depuis plus de 24 h
   clock.now = new Date('2026-12-10T10:00:00Z');

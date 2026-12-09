@@ -43,12 +43,15 @@ function createApplications({ store, config, guild, grinders, now = () => new Da
       .setTimestamp(new Date(app.created_at));
     if (app.motivation) e.addFields({ name: 'Motivation', value: clip(app.motivation, 1000) });
     if (app.reason) e.addFields({ name: 'Raison du refus', value: clip(app.reason, 500) });
+    if (app.status === 'refused') e.addFields({ name: 'Nouvelle candidature', value: app.waived ? '✅ possible tout de suite (délai levé)' : `après ${S().applications.retryDays} jours (ou délai levé par un manager)` });
     if (app.channel_id) e.addFields({ name: 'Salon', value: `<#${app.channel_id}>` });
     const components = app.status === 'pending' ? [new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId(`k13c:app:accept:${app.id}`).setLabel('Accepter').setEmoji('✅').setStyle(ButtonStyle.Success),
       new ButtonBuilder().setCustomId(`k13c:app:refuse:${app.id}`).setLabel('Refuser').setEmoji('✖️').setStyle(ButtonStyle.Danger),
       new ButtonBuilder().setCustomId(`k13c:app:close:${app.id}`).setLabel('Fermer le salon').setEmoji('🗑️').setStyle(ButtonStyle.Secondary))]
-      : [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`k13c:app:close:${app.id}`).setLabel('Fermer le salon').setEmoji('🗑️').setStyle(ButtonStyle.Secondary))];
+      : [new ActionRowBuilder().addComponents(
+        ...(app.status === 'refused' && !app.waived ? [new ButtonBuilder().setCustomId(`k13c:app:waive:${app.id}`).setLabel('Lever le délai').setEmoji('⏩').setStyle(ButtonStyle.Primary)] : []),
+        new ButtonBuilder().setCustomId(`k13c:app:close:${app.id}`).setLabel('Fermer le salon').setEmoji('🗑️').setStyle(ButtonStyle.Secondary))];
     return { embeds: [e], components };
   }
 
@@ -124,6 +127,18 @@ function createApplications({ store, config, guild, grinders, now = () => new Da
       const text = config.render('apply.refused.dm', { membre: member?.name || '', jeu: GAMES[app.game], raison: clip(reason, 500) || '—', jours: S().applications.retryDays });
       await guild.dm(app.discord_id, { content: text }).catch(() => {});
       if (app.channel_id) await guild.send(app.channel_id, { content: text }).catch(() => {});
+      await refreshCards(store.application(app.id));
+      return store.application(app.id);
+    },
+
+    // Lève le délai avant une nouvelle candidature après un refus
+    async waive(appId, { by } = {}) {
+      const app = store.application(appId);
+      if (!app) throw new Error('Candidature introuvable.');
+      if (app.status !== 'refused') throw new Error('Seule une candidature refusée a un délai.');
+      store.setApplication(app.id, { waived: 1 });
+      await guild.dm(app.discord_id, { content: app.lang === 'en' ? `⏩ Good news: you can apply again as a ${GAMES[app.game]} grinder right now!` : `⏩ Bonne nouvelle : tu peux de nouveau postuler grinder ${GAMES[app.game]} dès maintenant !` }).catch(() => {});
+      console.log(`[Communauté] Délai levé pour la candidature #${app.id}${by ? ` par ${by}` : ''}`);
       await refreshCards(store.application(app.id));
       return store.application(app.id);
     },

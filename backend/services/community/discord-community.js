@@ -348,7 +348,7 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
         return true;
       }
       await i.deferUpdate();
-      const app = a === 'accept' ? await applications.accept(+b, { by: by(i), guildId }) : await applications.close(+b);
+      const app = a === 'accept' ? await applications.accept(+b, { by: by(i), guildId }) : a === 'waive' ? await applications.waive(+b, { by: by(i) }) : await applications.close(+b);
       if (a !== 'close' || i.channelId !== app.channel_id) await i.message.edit(applications.card(app)).catch(() => {});
       return true;
     }
