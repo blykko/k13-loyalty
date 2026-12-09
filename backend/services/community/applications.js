@@ -6,6 +6,7 @@
  * de bienvenue du candidat restent synchronisées. Les tickets grind sans réponse du staff sont relancés.
  */
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+const { SETTINGS } = require('./defaults');
 const { GAMES } = require('./defaults');
 const { k13Embed, COLORS } = require('./embeds');
 
@@ -30,7 +31,8 @@ function createApplications({ store, config, guild, grinders, onChange = async (
   };
   const tagAsk = id => ({ content: config.text('apply.tag.missing'), allowedMentions: { parse: [] },
     components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`k13c:app:tag:${id}`).setLabel("J'ai mis le tag").setEmoji('🏷️').setStyle(ButtonStyle.Primary))] });
-  const categoryFor = g => (g === 'brawlstars' ? S().categories.grindBrawl : S().categories.grindFortnite);
+  // Catégorie du salon de candidature (si le réglage a été vidé, on reprend celle par défaut)
+  const categoryFor = g => { const k = g === 'brawlstars' ? 'grindBrawl' : 'grindFortnite'; return S().categories[k] || SETTINGS.categories[k] || null; };
 
   function panel() {
     return {

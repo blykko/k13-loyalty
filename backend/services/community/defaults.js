@@ -32,7 +32,7 @@ const SETTINGS = {
   categories: {
     // Catégories des tickets suivis (création, première réponse du staff, fermeture)
     grindFortnite: '1310362018217459844',
-    grindBrawl: '',
+    grindBrawl: '1477683265543475414', // « Tickets Grind BS »
     question: '1242220283021103185',
     staff: '1231283062701035530',
     signalement: '1266361297876947095',

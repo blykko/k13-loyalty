@@ -202,6 +202,15 @@ test('arrivée : fil privé après l\'onboarding, carte de 2 lignes qui mène au
 // ── Candidatures : tous les cas ───────────────────────────────────────────────
 const FIELDS = { epic: 'K13 Test', tracker: 'https://fortnitetracker.com/profile/all/test', level: 'PR 1200', dispo: 'soirs', motivation: 'Je veux grind\navec vous' };
 
+test('candidatures Brawl Stars : salon dans « Tickets Grind BS », même si le réglage a été vidé', async () => {
+  const { applications: A, config } = await setup(new Date('2026-12-09T15:00:00Z'), { b1: member('b1', 'BS1'), b2: member('b2', 'BS2') });
+  const r = await A.submit({ discordId: 'b1', username: 'b1', gameId: 'brawlstars', lang: 'fr', tagOk: true, fields: FIELDS });
+  assert.equal(r.channel.parentId, '1477683265543475414');
+  config.saveSettings({ categories: { grindBrawl: '' } });
+  const r2 = await A.submit({ discordId: 'b2', username: 'b2', gameId: 'brawlstars', lang: 'fr', tagOk: true, fields: FIELDS });
+  assert.equal(r2.channel.parentId, '1477683265543475414');
+});
+
 test('candidatures : envoi, salon privé, fiches synchronisées, acceptation, doublons', async () => {
   const members = { c1: member('c1', 'Candidat'), already: member('already', 'Déjà', [FN]) };
   const t = await setup(new Date('2026-12-09T15:00:00Z'), members);
@@ -348,7 +357,7 @@ test('candidatures : fermeture du salon, annulation, relance des tickets sans r�
   const { applications: A, guild, store, clock, config } = t;
 
   const r = await A.submit({ discordId: 'c3', username: 'c3', gameId: 'brawlstars', lang: 'fr', tagOk: true, fields: FIELDS });
-  assert.equal(r.channel.parentId, null, 'pas de catégorie Brawl Stars configurée : salon sans catégorie');
+  assert.equal(r.channel.parentId, '1477683265543475414', 'catégorie « Tickets Grind BS »');
   const c = await A.close(r.app.id);
   assert.equal(c.status, 'cancelled');
   assert.ok(guild.deleted.includes(r.channel.id));
