@@ -645,6 +645,12 @@ router.get('/server/backups/:name', (req, res) => {
   if (!f) return res.status(404).json({ ok: false, message: 'Sauvegarde introuvable.' });
   res.download(f);
 });
+// Code : commits de main (version en ligne repérée), fichiers du dépôt (lecture seule)
+const github = require('../services/github-view');
+const ghRoute = fn => async (req, res) => { try { res.json({ ok: true, ...(await fn(req)) }); } catch (e) { res.json({ ok: false, message: e.message }); } };
+router.get('/server/git/commits', ghRoute(async () => github.commits(monitor.status().version?.hash || null)));
+router.get('/server/git/tree', ghRoute(async () => ({ files: await github.tree() })));
+router.get('/server/git/file', ghRoute(async req => github.file(String(req.query.path || ''))));
 router.post('/server/restart', (req, res) => {
   res.json({ ok: true, message: 'Redémarrage en cours : le site revient dans une dizaine de secondes.' });
   monitor.restart(req.ip);

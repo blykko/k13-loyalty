@@ -14,6 +14,7 @@ async function loadServer() {
   await srvStatus();
   srv.last = 0; el('srv-log').innerHTML = '';
   await srvLogs();
+  srvGit();
   clearInterval(srv.timer); clearInterval(srv.statusTimer);
   srv.timer = setInterval(() => { if (currentPage === 'server' && el('srv-follow').checked) srvLogs(); }, 3000);
   srv.statusTimer = setInterval(() => { if (currentPage === 'server') srvStatus(); }, 30000);
@@ -75,3 +76,48 @@ el('srv-restart').onclick = async () => {
     if (s.ok && s.uptime < 120) { clearInterval(wait); toast('Bot redémarré ✅', 'success'); loadServer(); }
   }, 1500);
 };
+
+// ── Code (GitHub) : commits et fichiers, en lecture seule ──────────────────────
+const git = { view: 'commits', files: null };
+async function srvGit(view = git.view) {
+  git.view = view;
+  document.querySelectorAll('[data-git]').forEach(b => b.classList.toggle('ghost', b.dataset.git !== view));
+  const box = el('srv-git');
+  if (view === 'commits') {
+    box.innerHTML = '<p class="muted">Chargement…</p>';
+    const r = await api('GET', '/api/admin/server/git/commits');
+    if (!r.ok) { box.innerHTML = `<p class="muted">${esc(r.message)}</p>`; return; }
+    const lag = r.behind == null ? 'version en ligne introuvable dans les 30 derniers commits (affichée après le prochain déploiement)'
+      : r.behind === 0 ? '✅ la dernière version de main est en ligne' : `⏳ ${r.behind} commit(s) sur main pas encore en ligne (déploiement en cours ?)`;
+    box.innerHTML = `<p class="muted" style="margin-bottom:6px"><a href="https://github.com/${esc(r.repo)}" target="_blank" rel="noopener">${esc(r.repo)}</a> · ${lag}</p>` +
+      r.commits.map(c => `<div class="git-c${c.deployed ? ' on' : ''}"><a href="${esc(c.url)}" target="_blank" rel="noopener"><code>${esc(c.sha)}</code></a>
+        <span style="flex:1" title="${esc(c.body)}">${esc(c.title)}${c.deployed ? ' <span class="pill pending">en ligne</span>' : ''}</span>
+        <small class="muted" style="white-space:nowrap">${esc(c.author || '')} · ${c.date ? srvTime(c.date) : ''}</small></div>`).join('');
+    return;
+  }
+  if (!git.files) {
+    box.innerHTML = '<p class="muted">Chargement…</p>';
+    const r = await api('GET', '/api/admin/server/git/tree');
+    if (!r.ok) { box.innerHTML = `<p class="muted">${esc(r.message)}</p>`; return; }
+    git.files = r.files;
+  }
+  box.innerHTML = `<input class="fi" id="git-q" type="search" placeholder="Filtrer les fichiers (ex. community, admin.html)…" style="margin-bottom:8px"/><div class="git-files" id="git-list"></div>`;
+  const render = () => {
+    const q = el('git-q').value.toLowerCase();
+    el('git-list').innerHTML = git.files.filter(f => f.path.toLowerCase().includes(q)).slice(0, 400)
+      .map(f => `<div data-path="${esc(f.path)}">📄 ${esc(f.path)} <span class="muted">· ${srvBytes(f.size)}</span></div>`).join('') || '<p class="muted">Aucun fichier.</p>';
+  };
+  el('git-q').oninput = render;
+  el('git-list').onclick = async e => {
+    const d = e.target.closest('[data-path]');
+    if (!d) return;
+    const r = await api('GET', `/api/admin/server/git/file?path=${encodeURIComponent(d.dataset.path)}`);
+    if (!r.ok) return toast(r.message, 'error');
+    const body = r.text == null ? `<p class="muted">${r.tooBig ? 'Fichier trop lourd pour l\'aperçu.' : 'Fichier binaire (image, police…).'}</p>`
+      : `<div class="git-code">${r.text.split('\n').map(l => `<span>${esc(l) || ' '}</span>`).join('')}</div>`;
+    openModal(`<div class="amodal-head"><div class="amodal-title" style="font-family:monospace;font-size:14px">${esc(r.path)}</div>
+      <span class="actions"><a class="btn-sm ghost" href="${esc(r.url)}" target="_blank" rel="noopener">Ouvrir sur GitHub</a><button class="btn-sm" type="button" onclick="closeModal()">Fermer</button></span></div>${body}`, true);
+  };
+  render();
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-git]'); if (b) srvGit(b.dataset.git); });
