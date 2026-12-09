@@ -10,7 +10,7 @@ const { GAMES } = require('./defaults');
 const D = 86400e3;
 const iso = d => new Date(d).toISOString();
 
-function createGrinders({ store, config, guild, now = () => new Date() }) {
+function createGrinders({ store, config, guild, loyalty = { reward: () => false }, now = () => new Date() }) {
   const S = () => config.settings();
 
   function game(g) {
@@ -27,8 +27,23 @@ function createGrinders({ store, config, guild, now = () => new Date() }) {
   const tierOfMember = (m, g) => g.tiers.reduce((t, r, i) => (m.roles.has(r) ? i + 1 : t), 0);
   const tierLabel = (g, n) => (n ? `palier ${n}${g.tiers[n - 1] ? ` (<@&${g.tiers[n - 1]}>)` : ''}` : 'aucun palier');
 
+  // Lundi (heure de Paris) de la semaine d'une date
+  const weekOf = d => {
+    const day = T.parisDate(new Date(d)), noon = new Date(`${day}T12:00:00Z`);
+    return T.parisDate(new Date(+noon - ((noon.getUTCDay() + 6) % 7) * D));
+  };
+  const prevWeek = w => T.parisDate(new Date(+new Date(`${w}T12:00:00Z`) - 7 * D));
+  // Série : semaines validées d'affilée en remontant depuis `from`
+  const streakFrom = (id, g, from) => {
+    const done = new Set(store.weeksOf(id, g).map(w => w.week));
+    let n = 0, w = from;
+    while (done.has(w)) { n++; w = prevWeek(w); }
+    return n;
+  };
+  const bar = (v, max, len = 10) => { const f = Math.max(0, Math.min(len, Math.round((v / (max || 1)) * len))); return `${'▰'.repeat(f)}${'▱'.repeat(len - f)}`; };
+
   return {
-    game, score,
+    game, score, weekOf, bar,
 
     // Validation par le staff (/grinder ou bouton de candidature)
     async accept({ memberId, gameId, lang = 'fr', channelId = null, guildId = '' }) {
@@ -107,6 +122,50 @@ function createGrinders({ store, config, guild, now = () => new Date() }) {
       }
       return out;
     },
+    // Fin de semaine : chaque grinder qui atteint l'objectif valide sa semaine → points + série (bonus toutes les X semaines)
+    async validateWeek(gameId) {
+      const s = S().grind, g = game(gameId);
+      const week = weekOf(now());
+      const members = await guild.membersWithRole(g.role);
+      const act = store.activityBetween(week, T.parisDate(now()), members.map(m => m.id));
+      const out = [];
+      for (const m of members) {
+        const sc = score(act.get(m.id));
+        if (sc < s.weeklyMinScore || store.weekDone(m.id, g.id, week)) continue;
+        const streak = streakFrom(m.id, g.id, prevWeek(week)) + 1;
+        const bonus = s.streakEvery && streak % s.streakEvery === 0 ? s.streakBonus : 0;
+        const pts = s.weeklyReward + bonus;
+        const paid = pts > 0 && loyalty.reward(m.id, pts, `Semaine grind ${g.label}${bonus ? ` + série de ${streak}` : ''}`);
+        store.addWeek(m.id, g.id, week, sc, paid ? pts : 0, iso(now()));
+        out.push({ id: m.id, name: m.name, score: sc, streak, bonus, points: paid ? pts : 0, linked: paid });
+      }
+      return { week, validated: out.sort((a, b) => b.score - a.score), total: members.length };
+    },
+
+    // Ma progression : semaine en cours, série, rang, palier suivant
+    async me(memberId, gameId) {
+      const s = S().grind, g = game(gameId), th = s.tierThresholds;
+      const m = await guild.member(memberId);
+      if (!m || !g.role || !m.roles.has(g.role)) return null;
+      const week = weekOf(now()), today = T.parisDate(now());
+      const members = await guild.membersWithRole(g.role);
+      const act = store.activityBetween(week, today, members.map(x => x.id));
+      const ranking = members.map(x => ({ id: x.id, sc: score(act.get(x.id)) })).sort((a, b) => b.sc - a.sc);
+      const mine = act.get(memberId), weekScore = score(mine);
+      const doneThisWeek = !!store.weekDone(memberId, g.id, week) || weekScore >= s.weeklyMinScore;
+      const streak = streakFrom(memberId, g.id, store.weekDone(memberId, g.id, week) ? week : prevWeek(week));
+      const month = (await this.report(gameId, 30)).find(r => r.id === memberId) || { score: 0 };
+      const tier = tierOfMember(m, g), next = tier < g.tiers.length ? tier + 1 : null;
+      const need = next ? th[next - 1] ?? th[th.length - 1] : null;
+      const weeks = store.weeksOf(memberId, g.id);
+      return {
+        game: g.label, weekScore, min: s.weeklyMinScore, done: doneThisWeek, rank: ranking.findIndex(r => r.id === memberId) + 1, of: ranking.length,
+        streak, nextBonusIn: s.streakEvery ? s.streakEvery - (streak % s.streakEvery) : null, streakBonus: s.streakBonus, weeklyReward: s.weeklyReward,
+        vocal: mine.vocal, messages: mine.messages, tier, next, need, monthScore: month.score, weeksValidated: weeks.length,
+        pointsEarned: weeks.reduce((t, w) => t + (w.points || 0), 0), bar,
+      };
+    },
+
     inactiveDm(memberId, gameId, days) {
       const g = game(gameId);
       return config.render('grinder.inactive.dm', { membre: `<@${memberId}>`, jours: days, absences: g.absences ? `<#${g.absences}>` : '#absences' });

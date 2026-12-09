@@ -306,10 +306,11 @@ du bot est modifiable dans **Textes du bot** (variables `{membre}`, `{jeu}`…).
 | `/grinder` | rôle grinder Fortnite / Brawl Stars, message d'accueil FR/EN dans le salon, MP au joueur |
 | `/rapportvoc`, `/grind classement` | activité réelle des grinders (vocal hors AFK et sourdine, changements de salon compris, messages), score, graphique |
 | Rapport hebdo | dimanche soir : classement public (#grind) + rapport staff + **paliers proposés** (boutons « Passer palier » / « Pas encore ») |
-| Grinders inactifs | alerte au staff après X jours sans activité, sauf absence déclarée dans #absences ; bouton « Relancer en MP » |
+| Fidélisation | semaine validée (score ≥ objectif) → points K13 Loyalty + série 🔥, bonus toutes les 4 semaines, MP de félicitations ; « Ma progression » (`/grind moi` ou bouton du classement) : semaine, série, rang, palier suivant |
+| Grinders inactifs | MP automatique après X jours sans activité (sauf absence déclarée) + alerte au staff |
 | Candidatures | `/grind panneau` → boutons Fortnite / Brawl Stars → formulaire → salon privé avec les managers, tag K13 vérifié automatiquement, fiche avec Accepter / Refuser (raison en MP, nouveau essai après X jours) |
 | Tickets | création, première réponse du staff et fermeture suivies (bot de tickets compris) ; relance des tickets grind sans réponse |
-| Arrivée guidée | message avec 3 boutons (Fortnite, Brawl Stars, Suivre K13) → bons salons en privé, rôle optionnel ; quête du 1er jour (parcours, bonjour, 1 min de vocal) → points K13 Loyalty, versés à la connexion si le compte n'est pas encore lié |
+| Arrivée | fil privé après l'onboarding, carte de 2 lignes : « Devenir grinder » (formulaire) ou « Plus tard » ; la carte suit l'état de la candidature |
 | Pronos | 6 h avant chaque cup du planning : « meilleure place K13 ? » ; clôture au départ, résolution avec les tops du Studio, points pour les bonnes réponses |
 | MP | MP reçus relayés dans les logs avec ping du staff, bouton **Répondre** (ou `/reply`) |
 | `/stats` + onglet Rétention | arrivées, départs, partis en < 24 h / 7 j, rétention J+1 / J+7 / J+30, activation, invitations, tickets, graphiques |

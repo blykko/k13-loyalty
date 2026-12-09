@@ -30,6 +30,7 @@ const COMMANDS = [
     .addStringOption(o => o.setName('userid').setDescription('ID de l\'utilisateur').setRequired(true))
     .addStringOption(o => o.setName('message').setDescription('Message à envoyer').setRequired(true)),
   new SlashCommandBuilder().setName('grind').setDescription('Grinders K13')
+    .addSubcommand(s => s.setName('moi').setDescription('Ta progression de grinder (semaine, série, palier)').addStringOption(o => gameChoice(o)))
     .addSubcommand(s => s.setName('panneau').setDescription('Poste le panneau « Devenir grinder » dans ce salon'))
     .addSubcommand(s => s.setName('classement').setDescription('Classement de la semaine').addStringOption(o => gameChoice(o)))
     .addSubcommand(s => s.setName('fiche').setDescription('Fiche d\'un grinder').addUserOption(o => o.setName('membre').setDescription('Membre').setRequired(true)))
@@ -89,20 +90,42 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
     const png = await charts.barChart({ title, labels: top.map(r => r.name.slice(0, 10)), series: [{ name: 'Score', values: top.map(r => r.score) }] }, { width: 1200, height: 520 });
     return [new AttachmentBuilder(png, { name: 'grinders.png' })];
   }
-  async function leaderboard(gameId) {
+  const meButton = gameId => new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`k13c:me:${gameId}`).setLabel('Ma progression').setEmoji('📈').setStyle(ButtonStyle.Primary));
+  async function leaderboard(gameId, validated = null) {
     const rows = await grinders.report(gameId, 7);
     const medals = ['🥇', '🥈', '🥉'];
     const top = rows.filter(r => r.score > 0).slice(0, 10);
+    const streaks = new Map((validated?.validated || []).map(v => [v.id, v.streak]));
     const week = `${new Date(Date.now() - 6 * 86400e3).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} → ${new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}`;
     const files = await chartFile(top, `Top grinders ${GAMES[gameId]} de la semaine`);
+    const g = S().grind;
+    const recap = validated ? `✅ **${validated.validated.length}** grinder(s) ont validé leur semaine (+${g.weeklyReward.toLocaleString('fr-FR')} pts chacun)` : null;
     return {
       embeds: [k13Embed({
         color: COLORS.gold, title: `${config.render('grinder.leaderboard.title', { semaine: week })} · ${GAMES[gameId]}`,
-        intro: top.length ? top.map((r, n) => `${medals[n] || `**${n + 1}.**`} <@${r.id}> · **${r.score} pts** · ${fmtH(r.vocal)} voc · ${r.messages} msg`).join('\n') : 'Personne cette semaine… on se réveille ? 😴',
-        outro: config.text('grinder.leaderboard.footer') || undefined, image: files.length ? 'attachment://grinders.png' : undefined,
+        intro: top.length ? top.map((r, n) => `${medals[n] || `**${n + 1}.**`} <@${r.id}> · **${r.score}**${streaks.get(r.id) > 1 ? ` · 🔥 ${streaks.get(r.id)} sem.` : ''}`).join('\n') : 'Personne cette semaine… on se réveille ? 😴',
+        outro: [recap, config.text('grinder.leaderboard.footer') || null].filter(Boolean).join('\n'), image: files.length ? 'attachment://grinders.png' : undefined,
       })],
-      files, allowedMentions: { parse: [] },
+      components: [meButton(gameId)], files, allowedMentions: { parse: [] },
     };
+  }
+
+  // Ma progression (réponse privée : c'est perso)
+  async function meEmbed(memberId, gameId) {
+    const p = await grinders.me(memberId, gameId);
+    if (!p) return null;
+    const pts = n => n.toLocaleString('fr-FR');
+    return k13Embed({
+      color: p.done ? COLORS.green : COLORS.turquoise, title: `📈 Ta progression · ${p.game}`,
+      intro: `**Cette semaine** : ${p.weekScore} / ${p.min} ${p.bar(p.weekScore, p.min)} ${p.done ? '✅ validée' : `· encore **${Math.max(0, p.min - p.weekScore)}** pour valider (+${pts(p.weeklyReward)} pts)`}`,
+      sections: [
+        { icon: '🔥', title: 'Ta série', lines: [`**${p.streak}** semaine(s) validée(s) d'affilée`, p.nextBonusIn ? `Bonus de **${pts(p.streakBonus)} pts** dans ${p.nextBonusIn} semaine(s)` : null] },
+        { icon: '🏆', title: 'Classement', lines: [`**${p.rank}e** sur ${p.of} grinders cette semaine`, `${fmtH(p.vocal)} de vocal · ${p.messages} messages`] },
+        { icon: '🎯', title: 'Palier', lines: p.next ? [`Palier actuel : **${p.tier || 'aucun'}** → palier **${p.next}**`, `${p.monthScore} / ${p.need} sur 30 jours ${p.bar(p.monthScore, p.need)}`] : ['🏅 Tu es au palier maximum, respect !'] },
+        { icon: '💎', title: 'Déjà gagné', lines: [`${p.weeksValidated} semaine(s) validée(s) · **${pts(p.pointsEarned)} pts** K13 Loyalty`] },
+      ],
+      footer: 'K13 Esport · score = vocal + messages sur le Discord',
+    });
   }
 
   async function weekly() {
@@ -110,7 +133,13 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
     for (const gameId of ['fortnite', 'brawlstars']) {
       const g = grinders.game(gameId);
       if (!g.role) continue;
-      if (s.channels.grindLeaderboard) await guild.send(gameId === 'fortnite' ? s.channels.grindLeaderboard : (s.channels.grindLeaderboardBrawl || s.channels.grindLeaderboard), await leaderboard(gameId)).catch(e => console.warn('[Communauté] classement :', e.message));
+      // Semaines validées : points, série, petit MP de félicitations
+      const v = await grinders.validateWeek(gameId).catch(e => { console.warn('[Communauté] semaine grind :', e.message); return null; });
+      for (const x of v?.validated || []) {
+        const lines = [`✅ **Semaine grind validée** (${g.label}) : score ${x.score} !`, x.points ? `💎 +${x.points.toLocaleString('fr-FR')} pts K13 Loyalty${x.bonus ? ` (dont ${x.bonus.toLocaleString('fr-FR')} de bonus série)` : ''}` : '💡 Lie ton Discord sur K13 Loyalty pour toucher tes points chaque semaine', x.streak > 1 ? `🔥 Série : ${x.streak} semaines d'affilée` : null];
+        await guild.dm(x.id, { content: lines.filter(Boolean).join('\n') }).catch(() => {});
+      }
+      if (s.channels.grindLeaderboard) await guild.send(gameId === 'fortnite' ? s.channels.grindLeaderboard : (s.channels.grindLeaderboardBrawl || s.channels.grindLeaderboard), await leaderboard(gameId, v)).catch(e => console.warn('[Communauté] classement :', e.message));
       if (s.channels.grindReport) {
         const { rows, embeds } = await reportEmbeds(gameId, 7);
         const files = await chartFile(rows, `Score des grinders ${g.label} (7 jours)`);
@@ -147,9 +176,11 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
       if (!grinders.game(gameId).role) continue;
       for (const m of await grinders.inactive(gameId)) {
         n++;
+        // Relance automatique (réglable) ; sinon bouton pour le staff
+        const auto = s.grind.autoNudge && await guild.dm(m.id, { content: grinders.inactiveDm(m.id, gameId, m.days), components: [meButton(gameId)] }).then(() => true).catch(() => false);
         await guild.send(s.channels.logs, {
-          embeds: [k13Embed({ color: COLORS.grey, title: `💤 Grinder ${GAMES[gameId]} inactif`, intro: `<@${m.id}> n'a rien fait sur le Discord depuis **${m.days} jours**.`, sections: [{ icon: '🔎', title: 'Détail', lines: [`Dernière activité : ${fmtDay(m.last)}`, 'Aucune absence déclarée'] }] })],
-          components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`k13c:nudge:${gameId}:${m.id}:${m.days}`).setLabel('Relancer en MP').setEmoji('📩').setStyle(ButtonStyle.Primary))],
+          embeds: [k13Embed({ color: COLORS.grey, title: `💤 Grinder ${GAMES[gameId]} inactif`, intro: `<@${m.id}> n'a rien fait sur le Discord depuis **${m.days} jours**.`, sections: [{ icon: '🔎', title: 'Détail', lines: [`Dernière activité : ${fmtDay(m.last)}`, 'Aucune absence déclarée', auto ? '📩 Relancé automatiquement en MP' : null] }] })],
+          components: auto ? [] : [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`k13c:nudge:${gameId}:${m.id}:${m.days}`).setLabel('Relancer en MP').setEmoji('📩').setStyle(ButtonStyle.Primary))],
           allowedMentions: { parse: [] },
         }).catch(() => {});
       }
@@ -176,7 +207,7 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
         { name: 'Encore là à J+7', value: r(st.retention.d7), inline: true },
         { name: 'Encore là à J+30', value: r(st.retention.d30), inline: true },
         { name: '💬 Actifs dès le 1er jour', value: st.activation.rate == null ? '—' : `${st.activation.rate} %`, inline: true },
-        { name: '🎯 Nouveaux qui postulent', value: `${st.welcome.applied} / ${st.welcome.quests} (quête finie : ${st.welcome.completed})`, inline: true },
+        { name: '🎯 Nouveaux qui postulent', value: `${st.welcome.applied} / ${st.welcome.quests} (« plus tard » : ${st.welcome.later})`, inline: true },
         { name: '🎫 Tickets', value: `${st.tickets.created} créés · ${st.tickets.open} ouverts${st.tickets.avgFirstResponseHours != null ? ` · 1re réponse ${st.tickets.avgFirstResponseHours} h` : ''}`, inline: true },
       );
     const files = [];
@@ -192,6 +223,8 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
   async function onCommand(i) {
     const name = i.commandName;
     if (!['grinder', 'rapportvoc', 'stats', 'reply', 'grind', 'prono'].includes(name)) return false;
+    // /grind moi : ouvert à tous les grinders
+    if (name === 'grind' && i.options.getSubcommand() === 'moi') return showMe(i, i.options.getString('jeu'));
     if (await deny(i, name)) return true;
 
     if (name === 'grinder') {
@@ -294,42 +327,34 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
     return true;
   }
 
+  async function showMe(i, gameId) {
+    const s = S();
+    const m = await guild.member(i.user.id);
+    const game = gameId || (m?.roles.has(s.roles.grinderBrawl) && !m?.roles.has(s.roles.grinderFortnite) ? 'brawlstars' : 'fortnite');
+    const e = await meEmbed(i.user.id, game);
+    await i.reply({ embeds: e ? [e] : undefined, content: e ? undefined : `Tu n'es pas grinder ${GAMES[game]} (pour l'instant 😉).`, flags: EPH });
+    return true;
+  }
+
   async function onComponent(i) {
     const id = i.customId || '';
     if (!id.startsWith('k13c:')) return false;
     const [, kind, a, b, c, d] = id.split(':');
 
+    // Anciens boutons « parcours » (messages postés avant la nouvelle carte)
+    if (kind === 'me') return showMe(i, a);
     if (kind === 'path') {
-      const text = await welcome.choosePath(i.user.id, a, b);
-      await i.reply({ content: text, flags: EPH });
+      await i.reply({ content: config.render(`welcome.path.${['fortnite', 'brawlstars', 'fan'].includes(a) ? a : 'fan'}`, { membre: `<@${i.user.id}>` }), flags: EPH });
       return true;
     }
     // Carte du fil de bienvenue : boutons propres au nouveau membre, la carte se met à jour (pas d'éphémère)
     if (kind === 'wl') {
       const owner = a === 'apply' ? c : b;
       if (owner !== i.user.id) { await i.reply({ content: '👋 Cette carte appartient à un autre membre.', flags: EPH }); return true; }
-      const lang = store.quest(i.user.id)?.lang || 'fr', en = lang === 'en';
-      if (a === 'apply') return openApplyModal(i, b, lang, true);
-      if (a === 'intro') {
-        await i.showModal(new ModalBuilder().setCustomId(`k13c:introform:${i.user.id}`).setTitle(en ? 'Introduce yourself' : 'Présente-toi').addComponents(
-          input('pseudo', en ? 'Your in-game name' : 'Ton pseudo en jeu', TextInputStyle.Short, { max: 60, required: false }),
-          input('jeux', en ? 'What do you play? (game, mode, rank…)' : 'Tu joues à quoi ? (jeu, mode, rang…)', TextInputStyle.Short, { max: 80, required: false }),
-          input('bio', en ? 'A few words about you (optional)' : 'Un mot sur toi (optionnel)', TextInputStyle.Paragraph, { max: 300, required: false })));
-        return true;
-      }
-      const r = await welcome.button(i.user.id, a, i.values || []);
-      if (!r) { await i.reply({ content: 'Mission introuvable.', flags: EPH }); return true; }
+      if (a === 'apply') return openApplyModal(i, b, store.quest(i.user.id)?.lang || 'fr', true);
+      const r = await welcome.button(i.user.id, a);
+      if (!r) { await i.reply({ content: 'Carte introuvable.', flags: EPH }); return true; }
       await i.update(r.payload);
-      if (a === 'tag' && !r.tag) {
-        await i.followUp({ content: en ? '🏷️ I can\'t see the **K13** tag on your profile yet: Settings → Profile → Server tag → K13, then click again.' : '🏷️ Je ne vois pas encore le tag **K13** sur ton profil : Paramètres → Profil → Tag de serveur → K13, puis reclique.', flags: EPH });
-      }
-      return true;
-    }
-    if (kind === 'introform' && i.isModalSubmit()) {
-      if (a !== i.user.id) { await i.reply({ content: '👋 Cette carte appartient à un autre membre.', flags: EPH }); return true; }
-      await i.deferUpdate();
-      const r = await welcome.introduce(i.user.id, { pseudo: i.fields.getTextInputValue('pseudo') || '', jeux: i.fields.getTextInputValue('jeux') || '', bio: i.fields.getTextInputValue('bio') || '' });
-      if (r) await i.editReply(r.payload);
       return true;
     }
     if (kind === 'apply' && i.isButton()) return openApplyModal(i, a, /^en/.test(i.locale || 'fr') ? 'en' : 'fr');
@@ -402,13 +427,13 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
       if (a === 'promote') {
         const r = await grinders.promote(c, b, +d);
         await guild.dm(c, { content: r.dm }).catch(() => {});
-        await i.update({ content: `${i.message.content}\n✅ Fait par ${by(i)}.`, components: [] });
-      } else await i.update({ content: `${i.message.content}\n⏸️ Pas encore (${by(i)}).`, components: [] });
+        await i.update({ embeds: i.message.embeds, content: `✅ Palier validé par ${by(i)}.`, components: [] });
+      } else await i.update({ embeds: i.message.embeds, content: `⏸️ Pas encore (${by(i)}).`, components: [] });
       return true;
     }
     if (kind === 'nudge') {
       if (!isManager(i)) { await i.reply({ content: '⛔ Réservé aux managers grind.', flags: EPH }); return true; }
-      try { await guild.dm(b, { content: grinders.inactiveDm(b, a, c) }); await i.update({ content: `${i.message.content}\n📩 Relancé par ${by(i)}.`, components: [] }); } catch { await i.reply({ content: '❌ MP impossible (MP fermés).', flags: EPH }); }
+      try { await guild.dm(b, { content: grinders.inactiveDm(b, a, c), components: [meButton(a)] }); await i.update({ embeds: i.message.embeds, content: `📩 Relancé par ${by(i)}.`, components: [] }); } catch { await i.reply({ content: '❌ MP impossible (MP fermés).', flags: EPH }); }
       return true;
     }
     if (kind === 'prono') {
@@ -466,7 +491,7 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
     await guild.send(s.channels.logs, { embeds: [e], allowedMentions: { parse: [] } }).catch(() => {});
   }
 
-  return { COMMANDS, onCommand, onComponent, onDirectMessage, logJoinLeave, weekly, inactiveAlerts, statsPayload, leaderboard, allowed };
+  return { COMMANDS, meEmbed, onCommand, onComponent, onDirectMessage, logJoinLeave, weekly, inactiveAlerts, statsPayload, leaderboard, allowed };
 }
 
 module.exports = { createDiscordCommunity, COMMANDS };

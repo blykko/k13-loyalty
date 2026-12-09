@@ -56,7 +56,7 @@ function build() {
   const config = createConfig(store);
   const guild = createDiscordAdapter({ getClient, guildId });
   const retention = createRetention({ store });
-  const grinders = createGrinders({ store, config, guild });
+  const grinders = createGrinders({ store, config, guild, loyalty });
   // Carte de bienvenue ↔ candidatures : la carte affiche l'état réel de la candidature et se met à jour avec elle
   let welcome = null;
   const applications = createApplications({ store, config, guild, grinders, onChange: id => welcome?.refresh(id) });

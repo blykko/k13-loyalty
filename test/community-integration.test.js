@@ -127,23 +127,14 @@ test('parcours complet d\'un nouveau membre jusqu\'à grinder, avec refus et lev
   assert.equal(th.invitable, false);
   assert.equal(th.added, koya.id);
   const card = fake.log.sent.find(m => m.channelId === th.id);
-  assert.match(text(card), /Bienvenue sur K13 Esport, Koya !.*Le serveur en un coup d'œil/s);
-  assert.ok(!card.flags || !(card.flags & MessageFlags.IsComponentsV2), 'embed classique au style K13');
+  assert.match(text(card), /Bienvenue Koya !.*Ici on grind ensemble.*Devenir grinder Fortnite.*Plus tard/s);
   await community.onMemberUpdate(koya, koya);
   assert.equal(fake.log.threads.length, 1, 'pas de second fil');
 
-  // Mission depuis le fil
-  let i = interaction('button', `k13c:wl:rules:${koya.id}`, koya.id);
+  // « Plus tard » : la carte se réduit, le bouton reste
+  let i = interaction('button', `k13c:wl:later:${koya.id}`, koya.id);
   assert.equal(await community.handle(i), true);
-  assert.equal(i.replies[0][0], 'update');
-  i = interaction('select', `k13c:wl:interest:${koya.id}`, koya.id, { values: ['grind', 'mates'] });
-  await community.handle(i);
-  assert.match(text(i.replies[0][1]), /Tag K13 : ✅ détecté/, 'tag vérifié automatiquement via le profil');
-  i = interaction('modal', `k13c:introform:${koya.id}`, koya.id, { fields: { pseudo: 'K13 Koya', jeux: 'Fortnite' }, message: card });
-  await community.handle(i);
-  const intro = fake.log.sent.filter(m => m.channelId === s.channels.hello).at(-1);
-  assert.match(text(intro), /Nouveau dans la commu.*<@300000000000000001> vient d'arriver/s);
-  assert.ok(store.quest(koya.id).completed_at, 'mission terminée (règlement + intérêts + présentation)');
+  assert.match(text(i.replies[0][1]), /Pas de souci.*Devenir grinder Fortnite/s);
 
   // Candidature depuis le fil → salon privé + fiche staff
   i = interaction('button', `k13c:wl:apply:fortnite:${koya.id}`, koya.id);
@@ -178,7 +169,7 @@ test('parcours complet d\'un nouveau membre jusqu\'à grinder, avec refus et lev
   assert.match(i.replies.at(-1)[1].content, /Délai levé/);
   assert.match(text(fake.log.dms.at(-1)), /de nouveau postuler/);
   assert.match(text(fake.messages.get(app1.review_message_id)), /Délai levé : peut repostuler/);
-  assert.match(text(fake.messages.get(card.id)), /"label":"Postuler Fortnite"/);
+  assert.match(text(fake.messages.get(card.id)), /"label":"Devenir grinder Fortnite","style":3,"disabled":false/);
 
   // Nouvelle candidature → acceptée → rôle grinder + message d'accueil + carte « Grinder Fortnite ✅ »
   i = interaction('button', `k13c:wl:apply:fortnite:${koya.id}`, koya.id);
@@ -193,6 +184,15 @@ test('parcours complet d\'un nouveau membre jusqu\'à grinder, avec refus et lev
   assert.equal(store.application(app2.id).status, 'accepted');
   assert.ok(koya.roles.cache.has(s.roles.grinderFortnite));
   assert.match(text(fake.messages.get(card.id)), /Grinder Fortnite ✅/);
+  // Grinder : « Ma progression » depuis le bouton du classement, semaine validée le dimanche
+  db.dbRun("INSERT INTO users (username, discord_id) VALUES ('koya', ?)", [koya.id]);
+  community.get().store.addActivity(koya.id, require('../backend/services/time').parisDate(), { messages: 40 });
+  i = interaction('button', 'k13c:me:fortnite', koya.id);
+  await community.handle(i);
+  assert.match(text(i.replies[0][1]), /Ta progression · Fortnite.*40 \/ 30.*validée/s);
+  const v = await community.get().grinders.validateWeek('fortnite');
+  assert.deepEqual(v.validated.map(x => [x.id, x.points]), [[koya.id, 500]], 'points versés (compte K13 Loyalty lié)');
+  assert.equal(db.dbGet('SELECT points FROM users WHERE discord_id=?', [koya.id]).points, 500);
   // Fiche périmée de la 1re candidature : pas d'erreur
   i = interaction('button', `k13c:app:accept:${app1.id}`, 'mgr', { ...mgr, message: fake.messages.get(app1.review_message_id) });
   await community.handle(i);

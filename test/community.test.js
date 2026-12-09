@@ -54,7 +54,7 @@ async function setup(now = new Date('2026-12-09T15:00:00Z'), members = {}) {
   const linked = new Set(['u1']);
   const loyalty = { isLinked: id => linked.has(id), reward(id, pts, label) { if (!linked.has(id)) return false; rewards.push({ id, pts, label }); return true; } };
   const now$ = () => clock.now;
-  const grinders = createGrinders({ store, config, guild, now: now$ });
+  const grinders = createGrinders({ store, config, guild, loyalty, now: now$ });
   // Même câblage qu'en production : la carte de bienvenue suit l'état réel des candidatures
   let welcome = null;
   const changes = [];
@@ -80,17 +80,17 @@ test('textes : défauts, modification, variables, retour au texte d\'origine', a
 test('réglages : fusion avec les défauts, IDs vérifiés, commandes configurables', async () => {
   const { config } = await setup();
   assert.equal(config.settings().channels.logs, '1398962773786103900');
-  config.saveSettings({ channels: { welcome: '' }, welcome: { questReward: 2000 }, commands: { stats: { enabled: false, roles: ['1274411826410422385', 'abc'] } }, inconnu: 1 });
+  config.saveSettings({ channels: { welcome: '' }, grind: { weeklyReward: 2000 }, commands: { stats: { enabled: false, roles: ['1274411826410422385', 'abc'] } }, inconnu: 1 });
   const s = config.settings();
   assert.equal(s.channels.welcome, '');
   assert.equal(s.channels.logs, '1398962773786103900', 'le reste garde sa valeur');
-  assert.equal(s.welcome.questReward, 2000);
+  assert.equal(s.grind.weeklyReward, 2000);
   assert.deepEqual(s.commands.stats, { enabled: false, roles: ['1274411826410422385'] }, 'IDs gardés en texte (pas convertis en nombres)');
   assert.equal(typeof s.commands.stats.roles[0], 'string');
   config.saveSettings({ grind: { tierThresholds: ['10', 20, 'x'] } });
   assert.deepEqual(config.settings().grind.tierThresholds, [10, 20], 'les seuils restent des nombres');
   assert.throws(() => config.saveSettings({ channels: { logs: 'pas-un-id' } }), /ID Discord invalide/);
-  assert.throws(() => config.saveSettings({ welcome: { questReward: -5 } }), /nombre positif/);
+  assert.throws(() => config.saveSettings({ grind: { weeklyReward: -5 } }), /nombre positif/);
 });
 
 // ── Rétention ─────────────────────────────────────────────────────────────────
@@ -160,60 +160,31 @@ const flat = p => JSON.stringify({ c: p.content || '', e: (p.embeds || []).map(e
 const buttonsOf = p => (p.components || []).flatMap(r => (r.toJSON ? r.toJSON() : r).components || []);
 
 // ── Arrivée guidée ────────────────────────────────────────────────────────────
-test('arrivée : fil privé après l\'onboarding, visite du serveur, mission faisable depuis le fil, grind en option', async () => {
+test('arrivée : fil privé après l\'onboarding, carte de 2 lignes qui mène au grind, « Plus tard »', async () => {
   const en = member('u1', 'Koya'); en.roleNames = new Set(['English', 'Fortnite']);
-  const fr = member('u2', 'PasLié'); fr.roleNames = new Set(['Français']);
+  const fr = member('u2', 'Fan'); fr.roleNames = new Set(['Français']);
   const t = await setup(new Date('2026-12-09T15:00:00Z'), { u1: en, u2: fr });
-  const { welcome, guild, store, rewards, config, clock } = t;
-  const hello = config.settings().channels.hello;
+  const { welcome, guild, config, clock } = t;
 
   assert.equal(await welcome.onJoin('u1'), null, 'pas de fil avant la fin de l\'onboarding');
-  guild.tag = false;
   const msg = await welcome.openThread('u1', en, 'Koya');
   assert.equal(await welcome.openThread('u1', en, 'Koya'), null, 'un seul fil');
   const thread = guild.channels.at(-1);
   assert.deepEqual([thread.parent, thread.name, thread.memberId], [config.settings().channels.welcome, '👋 Welcome Koya', 'u1']);
-  const e0 = msg.embeds[0].toJSON();
-  assert.equal(e0.color, 0x21D4C6, 'barre turquoise K13');
-  assert.equal(e0.title, '👋 Welcome to K13 Esport, Koya!');
-  assert.match(e0.description, /Hey <@u1>!.*The server at a glance\*\*\n> - 📝.*Your welcome mission.*\n> - ⬜ Read the rules/s);
-  assert.deepEqual(buttonsOf(msg).map(b => b.custom_id), ['k13c:wl:rules:u1', 'k13c:wl:intro:u1', 'k13c:wl:interest:u1']);
+  const e = msg.embeds[0].toJSON();
+  assert.equal(e.title, '👋 Welcome Koya!');
+  assert.equal(e.description, 'We grind together here 🎯 Become a **K13 grinder**: private channels and voice rooms, tiers, and maybe the **roster**.', 'carte très courte, rien à lire');
+  assert.ok(!/r[eè]gle|rules/i.test(flat(msg)), 'plus rien sur le règlement');
+  assert.deepEqual(buttonsOf(msg).map(b => [b.custom_id, b.label]), [['k13c:wl:apply:fortnite:u1', 'Become a Fortnite grinder'], ['k13c:wl:later:u1', 'Later']], 'seulement le jeu de l\'onboarding + Plus tard');
 
-  await welcome.button('u1', 'rules');
-  let r = await welcome.button('u1', 'interest', ['mates', 'grind']);
-  assert.match(flat(r.payload), /For you.*Teammates.*K13 grinder.*K13 tag: ⬜/s);
-  let apply = buttonsOf(r.payload).find(b => /wl:apply/.test(b.custom_id || ''));
-  assert.equal(apply.custom_id, 'k13c:wl:apply:fortnite:u1');
-  assert.equal(apply.disabled, false);
-  assert.ok(!buttonsOf(r.payload).some(b => /apply:brawlstars/.test(b.custom_id || '')), 'seulement le jeu choisi à l\'onboarding');
-  guild.tag = true;
-  r = await welcome.button('u1', 'tag');
-  assert.ok(r.tag && /K13 tag: ✅/.test(flat(r.payload)) && !buttonsOf(r.payload).some(b => /wl:tag/.test(b.custom_id || '')));
-
-  // Présentation depuis le fil : embed posté par le bot dans #discussion, la mission se termine
-  const before = guild.sent.length;
-  const intro = await welcome.introduce('u1', { pseudo: 'K13 Koya', jeux: 'Fortnite ranked', bio: 'Unreal\nzone wars' });
-  const post = guild.sent[before];
-  assert.equal(post.channelId, hello);
-  assert.equal(post.embeds[0].toJSON().title, '👋 New in the community!');
-  assert.match(post.embeds[0].toJSON().description, /<@u1> just joined K13!\n> - 🎮 Fortnite ranked\n> - 🪪 K13 Koya\n> Unreal zone wars/);
-  assert.match(flat(intro.payload), /Mission complete!/);
-  assert.equal(intro.payload.embeds[0].toJSON().color, 0x22C55E, 'carte verte une fois la mission finie');
-  assert.deepEqual(rewards, [{ id: 'u1', pts: 1500, label: 'Quête d\'arrivée Discord' }]);
-  assert.ok(!buttonsOf(intro.payload).some(b => /wl:(rules|intro)/.test(b.custom_id || '')), 'boutons des étapes faites retirés');
-
-  // Membre FR sans compte lié : écrire dans #discussion compte aussi ; points versés à la connexion
+  // FR sans jeu choisi : les deux jeux ; « Plus tard » : carte réduite, le bouton reste
   await welcome.onJoin('u2');
-  await welcome.openThread('u2', fr, 'PasLié');
-  assert.equal(guild.channels.at(-1).name, '👋 Bienvenue PasLié');
-  await welcome.button('u2', 'rules');
-  await welcome.button('u2', 'interest', ['chill']);
-  assert.equal(await welcome.onMessage('u2', 'autre'), false);
-  assert.equal(await welcome.onMessage('u2', hello), true);
-  assert.equal(rewards.length, 1);
-  t.linked.add('u2');
-  assert.equal(welcome.onLoyaltyLinked('u2'), true);
-  assert.equal(welcome.onLoyaltyLinked('u2'), false);
+  const m2 = await welcome.openThread('u2', fr, 'Fan');
+  assert.equal(guild.channels.at(-1).name, '👋 Bienvenue Fan');
+  assert.deepEqual(buttonsOf(m2).map(b => b.label), ['Devenir grinder Fortnite', 'Devenir grinder Brawl Stars', 'Plus tard']);
+  const later = await welcome.button('u2', 'later');
+  assert.match(later.payload.embeds[0].toJSON().description, /Pas de souci 👌 Le bouton reste là/);
+  assert.deepEqual(buttonsOf(later.payload).map(b => b.label), ['Devenir grinder Fortnite', 'Devenir grinder Brawl Stars']);
 
   // Onboarding jamais terminé : fil ouvert au bout de 10 min ; fils supprimés au bout de 48 h
   await welcome.onJoin('u3');
@@ -378,29 +349,67 @@ test('candidatures : fermeture du salon, annulation, relance des tickets sans r�
   assert.ok(store.ticket('t1').closed_at);
 });
 
-test('carte de bienvenue : le bouton Postuler suit l\'état réel (en cours, refus, délai levé, grinder)', async () => {
+test('carte de bienvenue : le bouton suit l\'état réel (en cours, refus, délai levé, grinder)', async () => {
   const k = member('k', 'Koya'); k.roleNames = new Set(['Fortnite']);
   const t = await setup(new Date('2026-12-09T15:00:00Z'), { k });
   const { welcome, applications: A, guild } = t;
   await welcome.onJoin('k');
   const msg = await welcome.openThread('k', k, 'Koya');
-  await welcome.button('k', 'interest', ['grind']);
   const applyBtn = p => buttonsOf(p).find(b => /wl:apply:fortnite/.test(b.custom_id || ''));
   const lastCard = () => guild.edits.filter(e => e.id === msg.id).at(-1);
 
-  assert.deepEqual([applyBtn(await welcome.card('k')).label, applyBtn(await welcome.card('k')).disabled], ['Postuler Fortnite', false]);
+  assert.deepEqual([applyBtn(msg).label, applyBtn(msg).disabled], ['Devenir grinder Fortnite', false]);
   const r = await A.submit({ discordId: 'k', username: 'k', gameId: 'fortnite', lang: 'fr', tagOk: true, fields: FIELDS });
   assert.deepEqual([applyBtn(lastCard()).label, applyBtn(lastCard()).disabled], ['Fortnite : en cours', true], 'la carte se met à jour toute seule');
-  assert.match(flat(lastCard()), new RegExp(`candidature en cours dans <#${r.channel.id}>`));
+  assert.match(flat(lastCard()), new RegExp(`candidature envoyée, ça se passe dans <#${r.channel.id}>`));
+  assert.ok(!buttonsOf(lastCard()).some(b => /later/.test(b.custom_id || '')), '« Plus tard » disparaît une fois candidaté');
   await A.refuse(r.app.id, { by: 'M' });
   assert.deepEqual([applyBtn(lastCard()).label, applyBtn(lastCard()).disabled], ['Fortnite : 16/12', true]);
-  assert.match(flat(lastCard()), /nouvelle candidature possible le 16\/12/);
+  assert.match(flat(lastCard()), /tu pourras repostuler le 16\/12/);
   await A.waive(r.app.id, { by: 'M' });
-  assert.deepEqual([applyBtn(lastCard()).label, applyBtn(lastCard()).disabled], ['Postuler Fortnite', false], 'délai levé : le bouton se réactive');
+  assert.deepEqual([applyBtn(lastCard()).label, applyBtn(lastCard()).disabled], ['Devenir grinder Fortnite', false], 'délai levé : le bouton se réactive');
   const r2 = await A.submit({ discordId: 'k', username: 'k', gameId: 'fortnite', lang: 'fr', tagOk: true, fields: FIELDS });
   await A.accept(r2.app.id, { by: 'M', guildId: '99' });
   assert.deepEqual([applyBtn(lastCard()).label, applyBtn(lastCard()).disabled], ['Grinder Fortnite ✅', true]);
-  assert.match(flat(lastCard()), /Fortnite : tu es grinder K13 !/);
+  assert.match(flat(lastCard()), /tu es grinder K13 ! Rendez-vous dans <#1341188044321194050>/);
+  assert.equal(lastCard().embeds[0].toJSON().color, 0x22C55E);
+});
+
+// ── Fidélisation des grinders ─────────────────────────────────────────────────
+test('grinders : semaine validée → points + série + bonus toutes les 4 semaines, progression personnelle', async () => {
+  const members = { a: member('a', 'Actif', [FN, TIER1]), b: member('b', 'Mou', [FN]), c: member('c', 'Absent', [FN]) };
+  const t = await setup(new Date('2026-12-13T21:00:00Z'), members); // dimanche soir
+  const { grinders: G, store, rewards, linked } = t;
+  linked.add('a');
+  assert.equal(G.weekOf(new Date('2026-12-13T21:00:00Z')), '2026-12-07', 'semaine du lundi');
+  assert.equal(G.weekOf(new Date('2026-12-07T00:30:00+01:00')), '2026-12-07');
+
+  // 3 semaines déjà validées d'affilée pour a
+  for (const w of ['2026-11-16', '2026-11-23', '2026-11-30']) store.addWeek('a', 'fortnite', w, 50, 500, 'x');
+  store.addActivity('a', '2026-12-08', { messages: 20, vocal: 2 * 3600 }); // 40
+  store.addActivity('b', '2026-12-09', { messages: 10 });                  // 10 < 30
+  store.addActivity('b', '2026-12-01', { messages: 100 });                 // semaine d'avant : ne compte pas
+
+  const v = await G.validateWeek('fortnite');
+  assert.equal(v.week, '2026-12-07');
+  assert.deepEqual(v.validated.map(x => [x.id, x.score, x.streak, x.bonus, x.points]), [['a', 40, 4, 1500, 2000]], '4e semaine d\'affilée : bonus');
+  assert.deepEqual(rewards, [{ id: 'a', pts: 2000, label: 'Semaine grind Fortnite + série de 4' }]);
+  assert.equal((await G.validateWeek('fortnite')).validated.length, 0, 'pas deux fois la même semaine');
+
+  const me = await G.me('a', 'fortnite');
+  assert.deepEqual([me.weekScore, me.min, me.done, me.rank, me.of, me.streak, me.nextBonusIn], [40, 30, true, 1, 3, 4, 4]);
+  assert.deepEqual([me.tier, me.next, me.need, me.weeksValidated, me.pointsEarned], [1, 2, 100, 4, 3500]);
+  assert.equal(me.bar(15, 30), '▰▰▰▰▰▱▱▱▱▱');
+  const mb = await G.me('b', 'fortnite');
+  assert.deepEqual([mb.weekScore, mb.done, mb.streak, mb.rank], [10, false, 0, 2]);
+  assert.equal(await G.me('zz', 'fortnite'), null, 'pas grinder : pas de fiche');
+
+  // Semaine suivante sans compte lié : semaine enregistrée sans points, série qui continue
+  t.clock.now = new Date('2026-12-20T21:00:00Z');
+  store.addActivity('b', '2026-12-15', { messages: 35 });
+  const v2 = await G.validateWeek('fortnite');
+  assert.deepEqual(v2.validated.map(x => [x.id, x.streak, x.points, x.linked]), [['b', 1, 0, false]]);
+  assert.equal((await G.me('a', 'fortnite')).streak, 4, 'a n\'a pas encore validé cette semaine : série gardée jusqu\'à la fin');
 });
 
 // ── Pronos ────────────────────────────────────────────────────────────────────
@@ -573,24 +582,17 @@ test('discord : refus puis levée du délai de bout en bout, fiches périmées s
   assert.match(replies.at(-1)[1].content, /introuvable/);
 });
 
-test('discord : carte de bienvenue (règlement, intérêts, présentation, candidature depuis le fil)', async () => {
+test('discord : carte de bienvenue (Plus tard, candidature depuis le fil), « Ma progression », relance auto', async () => {
   const m3 = member('m3', 'Arrivant'); m3.roleNames = new Set(['Fortnite']);
-  const { dc, replies, ix, store, welcome, guild } = await discordSetup({ m3 });
+  const g1 = member('g1', 'Grinder', [FN]);
+  const { dc, replies, ix, store, welcome, guild, config, clock } = await discordSetup({ m3, g1 });
   await welcome.onJoin('m3');
   await welcome.openThread('m3', m3, 'Arrivant');
 
-  await dc.onComponent(ix({ kind: 'button', customId: 'k13c:wl:rules:m3', userId: 'other' }));
+  await dc.onComponent(ix({ kind: 'button', customId: 'k13c:wl:later:m3', userId: 'other' }));
   assert.match(replies.pop()[1].content, /autre membre/);
-  await dc.onComponent(ix({ kind: 'button', customId: 'k13c:wl:rules:m3', userId: 'm3' }));
-  assert.equal(replies.at(-1)[0], 'update');
-  await dc.onComponent(ix({ kind: 'select', customId: 'k13c:wl:interest:m3', userId: 'm3', values: ['grind', 'lives'] }));
-  assert.ok(buttonsOf(replies.at(-1)[1]).some(b => b.custom_id === 'k13c:wl:apply:fortnite:m3'));
-  await dc.onComponent(ix({ kind: 'button', customId: 'k13c:wl:intro:m3', userId: 'm3' }));
-  assert.equal(replies.at(-1)[0], 'modal');
-  await dc.onComponent(ix({ kind: 'modal', customId: 'k13c:introform:m3', userId: 'm3', fields: { pseudo: 'Arr', jeux: 'BR', bio: '' }, message: {} }));
-  assert.equal(replies.at(-1)[0], 'edit', 'la carte est mise à jour, pas de message éphémère');
-  assert.equal(store.quest('m3').said_hello, 1);
-
+  await dc.onComponent(ix({ kind: 'button', customId: 'k13c:wl:later:m3', userId: 'm3' }));
+  assert.equal(replies.at(-1)[0], 'update', 'la carte change, pas de message éphémère');
   await dc.onComponent(ix({ kind: 'button', customId: 'k13c:wl:apply:fortnite:m3', userId: 'm3' }));
   const modal = replies.at(-1)[1].toJSON();
   assert.equal(modal.custom_id, 'k13c:applyform:fortnite:fr:card');
@@ -598,9 +600,40 @@ test('discord : carte de bienvenue (règlement, intérêts, présentation, candi
   assert.equal(replies.at(-1)[0], 'channel', 'confirmation dans le fil, pas en éphémère');
   assert.match(replies.at(-1)[1].content, /Candidature envoyée/);
   assert.equal(store.quest('m3').applied, 1);
-  // Deuxième envoi (double clic) : refusé proprement
   await dc.onComponent(ix({ kind: 'modal', customId: 'k13c:applyform:fortnite:fr:card', userId: 'm3', fields: FIELDS, message: {} }));
   assert.match(replies.at(-1)[1].content, /candidature en cours/);
-  assert.equal(store.applications().length, 1);
-  void guild;
+  assert.equal(store.applications().length, 1, 'double envoi refusé');
+
+  // « Ma progression » (bouton du classement et /grind moi), ouvert aux grinders
+  store.addActivity('g1', require('../backend/services/time').parisDate(), { messages: 12 });
+  await dc.onComponent(ix({ kind: 'button', customId: 'k13c:me:fortnite', userId: 'g1' }));
+  const me = replies.at(-1)[1];
+  assert.equal(me.flags, 64, 'réponse privée : c\'est perso');
+  assert.match(me.embeds[0].toJSON().description, /Cette semaine\*\* : 12 \/ 30 ▰▰▰▰▱▱▱▱▱▱ · encore \*\*18\*\*/);
+  const cmd = ix({ name: 'grind', sub: 'moi', userId: 'm3' });
+  await dc.onCommand(cmd);
+  assert.match(replies.at(-1)[1].content, /pas grinder Fortnite/, 'ouvert à tous, sans permission spéciale');
+
+  // Classement hebdo : bouton « Ma progression », MP « semaine validée »
+  store.addActivity('g1', require('../backend/services/time').parisDate(), { messages: 30 });
+  const before = guild.dms.length;
+  await dc.weekly();
+  const lb = guild.sent.find(m => m.channelId === config.settings().channels.grindLeaderboard && /Classement grind/.test(flat(m)));
+  assert.ok(buttonsOf(lb).some(b => b.custom_id === 'k13c:me:fortnite'));
+  assert.match(flat(lb), /1\*\* grinder\(s\) ont validé leur semaine/);
+  assert.match(guild.dms.slice(before).map(d => d.content).join('\n'), /Semaine grind validée.*Lie ton Discord/s);
+
+  // Inactif depuis 7 jours : MP automatique avec le bouton « Ma progression », log sans bouton
+  store.setKV('community_tracking_since', '2026-01-01');
+  members_m3_as_grinder: {
+    m3.roles.add(FN);
+  }
+  clock.now = new Date(Date.now() + 30 * 86400e3);
+  const n = await dc.inactiveAlerts();
+  assert.ok(n >= 1);
+  const nudge = guild.dms.at(-1);
+  assert.match(nudge.content, /ça fait \*\*\d+ jours\*\*/);
+  assert.equal(buttonsOf(nudge)[0].custom_id, 'k13c:me:fortnite');
+  assert.match(flat(guild.sent.at(-1)), /Relancé automatiquement en MP/);
+  config.saveSettings({ grind: { autoNudge: false } });
 });

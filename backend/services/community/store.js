@@ -42,6 +42,11 @@ CREATE TABLE IF NOT EXISTS grind_tiers (
   updated_at TEXT, proposed_tier INTEGER, proposed_at TEXT, proposal_message_id TEXT, alerted_at TEXT,
   PRIMARY KEY (discord_id, game)
 );
+CREATE TABLE IF NOT EXISTS grind_weeks (
+  discord_id TEXT NOT NULL, game TEXT NOT NULL, week TEXT NOT NULL,  -- week = lundi (AAAA-MM-JJ, heure de Paris)
+  score INTEGER NOT NULL DEFAULT 0, points INTEGER NOT NULL DEFAULT 0, at TEXT,
+  PRIMARY KEY (discord_id, game, week)
+);
 CREATE TABLE IF NOT EXISTS welcome_quests (
   discord_id TEXT PRIMARY KEY, joined_at TEXT NOT NULL, path TEXT,
   said_hello INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 0,
@@ -161,6 +166,13 @@ function createCommunityStore({ dbGet, dbAll, dbRun }) {
       const keys = Object.keys(fields).filter(k => ok.includes(k));
       if (keys.length) dbRun(`UPDATE grind_tiers SET ${keys.map(k => `${k}=?`).join(',')} WHERE discord_id=? AND game=?`, [...keys.map(k => fields[k]), discordId, game]);
     },
+
+    // ── Semaines validées des grinders (série, points) ──────────────────────
+    weekDone(discordId, game, week) { return dbGet('SELECT * FROM grind_weeks WHERE discord_id=? AND game=? AND week=?', [discordId, game, week]); },
+    addWeek(discordId, game, week, score, points, at) {
+      dbRun('INSERT OR IGNORE INTO grind_weeks (discord_id,game,week,score,points,at) VALUES (?,?,?,?,?,?)', [discordId, game, week, score, points, at]);
+    },
+    weeksOf(discordId, game) { return dbAll('SELECT * FROM grind_weeks WHERE discord_id=? AND game=? ORDER BY week DESC', [discordId, game]); },
 
     // ── Quête d'arrivée ─────────────────────────────────────────────────────
     quest(discordId) { return dbGet('SELECT * FROM welcome_quests WHERE discord_id=?', [discordId]); },
