@@ -153,7 +153,7 @@ test('grinders : validation, rapport, palier proposé puis promotion, inactifs h
 });
 
 // ── Arrivée guidée ────────────────────────────────────────────────────────────
-test('arrivée : fil privé après l\'onboarding, carte unique orientée grind, langue, quête et récompense', async () => {
+test('arrivée : fil privé après l\'onboarding, visite du serveur, mission faisable depuis le fil, grind en option', async () => {
   const en = member('u1', 'Koya'); en.roleNames = new Set(['English', 'Fortnite']);
   const fr = member('u2', 'PasLié'); fr.roleNames = new Set(['Français']);
   const t = await setup(new Date('2026-12-09T15:00:00Z'), { u1: en, u2: fr });
@@ -167,34 +167,38 @@ test('arrivée : fil privé après l\'onboarding, carte unique orientée grind, 
   assert.equal(await welcome.openThread('u1', en, 'Koya'), null, 'un seul fil');
   const thread = guild.channels.at(-1);
   assert.deepEqual([thread.parent, thread.name, thread.memberId], [config.settings().channels.welcome, '👋 Welcome Koya', 'u1']);
-  assert.equal(msg.channelId, thread.id);
-  assert.ok(msg.flags, 'carte en composants v2');
   let j = flat(msg);
-  assert.match(j, /Welcome <@u1>!.*scouted for the roster.*Put the \*\*K13\*\* server tag/);
+  assert.match(j, /Welcome <@u1> to K13 Esport!.*The server at a glance.*become a K13 grinder.*Read the rules/);
+  assert.match(j, /k13c:wl:rules:u1.*k13c:wl:intro:u1.*k13c:wl:interest:u1/);
+  assert.ok(!/k13c:wl:apply/.test(j), 'pas de bouton Postuler tant que le grind n\'est pas choisi');
+
+  await welcome.button('u1', 'rules');
+  let r = await welcome.button('u1', 'interest', ['mates', 'grind']);
+  j = flat(r.payload);
+  assert.match(j, /For you.*Teammates.*K13 grinder/);
   assert.match(j, /k13c:wl:apply:fortnite:u1/);
   assert.ok(!/apply:brawlstars/.test(j), 'seulement le jeu choisi à l\'onboarding');
-  assert.match(j, /k13c:wl:tag:u1.*k13c:wl:fan:u1/);
-
-  // Le tag n'est pas encore là, puis il apparaît : la carte se met à jour (pas de message éphémère)
-  assert.equal((await welcome.button('u1', 'tag')).tag, false);
+  assert.match(j, /k13c:wl:tag:u1/);
   guild.tag = true;
-  const r = await welcome.button('u1', 'tag');
-  assert.ok(r.tag && !/k13c:wl:tag/.test(flat(r.payload)), 'bouton du tag retiré une fois vérifié');
-  await welcome.onMessage('u1', hello);
-  assert.ok(guild.edits.some(e => e.id === msg.id), 'carte modifiée à chaque étape');
-  assert.equal(await welcome.onApplied('u1', 'fortnite'), true, 'tag + bonjour + candidature = quête terminée');
+  r = await welcome.button('u1', 'tag');
+  assert.ok(r.tag && /K13 tag detected/.test(flat(r.payload)));
+  // Présentation depuis le fil : postée par le bot dans #discussion, la mission se termine
+  const before = guild.sent.length;
+  const intro = await welcome.introduce('u1', { pseudo: 'K13 Koya', jeux: 'Fortnite ranked', bio: 'Unreal\nzone wars' });
+  assert.equal(guild.sent[before].channelId, hello);
+  assert.match(guild.sent[before].content, /New in the community: <@u1>.*Fortnite ranked · K13 Koya\n> Unreal zone wars/s);
+  assert.match(flat(intro.payload), /Mission complete!/);
   assert.deepEqual(rewards, [{ id: 'u1', pts: 1500, label: 'Quête d\'arrivée Discord' }]);
-  assert.match(JSON.stringify(guild.edits.at(-1).components.map(c => c.toJSON())), /Quest complete!/);
+  await welcome.onApplied('u1', 'fortnite');
+  assert.match(flat(welcome.card('u1')), /Application sent/);
 
-  // Membre FR sans compte lié qui choisit « Juste suivre K13 » : bonjour + vocal ; points versés à la connexion
+  // Membre FR sans compte lié : écrire spontanément dans #discussion compte aussi ; points versés à la connexion
   await welcome.onJoin('u2');
   await welcome.openThread('u2', fr, 'PasLié');
-  assert.match(flat(store.quest('u2') && welcome.card('u2')), /Bienvenue <@u2>.*apply:fortnite.*apply:brawlstars/, 'aucun jeu choisi : les deux');
-  const f = await welcome.button('u2', 'fan');
-  assert.match(flat(f.payload), /juste suivre K13.*k13c:wl:grind:u2/);
-  await welcome.onMessage('u2', hello);
-  assert.equal(await welcome.onVocal('u2', 30), false);
-  assert.equal(await welcome.onVocal('u2', 90), true);
+  await welcome.button('u2', 'rules');
+  await welcome.button('u2', 'interest', ['chill']);
+  assert.equal(await welcome.onMessage('u2', 'autre'), false);
+  assert.equal(await welcome.onMessage('u2', hello), true);
   assert.equal(rewards.length, 1);
   t.linked.add('u2');
   assert.equal(welcome.onLoyaltyLinked('u2'), true);
@@ -344,11 +348,20 @@ test('discord : droits des commandes, /grinder, /stats, /rapportvoc, boutons d\'
   members.m3 = member('m3', 'Arrivant');
   await t.welcome.onJoin('m3');
   await t.welcome.openThread('m3', members.m3, 'Arrivant');
-  await dc.onComponent(ix({ kind: 'button', customId: 'k13c:wl:fan:m3', userId: 'other' }));
+  await dc.onComponent(ix({ kind: 'button', customId: 'k13c:wl:rules:m3', userId: 'other' }));
   assert.match(replies.pop()[1].content, /autre membre/);
-  await dc.onComponent(ix({ kind: 'button', customId: 'k13c:wl:fan:m3', userId: 'm3' }));
+  await dc.onComponent(ix({ kind: 'button', customId: 'k13c:wl:rules:m3', userId: 'm3' }));
   assert.equal(replies.at(-1)[0], 'update');
-  await dc.onComponent(ix({ kind: 'button', customId: 'k13c:wl:grind:m3', userId: 'm3' }));
+  const sel = ix({ kind: 'select', customId: 'k13c:wl:interest:m3', userId: 'm3' });
+  sel.values = ['grind'];
+  await dc.onComponent(sel);
+  assert.match(JSON.stringify(replies.at(-1)[1].components.map(x => x.toJSON())), /k13c:wl:apply:fortnite:m3/);
+  await dc.onComponent(ix({ kind: 'button', customId: 'k13c:wl:intro:m3', userId: 'm3' }));
+  assert.equal(replies.at(-1)[0], 'modal');
+  const introIx = ix({ kind: 'modal', customId: 'k13c:introform:m3', userId: 'm3', fields: { pseudo: 'Arr', jeux: 'BR', bio: '' } });
+  await dc.onComponent(introIx);
+  assert.equal(replies.at(-1)[0], 'edit', 'la carte est mise à jour, pas de message éphémère');
+  assert.equal(t.store.quest('m3').said_hello, 1);
   await dc.onComponent(ix({ kind: 'button', customId: 'k13c:wl:apply:fortnite:m3', userId: 'm3' }));
   assert.equal(replies.at(-1)[0], 'modal');
   const cardIx = ix({ kind: 'modal', customId: 'k13c:applyform:fortnite:fr', userId: 'm3', fields: { epic: 'K13 Arrivant' } });

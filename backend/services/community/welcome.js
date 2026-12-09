@@ -1,15 +1,23 @@
 'use strict';
 /**
- * Arrivée guidée vers le grind : une fois l'onboarding Discord terminé (langue + jeux choisis), le bot ouvre
- * un fil privé « Bienvenue » avec UNE carte qui se met à jour toute seule (pas de messages éphémères) :
- *   - parcours grinder (par défaut) : tag K13 sur le profil (vérifié automatiquement), bonjour dans
- *     #discussion, candidature envoyée avec le bouton « Postuler » → points K13 Loyalty ;
- *   - « Juste suivre K13 » : bonjour + 1 min de vocal.
+ * Arrivée guidée : une fois l'onboarding Discord terminé (langue + jeux), le bot ouvre un fil privé
+ * « Bienvenue » avec UNE carte qui se met à jour toute seule (pas de messages éphémères) :
+ *   - présentation de K13 et du serveur (avec le grind mis en avant parmi le reste) ;
+ *   - mission faisable sans quitter le fil : lire le règlement, dire ce qui l'intéresse (menu),
+ *     se présenter (formulaire → présentation postée par le bot dans #discussion) → points K13 Loyalty ;
+ *   - selon ses choix, une section « Pour toi » ; s'il choisit le grind : tag K13 vérifié + bouton Postuler.
  * Langue (FR/EN) et jeux repris des rôles de l'onboarding (Français / English, Fortnite / Brawl Stars).
  */
-const { ContainerBuilder, ButtonBuilder, ButtonStyle, MessageFlags, SeparatorSpacingSize } = require('discord.js');
+const { ContainerBuilder, ButtonBuilder, ButtonStyle, MessageFlags, SeparatorSpacingSize, StringSelectMenuBuilder } = require('discord.js');
 
 const PATHS = { fortnite: { label: 'Fortnite', emoji: '🎮' }, brawlstars: { label: 'Brawl Stars', emoji: '⭐' }, fan: { label: 'Suivre K13', emoji: '💙' } };
+const INTERESTS = {
+  grind: { emoji: '🎯', fr: 'Devenir grinder K13', en: 'Become a K13 grinder' },
+  mates: { emoji: '🎮', fr: 'Trouver des mates', en: 'Find teammates' },
+  lives: { emoji: '📺', fr: 'Lives, concours et pronos', en: 'Streams, giveaways, predictions' },
+  shop: { emoji: '👕', fr: 'Maillots et points K13', en: 'Jerseys and K13 points' },
+  chill: { emoji: '💬', fr: 'Discuter avec la commu', en: 'Chat with the community' },
+};
 const iso = d => new Date(d).toISOString();
 const ACCENT = 0x45E0D2;
 
@@ -24,20 +32,16 @@ function createWelcome({ store, config, guild, loyalty, siteUrl = () => '', now 
     return { lang: has(s.roles.langEn, 'English') ? 'en' : 'fr', games: games.length ? games : ['fortnite', 'brawlstars'] };
   }
 
+  const interestsOf = q => (q.interests || '').split(',').filter(k => INTERESTS[k]);
   function steps(q) {
     const s = S(), en = q.lang === 'en', ok = v => (v ? '✅' : '⬜');
-    const hello = `<#${s.channels.hello}>`;
-    if (q.path === 'fan') return [
-      `${ok(q.said_hello)} ${en ? `Say hi in ${hello}` : `Dis bonjour dans ${hello}`}`,
-      `${ok(q.active)} ${en ? 'Spend 1 minute in a voice channel' : 'Passe 1 minute dans un salon vocal'}`,
-    ];
     return [
-      `${ok(q.tag_ok)} ${en ? 'Put the **K13** server tag on your profile (Settings → Profile → Server tag)' : 'Mets le tag de serveur **K13** sur ton profil (Paramètres → Profil → Tag de serveur)'}`,
-      `${ok(q.said_hello)} ${en ? `Say hi in ${hello}` : `Dis bonjour dans ${hello}`}`,
-      `${ok(q.applied)} ${en ? 'Apply as a grinder with the button below' : 'Postule comme grinder avec le bouton ci-dessous'}`,
+      `${ok(q.rules_ok)} ${en ? `Read the rules in <#${s.channels.rules}>` : `Lis le règlement dans <#${s.channels.rules}>`}`,
+      `${ok(interestsOf(q).length)} ${en ? 'Tell us what you\'re into (menu below)' : 'Dis-nous ce qui t\'intéresse (menu ci-dessous)'}`,
+      `${ok(q.said_hello)} ${en ? 'Introduce yourself to the community (button below)' : 'Présente-toi à la commu (bouton ci-dessous)'}`,
     ];
   }
-  const isDone = q => (q.path === 'fan' ? q.said_hello && q.active : q.tag_ok && q.said_hello && q.applied);
+  const isDone = q => q.rules_ok && interestsOf(q).length && q.said_hello;
 
   // Carte du fil (composants Discord v2) : se met à jour à chaque étape
   function card(discordId) {
@@ -45,24 +49,33 @@ function createWelcome({ store, config, guild, loyalty, siteUrl = () => '', now 
     if (!q) return null;
     const s = S(), lang = q.lang || 'fr', en = lang === 'en';
     const games = (q.games || 'fortnite,brawlstars').split(',').filter(g => PATHS[g]);
+    const picked = interestsOf(q);
     const vars = { membre: `<@${discordId}>`, serveur: guild.name(), points: s.welcome.questReward.toLocaleString('fr-FR'), site: siteUrl() || 'K13 Loyalty' };
     const c = new ContainerBuilder().setAccentColor(q.completed_at ? 0x059669 : ACCENT);
-    c.addTextDisplayComponents(t => t.setContent(config.render(L('card.title', lang), vars)));
-    c.addTextDisplayComponents(t => t.setContent(config.render(L(q.path === 'fan' ? 'card.fan' : 'card.grind', lang), vars)));
+    c.addTextDisplayComponents(t => t.setContent(`${config.render(L('card.title', lang), vars)}\n${config.render(L('card.intro', lang), vars)}`));
     c.addSeparatorComponents(x => x.setSpacing(SeparatorSpacingSize.Small));
-    c.addTextDisplayComponents(t => t.setContent(`${config.render(L('card.quest', lang), vars)}\n${steps(q).join('\n')}`));
-    if (q.completed_at) c.addTextDisplayComponents(t => t.setContent(config.render(L('quest.done', lang), vars)));
-    const buttons = [];
-    if (q.path !== 'fan') {
-      for (const g of games) buttons.push(new ButtonBuilder().setCustomId(`k13c:wl:apply:${g}:${discordId}`).setEmoji(PATHS[g].emoji)
-        .setLabel(`${en ? 'Apply' : 'Postuler'} ${PATHS[g].label}`).setStyle(q.applied ? ButtonStyle.Secondary : ButtonStyle.Success));
-      if (!q.tag_ok) buttons.push(new ButtonBuilder().setCustomId(`k13c:wl:tag:${discordId}`).setEmoji('🏷️').setLabel(en ? 'I added the tag' : 'J\'ai mis le tag').setStyle(ButtonStyle.Primary));
-      buttons.push(new ButtonBuilder().setCustomId(`k13c:wl:fan:${discordId}`).setLabel(en ? 'Just follow K13' : 'Juste suivre K13').setStyle(ButtonStyle.Secondary));
-    } else {
-      buttons.push(new ButtonBuilder().setCustomId(`k13c:wl:grind:${discordId}`).setEmoji('🎯').setLabel(en ? 'Become a grinder' : 'Devenir grinder').setStyle(ButtonStyle.Success));
+    c.addTextDisplayComponents(t => t.setContent(config.render(L('card.tour', lang), vars)));
+    c.addSeparatorComponents(x => x.setSpacing(SeparatorSpacingSize.Small));
+    c.addTextDisplayComponents(t => t.setContent(`${config.render(L('card.quest', lang), vars)}\n${steps(q).join('\n')}${q.completed_at ? `\n\n${config.render(L('quest.done', lang), vars)}` : ''}`));
+    const row = [];
+    if (!q.rules_ok) row.push(new ButtonBuilder().setCustomId(`k13c:wl:rules:${discordId}`).setEmoji('📝').setLabel(en ? 'I read the rules' : 'J\'ai lu le règlement').setStyle(ButtonStyle.Primary));
+    if (!q.said_hello) row.push(new ButtonBuilder().setCustomId(`k13c:wl:intro:${discordId}`).setEmoji('👋').setLabel(en ? 'Introduce myself' : 'Me présenter').setStyle(ButtonStyle.Primary));
+    if (row.length) c.addActionRowComponents(r => r.addComponents(row));
+    c.addActionRowComponents(r => r.addComponents(new StringSelectMenuBuilder().setCustomId(`k13c:wl:interest:${discordId}`)
+      .setPlaceholder(en ? 'What are you into? (several choices)' : 'Qu\'est-ce qui t\'intéresse ? (plusieurs choix)').setMinValues(1).setMaxValues(Object.keys(INTERESTS).length)
+      .addOptions(Object.entries(INTERESTS).map(([k, v]) => ({ label: en ? v.en : v.fr, value: k, emoji: v.emoji, default: picked.includes(k) })))));
+    // « Pour toi » selon ses choix ; le grind avec son bouton Postuler
+    if (picked.length) {
+      c.addSeparatorComponents(x => x.setSpacing(SeparatorSpacingSize.Small));
+      c.addTextDisplayComponents(t => t.setContent(`### ${en ? '✨ For you' : '✨ Pour toi'}\n${picked.map(k => config.render(L(`for.${k}`, lang), vars)).join('\n')}`));
+      if (picked.includes('grind')) {
+        const btns = games.map(g => new ButtonBuilder().setCustomId(`k13c:wl:apply:${g}:${discordId}`).setEmoji(PATHS[g].emoji)
+          .setLabel(q.applied ? (en ? 'Application sent' : 'Candidature envoyée') : `${en ? 'Apply' : 'Postuler'} ${PATHS[g].label}`).setStyle(ButtonStyle.Success).setDisabled(!!q.applied));
+        if (!q.tag_ok && !q.applied) btns.push(new ButtonBuilder().setCustomId(`k13c:wl:tag:${discordId}`).setEmoji('🏷️').setLabel(en ? 'Check my K13 tag' : 'Vérifier mon tag K13').setStyle(ButtonStyle.Secondary));
+        if (q.tag_ok && !q.applied) c.addTextDisplayComponents(t => t.setContent(en ? '✅ K13 tag detected on your profile.' : '✅ Tag K13 détecté sur ton profil.'));
+        c.addActionRowComponents(r => r.addComponents(btns.slice(0, 5)));
+      }
     }
-    c.addSeparatorComponents(x => x.setSpacing(SeparatorSpacingSize.Small));
-    c.addActionRowComponents(r => r.addComponents(buttons.slice(0, 5)));
     return { components: [c], flags: MessageFlags.IsComponentsV2, allowedMentions: { users: [discordId] } };
   }
 
@@ -90,7 +103,7 @@ function createWelcome({ store, config, guild, loyalty, siteUrl = () => '', now 
   }
 
   return {
-    PATHS, card, profile,
+    PATHS, INTERESTS, card, profile,
 
     // Arrivée : la quête démarre ; le fil s'ouvre à la fin de l'onboarding (ou après quelques minutes)
     async onJoin(discordId) {
@@ -108,7 +121,7 @@ function createWelcome({ store, config, guild, loyalty, siteUrl = () => '', now 
       if (!m) return null;
       const p = profile(m);
       const tag = await guild.hasServerTag(discordId).catch(() => null);
-      store.setQuest(discordId, { lang: p.lang, games: p.games.join(','), path: 'grind', tag_ok: tag ? 1 : 0, message_id: 'pending' });
+      store.setQuest(discordId, { lang: p.lang, games: p.games.join(','), tag_ok: tag ? 1 : 0, message_id: 'pending' });
       const payload = card(discordId);
       let msg = null, place = null;
       if (s.channels.welcome && s.welcome.mode !== 'channel') {
@@ -128,39 +141,52 @@ function createWelcome({ store, config, guild, loyalty, siteUrl = () => '', now 
       return n;
     },
 
-    // Boutons de la carte (réponse = carte mise à jour, jamais de message éphémère)
-    async button(discordId, action) {
+    // Boutons et menu de la carte (réponse = carte mise à jour, jamais de message éphémère)
+    async button(discordId, action, values = []) {
       const q = store.quest(discordId);
       if (!q) return null;
       if (action === 'tag') {
         const tag = await guild.hasServerTag(discordId).catch(() => null);
-        if (tag && !q.completed_at) { store.setQuest(discordId, { tag_ok: 1 }); await checkDone(discordId); }
+        if (tag) store.setQuest(discordId, { tag_ok: 1 });
         return { tag: !!tag, payload: card(discordId) };
       }
-      if (action === 'fan' || action === 'grind') {
-        store.setQuest(discordId, { path: action });
-        store.setJoinPath(discordId, action);
-        if (action === 'fan' && S().roles.pathFan) await guild.addRole(discordId, S().roles.pathFan).catch(() => {});
-        await checkDone(discordId);
-        return { payload: card(discordId) };
+      if (action === 'rules') store.setQuest(discordId, { rules_ok: 1 });
+      if (action === 'interest') {
+        const list = values.filter(v => INTERESTS[v]);
+        store.setQuest(discordId, { interests: list.join(',') });
+        store.setJoinPath(discordId, list.includes('grind') ? 'grind' : list[0] || null);
+        if (list.includes('grind') && !q.tag_ok) { const tag = await guild.hasServerTag(discordId).catch(() => null); if (tag) store.setQuest(discordId, { tag_ok: 1 }); }
+        if (!list.includes('grind') && S().roles.pathFan) await guild.addRole(discordId, S().roles.pathFan).catch(() => {});
       }
-      return null;
+      await checkDone(discordId);
+      return { payload: card(discordId) };
+    },
+    // Présentation (formulaire du fil) : postée par le bot dans le salon de discussion
+    async introduce(discordId, { pseudo = '', jeux = '', bio = '' } = {}) {
+      const s = S(), q = store.quest(discordId);
+      if (!q) return null;
+      const lang = q.lang || 'fr';
+      const games = jeux.trim() || (q.games || '').split(',').filter(g => PATHS[g]).map(g => PATHS[g].label).join(' / ') || '—';
+      const text = config.render(L('intro.post', lang), { membre: `<@${discordId}>`, pseudo: pseudo.trim().slice(0, 60) || '—', jeux: games.slice(0, 80), bio: bio.trim() ? `> ${bio.trim().slice(0, 300).replace(/\n+/g, ' ')}` : '' }).replace(/\n{2,}/g, '\n');
+      const msg = s.channels.hello ? await guild.send(s.channels.hello, { content: text, allowedMentions: { users: [discordId] } }).catch(() => null) : null;
+      store.setQuest(discordId, { said_hello: 1 });
+      await checkDone(discordId);
+      return { posted: msg, payload: card(discordId) };
     },
     async onApplied(discordId, gameId) {
       if (!store.quest(discordId)) return false;
       store.setJoinPath(discordId, gameId);
-      return step(discordId, { applied: 1, path: 'grind' });
+      store.setQuest(discordId, { applied: 1 });
+      await refresh(discordId);
+      return true;
     },
+    // Un message spontané dans #discussion compte aussi comme « se présenter »
     async onMessage(discordId, channelId) {
       const q = store.quest(discordId);
       if (!q || q.said_hello || q.completed_at || channelId !== S().channels.hello) return false;
       return step(discordId, { said_hello: 1 });
     },
-    async onVocal(discordId, seconds) {
-      const q = store.quest(discordId);
-      if (!q || q.active || q.completed_at || seconds < 60) return false;
-      return step(discordId, { active: 1 });
-    },
+    async onVocal() { return false; },
 
     // Ancien bouton « parcours » (messages postés avant la nouvelle carte)
     async choosePath(discordId, pathId) {
@@ -192,4 +218,4 @@ function createWelcome({ store, config, guild, loyalty, siteUrl = () => '', now 
   };
 }
 
-module.exports = { createWelcome, PATHS };
+module.exports = { createWelcome, PATHS, INTERESTS };

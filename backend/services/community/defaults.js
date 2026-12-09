@@ -13,6 +13,7 @@ const SETTINGS = {
     welcome: '1272871264532566017',         // salon où s'ouvre le fil privé de bienvenue de chaque arrivant
     hello: '1272871264532566017',           // salon où dire bonjour pour la quête
     pronos: '1325219791987937341',          // #concours
+    rules: '1206670501410373683',           // #règlement (étape « J'ai lu le règlement » de la mission)
     absencesFortnite: '1349671958630891540',
     absencesBrawl: '1477439610698338314',
   },
@@ -36,6 +37,7 @@ const SETTINGS = {
     staff: '1231283062701035530',
     signalement: '1266361297876947095',
   },
+  logs: { pingRoles: false }, // pings du staff / des managers dans les salons de logs (coupés par défaut)
   welcome: { enabled: true, mode: 'thread', deleteAfterHours: 48, questReward: 1500, dmFallback: false }, // mode : thread (fil privé) | channel
   applications: { enabled: true, retryDays: 14, ticketReminderHours: 24 },
   grind: {
@@ -154,16 +156,28 @@ const TEXTS = {
   'apply.refused.dm': { group: 'Candidatures', label: 'MP de refus', vars: ['membre', 'jeu', 'raison', 'jours'], text: 'Salut {membre}, ta candidature grinder {jeu} n\'est pas retenue pour l\'instant.\n> {raison}\nTu pourras retenter dans {jours} jours, on compte sur toi 💪' },
   'apply.reminder': { group: 'Candidatures', label: 'Relance du staff (tickets sans réponse)', vars: ['nombre', 'heures', 'liste'], text: '⏰ **{nombre} ticket(s) grind** sans réponse du staff depuis plus de {heures} h :\n{liste}' },
 
-  'welcome.card.title': { group: 'Arrivée', label: 'Fil de bienvenue : titre (FR)', vars: ['membre', 'serveur'], text: '## 👋 Bienvenue {membre} !' },
-  'welcome.card.title.en': { group: 'Arrivée', label: 'Fil de bienvenue : titre (EN)', vars: ['membre', 'serveur'], text: '## 👋 Welcome {membre}!' },
-  'welcome.card.grind': { group: 'Arrivée', label: 'Fil de bienvenue : présentation du grind (FR)', vars: ['membre'], text: 'Chez **K13 Esport**, on grind ensemble 🎯\nLes **grinders K13** jouent sous le nom K13, ont leurs salons et vocaux privés, montent de palier en palier et peuvent être **repérés pour le roster**.\nTu as ce qu\'il faut ? Lance-toi 👇' },
-  'welcome.card.grind.en': { group: 'Arrivée', label: 'Fil de bienvenue : présentation du grind (EN)', vars: ['membre'], text: 'At **K13 Esport**, we grind together 🎯\n**K13 grinders** play under the K13 name, get private channels and voice rooms, climb tier after tier and can get **scouted for the roster**.\nGot what it takes? Go for it 👇' },
-  'welcome.card.fan': { group: 'Arrivée', label: 'Fil de bienvenue : « Juste suivre K13 » (FR)', vars: ['membre'], text: 'Pas de souci, tu peux juste suivre K13 💙\n• <#1339926221638602855> les annonces\n• <#1309924495200489563> les lives\n• <#1325219791987937341> concours et pronos\nEt si l\'envie de grind te prend, le bouton est juste en dessous 😉' },
-  'welcome.card.fan.en': { group: 'Arrivée', label: 'Fil de bienvenue : « Juste suivre K13 » (EN)', vars: ['membre'], text: 'No worries, you can just follow K13 💙\n• <#1339926221638602855> announcements\n• <#1309924495200489563> live streams\n• <#1325219791987937341> giveaways and predictions\nAnd if you feel like grinding, the button is right below 😉' },
-  'welcome.card.quest': { group: 'Arrivée', label: 'Fil de bienvenue : titre de la quête (FR)', vars: ['points'], text: '### 🗺️ Ta quête d\'arrivée · {points} pts K13 Loyalty' },
-  'welcome.card.quest.en': { group: 'Arrivée', label: 'Fil de bienvenue : titre de la quête (EN)', vars: ['points'], text: '### 🗺️ Your welcome quest · {points} K13 Loyalty pts' },
-  'welcome.quest.done': { group: 'Arrivée', label: 'Quête terminée (FR)', vars: ['membre', 'points', 'site'], text: '🎉 **Quête terminée !** {points} pts t\'attendent sur K13 Loyalty : connecte-toi avec Discord sur {site}.' },
-  'welcome.quest.done.en': { group: 'Arrivée', label: 'Quête terminée (EN)', vars: ['membre', 'points', 'site'], text: '🎉 **Quest complete!** {points} pts are waiting for you on K13 Loyalty: log in with Discord on {site}.' },
+  'welcome.card.title': { group: 'Arrivée', label: 'Fil de bienvenue : titre (FR)', vars: ['membre', 'serveur'], text: '## 👋 Bienvenue {membre} sur K13 Esport !' },
+  'welcome.card.title.en': { group: 'Arrivée', label: 'Fil de bienvenue : titre (EN)', vars: ['membre', 'serveur'], text: '## 👋 Welcome {membre} to K13 Esport!' },
+  'welcome.card.intro': { group: 'Arrivée', label: 'Fil de bienvenue : présentation de K13 (FR)', vars: ['membre'], text: 'K13, c\'est une structure esport **Fortnite** et **Brawl Stars** : un roster en compétition, des grinders qui portent nos couleurs, des lives, des concours et une commu qui joue ensemble 💙\nCe fil est **rien qu\'à toi** : tout se fait d\'ici, pas besoin de chercher.' },
+  'welcome.card.intro.en': { group: 'Arrivée', label: 'Fil de bienvenue : présentation de K13 (EN)', vars: ['membre'], text: 'K13 is a **Fortnite** and **Brawl Stars** esport team: a competitive roster, grinders wearing our colors, live streams, giveaways and a community that plays together 💙\nThis thread is **just for you**: everything happens from here.' },
+  'welcome.card.tour': { group: 'Arrivée', label: 'Fil de bienvenue : le serveur en un coup d\'œil (FR)', vars: [], text: '### 🧭 Le serveur en un coup d\'œil\n📝 <#1206670501410373683> les règles · 📣 <#1339926221638602855> les annonces\n💬 <#1272871264532566017> discuter avec la commu\n🔍 <#1287865839160266874> / <#1477430980896620564> trouver des mates\n🎯 <#1341183916920279180> **devenir grinder K13** (jouer sous nos couleurs)\n🎁 <#1325219791987937341> concours et pronos · 📺 <#1309924495200489563> nos lives' },
+  'welcome.card.tour.en': { group: 'Arrivée', label: 'Fil de bienvenue : le serveur en un coup d\'œil (EN)', vars: [], text: '### 🧭 The server at a glance\n📝 <#1206670501410373683> rules · 📣 <#1339926221638602855> announcements\n💬 <#1272871264532566017> chat with the community\n🔍 <#1287865839160266874> / <#1477430980896620564> find teammates\n🎯 <#1341183916920279180> **become a K13 grinder** (play under our colors)\n🎁 <#1325219791987937341> giveaways and predictions · 📺 <#1309924495200489563> our streams' },
+  'welcome.card.quest': { group: 'Arrivée', label: 'Fil de bienvenue : titre de la mission (FR)', vars: ['points'], text: '### 🗺️ Ta mission d\'arrivée · {points} pts K13 Loyalty' },
+  'welcome.card.quest.en': { group: 'Arrivée', label: 'Fil de bienvenue : titre de la mission (EN)', vars: ['points'], text: '### 🗺️ Your welcome mission · {points} K13 Loyalty pts' },
+  'welcome.for.grind': { group: 'Arrivée', label: 'Pour toi : grind (FR)', vars: [], text: '🎯 **Grinder K13** : tu joues sous le nom K13, tu as les salons et vocaux privés, tu montes de palier et tu peux être repéré pour le roster. Conditions : tag **K13** sur ton profil + code créateur **K13E**. Postule juste en dessous 👇' },
+  'welcome.for.grind.en': { group: 'Arrivée', label: 'Pour toi : grind (EN)', vars: [], text: '🎯 **K13 grinder**: play under the K13 name, get private channels and voice rooms, climb tiers and get scouted for the roster. Requirements: **K13** tag on your profile + creator code **K13E**. Apply right below 👇' },
+  'welcome.for.mates': { group: 'Arrivée', label: 'Pour toi : trouver des mates (FR)', vars: [], text: '🎮 **Des mates** : poste dans <#1287865839160266874> (Fortnite) ou <#1477430980896620564> (Brawl Stars), puis rejoins un vocal Duo / Trio.' },
+  'welcome.for.mates.en': { group: 'Arrivée', label: 'Pour toi : trouver des mates (EN)', vars: [], text: '🎮 **Teammates**: post in <#1287865839160266874> (Fortnite) or <#1477430980896620564> (Brawl Stars), then hop in a Duo / Trio voice channel.' },
+  'welcome.for.lives': { group: 'Arrivée', label: 'Pour toi : lives et concours (FR)', vars: [], text: '📺 **Lives et concours** : <#1309924495200489563> pour les lives, <#1325219791987937341> pour les concours et les pronos des cups (des points à gagner).' },
+  'welcome.for.lives.en': { group: 'Arrivée', label: 'Pour toi : lives et concours (EN)', vars: [], text: '📺 **Streams and giveaways**: <#1309924495200489563> for streams, <#1325219791987937341> for giveaways and cup predictions (points to win).' },
+  'welcome.for.shop': { group: 'Arrivée', label: 'Pour toi : maillots et points (FR)', vars: [], text: '👕 **Maillots et points** : le maillot 2027 sur <https://www.k13-esport.com/boutique>, et tes points K13 Loyalty (récompenses, rôles) sur le site.' },
+  'welcome.for.shop.en': { group: 'Arrivée', label: 'Pour toi : maillots et points (EN)', vars: [], text: '👕 **Jerseys and points**: the 2027 jersey on <https://www.k13-esport.com/boutique>, and your K13 Loyalty points (rewards, roles) on the website.' },
+  'welcome.for.chill': { group: 'Arrivée', label: 'Pour toi : discuter (FR)', vars: [], text: '💬 **Discuter** : <#1272871264532566017> et les vocaux publics, tout le monde est le bienvenu.' },
+  'welcome.for.chill.en': { group: 'Arrivée', label: 'Pour toi : discuter (EN)', vars: [], text: '💬 **Chat**: <#1272871264532566017> and the public voice channels, everyone is welcome.' },
+  'welcome.intro.post': { group: 'Arrivée', label: 'Présentation postée dans #discussion (FR)', vars: ['membre', 'pseudo', 'jeux', 'bio'], text: '👋 **Nouveau dans la commu : {membre}**\n🎮 {jeux} · {pseudo}\n{bio}\nDites-lui bonjour 💙' },
+  'welcome.intro.post.en': { group: 'Arrivée', label: 'Présentation postée dans #discussion (EN)', vars: ['membre', 'pseudo', 'jeux', 'bio'], text: '👋 **New in the community: {membre}**\n🎮 {jeux} · {pseudo}\n{bio}\nSay hi 💙' },
+  'welcome.quest.done': { group: 'Arrivée', label: 'Mission terminée (FR)', vars: ['membre', 'points', 'site'], text: '🎉 **Mission terminée !** {points} pts t\'attendent sur K13 Loyalty : connecte-toi avec Discord sur {site}.' },
+  'welcome.quest.done.en': { group: 'Arrivée', label: 'Mission terminée (EN)', vars: ['membre', 'points', 'site'], text: '🎉 **Mission complete!** {points} pts are waiting for you on K13 Loyalty: log in with Discord on {site}.' },
   'welcome.path.fortnite': { group: 'Arrivée', label: 'Réponse au bouton Fortnite', vars: ['membre'], text: '🎮 **Fortnite** : voici tes salons\n• <#1287865839160266874> trouver des mates\n• <#1341183916920279180> devenir **grinder K13**\n• <#1272871264532566017> discuter avec la commu\n• Vocaux Duo / Trio pour jouer ensemble' },
   'welcome.path.brawlstars': { group: 'Arrivée', label: 'Réponse au bouton Brawl Stars', vars: ['membre'], text: '⭐ **Brawl Stars** : voici tes salons\n• <#1477430980896620564> trouver des mates\n• <#1477679870304849981> devenir **grinder K13**\n• <#1272871264532566017> discuter avec la commu' },
   'welcome.path.fan': { group: 'Arrivée', label: 'Réponse au bouton « Suivre K13 »', vars: ['membre'], text: '💙 **Suivre K13** : voici tes salons\n• <#1339926221638602855> les annonces\n• <#1309924495200489563> les lives Twitch\n• <#1325219791987937341> concours et pronos\n• <#1272871264532566017> discuter avec la commu' },

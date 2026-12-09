@@ -46,7 +46,8 @@ CREATE TABLE IF NOT EXISTS welcome_quests (
   discord_id TEXT PRIMARY KEY, joined_at TEXT NOT NULL, path TEXT,
   said_hello INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 0,
   completed_at TEXT, rewarded_at TEXT, message_id TEXT, channel_id TEXT,
-  lang TEXT, games TEXT, tag_ok INTEGER NOT NULL DEFAULT 0, applied INTEGER NOT NULL DEFAULT 0
+  lang TEXT, games TEXT, tag_ok INTEGER NOT NULL DEFAULT 0, applied INTEGER NOT NULL DEFAULT 0,
+  rules_ok INTEGER NOT NULL DEFAULT 0, interests TEXT
 );
 CREATE TABLE IF NOT EXISTS pronos (
   id INTEGER PRIMARY KEY AUTOINCREMENT, event_id INTEGER, cup TEXT NOT NULL,
@@ -162,11 +163,11 @@ function createCommunityStore({ dbGet, dbAll, dbRun }) {
     startQuest(discordId, joinedAt) {
       dbRun(`INSERT INTO welcome_quests (discord_id,joined_at) VALUES (?,?)
              ON CONFLICT(discord_id) DO UPDATE SET joined_at=excluded.joined_at, path=NULL, said_hello=0, active=0, completed_at=NULL, message_id=NULL, channel_id=NULL,
-               lang=NULL, games=NULL, tag_ok=0, applied=0
+               lang=NULL, games=NULL, tag_ok=0, applied=0, rules_ok=0, interests=NULL
              WHERE welcome_quests.rewarded_at IS NULL`, [discordId, joinedAt]);
     },
     setQuest(discordId, fields) {
-      const ok = ['path', 'said_hello', 'active', 'completed_at', 'rewarded_at', 'message_id', 'channel_id', 'lang', 'games', 'tag_ok', 'applied'];
+      const ok = ['path', 'said_hello', 'active', 'completed_at', 'rewarded_at', 'message_id', 'channel_id', 'lang', 'games', 'tag_ok', 'applied', 'rules_ok', 'interests'];
       const keys = Object.keys(fields).filter(k => ok.includes(k));
       if (keys.length) dbRun(`UPDATE welcome_quests SET ${keys.map(k => `${k}=?`).join(',')} WHERE discord_id=?`, [...keys.map(k => fields[k]), discordId]);
     },

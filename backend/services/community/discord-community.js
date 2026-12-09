@@ -299,14 +299,28 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
     if (kind === 'wl') {
       const owner = a === 'apply' ? c : b;
       if (owner !== i.user.id) { await i.reply({ content: '👋 Cette carte appartient à un autre membre.', flags: EPH }); return true; }
-      if (a === 'apply') return openApplyModal(i, b, store.quest(i.user.id)?.lang || 'fr');
-      const r = await welcome.button(i.user.id, a);
-      if (!r) { await i.reply({ content: 'Quête introuvable.', flags: EPH }); return true; }
+      const lang = store.quest(i.user.id)?.lang || 'fr', en = lang === 'en';
+      if (a === 'apply') return openApplyModal(i, b, lang);
+      if (a === 'intro') {
+        await i.showModal(new ModalBuilder().setCustomId(`k13c:introform:${i.user.id}`).setTitle(en ? 'Introduce yourself' : 'Présente-toi').addComponents(
+          input('pseudo', en ? 'Your in-game name' : 'Ton pseudo en jeu', TextInputStyle.Short, { max: 60, required: false }),
+          input('jeux', en ? 'What do you play? (game, mode, rank…)' : 'Tu joues à quoi ? (jeu, mode, rang…)', TextInputStyle.Short, { max: 80, required: false }),
+          input('bio', en ? 'A few words about you (optional)' : 'Un mot sur toi (optionnel)', TextInputStyle.Paragraph, { max: 300, required: false })));
+        return true;
+      }
+      const r = await welcome.button(i.user.id, a, i.values || []);
+      if (!r) { await i.reply({ content: 'Mission introuvable.', flags: EPH }); return true; }
       await i.update(r.payload);
       if (a === 'tag' && !r.tag) {
-        const en = store.quest(i.user.id)?.lang === 'en';
         await i.followUp({ content: en ? '🏷️ I can\'t see the **K13** tag on your profile yet: Settings → Profile → Server tag → K13, then click again.' : '🏷️ Je ne vois pas encore le tag **K13** sur ton profil : Paramètres → Profil → Tag de serveur → K13, puis reclique.', flags: EPH });
       }
+      return true;
+    }
+    if (kind === 'introform' && i.isModalSubmit()) {
+      if (a !== i.user.id) { await i.reply({ content: '👋 Cette carte appartient à un autre membre.', flags: EPH }); return true; }
+      await i.deferUpdate();
+      const r = await welcome.introduce(i.user.id, { pseudo: i.fields.getTextInputValue('pseudo') || '', jeux: i.fields.getTextInputValue('jeux') || '', bio: i.fields.getTextInputValue('bio') || '' });
+      if (r) await i.editReply(r.payload);
       return true;
     }
     if (kind === 'apply' && i.isButton()) return openApplyModal(i, a, /^en/.test(i.locale || 'fr') ? 'en' : 'fr');
@@ -392,9 +406,9 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
       .setDescription(`👤 **${message.author.tag || message.author.username}** (<@${message.author.id}> · ${message.author.id})\n\n💬 ${(message.content || 'Message vide / embed / image').slice(0, 3500)}${files.length ? `\n\n📎 ${files.join('\n')}` : ''}`)
       .setTimestamp();
     await guild.send(s.channels.logs, {
-      content: s.roles.staff ? `<@&${s.roles.staff}>` : undefined, embeds: [embed],
+      content: s.logs.pingRoles && s.roles.staff ? `<@&${s.roles.staff}>` : undefined, embeds: [embed],
       components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`k13c:dm:reply:${message.author.id}`).setLabel('Répondre').setEmoji('↩️').setStyle(ButtonStyle.Primary))],
-      allowedMentions: { roles: s.roles.staff ? [s.roles.staff] : [] },
+      allowedMentions: { parse: [], roles: s.logs.pingRoles && s.roles.staff ? [s.roles.staff] : [] },
     }).catch(e => console.warn('[Communauté] relais MP :', e.message));
   }
 

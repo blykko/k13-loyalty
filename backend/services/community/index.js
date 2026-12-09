@@ -218,7 +218,7 @@ async function handle(i) {
   const m = get();
   if (!m) return false;
   if (i.isChatInputCommand?.()) return m.discord.onCommand(i);
-  if ((i.isButton?.() || i.isModalSubmit?.()) && (i.customId || '').startsWith('k13c:')) return m.discord.onComponent(i);
+  if ((i.isButton?.() || i.isModalSubmit?.() || i.isStringSelectMenu?.()) && (i.customId || '').startsWith('k13c:')) return m.discord.onComponent(i);
   return false;
 }
 const commands = () => (get() ? get().discord.COMMANDS : []);

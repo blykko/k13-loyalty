@@ -94,7 +94,8 @@ function createApplications({ store, config, guild, grinders, now = () => new Da
         await guild.send(channel.id, card(store.application(id))).catch(() => {});
       }
       if (s.channels.grindApplications) {
-        const msg = await guild.send(s.channels.grindApplications, { content: s.roles.grindManager ? `<@&${s.roles.grindManager}>` : undefined, ...card(store.application(id)), allowedMentions: { roles: s.roles.grindManager ? [s.roles.grindManager] : [] } }).catch(() => null);
+        const ping = s.logs.pingRoles && s.roles.grindManager;
+        const msg = await guild.send(s.channels.grindApplications, { content: ping ? `<@&${s.roles.grindManager}>` : undefined, ...card(store.application(id)), allowedMentions: { parse: [], roles: ping ? [s.roles.grindManager] : [] } }).catch(() => null);
         if (msg) store.setApplication(id, { review_message_id: msg.id });
       }
       return { app: store.application(id), channel };
@@ -165,8 +166,9 @@ function createApplications({ store, config, guild, grinders, now = () => new Da
         && now() - new Date(t.created_at) >= hours * 3600e3 && (!t.reminded_at || now() - new Date(t.reminded_at) >= D));
       if (!late.length) return 0;
       const list = late.map(t => `• <#${t.channel_id}> (${Math.floor((now() - new Date(t.created_at)) / 3600e3)} h)${t.opener_id ? ` — <@${t.opener_id}>` : ''}`).join('\n');
-      const content = `${s.roles.grindManager ? `<@&${s.roles.grindManager}> ` : ''}${config.render('apply.reminder', { nombre: late.length, heures: hours, liste: list })}`;
-      await guild.send(s.channels.logs, { content: content.slice(0, 1990), allowedMentions: { roles: s.roles.grindManager ? [s.roles.grindManager] : [] } });
+      const ping = s.logs.pingRoles && s.roles.grindManager;
+      const content = `${ping ? `<@&${s.roles.grindManager}> ` : ''}${config.render('apply.reminder', { nombre: late.length, heures: hours, liste: list })}`;
+      await guild.send(s.channels.logs, { content: content.slice(0, 1990), allowedMentions: { parse: [], roles: ping ? [s.roles.grindManager] : [] } });
       for (const t of late) store.setTicket(t.channel_id, { reminded_at: iso(now()) });
       return late.length;
     },
