@@ -57,8 +57,10 @@ function build() {
   const guild = createDiscordAdapter({ getClient, guildId });
   const retention = createRetention({ store });
   const grinders = createGrinders({ store, config, guild });
-  const welcome = createWelcome({ store, config, guild, loyalty, siteUrl: () => require('../notify').siteUrl() });
-  const applications = createApplications({ store, config, guild, grinders });
+  // Carte de bienvenue ↔ candidatures : la carte affiche l'état réel de la candidature et se met à jour avec elle
+  let welcome = null;
+  const applications = createApplications({ store, config, guild, grinders, onChange: id => welcome?.refresh(id) });
+  welcome = createWelcome({ store, config, guild, loyalty, applyState: (id, g) => applications.state(id, g), siteUrl: () => require('../notify').siteUrl() });
   const pronos = createPronos({ store, config, guild, loyalty, upcomingCups, resultFor });
   const discord = createDiscordCommunity({ store, config, retention, grinders, applications, welcome, pronos, guild, guildId, charts: require('../charts'), parisDate: () => T.parisDate() });
   return { store, config, guild, retention, grinders, welcome, applications, pronos, discord, guildId };
@@ -186,7 +188,8 @@ async function onMemberAdd(member, inviterId = null, inviteCode = null) {
   if (!m || member.user?.bot) return;
   m.retention.onJoin({ discordId: member.id, joinedAt: member.joinedAt || new Date(), accountCreated: member.user?.createdAt, inviterId, inviteCode });
   const age = Math.floor(accountAgeDays(member.id));
-  await m.discord.logJoinLeave('join', { tag: member.user?.tag || member.user?.username || member.id }, `Compte créé il y a ${age} j${inviterId ? ` · invité par <@${inviterId}>` : ''}`);
+  await m.discord.logJoinLeave('join', { id: member.id, tag: member.user?.tag || member.user?.username || member.id, avatar: member.user?.displayAvatarURL?.() },
+    [`Compte Discord créé il y a **${age} j**${age < 14 ? ' ⚠️' : ''}`, inviterId ? `Invité par <@${inviterId}>` : inviteCode ? `Lien : discord.gg/${inviteCode}` : 'Venu par l\'URL du serveur ou la découverte', `Membres : **${member.guild?.memberCount ?? '?'}**`]);
   await safe('accueil', () => m.welcome.onJoin(member.id));
   // Onboarding déjà terminé (ou absent) : fil tout de suite
   const { GuildMemberFlags } = require('discord.js');
@@ -210,7 +213,8 @@ async function onMemberRemove(member) {
   const tenure = m.retention.onLeave({ discordId: member.id, joinedAt: member.joinedAt, wasGrinder });
   dbRun("UPDATE discord_invites SET status='left', validated_at=datetime('now') WHERE invited_discord_id=? AND status='pending'", [member.id]);
   const t = tenure == null ? 'ancienneté inconnue' : tenure < 3600 ? `${Math.round(tenure / 60)} min` : tenure < 86400 ? `${Math.round(tenure / 3600)} h` : `${Math.round(tenure / 86400)} j`;
-  await m.discord.logJoinLeave('leave', { tag: member.user?.tag || member.user?.username || member.id }, `Présent ${t}${wasGrinder ? ' · 🎯 grinder' : ''}`);
+  await m.discord.logJoinLeave('leave', { id: member.id, tag: member.user?.tag || member.user?.username || member.id, avatar: member.user?.displayAvatarURL?.() },
+    [`Resté **${t}** sur le serveur`, wasGrinder ? '🎯 Était grinder' : null, `Membres : **${member.guild?.memberCount ?? '?'}**`].filter(Boolean));
 }
 function onChannelCreate(channel) { get()?.applications.onChannelCreate({ id: channel.id, parentId: channel.parentId }); }
 function onChannelDelete(channel) { get()?.applications.onChannelDelete(channel.id); }

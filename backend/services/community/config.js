@@ -25,7 +25,7 @@ const SNOWFLAKE = /^\d{15,21}$/;
 function sanitize(base, input, path = '') {
   if (Array.isArray(base)) {
     if (!Array.isArray(input)) throw new Error(`${path} : liste attendue`);
-    if (base.every(x => typeof x === 'number')) return input.map(Number).filter(Number.isFinite);
+    if (base.length && base.every(x => typeof x === 'number')) return input.map(Number).filter(Number.isFinite);
     const list = input.map(x => String(x).trim()).filter(Boolean).slice(0, 20);
     if (/(^roles\.|\.roles$)/.test(path)) return list.filter(x => SNOWFLAKE.test(x));
     return list;

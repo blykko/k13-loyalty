@@ -7,6 +7,7 @@
  */
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const { PRONO_CHOICES, PRONO_MAX } = require('./defaults');
+const { k13Embed, COLORS } = require('./embeds');
 
 const H = 3600e3;
 const iso = d => new Date(d).toISOString();
@@ -30,6 +31,17 @@ function createPronos({ store, config, guild, loyalty, upcomingCups = () => [], 
       .setStyle(p.answer === c ? ButtonStyle.Success : ButtonStyle.Secondary).setDisabled(disabled)))];
   }
   const question = p => config.render('prono.question', { cup: p.cup, heure: `${dayLabel(p.starts_at)} à ${hhmm(p.starts_at)}`, points: S().pronos.reward.toLocaleString('fr-FR') });
+  // Carte du prono : question, infos, puis statut (ouvert / clôturé / résultat)
+  function embed(p, extra = null) {
+    const votes = store.votes(p.id).length;
+    const status = { open: '🟢 Pronos ouverts jusqu\'au début de la cup', closed: '🔒 Pronos clôturés, résultat après la cup', resolved: '✅ Résultat tombé', cancelled: '🚫 Annulé' }[p.status];
+    return k13Embed({
+      color: { open: COLORS.turquoise, closed: COLORS.grey, resolved: COLORS.green }[p.status] || COLORS.grey,
+      title: `🔮 Prono · ${p.cup}`, intro: question(p),
+      sections: [{ icon: '📌', title: 'Infos', lines: [`🕖 Début : ${dayLabel(p.starts_at)} à ${hhmm(p.starts_at)}`, `💎 Bonne réponse : **${S().pronos.reward.toLocaleString('fr-FR')} pts** K13 Loyalty`, `🗳️ ${votes} vote(s)`, status] }],
+      outro: extra || undefined, footer: `K13 Esport · prono n°${p.id}`,
+    });
+  }
 
   return {
     answerFor,
@@ -39,7 +51,7 @@ function createPronos({ store, config, guild, loyalty, upcomingCups = () => [], 
       if (eventId != null && store.pronoForEvent(eventId)) return store.pronoForEvent(eventId);
       const id = store.addProno({ event_id: eventId, cup, starts_at: iso(startsAt), channel_id: s.channels.pronos, created_at: iso(now()) });
       const p = store.prono(id);
-      const msg = await guild.send(s.channels.pronos, { content: question(p), components: buttons(p) });
+      const msg = await guild.send(s.channels.pronos, { embeds: [embed(p)], components: buttons(p) });
       store.setProno(id, { message_id: msg.id });
       return store.prono(id);
     },
@@ -51,13 +63,13 @@ function createPronos({ store, config, guild, loyalty, upcomingCups = () => [], 
       if (p.status !== 'open' || now() >= new Date(p.starts_at)) throw new Error('Les pronos sont clôturés pour cette cup.');
       if (!PRONO_CHOICES[choice]) throw new Error('Choix inconnu.');
       store.vote(p.id, discordId, choice, iso(now()));
-      return { prono: p, components: buttons(p), linked: loyalty.isLinked(discordId) };
+      return { prono: p, components: buttons(p), embeds: [embed(store.prono(p.id))], linked: loyalty.isLinked(discordId) };
     },
 
     async close(p) {
       store.setProno(p.id, { status: 'closed' });
-      const content = `${question(p)}\n\n${config.render('prono.closed', { cup: p.cup, votes: store.votes(p.id).length })}`;
-      if (p.message_id) await guild.editMessage(p.channel_id, p.message_id, { content, components: buttons(store.prono(p.id), true) }).catch(() => {});
+      const done = store.prono(p.id);
+      if (p.message_id) await guild.editMessage(p.channel_id, p.message_id, { embeds: [embed(done, config.render('prono.closed', { cup: p.cup, votes: store.votes(p.id).length }))], components: buttons(done, true) }).catch(() => {});
     },
 
     async resolve(pronoId, bestPlace) {
@@ -78,8 +90,8 @@ function createPronos({ store, config, guild, loyalty, upcomingCups = () => [], 
       const done = store.prono(p.id);
       const text = config.render('prono.result', { cup: p.cup, place, reponse: PRONO_CHOICES[answer], gagnants: winners, points: reward.toLocaleString('fr-FR') });
       if (p.message_id) {
-        await guild.editMessage(p.channel_id, p.message_id, { content: `${question(done)}\n\n${text}`, components: buttons(done, true) }).catch(() => {});
-        await guild.send(p.channel_id, { content: text, reply: { messageReference: p.message_id, failIfNotExists: false } }).catch(() => {});
+        await guild.editMessage(p.channel_id, p.message_id, { embeds: [embed(done, text)], components: buttons(done, true) }).catch(() => {});
+        await guild.send(p.channel_id, { embeds: [k13Embed({ color: COLORS.green, title: `✅ Résultat du prono · ${p.cup}`, intro: text })], reply: { messageReference: p.message_id, failIfNotExists: false } }).catch(() => {});
       }
       return { prono: done, winners };
     },

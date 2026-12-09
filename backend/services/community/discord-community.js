@@ -9,6 +9,7 @@ const {
   TextInputStyle, PermissionFlagsBits, MessageFlags, AttachmentBuilder,
 } = require('discord.js');
 const { GAMES, PRONO_CHOICES } = require('./defaults');
+const { k13Embed, quote, COLORS } = require('./embeds');
 
 const EPH = MessageFlags.Ephemeral;
 const fmtH = s => { const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60); return h ? `${h} h${m ? String(m).padStart(2, '0') : ''}` : `${m} min`; };
@@ -70,31 +71,37 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
   async function reportEmbeds(gameId, days) {
     const rows = await grinders.report(gameId, days);
     const g = grinders.game(gameId);
-    const lines = rows.map((r, n) => `${r.score ? `**${n + 1}.**` : '💤'} <@${r.id}> — ${fmtH(r.vocal)} voc · ${r.messages} msg · score **${r.score}** · vu ${fmtDay(r.last)}${r.tier ? ` · P${r.tier}` : ''}`);
-    const chunks = [];
-    for (let k = 0; k < lines.length; k += 25) chunks.push(lines.slice(k, k + 25).join('\n'));
-    const embeds = (chunks.length ? chunks : ['Aucun grinder.']).slice(0, 8).map((d, k) => new EmbedBuilder().setColor(0x45E0D2)
-      .setTitle(k ? `${g.label} (suite)` : `📊 Activité des grinders ${g.label} — ${days} jour${days > 1 ? 's' : ''}`).setDescription(d));
-    embeds[embeds.length - 1].setFooter({ text: `${rows.length} grinder(s) · ${rows.filter(r => !r.score).length} sans activité · score = vocal + messages` });
-    return { rows, embeds };
+    const active = rows.filter(r => r.score), idle = rows.filter(r => !r.score);
+    const line = (r, n) => `**${n + 1}.** <@${r.id}> · ${fmtH(r.vocal)} voc · ${r.messages} msg · score **${r.score}**${r.tier ? ` · P${r.tier}` : ''}`;
+    const sections = [];
+    for (let k = 0; k < active.length; k += 20) sections.push({ icon: k ? '' : '🔥', title: k ? 'Suite' : `Actifs (${active.length})`, lines: active.slice(k, k + 20).map((r, n) => line(r, k + n)) });
+    if (idle.length) sections.push({ icon: '💤', title: `Sans activité (${idle.length})`, lines: idle.slice(0, 30).map(r => `<@${r.id}> · vu ${fmtDay(r.last)}`) });
+    const embed = k13Embed({
+      title: `📊 Activité des grinders ${g.label} · ${days} jour${days > 1 ? 's' : ''}`,
+      intro: rows.length ? `**${rows.length}** grinders · **${active.length}** actifs · **${idle.length}** sans activité` : 'Aucun grinder pour l\'instant.',
+      sections, footer: 'K13 Esport · score = vocal + messages', image: rows.length ? 'attachment://grinders.png' : undefined,
+    });
+    return { rows, embeds: [embed] };
   }
   async function chartFile(rows, title) {
-    const top = rows.slice(0, 15);
+    const top = rows.filter(r => r.score).slice(0, 15);
     if (!top.length || !charts) return [];
     const png = await charts.barChart({ title, labels: top.map(r => r.name.slice(0, 10)), series: [{ name: 'Score', values: top.map(r => r.score) }] }, { width: 1200, height: 520 });
     return [new AttachmentBuilder(png, { name: 'grinders.png' })];
   }
   async function leaderboard(gameId) {
-    const { rows } = await reportEmbeds(gameId, 7);
+    const rows = await grinders.report(gameId, 7);
     const medals = ['🥇', '🥈', '🥉'];
     const top = rows.filter(r => r.score > 0).slice(0, 10);
     const week = `${new Date(Date.now() - 6 * 86400e3).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} → ${new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}`;
+    const files = await chartFile(top, `Top grinders ${GAMES[gameId]} de la semaine`);
     return {
-      embeds: [new EmbedBuilder().setColor(0xF2B84B).setTitle(`${config.render('grinder.leaderboard.title', { semaine: week })} · ${GAMES[gameId]}`)
-        .setDescription(top.map((r, n) => `${medals[n] || `**${n + 1}.**`} <@${r.id}> — **${r.score}** (${fmtH(r.vocal)} voc, ${r.messages} msg)`).join('\n') || 'Personne cette semaine… on se réveille ? 😴')
-        .setFooter({ text: config.text('grinder.leaderboard.footer') || ' ' })],
-      files: await chartFile(top, `Top grinders ${GAMES[gameId]} de la semaine`),
-      allowedMentions: { parse: [] },
+      embeds: [k13Embed({
+        color: COLORS.gold, title: `${config.render('grinder.leaderboard.title', { semaine: week })} · ${GAMES[gameId]}`,
+        intro: top.length ? top.map((r, n) => `${medals[n] || `**${n + 1}.**`} <@${r.id}> · **${r.score} pts** · ${fmtH(r.vocal)} voc · ${r.messages} msg`).join('\n') : 'Personne cette semaine… on se réveille ? 😴',
+        outro: config.text('grinder.leaderboard.footer') || undefined, image: files.length ? 'attachment://grinders.png' : undefined,
+      })],
+      files, allowedMentions: { parse: [] },
     };
   }
 
@@ -106,7 +113,9 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
       if (s.channels.grindLeaderboard) await guild.send(gameId === 'fortnite' ? s.channels.grindLeaderboard : (s.channels.grindLeaderboardBrawl || s.channels.grindLeaderboard), await leaderboard(gameId)).catch(e => console.warn('[Communauté] classement :', e.message));
       if (s.channels.grindReport) {
         const { rows, embeds } = await reportEmbeds(gameId, 7);
-        await guild.send(s.channels.grindReport, { embeds, files: await chartFile(rows, `Score des grinders ${g.label} (7 jours)`), allowedMentions: { parse: [] } }).catch(e => console.warn('[Communauté] rapport :', e.message));
+        const files = await chartFile(rows, `Score des grinders ${g.label} (7 jours)`);
+        if (!files.length) embeds[0].setImage(null);
+        await guild.send(s.channels.grindReport, { embeds, files, allowedMentions: { parse: [] } }).catch(e => console.warn('[Communauté] rapport :', e.message));
         out.push(`${g.label} : ${rows.length} grinders`);
       }
       await proposeTiers(gameId);
@@ -120,7 +129,7 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
     const list = await grinders.tierProposals(gameId);
     for (const p of list) {
       await guild.send(s.channels.grindReport, {
-        content: `⬆️ <@${p.id}> mérite peut-être le **${p.label}** (${GAMES[gameId]}) : score ${p.score} sur 30 jours (seuil ${p.need}).`,
+        embeds: [k13Embed({ color: COLORS.gold, title: `⬆️ Palier ${p.next} proposé · ${GAMES[gameId]}`, intro: `<@${p.id}> mérite peut-être le **${p.label}**.`, sections: [{ icon: '📈', title: '30 derniers jours', lines: [`Score : **${p.score}** (seuil ${p.need})`, `Vocal : ${fmtH(p.vocal)} · Messages : ${p.messages}`] }] })],
         components: [new ActionRowBuilder().addComponents(
           new ButtonBuilder().setCustomId(`k13c:tier:promote:${gameId}:${p.id}:${p.next}`).setLabel(`Passer palier ${p.next}`).setStyle(ButtonStyle.Success),
           new ButtonBuilder().setCustomId(`k13c:tier:ignore:${gameId}:${p.id}:${p.next}`).setLabel('Pas encore').setStyle(ButtonStyle.Secondary))],
@@ -139,7 +148,7 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
       for (const m of await grinders.inactive(gameId)) {
         n++;
         await guild.send(s.channels.logs, {
-          content: `💤 Grinder ${GAMES[gameId]} <@${m.id}> sans activité depuis **${m.days} jours** (dernière activité : ${fmtDay(m.last)}), sans absence déclarée.`,
+          embeds: [k13Embed({ color: COLORS.grey, title: `💤 Grinder ${GAMES[gameId]} inactif`, intro: `<@${m.id}> n'a rien fait sur le Discord depuis **${m.days} jours**.`, sections: [{ icon: '🔎', title: 'Détail', lines: [`Dernière activité : ${fmtDay(m.last)}`, 'Aucune absence déclarée'] }] })],
           components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`k13c:nudge:${gameId}:${m.id}:${m.days}`).setLabel('Relancer en MP').setEmoji('📩').setStyle(ButtonStyle.Primary))],
           allowedMentions: { parse: [] },
         }).catch(() => {});
@@ -155,7 +164,7 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
     const grinderCount = (await guild.membersWithRole(s.roles.grinderFortnite).catch(() => [])).length + (await guild.membersWithRole(s.roles.grinderBrawl).catch(() => [])).length;
     const st = retention.stats({ days, members: meta?.members ?? null, grinders: grinderCount });
     const r = x => (x.rate == null ? '—' : `${x.rate} % (${x.stayed}/${x.eligible})`);
-    const e = new EmbedBuilder().setColor(0x2563EB).setTitle(`📊 Statistiques — ${days} derniers jours`)
+    const e = k13Embed({ title: `📊 Statistiques du serveur · ${days} derniers jours`, footer: 'K13 Esport · détail et graphiques : admin → Communauté' })
       .addFields(
         { name: '👥 Membres', value: `${st.members ?? '?'} (grinders : ${st.grinders})`, inline: true },
         { name: '🟢 Arrivées', value: String(st.joins), inline: true },
@@ -169,7 +178,7 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
         { name: '💬 Actifs dès le 1er jour', value: st.activation.rate == null ? '—' : `${st.activation.rate} %`, inline: true },
         { name: '🎯 Nouveaux qui postulent', value: `${st.welcome.applied} / ${st.welcome.quests} (quête finie : ${st.welcome.completed})`, inline: true },
         { name: '🎫 Tickets', value: `${st.tickets.created} créés · ${st.tickets.open} ouverts${st.tickets.avgFirstResponseHours != null ? ` · 1re réponse ${st.tickets.avgFirstResponseHours} h` : ''}`, inline: true },
-      ).setFooter({ text: 'Données du bot depuis la fusion avec accueil_bot · détail et graphiques : admin → Communauté' });
+      );
     const files = [];
     if (charts && st.series.length > 1) {
       const png = await charts.barChart({ title: 'Arrivées et départs par jour', labels: st.series.map(x => x.date.slice(5)), series: [{ name: 'Arrivées', values: st.series.map(x => x.joins) }, { name: 'Départs', values: st.series.map(x => x.leaves), color: '#E07A5F' }] }, { width: 1200, height: 480 });
@@ -271,11 +280,11 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
     new TextInputBuilder().setCustomId(id).setLabel(label).setStyle(style).setRequired(required).setMaxLength(max).setPlaceholder(placeholder || ''));
   const isManager = i => allowed(i, 'grinder') === true;
 
-  async function openApplyModal(i, gameId, lang) {
-    const err = await applications.canApply(i.user.id, gameId);
+  async function openApplyModal(i, gameId, lang, fromCard = false) {
+    const err = await applications.canApply(i.user.id, gameId, lang);
     if (err) { await i.reply({ content: err, flags: EPH }); return true; }
     const en = lang === 'en';
-    const modal = new ModalBuilder().setCustomId(`k13c:applyform:${gameId}:${en ? 'en' : 'fr'}`).setTitle(en ? `${GAMES[gameId]} grinder application` : `Candidature grinder ${GAMES[gameId]}`).addComponents(
+    const modal = new ModalBuilder().setCustomId(`k13c:applyform:${gameId}:${en ? 'en' : 'fr'}${fromCard ? ':card' : ''}`).setTitle(en ? `${GAMES[gameId]} grinder application` : `Candidature grinder ${GAMES[gameId]}`).addComponents(
       input('epic', gameId === 'fortnite' ? (en ? 'Epic username' : 'Pseudo Epic') : (en ? 'Brawl Stars username' : 'Pseudo Brawl Stars'), TextInputStyle.Short, { max: 60 }),
       input('tracker', gameId === 'fortnite' ? (en ? 'Fortnite Tracker link' : 'Lien Fortnite Tracker') : (en ? 'Profile link (Brawlify…)' : 'Lien du profil (Brawlify…)'), TextInputStyle.Short, { max: 300, placeholder: 'https://fortnitetracker.com/profile/…' }),
       input('level', gameId === 'fortnite' ? (en ? 'PR / earnings / best result' : 'PR / earnings / meilleur résultat') : (en ? 'Trophies / rank' : 'Trophées / rang'), TextInputStyle.Short, { max: 200 }),
@@ -300,7 +309,7 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
       const owner = a === 'apply' ? c : b;
       if (owner !== i.user.id) { await i.reply({ content: '👋 Cette carte appartient à un autre membre.', flags: EPH }); return true; }
       const lang = store.quest(i.user.id)?.lang || 'fr', en = lang === 'en';
-      if (a === 'apply') return openApplyModal(i, b, lang);
+      if (a === 'apply') return openApplyModal(i, b, lang, true);
       if (a === 'intro') {
         await i.showModal(new ModalBuilder().setCustomId(`k13c:introform:${i.user.id}`).setTitle(en ? 'Introduce yourself' : 'Présente-toi').addComponents(
           input('pseudo', en ? 'Your in-game name' : 'Ton pseudo en jeu', TextInputStyle.Short, { max: 60, required: false }),
@@ -326,13 +335,18 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
     if (kind === 'apply' && i.isButton()) return openApplyModal(i, a, /^en/.test(i.locale || 'fr') ? 'en' : 'fr');
     if (kind === 'applyform' && i.isModalSubmit()) {
       // Depuis la carte de bienvenue : la carte se met à jour et la confirmation reste dans le fil (pas d'éphémère)
-      const fromCard = !!i.message && (i.message.components?.length || 0) > 0 && i.message.flags?.has?.(MessageFlags.IsComponentsV2);
+      const fromCard = c === 'card' && !!i.message;
       if (fromCard) await i.deferUpdate(); else await i.deferReply({ flags: EPH });
-      const err = await applications.canApply(i.user.id, a);
-      if (err) { if (fromCard) await i.followUp({ content: err, flags: EPH }); else await i.editReply(err); return true; }
       const f = k => i.fields.getTextInputValue(k) || '';
       const tagOk = await guild.hasServerTag(i.user.id);
-      const r = await applications.submit({ discordId: i.user.id, username: i.user.username, gameId: a, lang: b, tagOk, fields: { epic: f('epic'), tracker: f('tracker'), level: f('level'), dispo: f('dispo'), motivation: f('motivation') } });
+      let r;
+      try {
+        r = await applications.submit({ discordId: i.user.id, username: i.user.username, gameId: a, lang: b, tagOk, fields: { epic: f('epic'), tracker: f('tracker'), level: f('level'), dispo: f('dispo'), motivation: f('motivation') } });
+      } catch (e) {
+        if (!e.user) throw e;
+        if (fromCard) await i.followUp({ content: e.message, flags: EPH }); else await i.editReply(e.message);
+        return true;
+      }
       const text = config.render(b === 'en' ? 'apply.received.en' : 'apply.received', { salon: r.channel ? `<#${r.channel.id}>` : (b === 'en' ? '(the staff will DM you)' : '(le staff te contacte en MP)') });
       if (fromCard) {
         await welcome.onApplied(i.user.id, a);
@@ -342,20 +356,45 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
     }
     if (kind === 'app') {
       if (!isManager(i)) { await i.reply({ content: '⛔ Réservé aux managers grind.', flags: EPH }); return true; }
+      const current = store.application(+b);
+      if (!current) { await i.reply({ content: '❌ Candidature introuvable.', flags: EPH }); return true; }
+      // Fiche périmée (déjà traitée ailleurs) : on la remet à jour au lieu d'afficher une erreur
+      const stale = (a === 'accept' || a === 'refuse') && current.status !== 'pending';
+      if (stale) {
+        await i.update(applications.card(current)).catch(() => {});
+        await i.followUp({ content: `ℹ️ Cette candidature a déjà été traitée (${{ accepted: 'acceptée', refused: 'refusée', cancelled: 'annulée' }[current.status] || current.status}${current.decided_by ? ` par ${current.decided_by}` : ''}). La fiche est à jour.`, flags: EPH });
+        return true;
+      }
       if (a === 'refuse') {
-        await i.showModal(new ModalBuilder().setCustomId(`k13c:refuseform:${b}`).setTitle('Refuser la candidature')
+        await i.showModal(new ModalBuilder().setCustomId(`k13c:refuseform:${b}`).setTitle(`Refuser la candidature n°${b}`)
           .addComponents(input('reason', 'Raison (envoyée au candidat)', TextInputStyle.Paragraph, { max: 500, placeholder: 'Ex. niveau encore un peu juste, reviens après la prochaine saison !' })));
         return true;
       }
       await i.deferUpdate();
-      const app = a === 'accept' ? await applications.accept(+b, { by: by(i), guildId }) : a === 'waive' ? await applications.waive(+b, { by: by(i) }) : await applications.close(+b);
-      if (a !== 'close' || i.channelId !== app.channel_id) await i.message.edit(applications.card(app)).catch(() => {});
+      try {
+        const app = a === 'accept' ? await applications.accept(+b, { by: by(i), guildId }) : a === 'waive' ? await applications.waive(+b, { by: by(i) }) : await applications.close(+b);
+        if (a !== 'close' || i.channelId !== app.channel_id) await i.editReply(applications.card(app)).catch(() => {});
+        if (a === 'waive') await i.followUp({ content: `⏩ Délai levé : <@${app.discord_id}> peut repostuler tout de suite (MP envoyé).`, flags: EPH, allowedMentions: { parse: [] } });
+      } catch (e) {
+        if (!e.user) throw e;
+        const now = store.application(+b);
+        if (now) await i.editReply(applications.card(now)).catch(() => {});
+        await i.followUp({ content: `ℹ️ ${e.message}`, flags: EPH });
+      }
       return true;
     }
     if (kind === 'refuseform' && i.isModalSubmit()) {
       if (!isManager(i)) { await i.reply({ content: '⛔ Réservé aux managers grind.', flags: EPH }); return true; }
-      const app = await applications.refuse(+a, { by: by(i), reason: i.fields.getTextInputValue('reason') });
-      if (i.message) await i.update(applications.card(app)); else await i.reply({ content: '✅ Candidature refusée.', flags: EPH });
+      try {
+        const app = await applications.refuse(+a, { by: by(i), reason: i.fields.getTextInputValue('reason') });
+        if (i.message) await i.update(applications.card(app)); else await i.reply({ content: '✅ Candidature refusée.', flags: EPH });
+      } catch (e) {
+        if (!e.user) throw e;
+        const cur = store.application(+a);
+        if (i.message && cur) await i.update(applications.card(cur)).catch(() => {});
+        const msg = { content: `ℹ️ ${e.message}`, flags: EPH };
+        if (i.replied || i.deferred) await i.followUp(msg); else await i.reply(msg);
+      }
       return true;
     }
     if (kind === 'tier') {
@@ -375,7 +414,7 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
     if (kind === 'prono') {
       try {
         const r = await pronos.vote(+a, i.user.id, b);
-        await i.update({ components: r.components });
+        await i.update({ embeds: r.embeds, components: r.components });
         await i.followUp({ content: `🔮 Prono enregistré : **${PRONO_CHOICES[b]}**.${r.linked ? '' : `\n💡 Lie ton Discord sur K13 Loyalty pour toucher les points si tu as bon : ${require('../notify').siteUrl() || 'le site K13 Loyalty'}`}`, flags: EPH });
       } catch (e) { await i.reply({ content: `❌ ${e.message}`, flags: EPH }); }
       return true;
@@ -389,7 +428,7 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
       const content = i.fields.getTextInputValue('message');
       try {
         await guild.dm(a, { content });
-        const embed = i.message?.embeds?.[0] ? EmbedBuilder.from(i.message.embeds[0]).addFields({ name: `↩️ Réponse de ${by(i)}`, value: content.slice(0, 1000) }) : null;
+        const embed = i.message?.embeds?.[0] ? EmbedBuilder.from(i.message.embeds[0]).setColor(COLORS.green).addFields({ name: `↩️ Réponse de ${by(i)}`, value: content.slice(0, 1000).split('\n').map(l => `> ${l}`).join('\n') }) : null;
         if (embed) await i.update({ embeds: [embed] }); else await i.reply({ content: '✅ Message envoyé.', flags: EPH });
       } catch { await i.reply({ content: '❌ Impossible d\'envoyer le message (MP fermés).', flags: EPH }); }
       return true;
@@ -402,9 +441,13 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
     const s = S();
     if (!s.channels.logs) return;
     const files = [...message.attachments.values()].map(a => a.url).slice(0, 5);
-    const embed = new EmbedBuilder().setTitle('📩 Nouveau MP reçu').setColor(0x2563EB)
-      .setDescription(`👤 **${message.author.tag || message.author.username}** (<@${message.author.id}> · ${message.author.id})\n\n💬 ${(message.content || 'Message vide / embed / image').slice(0, 3500)}${files.length ? `\n\n📎 ${files.join('\n')}` : ''}`)
-      .setTimestamp();
+    const embed = k13Embed({
+      color: COLORS.blue, title: '📩 MP reçu par le bot',
+      author: { name: message.author.tag || message.author.username, iconURL: message.author.displayAvatarURL?.() || undefined },
+      intro: `${(message.content || '*message vide (image, sticker…)*').slice(0, 3000).split('\n').map(l => `> ${l}`).join('\n')}`,
+      sections: [{ icon: '👤', title: 'Expéditeur', lines: [`<@${message.author.id}> · \`${message.author.id}\``] }, files.length ? { icon: '📎', title: 'Pièces jointes', lines: files } : null],
+      timestamp: true,
+    });
     await guild.send(s.channels.logs, {
       content: s.logs.pingRoles && s.roles.staff ? `<@&${s.roles.staff}>` : undefined, embeds: [embed],
       components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`k13c:dm:reply:${message.author.id}`).setLabel('Répondre').setEmoji('↩️').setStyle(ButtonStyle.Primary))],
@@ -412,13 +455,14 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
     }).catch(e => console.warn('[Communauté] relais MP :', e.message));
   }
 
-  async function logJoinLeave(type, member, extra = '') {
+  async function logJoinLeave(type, member, lines = []) {
     const s = S();
     if (!s.channels.logs) return;
-    const e = new EmbedBuilder().setTimestamp()
-      .setTitle(type === 'join' ? '🟢 Nouveau membre' : '🔴 Départ')
-      .setColor(type === 'join' ? 0x059669 : 0xDC2626)
-      .setDescription(`${member.tag} ${type === 'join' ? 'a rejoint' : 'a quitté'} le serveur${extra ? `\n${extra}` : ''}`);
+    const e = k13Embed({
+      color: type === 'join' ? COLORS.green : COLORS.red, title: type === 'join' ? '🟢 Nouveau membre' : '🔴 Départ',
+      intro: `<@${member.id}> · **${member.tag}** ${type === 'join' ? 'a rejoint' : 'a quitté'} le serveur`,
+      sections: lines.length ? [{ icon: type === 'join' ? '🔎' : '📉', title: 'Infos', lines }] : [], thumbnail: member.avatar || undefined, timestamp: true,
+    });
     await guild.send(s.channels.logs, { embeds: [e], allowedMentions: { parse: [] } }).catch(() => {});
   }
 

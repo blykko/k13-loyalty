@@ -1,90 +1,113 @@
 'use strict';
 /**
  * Candidatures grinder : panneau avec un bouton par jeu → formulaire → salon privé avec le candidat et les
- * managers (capture du code créateur) + fiche dans le salon staff avec les boutons Accepter / Refuser.
- * Le tag de serveur K13 est vérifié automatiquement. Les tickets grind (les nôtres et ceux de l'ancien bot
- * de tickets) sans réponse du staff sont relancés.
+ * managers (capture du code créateur) + fiche dans le salon staff avec Accepter / Refuser / Lever le délai.
+ * Le tag de serveur K13 est vérifié automatiquement. Les deux fiches (salon staff et salon privé) et la carte
+ * de bienvenue du candidat restent synchronisées. Les tickets grind sans réponse du staff sont relancés.
  */
-const { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } = require('discord.js');
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const { GAMES } = require('./defaults');
+const { k13Embed, COLORS } = require('./embeds');
 
 const D = 86400e3;
 const iso = d => new Date(d).toISOString();
 const clip = (s, n) => String(s || '').trim().slice(0, n);
+const frDate = d => new Date(d).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris', day: '2-digit', month: '2-digit', year: 'numeric' });
+const link = s => (/^https?:\/\/\S+$/.test(String(s || '').trim()) ? `[${clip(s, 60)}](${clip(s, 300)})` : clip(s, 200) || '—');
 
-function createApplications({ store, config, guild, grinders, now = () => new Date() }) {
+class AppError extends Error { constructor(m) { super(m); this.user = true; } }
+
+function createApplications({ store, config, guild, grinders, onChange = async () => {}, now = () => new Date() }) {
   const S = () => config.settings();
   const categoryFor = g => (g === 'brawlstars' ? S().categories.grindBrawl : S().categories.grindFortnite);
 
   function panel() {
     return {
-      embeds: [new EmbedBuilder().setColor(0x45E0D2).setTitle(config.text('apply.panel.title')).setDescription(config.text('apply.panel.body'))],
+      embeds: [k13Embed({ title: config.text('apply.panel.title'), intro: config.text('apply.panel.body') })],
       components: [new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId('k13c:apply:fortnite').setLabel('Postuler Fortnite').setEmoji('🎮').setStyle(ButtonStyle.Primary),
-        new ButtonBuilder().setCustomId('k13c:apply:brawlstars').setLabel('Postuler Brawl Stars').setEmoji('⭐').setStyle(ButtonStyle.Primary))],
+        new ButtonBuilder().setCustomId('k13c:apply:fortnite').setLabel('Postuler Fortnite').setEmoji('🎮').setStyle(ButtonStyle.Success),
+        new ButtonBuilder().setCustomId('k13c:apply:brawlstars').setLabel('Postuler Brawl Stars').setEmoji('⭐').setStyle(ButtonStyle.Success))],
     };
   }
 
-  function card(app) {
-    const status = { pending: '⏳ En attente', accepted: '✅ Acceptée', refused: '❌ Refusée', cancelled: '🚫 Annulée' }[app.status];
-    const e = new EmbedBuilder()
-      .setColor({ pending: 0xD97706, accepted: 0x059669, refused: 0xDC2626 }[app.status] || 0x6B7280)
-      .setTitle(`Candidature grinder ${GAMES[app.game]} #${app.id}`)
-      .addFields(
-        { name: 'Membre', value: `<@${app.discord_id}>`, inline: true },
-        { name: 'Langue', value: app.lang.toUpperCase(), inline: true },
-        { name: 'Tag K13', value: app.tag_ok ? '✅ vérifié' : app.tag_ok === 0 ? '❌ absent' : '❔ inconnu', inline: true },
-        { name: 'Pseudo en jeu', value: clip(app.epic, 100) || '—', inline: true },
-        { name: 'Niveau', value: clip(app.level, 200) || '—', inline: true },
-        { name: 'Dispos', value: clip(app.dispo, 200) || '—', inline: true },
-        { name: 'Tracker', value: clip(app.tracker, 300) || '—' },
-      )
-      .setFooter({ text: `${status}${app.decided_by ? ` par ${app.decided_by}` : ''}` })
-      .setTimestamp(new Date(app.created_at));
-    if (app.motivation) e.addFields({ name: 'Motivation', value: clip(app.motivation, 1000) });
-    if (app.reason) e.addFields({ name: 'Raison du refus', value: clip(app.reason, 500) });
-    if (app.status === 'refused') e.addFields({ name: 'Nouvelle candidature', value: app.waived ? '✅ possible tout de suite (délai levé)' : `après ${S().applications.retryDays} jours (ou délai levé par un manager)` });
-    if (app.channel_id) e.addFields({ name: 'Salon', value: `<#${app.channel_id}>` });
-    const components = app.status === 'pending' ? [new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId(`k13c:app:accept:${app.id}`).setLabel('Accepter').setEmoji('✅').setStyle(ButtonStyle.Success),
-      new ButtonBuilder().setCustomId(`k13c:app:refuse:${app.id}`).setLabel('Refuser').setEmoji('✖️').setStyle(ButtonStyle.Danger),
-      new ButtonBuilder().setCustomId(`k13c:app:close:${app.id}`).setLabel('Fermer le salon').setEmoji('🗑️').setStyle(ButtonStyle.Secondary))]
-      : [new ActionRowBuilder().addComponents(
-        ...(app.status === 'refused' && !app.waived ? [new ButtonBuilder().setCustomId(`k13c:app:waive:${app.id}`).setLabel('Lever le délai').setEmoji('⏩').setStyle(ButtonStyle.Primary)] : []),
-        new ButtonBuilder().setCustomId(`k13c:app:close:${app.id}`).setLabel('Fermer le salon').setEmoji('🗑️').setStyle(ButtonStyle.Secondary))];
-    return { embeds: [e], components };
+  // Où en est ce membre pour ce jeu ? can | grinder | pending | cooldown | closed
+  async function state(discordId, gameId) {
+    const s = S(), g = grinders.game(gameId);
+    if (!s.applications.enabled) return { state: 'closed' };
+    const m = await guild.member(discordId);
+    if (m && g.role && m.roles.has(g.role)) return { state: 'grinder' };
+    const pending = store.pendingApplicationOf(discordId);
+    if (pending) return { state: 'pending', app: pending };
+    const refused = store.lastRefusalOf(discordId, gameId);
+    if (refused && !refused.waived && now() - new Date(refused.decided_at) < s.applications.retryDays * D) {
+      return { state: 'cooldown', app: refused, until: new Date(+new Date(refused.decided_at) + s.applications.retryDays * D) };
+    }
+    return { state: 'can' };
   }
 
-  async function refreshCards(app) {
-    const s = S();
-    const payload = card(app);
-    if (app.review_message_id && s.channels.grindApplications) await guild.editMessage(s.channels.grindApplications, app.review_message_id, payload).catch(() => {});
+  function card(app) {
+    const s = S(), game = GAMES[app.game];
+    const statusLine = {
+      pending: '⏳ **En attente** d\'un manager',
+      accepted: `✅ **Acceptée** par ${app.decided_by || '—'}`,
+      refused: `❌ **Refusée** par ${app.decided_by || '—'}${app.reason ? ` : *${clip(app.reason, 300)}*` : ''}`,
+      cancelled: '🚫 **Annulée** (salon fermé)',
+    }[app.status] || app.status;
+    const next = app.status !== 'refused' ? null : app.waived ? '⏩ Délai levé : peut repostuler tout de suite'
+      : `🗓️ Peut repostuler le ${frDate(+new Date(app.decided_at) + s.applications.retryDays * D)} (ou délai levé par un manager)`;
+    const e = k13Embed({
+      color: { pending: COLORS.amber, accepted: COLORS.green, refused: COLORS.red }[app.status] || COLORS.grey,
+      title: `🎯 Candidature grinder ${game} · n°${app.id}`,
+      intro: `<@${app.discord_id}> veut rejoindre les **K13 Grinders | ${game}** ${app.lang === 'en' ? '🇬🇧' : '🇫🇷'}`,
+      sections: [
+        { icon: '👤', title: 'Profil', lines: [`Pseudo en jeu : **${clip(app.epic, 60) || '—'}**`, `Tracker : ${link(app.tracker)}`, `Niveau : ${clip(app.level, 200) || '—'}`, `Dispos : ${clip(app.dispo, 200) || '—'}`] },
+        { icon: '📋', title: 'Conditions', lines: [`Tag K13 : ${app.tag_ok ? '✅ vérifié automatiquement' : app.tag_ok === 0 ? '❌ pas sur son profil' : '❔ non vérifiable'}`, `Code créateur K13E : capture à envoyer${app.channel_id ? ` dans <#${app.channel_id}>` : ''}`] },
+        app.motivation ? { icon: '💬', title: 'Motivation', text: `> ${clip(app.motivation, 900).replace(/\n+/g, '\n> ')}` } : null,
+        { icon: '📌', title: 'Statut', lines: [statusLine, next].filter(Boolean) },
+      ],
+      footer: `K13 Esport · candidature du ${frDate(app.created_at)}`,
+    });
+    const btn = (id, label, emoji, style) => new ButtonBuilder().setCustomId(`k13c:app:${id}:${app.id}`).setLabel(label).setEmoji(emoji).setStyle(style);
+    const row = app.status === 'pending'
+      ? [btn('accept', 'Accepter', '✅', ButtonStyle.Success), btn('refuse', 'Refuser', '✖️', ButtonStyle.Danger)]
+      : app.status === 'refused' && !app.waived ? [btn('waive', 'Lever le délai', '⏩', ButtonStyle.Primary)] : [];
+    if (app.channel_id && app.status !== 'cancelled') row.push(btn('close', 'Fermer le salon', '🗑️', ButtonStyle.Secondary));
+    return { embeds: [e], components: row.length ? [new ActionRowBuilder().addComponents(row)] : [], allowedMentions: { parse: [] } };
   }
+
+  // Met à jour les deux fiches (staff + salon privé) et prévient la carte de bienvenue
+  async function sync(app) {
+    const s = S(), payload = card(app);
+    if (app.review_message_id && s.channels.grindApplications) await guild.editMessage(s.channels.grindApplications, app.review_message_id, payload).catch(() => {});
+    if (app.ticket_message_id && app.channel_id && app.status !== 'cancelled') await guild.editMessage(app.channel_id, app.ticket_message_id, payload).catch(() => {});
+    await onChange(app.discord_id).catch(() => {});
+  }
+  const get = id => {
+    const app = store.application(id);
+    if (!app) throw new AppError('Candidature introuvable.');
+    return app;
+  };
+  const markAnswered = app => { if (app.channel_id && !store.ticket(app.channel_id)?.first_staff_at) store.setTicket(app.channel_id, { first_staff_at: iso(now()) }); };
 
   return {
-    panel, card,
+    panel, card, state, AppError,
 
-    // Peut-il postuler ? Renvoie un message d'erreur ou null
-    async canApply(discordId, gameId) {
-      const s = S();
-      if (!s.applications.enabled) return 'Les candidatures sont fermées pour le moment.';
-      const g = grinders.game(gameId);
-      const m = await guild.member(discordId);
-      if (m?.roles.has(g.role)) return `Tu es déjà grinder ${g.label} 😉`;
-      const pending = store.pendingApplicationOf(discordId);
-      if (pending) return `Tu as déjà une candidature en cours${pending.channel_id ? ` : <#${pending.channel_id}>` : ''}.`;
-      const refused = store.lastRefusalOf(discordId);
-      if (refused && now() - new Date(refused.decided_at) < s.applications.retryDays * D) {
-        const next = new Date(+new Date(refused.decided_at) + s.applications.retryDays * D);
-        return `Ta dernière candidature a été refusée : tu pourras retenter à partir du ${next.toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' })}.`;
-      }
-      return null;
+    // Peut-il postuler ? Renvoie un message d'erreur (FR ou EN) ou null
+    async canApply(discordId, gameId, lang = 'fr') {
+      const st = await state(discordId, gameId), en = lang === 'en', g = GAMES[gameId];
+      if (st.state === 'can') return null;
+      if (st.state === 'closed') return en ? 'Applications are closed for now.' : 'Les candidatures sont fermées pour le moment.';
+      if (st.state === 'grinder') return en ? `You're already a ${g} grinder 😉` : `Tu es déjà grinder ${g} 😉`;
+      if (st.state === 'pending') return en ? `You already have an application in progress${st.app.channel_id ? `: <#${st.app.channel_id}>` : ''}.` : `Tu as déjà une candidature en cours${st.app.channel_id ? ` : <#${st.app.channel_id}>` : ''}.`;
+      return en ? `Your last application was declined: you can apply again on ${frDate(st.until)}.` : `Ta dernière candidature a été refusée : tu pourras retenter à partir du ${frDate(st.until)}.`;
     },
 
-    // Formulaire envoyé : enregistrement, salon privé, fiche staff
+    // Formulaire envoyé : enregistrement, salon privé, fiches
     async submit({ discordId, username, gameId, lang, fields, tagOk }) {
       const s = S();
       const g = grinders.game(gameId);
+      const err = await this.canApply(discordId, gameId, lang);
+      if (err) throw new AppError(err);
       const id = store.addApplication({ discord_id: discordId, game: g.id, lang, epic: clip(fields.epic, 100), tracker: clip(fields.tracker, 300), level: clip(fields.level, 200), dispo: clip(fields.dispo, 200), motivation: clip(fields.motivation, 1000), tag_ok: tagOk, created_at: iso(now()) });
       const allow = [s.roles.grindManager].filter(Boolean);
       const name = `grind-${String(username || discordId).toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 20) || discordId}`;
@@ -93,65 +116,66 @@ function createApplications({ store, config, guild, grinders, now = () => new Da
         store.setApplication(id, { channel_id: channel.id });
         store.addTicket({ channel_id: channel.id, category: g.id === 'brawlstars' ? 'grindBrawl' : 'grindFortnite', opener_id: discordId, created_at: iso(now()) });
         const tag = config.text(tagOk ? 'apply.tag.ok' : 'apply.tag.missing');
-        await guild.send(channel.id, { content: config.render('apply.ticket.intro', { membre: `<@${discordId}>`, jeu: g.label, tag }), allowedMentions: { users: [discordId] } }).catch(() => {});
-        await guild.send(channel.id, card(store.application(id))).catch(() => {});
+        await guild.send(channel.id, { embeds: [k13Embed({ title: `🎯 Candidature grinder ${g.label}`, intro: config.render('apply.ticket.intro', { membre: `<@${discordId}>`, jeu: g.label, tag }) })], content: `<@${discordId}>`, allowedMentions: { users: [discordId] } }).catch(() => {});
+        const t = await guild.send(channel.id, card(store.application(id))).catch(() => null);
+        if (t) store.setApplication(id, { ticket_message_id: t.id });
       }
       if (s.channels.grindApplications) {
         const ping = s.logs.pingRoles && s.roles.grindManager;
-        const msg = await guild.send(s.channels.grindApplications, { content: ping ? `<@&${s.roles.grindManager}>` : undefined, ...card(store.application(id)), allowedMentions: { parse: [], roles: ping ? [s.roles.grindManager] : [] } }).catch(() => null);
+        const msg = await guild.send(s.channels.grindApplications, { ...card(store.application(id)), content: ping ? `<@&${s.roles.grindManager}>` : undefined, allowedMentions: { parse: [], roles: ping ? [s.roles.grindManager] : [] } }).catch(() => null);
         if (msg) store.setApplication(id, { review_message_id: msg.id });
       }
+      await onChange(discordId).catch(() => {});
       return { app: store.application(id), channel };
     },
 
     async accept(appId, { by, guildId }) {
-      const app = store.application(appId);
-      if (!app) throw new Error('Candidature introuvable.');
-      if (app.status !== 'pending') throw new Error(`Candidature déjà traitée (${app.status}).`);
+      const app = get(appId);
+      if (app.status !== 'pending') throw new AppError(`Candidature n°${app.id} déjà traitée.`);
       const r = await grinders.accept({ memberId: app.discord_id, gameId: app.game, lang: app.lang, channelId: app.channel_id, guildId });
       store.setApplication(app.id, { status: 'accepted', decided_by: by, decided_at: iso(now()) });
-      if (app.channel_id && !store.ticket(app.channel_id)?.first_staff_at) store.setTicket(app.channel_id, { first_staff_at: iso(now()) });
+      markAnswered(app);
       if (app.channel_id) await guild.send(app.channel_id, { content: r.welcome, allowedMentions: { users: [app.discord_id] } }).catch(() => {});
       await guild.dm(app.discord_id, { content: r.dm }).catch(() => {});
-      await refreshCards(store.application(app.id));
+      await sync(store.application(app.id));
       return store.application(app.id);
     },
 
     async refuse(appId, { by, reason }) {
-      const app = store.application(appId);
-      if (!app) throw new Error('Candidature introuvable.');
-      if (app.status !== 'pending') throw new Error(`Candidature déjà traitée (${app.status}).`);
-      store.setApplication(app.id, { status: 'refused', decided_by: by, reason: clip(reason, 500) || null, decided_at: iso(now()) });
-      if (app.channel_id && !store.ticket(app.channel_id)?.first_staff_at) store.setTicket(app.channel_id, { first_staff_at: iso(now()) });
+      const app = get(appId);
+      if (app.status !== 'pending') throw new AppError(`Candidature n°${app.id} déjà traitée.`);
+      store.setApplication(app.id, { status: 'refused', decided_by: by, reason: clip(reason, 500) || null, decided_at: iso(now()), waived: 0 });
+      markAnswered(app);
       const member = await guild.member(app.discord_id);
-      const text = config.render('apply.refused.dm', { membre: member?.name || '', jeu: GAMES[app.game], raison: clip(reason, 500) || '—', jours: S().applications.retryDays });
+      const text = config.render(app.lang === 'en' ? 'apply.refused.dm.en' : 'apply.refused.dm', { membre: member?.name || '', jeu: GAMES[app.game], raison: clip(reason, 500) || '—', jours: S().applications.retryDays });
       await guild.dm(app.discord_id, { content: text }).catch(() => {});
-      if (app.channel_id) await guild.send(app.channel_id, { content: text }).catch(() => {});
-      await refreshCards(store.application(app.id));
+      if (app.channel_id) await guild.send(app.channel_id, { content: text, allowedMentions: { parse: [] } }).catch(() => {});
+      await sync(store.application(app.id));
       return store.application(app.id);
     },
 
-    // Lève le délai avant une nouvelle candidature après un refus
+    // Lève le délai avant une nouvelle candidature après un refus (sans effet si déjà levé)
     async waive(appId, { by } = {}) {
-      const app = store.application(appId);
-      if (!app) throw new Error('Candidature introuvable.');
-      if (app.status !== 'refused') throw new Error('Seule une candidature refusée a un délai.');
+      const app = get(appId);
+      if (app.status !== 'refused') throw new AppError('Seule une candidature refusée a un délai.');
+      if (app.waived) { await sync(app); return app; }
       store.setApplication(app.id, { waived: 1 });
-      await guild.dm(app.discord_id, { content: app.lang === 'en' ? `⏩ Good news: you can apply again as a ${GAMES[app.game]} grinder right now!` : `⏩ Bonne nouvelle : tu peux de nouveau postuler grinder ${GAMES[app.game]} dès maintenant !` }).catch(() => {});
-      console.log(`[Communauté] Délai levé pour la candidature #${app.id}${by ? ` par ${by}` : ''}`);
-      await refreshCards(store.application(app.id));
+      const en = app.lang === 'en';
+      await guild.dm(app.discord_id, { content: en ? `⏩ Good news: you can apply again as a **${GAMES[app.game]} grinder** right now!` : `⏩ Bonne nouvelle : tu peux de nouveau postuler **grinder ${GAMES[app.game]}** dès maintenant !` }).catch(() => {});
+      console.log(`[Communauté] Délai levé pour la candidature n°${app.id}${by ? ` par ${by}` : ''}`);
+      await sync(store.application(app.id));
       return store.application(app.id);
     },
 
     async close(appId) {
-      const app = store.application(appId);
-      if (!app) throw new Error('Candidature introuvable.');
+      const app = get(appId);
       if (app.status === 'pending') store.setApplication(app.id, { status: 'cancelled', decided_at: iso(now()) });
       if (app.channel_id) {
         await guild.deleteChannel(app.channel_id).catch(() => {});
         store.setTicket(app.channel_id, { closed_at: iso(now()) });
+        store.setApplication(app.id, { ticket_message_id: null });
       }
-      await refreshCards(store.application(app.id));
+      await sync(store.application(app.id));
       return store.application(app.id);
     },
 
@@ -180,14 +204,17 @@ function createApplications({ store, config, guild, grinders, now = () => new Da
       const late = store.openTickets().filter(t => /^grind/.test(t.category || '') && !t.first_staff_at
         && now() - new Date(t.created_at) >= hours * 3600e3 && (!t.reminded_at || now() - new Date(t.reminded_at) >= D));
       if (!late.length) return 0;
-      const list = late.map(t => `• <#${t.channel_id}> (${Math.floor((now() - new Date(t.created_at)) / 3600e3)} h)${t.opener_id ? ` — <@${t.opener_id}>` : ''}`).join('\n');
       const ping = s.logs.pingRoles && s.roles.grindManager;
-      const content = `${ping ? `<@&${s.roles.grindManager}> ` : ''}${config.render('apply.reminder', { nombre: late.length, heures: hours, liste: list })}`;
-      await guild.send(s.channels.logs, { content: content.slice(0, 1990), allowedMentions: { parse: [], roles: ping ? [s.roles.grindManager] : [] } });
+      const embed = k13Embed({
+        color: COLORS.amber, title: `⏰ ${late.length} ticket(s) grind sans réponse`,
+        intro: config.render('apply.reminder', { nombre: late.length, heures: hours, liste: '' }).trim(),
+        sections: [{ icon: '🎫', title: 'À traiter', lines: late.map(t => `<#${t.channel_id}> · depuis ${Math.floor((now() - new Date(t.created_at)) / 3600e3)} h${t.opener_id ? ` · <@${t.opener_id}>` : ''}`) }],
+      });
+      await guild.send(s.channels.logs, { content: ping ? `<@&${s.roles.grindManager}>` : undefined, embeds: [embed], allowedMentions: { parse: [], roles: ping ? [s.roles.grindManager] : [] } });
       for (const t of late) store.setTicket(t.channel_id, { reminded_at: iso(now()) });
       return late.length;
     },
   };
 }
 
-module.exports = { createApplications };
+module.exports = { createApplications, AppError };

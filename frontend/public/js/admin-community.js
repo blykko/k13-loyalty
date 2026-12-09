@@ -235,7 +235,7 @@ function cmRead(section, key, val) {
       const sel = [...f.selectedOptions].map(o => o.value);
       return [...val.filter(v => sel.includes(v)), ...sel.filter(v => !val.includes(v))];
     }
-    return f.value.split(',').map(x => x.trim()).filter(Boolean).map(x => (val.every(v => typeof v === 'number') ? Number(x) : x));
+    return f.value.split(',').map(x => x.trim()).filter(Boolean).map(x => (val.length && val.every(v => typeof v === 'number') ? Number(x) : x));
   }
   return f.value.trim();
 }
