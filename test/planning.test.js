@@ -357,3 +357,38 @@ test('message des casters : visuel joint, nouveau message si le salon a changé 
   await d.notifier.send(week(null));
   assert.deepEqual(log, [['edit', 1], ['send', 1]], 'le visuel est joint à chaque fois');
 });
+
+// ── Rappel aux casters ────────────────────────────────────────────────────────
+test('rappel : ping 5 h avant la cup, une seule fois, pas pour une inscription tardive ni un DAY OFF', async () => {
+  const clock = new Date('2026-12-07T08:00:00Z'); // lundi 9 h à Paris (même objet, avancé avec setTime)
+  const pings = [];
+  const notifier = { send: async () => ({ channelId: 'c1', messageId: 'm1' }), refresh: async () => true, remind: async r => { pings.push(r); return true; } };
+  const { service } = await fixture({ now: clock, notifier });
+  await service.importText(TRACKER);
+  const [trio] = service.week(MONDAY).days[0].events; // Trios Cash Cup Open, lundi 19h-22h
+  await service.answer(MONDAY, { id: 'u1', name: 'Mao' }, 'yes', [trio.id]);
+  await service.answer(MONDAY, { id: 'u2', name: 'Zuki' }, 'no', [trio.id]);
+
+  assert.equal(await service.remind({ hours: 5 }), 0, 'trop tôt (9 h)');
+  clock.setTime(Date.parse('2026-12-07T13:05:00Z')); // 14 h 05 à Paris : moins de 5 h avant 19 h
+  assert.equal(await service.remind({ hours: 5 }), 1);
+  assert.deepEqual(pings, [{ userId: 'u1', name: 'Trios Cash Cup Open', time: '19h', minutes: 295 }], 'seulement « Je caste »');
+  assert.equal(await service.remind({ hours: 5 }), 0, 'une seule fois');
+  assert.equal(await service.remind({ hours: 0 }), 0, '0 = désactivé');
+
+  // Inscription après l'heure du rappel : déjà au courant, pas de ping
+  await service.answer(MONDAY, { id: 'u3', name: 'Freqs' }, 'yes', [trio.id]);
+  assert.equal(await service.remind({ hours: 5 }), 0);
+  assert.equal(pings.length, 1);
+
+  // Cup commencée : plus de rappel ; DAY OFF : pas de rappel
+  const sunday = service.week(MONDAY).days[6].events[1]; // Trio Cash Cup Finals, dimanche 19h
+  clock.setTime(Date.parse('2026-12-12T10:00:00Z'));
+  await service.answer(MONDAY, { id: 'u1', name: 'Mao' }, 'yes', [trio.id, sunday.id]);
+  await service.setDayOff('2026-12-13', true);
+  clock.setTime(Date.parse('2026-12-13T15:00:00Z'));
+  assert.equal(await service.remind({ hours: 5 }), 0);
+  await service.setDayOff('2026-12-13', false);
+  assert.equal(await service.remind({ hours: 5 }), 1);
+  assert.equal(pings[1].name, 'Trio Cash Cup Finals');
+});

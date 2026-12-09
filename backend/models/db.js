@@ -290,6 +290,7 @@ function initDb() {
     db.exec(require('../services/studio/library').SCHEMA);
     // Planning hebdo des compétitions et des casts (services/planning)
     db.exec(require('../services/planning/planning-store').SCHEMA);
+    if (!hasCol('planning_casts', 'reminded_at')) db.run('ALTER TABLE planning_casts ADD COLUMN reminded_at TEXT');
     // Statistiques quotidiennes et rapports sponsors (services/sponsors)
     db.exec(require('../services/sponsors/stats-store').SCHEMA);
     // Rappels de fin de contrat (services/contracts) : nom, dates et lien uniquement

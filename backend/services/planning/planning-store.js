@@ -3,7 +3,7 @@
  * Tables du planning hebdo :
  *  planning_events  compétitions (importées de Fortnite Tracker) et events perso, une ligne = une carte du visuel
  *  planning_days    jours marqués « DAY OFF » à la main
- *  planning_casts   réponses des casters (yes = je caste, no = pas dispo)
+ *  planning_casts   réponses des casters (yes = je caste, no = pas dispo) ; reminded_at = rappel envoyé
  *  planning_images  banque d'images des cartes (assets K13, joueurs)
  *  planning_weeks   message Discord et post Studio de chaque semaine
  */
@@ -28,6 +28,7 @@ const SCHEMA = `
     user_id TEXT NOT NULL,
     user_name TEXT NOT NULL,
     status TEXT NOT NULL,
+    reminded_at TEXT,
     updated_at TEXT NOT NULL DEFAULT (datetime('now')),
     PRIMARY KEY (event_id, user_id)
   );
@@ -87,12 +88,21 @@ function createPlanningStore({ dbGet, dbAll, dbRun }) {
 
     // ── Casters ──
     casts: eventIds => (eventIds.length ? dbAll(`SELECT * FROM planning_casts WHERE event_id IN (${eventIds.map(() => '?').join(',')}) ORDER BY updated_at`, eventIds) : []),
-    setCast(eventId, user, status) {
+    setCast(eventId, user, status, at = null) {
       if (!status) return dbRun('DELETE FROM planning_casts WHERE event_id=? AND user_id=?', [eventId, user.id]);
-      return dbRun(`INSERT INTO planning_casts (event_id,user_id,user_name,status) VALUES (?,?,?,?)
-        ON CONFLICT(event_id,user_id) DO UPDATE SET status=excluded.status, user_name=excluded.user_name, updated_at=datetime('now')`,
-      [eventId, user.id, user.name, status]);
+      return dbRun(`INSERT INTO planning_casts (event_id,user_id,user_name,status,updated_at) VALUES (?,?,?,?,IFNULL(?,datetime('now')))
+        ON CONFLICT(event_id,user_id) DO UPDATE SET status=excluded.status, user_name=excluded.user_name,
+          updated_at=CASE WHEN planning_casts.status=excluded.status THEN planning_casts.updated_at ELSE excluded.updated_at END,
+          reminded_at=CASE WHEN planning_casts.status=excluded.status THEN planning_casts.reminded_at ELSE NULL END`,
+      [eventId, user.id, user.name, status, at]);
     },
+
+    // « Je caste » pas encore rappelés, sur des compétitions avec une heure de début
+    pendingReminders: (from, to) => dbAll(`SELECT c.event_id, c.user_id, c.user_name, c.updated_at, e.date, e.start, e.name
+      FROM planning_casts c JOIN planning_events e ON e.id=c.event_id
+      WHERE c.status='yes' AND c.reminded_at IS NULL AND e.start IS NOT NULL AND e.date BETWEEN ? AND ?
+      ORDER BY e.date, e.start`, [from, to]),
+    markReminded: (eventId, userId) => dbRun("UPDATE planning_casts SET reminded_at=datetime('now') WHERE event_id=? AND user_id=?", [eventId, userId]),
 
     // ── Banque d'images ──
     images: () => dbAll('SELECT * FROM planning_images ORDER BY id'),

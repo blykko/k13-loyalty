@@ -3,7 +3,7 @@
  * Planning hebdo des compétitions et des casts. Ne connaît ni Discord ni Express : dépendances injectées.
  *
  * deps : store (planning-store), files (images, dossier planning/), render (visuel 1600×900),
- *        notifier ({ send(week), refresh(week) } : message des casters, optionnel),
+ *        notifier ({ send(week), refresh(week), remind(rappel) } : salon des casters, optionnel),
  *        studio (() => service du Studio ou null), now (horloge, pour les tests),
  *        officialImage (nom → lien de l'image officielle Fortnite ou null) + downloadImage (lien → octets)
  */
@@ -243,7 +243,7 @@ function createPlanningService({ store, files, render, notifier = null, studio =
       const ids = new Set(eventIds.map(Number));
       for (const e of events) {
         const mine = e.answers[user.id] || null;
-        if (ids.has(e.id)) store.setCast(e.id, user, status);
+        if (ids.has(e.id)) store.setCast(e.id, user, status, require('../time').toSql(now()));
         else if (mine === status) store.setCast(e.id, user, null);
       }
       await refresh(start);
@@ -272,6 +272,31 @@ function createPlanningService({ store, files, render, notifier = null, studio =
       // Lien iCal configuré : import automatique avant la publication (ignoré si Fortnite Tracker refuse)
       if (calendarUrl) await this.importText(calendarUrl, { by: 'Import automatique' }).catch(e => console.warn('[Planning] import iCal automatique :', e.message.slice(0, 60)));
       return this.post(start);
+    },
+
+    /**
+     * Rappel aux casters : ping de ceux qui ont mis « Je caste », quelques heures avant le début de la cup.
+     * Une seule fois par caster et par cup ; rien si la cup a commencé, si le jour est DAY OFF ou si le
+     * caster s'est inscrit après l'heure du rappel (il est déjà au courant). Renvoie le nombre de rappels.
+     */
+    async remind({ hours = 5 } = {}) {
+      if (!notifier?.remind || !(hours > 0)) return 0;
+      const { parisAt, fromSql } = require('../time');
+      const t = now().getTime();
+      const d = today();
+      const pending = store.pendingReminders(W.addDays(d, -1), W.addDays(d, 1));
+      const off = new Set(store.offDays(W.addDays(d, -1), W.addDays(d, 1)));
+      let sent = 0;
+      for (const r of pending) {
+        const startAt = parisAt(r.date, r.start).getTime();
+        const remindAt = startAt - hours * 3600_000;
+        if (t < remindAt || t >= startAt || off.has(r.date)) continue;
+        if (fromSql(r.updated_at)?.getTime() > remindAt) { store.markReminded(r.event_id, r.user_id); continue; }
+        const ok = await notifier.remind({ userId: r.user_id, name: r.name, time: W.timeLabel(r.start), minutes: Math.round((startAt - t) / 60_000) })
+          .catch(e => { console.warn('[Planning] rappel caster :', e.message); return false; });
+        if (ok) { store.markReminded(r.event_id, r.user_id); sent++; }
+      }
+      return sent;
     },
 
     // Visuel PNG de la semaine

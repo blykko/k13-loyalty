@@ -9,6 +9,7 @@
  *   PLANNING_CASTER_ROLE_IDS   rôles qui peuvent répondre « Je caste » (vide = tout le monde dans le salon)
  *   PLANNING_STAFF_ROLE_IDS    rôles qui gèrent le planning (défaut : rôles du Studio + rôle admin)
  *   PLANNING_POST_HOUR         heure de publication du lundi, heure de Paris (défaut : 9)
+ *   PLANNING_REMIND_HOURS      rappel aux casters « Je caste », en heures avant la cup (défaut : 5 ; 0 = aucun rappel)
  *   PLANNING_ICS_URL           lien iCal Fortnite Tracker, importé chaque lundi avant la publication (optionnel :
  *                              le site peut refuser le serveur ; sinon on importe le fichier .ics à la main)
  */
@@ -35,6 +36,7 @@ const config = () => ({
     process.env.DISCORD_ADMIN_ROLE_ID].filter(Boolean),
   postHour: Math.min(23, Math.max(0, parseInt(process.env.PLANNING_POST_HOUR, 10) || 9)),
   icsUrl: process.env.PLANNING_ICS_URL || '',
+  remindHours: Math.max(0, parseFloat(process.env.PLANNING_REMIND_HOURS ?? '5') || 0),
 });
 const isEnabled = () => !!config().channelId;
 const siteUrl = () => require('../notify').siteUrl();
@@ -67,7 +69,7 @@ function build() {
   const c = config();
   const epic = createEpicImages({ fetchJson: url => fetch(url, { timeout: 20000, size: 8 * 1024 * 1024 }).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }) });
   const files = createStudioFiles({ root: UPLOADS, publicUrl: siteUrl, folder: 'planning' });
-  const notifier = { send: w => discord.notifier.send(w), refresh: w => discord.notifier.refresh(w) };
+  const notifier = { send: w => discord.notifier.send(w), refresh: w => discord.notifier.refresh(w), remind: r => discord.notifier.remind(r) };
   const service = createPlanningService({
     store: createPlanningStore({ dbGet, dbAll, dbRun }),
     files,
@@ -102,7 +104,7 @@ const get = () => {
 function logStatus() {
   if (!isEnabled()) return console.log('[Planning] Module désactivé (PLANNING_CHANNEL_ID manquant)');
   const c = config();
-  console.log(`[Planning] Module actif : salon ${c.channelId}, publication le lundi à ${c.postHour}h`);
+  console.log(`[Planning] Module actif : salon ${c.channelId}, publication le lundi à ${c.postHour}h, ${c.remindHours ? `rappel aux casters ${c.remindHours} h avant` : 'sans rappel aux casters'}`);
 }
 
 // Vérifie toutes les 10 minutes s'il faut poster le planning du lundi
@@ -119,8 +121,14 @@ function startScheduler() {
     .catch(e => console.warn('[Planning] nettoyage :', e.message));
   setTimeout(tidy, 20_000);
   setInterval(tidy, 6 * 60 * 60_000);
+  // Rappels aux casters « Je caste » (vérifiés toutes les 10 minutes)
+  const remind = () => p.service.remind({ hours: config().remindHours })
+    .then(n => n && console.log(`[Planning] ${n} rappel(s) envoyé(s) aux casters`))
+    .catch(e => console.warn('[Planning] rappels :', e.message));
   setTimeout(run, 60_000);
   setInterval(run, 10 * 60_000);
+  setTimeout(remind, 90_000);
+  setInterval(remind, 10 * 60_000);
 }
 
 module.exports = { get, isEnabled, logStatus, config, startScheduler };

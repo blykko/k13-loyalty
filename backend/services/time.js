@@ -22,9 +22,9 @@ function offsetMs(date) {
   return Date.UTC(p.y, p.m - 1, p.d, p.h, p.mi, p.s) - Math.floor(date.getTime() / 1000) * 1000;
 }
 
-// Instant UTC correspondant à minuit (heure de Paris) du jour y-m-d
-function parisMidnight(y, m, d) {
-  const guess = Date.UTC(y, m - 1, d);
+// Instant UTC correspondant à minuit (ou à h:mi, heure de Paris) du jour y-m-d
+function parisMidnight(y, m, d, h = 0, mi = 0) {
+  const guess = Date.UTC(y, m - 1, d, h, mi);
   let t = guess - offsetMs(new Date(guess));
   t = guess - offsetMs(new Date(t)); // 2e passe pour les changements d'heure
   return new Date(t);
@@ -85,4 +85,11 @@ function parisDayBounds(date) {
 // Heure de Paris (0-23) à un instant donné
 const parisHour = (date = new Date()) => parisParts(date).h;
 
-module.exports = { TZ, DAY, WEEK, MONTH, parisDate, toSql, fromSql, periodStart, periodKey, parisDayBounds, parisHour };
+// Instant d'une date « YYYY-MM-DD » et d'une heure « HH:MM » de Paris
+function parisAt(date, time = '00:00') {
+  const [y, m, d] = date.split('-').map(Number);
+  const [h, mi] = time.split(':').map(Number);
+  return parisMidnight(y, m, d, h || 0, mi || 0);
+}
+
+module.exports = { TZ, parisAt, DAY, WEEK, MONTH, parisDate, toSql, fromSql, periodStart, periodKey, parisDayBounds, parisHour };

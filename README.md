@@ -170,6 +170,9 @@ la banque d'images (choisie par le nom de la cup) reste prioritaire ; sans image
   casters : le **visuel du planning en grand**, puis une ligne par compétition avec les menus **✅ Je caste…**
   et **❌ Pas dispo…**, **Visuel → Studio** et **Actualiser**. Le message (visuel compris) se met à jour à chaque
   réponse ou modification.
+- **Rappel aux casters** : chaque caster qui a mis **✅ Je caste** est pingué dans le salon des casters
+  **5 h avant la cup** (`PLANNING_REMIND_HOURS`, 0 = aucun rappel), une seule fois par cup. Pas de rappel si
+  la cup n'a pas d'heure, si le jour est DAY OFF ou si le caster s'est inscrit après l'heure du rappel.
 - **Ajustements (staff)** : `/planning ajouter | modifier | retirer | dayoff | publier | visuel | voir`, ou l'admin.
   Les **events perso** ont leur propre texte, horaire et image.
 - **Visuel « PLANNING DES COMPÉTITIONS »** (1600×900, charte 2027) : une colonne par jour, une carte par

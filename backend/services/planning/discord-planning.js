@@ -97,6 +97,16 @@ function createDiscordPlanning({ service, channelId, staffRoleIds, casterRoleIds
       const msg = await channel.send(weekMessage(week, { adminUrl: adminUrl(), image: await visual(week) }));
       return { channelId: channel.id, messageId: msg.id };
     },
+    // Rappel à un caster : ping dans le salon des casters (seul lui est mentionné)
+    async remind({ userId, name, time, minutes }) {
+      const client = getClient();
+      if (!client?.isReady()) return false;
+      const channel = await client.channels.fetch(channelId);
+      const h = Math.floor(minutes / 60), m = minutes % 60;
+      const left = h ? `${h} h${m ? ` ${String(m).padStart(2, '0')}` : ''}` : `${m} min`;
+      await channel.send({ content: `⏰ <@${userId}> rappel : tu castes **${name}** aujourd'hui à **${time}** (dans ${left}).`, allowedMentions: { users: [userId] } });
+      return true;
+    },
     // Met à jour le message de la semaine. false s'il est dans un autre salon (PLANNING_CHANNEL_ID changé)
     // ou introuvable (supprimé) : il faut alors en poster un nouveau dans le bon salon.
     async refresh(week) {
