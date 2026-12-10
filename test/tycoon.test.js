@@ -416,14 +416,15 @@ test('les tickets ne s’achètent pas', () => {
   assert.throws(() => E.act(s, { type: 'buytickets' }, t));
 });
 
-test('pass : des tickets sur la ligne gratuite, jamais sur la premium', () => {
+test('pass : beaucoup de tickets en premium, très peu en gratuit', () => {
   const E = require('../frontend/public/js/tycoon-engine.js');
-  assert.ok(E.PASS_REWARDS.filter(r => r.free?.tickets).length >= 8);
-  assert.ok(!E.PASS_REWARDS.some(r => r.prem?.tickets));
+  const free = E.PASS_REWARDS.filter(r => r.free?.tickets).length, prem = E.PASS_REWARDS.filter(r => r.prem?.tickets).length;
+  assert.ok(free >= 1 && free <= 3); assert.ok(prem > free * 3);
   const t = Date.now(), s = E.create(t);
-  s.players[0].tickets = 1; s.pass.xp = 2 * E.PASS_XP;
-  E.claimPass(s, 2, 'free', t, {});
-  assert.equal(E.tickets(s.players[0], t).n, 5);
+  const tier = E.PASS_REWARDS.find(r => r.prem?.tickets).tier;
+  s.players[0].tickets = 0; s.pass.xp = tier * E.PASS_XP; s.pass.premium = true;
+  E.claimPass(s, tier, 'prem', t, {});
+  assert.equal(E.tickets(s.players[0], t).n, E.TICKET_MAX);
 });
 
 test('admin : modifier toute la partie d’un membre, bornes du jeu, annuler', async () => {

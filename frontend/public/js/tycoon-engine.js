@@ -525,10 +525,10 @@
   }
   function missionLabel(m, s) {
     if (m.kind === 'level') return m.goal === 1 ? `Ouvre ${ROOMS[m.i].emoji} ${ROOMS[m.i].name}` : `Monte ${ROOMS[m.i].emoji} ${ROOMS[m.i].name} au niveau ${m.goal}`;
-    if (m.kind === 'cups') return 'Joue 5 cash cups';
+    if (m.kind === 'cups') return 'Joue 5 cups';
     if (m.kind === 'setup') { const it = SETUP.find(x => x.id === m.item), who = s?.players?.[m.p || 0]?.name; return `Améliore ${it.emoji} ${it.name.toLowerCase()}${who ? ` de ${who}` : ''} (niveau ${m.goal})`; }
     if (m.kind === 'gear') return `Équipe ${ROOMS[m.i].emoji} ${ROOMS[m.i].name} : ${ROOMS[m.i].gear[m.j]} niveau ${m.goal}`;
-    if (m.kind === 'top') return `Fais un top ${m.lim} en cash cup`;
+    if (m.kind === 'top') return `Fais un top ${m.lim} en cup`;
     return `Gagne ${fmt(m.goal)} pièces`;
   }
   function claimMission(s, id, now, mods) {
@@ -604,10 +604,10 @@
   const PASS_TIERS = 30, PASS_XP = 1000;
   const PASS_REWARDS = Array.from({ length: PASS_TIERS }, (_, n) => {
     const t = n + 1;
-    const free = t === 15 || t === 30 ? { gems: 25 } : t % 5 === 0 ? { boost: 1 } : t === 3 ? { cos: 'neon:violet' } : t === 12 ? { cos: 'outfit:streamer' } : t % 2 ? { warp: 30 } : { tickets: 4 };
+    const free = t === 15 || t === 30 ? { gems: 25 } : t % 5 === 0 ? { boost: 1 } : t === 3 ? { cos: 'neon:violet' } : t === 12 ? { cos: 'outfit:streamer' } : t === 8 || t === 22 ? { tickets: 2 } : t % 2 ? { warp: 30 } : null;
     const prem = { 1: { cos: 'outfit:pro' }, 4: { gems: 100 }, 6: { cos: 'mascot:renard' }, 9: { gems: 100 }, 10: { cos: 'theme:cyber' },
       14: { gems: 150 }, 15: { cos: 'neon:rgb' }, 18: { boost: 4 }, 20: { cos: 'theme:k13' }, 22: { gems: 150 }, 25: { boost: 24 },
-      27: { gems: 200 }, 30: { cos: 'mascot:dragon' } }[t] || { warp: 60 };
+      27: { gems: 200 }, 30: { cos: 'mascot:dragon' } }[t] || (t % 2 ? { warp: 60 } : { tickets: 8 });
     return { tier: t, free, prem };
   });
   function passTier(s) { return Math.min(PASS_TIERS, Math.floor((s.pass.xp || 0) / PASS_XP)); }
@@ -626,7 +626,7 @@
     let gained = 0;
     if (rw.warp) gained = warp(s, rw.warp * 60, now, mods);
     if (rw.boost) s.boostUntil = Math.max(s.boostUntil, now) + rw.boost * 3600e3;
-    // Tickets de cup : seulement sur la ligne gratuite (jamais achetables avec de l'argent)
+    // Tickets de cup : surtout dans le pass premium, quelques-uns dans le gratuit
     if (rw.tickets) for (const p of s.players) { p.tickets = Math.min(TICKET_MAX, tickets(p, now).n + rw.tickets); p.ticketAt = now; }
     return { reward: rw, gained };
   }

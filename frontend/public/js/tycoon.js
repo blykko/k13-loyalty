@@ -581,7 +581,7 @@
       const tr = document.querySelector('#tg-mbody [data-train]'); if (tr) { const c = E.trainCost(p.train, s); tr.disabled = c > s.coins; setHTML2(tr, `${F(c)} ${I('coin')}`); }
     } else if (panel.kind === 'recruit') {
       const b = $('tp-recruit'), ri = b && E.recruitInfo(s, Number(b.dataset.team)); if (b && ri) b.disabled = !(E.openPoles(s) >= ri.poles && ri.cost <= s.coins);
-    } else if (panel.kind === 'missions') {
+    } else if (panel.kind === 'missions' || panel.kind === 'defis') {
       s.missions.forEach(m => {
         const p = E.missionProgress(s, m), done = p >= m.goal;
         const f = document.querySelector(`[data-mfill="${m.id}"]`), tx = document.querySelector(`[data-mtxt="${m.id}"]`), bt = document.querySelector(`[data-claim="${m.id}"]`);
