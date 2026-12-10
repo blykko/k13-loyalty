@@ -191,6 +191,16 @@ function initDb() {
         trophies INTEGER NOT NULL DEFAULT 0, earned_total REAL NOT NULL DEFAULT 0, prestiges INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT NOT NULL DEFAULT (datetime('now'))
       );
+      -- Mercato du Tycoon : chaque carte existe en un seul exemplaire (owner_id NULL = libre au mercato du jeu)
+      CREATE TABLE IF NOT EXISTS tycoon_cards (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, club TEXT NOT NULL DEFAULT '', ovr INTEGER NOT NULL,
+        stats TEXT NOT NULL DEFAULT '{}', rarity TEXT, price REAL, owner_id INTEGER, list_price REAL, active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      CREATE TABLE IF NOT EXISTS tycoon_transfers (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, card_id INTEGER NOT NULL, from_id INTEGER, to_id INTEGER, price REAL NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
       -- Modifications d'une partie par l'admin : l'état d'avant est gardé pour pouvoir annuler
       CREATE TABLE IF NOT EXISTS tycoon_admin_log (
         id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, data TEXT NOT NULL, note TEXT, by TEXT,

@@ -683,4 +683,4 @@ function stats() {
   };
 }
 
-module.exports = { state, action, leaderboard, settings, saveSettings, assets, setAsset, stats, cheat, adminGet, adminSave, adminUndo, sanitize, creditHype, k13Price, creditPurchase, refundPurchase, buyGems, grantRewards, bonusesOf, hypeWeek, HYPE_REASONS, DEFAULTS, _clearCache: () => { modsCache.clear(); rate.clear(); cache = null; assetsCache = null; } };
+module.exports = { load, save, modsFor, hypeOf, state, action, leaderboard, settings, saveSettings, assets, setAsset, stats, cheat, adminGet, adminSave, adminUndo, sanitize, creditHype, k13Price, creditPurchase, refundPurchase, buyGems, grantRewards, bonusesOf, hypeWeek, HYPE_REASONS, DEFAULTS, _clearCache: () => { modsCache.clear(); rate.clear(); cache = null; assetsCache = null; } };

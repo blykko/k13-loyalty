@@ -170,6 +170,14 @@ router.post('/tycoon', async (req, res) => { try {
   // Admin sur le compte d'un membre : pas de paiement réel à sa place
   if (req.session.adminAs && req.body?.type === 'buygems') return res.json({ ok: false, message: 'Paiement désactivé : tu es sur le compte d\'un membre.' }); res.json(await tycoon.action(req.session.userId, req.body || {})); } catch (e) { tycoonErr(res, e); } });
 router.get('/tycoon/assets', (req, res) => { const a = require('../services/tycoon').assets(); res.json({ ok: true, v: a.v, assets: a.map }); });
+// Mercato : cartes de joueurs, achat / vente entre membres en earnings
+router.get('/tycoon/market', (req, res) => res.json({ ok: true, cards: require('../services/tycoon-market').list(req.session.userId) }));
+router.post('/tycoon/market', async (req, res) => {
+  try {
+    const r = await require('../services/tycoon-market').act(req.session.userId, req.body || {});
+    res.json({ ...(await tycoon.state(req.session.userId)), market: { ...r, cards: require('../services/tycoon-market').list(req.session.userId) } });
+  } catch (e) { tycoonErr(res, e); }
+});
 router.get('/tycoon/leaderboard', (req, res) => res.json(tycoon.leaderboard(req.session.userId)));
 
 // Le casino (pile ou face, roulette, blackjack) est retiré : remplacé par le K13 Tycoon

@@ -4,6 +4,7 @@ LOADERS.tycoon = loadTycoonAdmin;
 let tya = null;
 
 async function loadTycoonAdmin() {
+  loadCardsAdmin();
   const r = await api('GET', '/api/admin/tycoon');
   if (!r.ok) return toast(r.message, 'error');
   tya = r;
@@ -121,4 +122,42 @@ document.addEventListener('click', async e => {
     toast(r.ok ? 'Réglages du Tycoon enregistrés ✅' : r.message, r.ok ? 'success' : 'error');
     if (r.ok) loadTycoonAdmin();
   }
+});
+
+// ── Mercato : cartes de joueurs (note /99, 5 stats, prix auto si vide) ──────────
+const CARD_STATS = [['vis', 'Visée'], ['con', 'Construction'], ['edt', 'Edit'], ['qi', 'Game sense'], ['clt', 'Clutch']];
+let TYA_CARDS = [];
+async function loadCardsAdmin() {
+  const r = await api('GET', '/api/admin/tycoon/cards');
+  if (!r.ok) return;
+  TYA_CARDS = r.cards;
+  const row = c => `<tr data-card="${c.id}" style="${c.active ? '' : 'opacity:.5'}">
+    <td><input class="fi" data-cf="name" value="${esc(c.name)}" maxlength="16" style="min-width:0;width:110px"/></td>
+    <td><input class="fi" data-cf="club" value="${esc(c.club)}" maxlength="12" placeholder="K13…" style="min-width:0;width:70px"/></td>
+    <td><input class="fi" data-cf="ovr" type="number" min="40" max="99" value="${c.ovr}" style="min-width:0;width:60px"/></td>
+    ${CARD_STATS.map(([k]) => `<td><input class="fi" data-cs="${k}" type="number" min="1" max="99" value="${c.stats[k] ?? 50}" style="min-width:0;width:54px"/></td>`).join('')}
+    <td><input class="fi" data-cf="price" type="number" min="0" value="${c.autoPrice ? '' : c.price}" placeholder="auto ${c.price}" style="min-width:0;width:90px"/></td>
+    <td class="muted">${c.owner ? esc(c.owner) + (c.list_price ? ` · en vente $${c.list_price}` : '') : 'Libre'}</td>
+    <td><div class="actions"><button class="btn-sm" type="button" data-card-save="${c.id}">Enregistrer</button><button class="btn-sm" type="button" data-card-del="${c.id}" style="color:var(--red)">✕</button></div></td></tr>`;
+  el('tya-cards').innerHTML = `<p class="muted" style="font-size:12px;margin:0 0 8px">Chaque carte existe en un seul exemplaire. Note /99 → talent de départ du joueur (99 ≈ +29 de niveau). Prix vide = automatique selon la note. Les membres revendent entre eux en earnings ($), le jeu prend 5 %. Avant d'ajouter un vrai joueur (K13, pro Fortnite), demande-lui son accord pour utiliser son pseudo.</p>
+    <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Pseudo</th><th>Club</th><th>Note</th>${CARD_STATS.map(([, l]) => `<th>${l}</th>`).join('')}<th>Prix $</th><th>Propriétaire</th><th></th></tr></thead>
+    <tbody>${TYA_CARDS.map(row).join('')}${row({ id: 'new', name: '', club: '', ovr: 75, stats: {}, autoPrice: true, price: 'auto', active: true, owner: null })}</tbody></table></div>`;
+}
+document.addEventListener('click', async e => {
+  const save = e.target.closest('[data-card-save]'), del = e.target.closest('[data-card-del]');
+  if (!save && !del) return;
+  const tr = e.target.closest('[data-card]'), id = tr.dataset.card;
+  if (del) {
+    if (id === 'new') return;
+    const c = TYA_CARDS.find(x => String(x.id) === id);
+    if (!(await confirmDialog(`Supprimer ${c?.name || 'cette carte'} ?`, c?.owner ? `${c.owner} garde le joueur dans son orga, mais il redevient un joueur normal (plus revendable).` : 'La carte disparaît du mercato.', 'Supprimer'))) return loadCardsAdmin();
+    const r = await api('DELETE', `/api/admin/tycoon/cards/${id}`);
+    toast(r.ok ? 'Carte supprimée.' : r.message, r.ok ? 'success' : 'error');
+    return loadCardsAdmin();
+  }
+  const v = f => tr.querySelector(`[data-cf="${f}"]`).value;
+  const body = { id: id === 'new' ? undefined : Number(id), name: v('name'), club: v('club'), ovr: Number(v('ovr')), price: Number(v('price')) || 0, stats: Object.fromEntries(CARD_STATS.map(([k]) => [k, Number(tr.querySelector(`[data-cs="${k}"]`).value)])) };
+  const r = await api('POST', '/api/admin/tycoon/cards', body);
+  toast(r.ok ? `${r.card.name} enregistré (${r.card.rarity}).` : r.message, r.ok ? 'success' : 'error');
+  if (r.ok) loadCardsAdmin();
 });

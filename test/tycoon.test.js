@@ -473,3 +473,50 @@ test('tickets en gemmes (jamais en pièces), prix boutique K13 fixe, classement 
   const d = saved();
   assert.equal(row.trophies, d.players.reduce((t, p) => t + E.prOf(p, Date.now()), 0));
 });
+
+test('mercato : carte unique, achat au jeu, revente entre membres en earnings, libération', async () => {
+  const E = require('../frontend/public/js/tycoon-engine.js');
+  const M = require('../backend/services/tycoon-market');
+  db.dbRun("INSERT INTO users (username, points) VALUES ('acheteur', 0)");
+  const uid2 = db.dbGet("SELECT id FROM users WHERE username='acheteur'").id;
+  await tycoon.state(uid2);
+  const cards = M.list(uid);
+  assert.ok(cards.length >= 10 && cards[0].ovr >= 90, 'joueurs de départ, les K13 en tête');
+  const c = cards.find(x => !x.owner_id && x.ovr < 70);
+  // Achat au jeu
+  const s = saved(); s.earnings = 0; s.players = s.players.slice(0, 1); put(s);
+  await assert.rejects(() => M.act(uid, { type: 'buy', card: c.id }), /Il te faut/);
+  const s1 = saved(); s1.earnings = c.price + 100; put(s1);
+  await M.act(uid, { type: 'buy', card: c.id });
+  let me = saved();
+  assert.equal(me.earnings, 100);
+  const p = me.players.find(x => x.card === c.id);
+  assert.ok(p && p.talent === E.cardTalent(c.ovr));
+  await assert.rejects(() => tycoon.action(uid, { type: 'rename', p: me.players.indexOf(p), name: 'Autre' }), /gardent leur pseudo/);
+  p.cups = [{ t: Date.now(), cup: 'cash', place: 1, pr: 500, prize: 0 }]; put(me);
+  // Unique : un autre membre ne peut pas l'acheter s'il n'est pas en vente
+  const other = JSON.parse(db.dbGet('SELECT data FROM tycoon WHERE user_id=?', [uid2]).data);
+  other.earnings = 1e6; db.dbRun('UPDATE tycoon SET data=? WHERE user_id=?', [JSON.stringify(other), uid2]);
+  await assert.rejects(() => M.act(uid2, { type: 'buy', card: c.id }), /pas à vendre/);
+  await assert.rejects(() => M.act(uid2, { type: 'list', card: c.id, price: 1000 }), /pas dans ton orga/);
+  await assert.rejects(() => M.act(uid, { type: 'list', card: c.id, price: 1 }), /Prix entre/);
+  await M.act(uid, { type: 'list', card: c.id, price: c.price * 2 });
+  await M.act(uid2, { type: 'buy', card: c.id });
+  me = saved();
+  assert.ok(!me.players.some(x => x.card === c.id), 'le joueur a quitté le vendeur');
+  assert.equal(me.earnings, 100 + Math.floor(c.price * 2 * (1 - M.TAX)), 'vendeur payé, moins 5 %');
+  const buyer = JSON.parse(db.dbGet('SELECT data FROM tycoon WHERE user_id=?', [uid2]).data);
+  const moved = buyer.players.find(x => x.card === c.id);
+  assert.ok(moved && moved.cups.length === 1, 'il part avec ses cups (son PR)');
+  assert.equal(buyer.earnings, 1e6 - c.price * 2);
+  assert.equal(M.list(uid2).find(x => x.id === c.id).mine, true);
+  // Libérer : retour au mercato du jeu, 50 % du prix
+  await M.act(uid2, { type: 'release', card: c.id });
+  assert.equal(M.list(uid).find(x => x.id === c.id).owner_id, null);
+  // Admin : créer / modifier / supprimer une carte
+  const nc = M.adminSaveCard({ name: 'TestPro', ovr: 91, stats: { vis: 95 } });
+  assert.equal(nc.rarity, 'legende');
+  assert.equal(M.adminSaveCard({ id: nc.id, name: 'TestPro', ovr: 75 }).rarity, 'argent');
+  await M.adminRemoveCard(nc.id);
+  assert.ok(!M.list(uid).some(x => x.id === nc.id));
+});

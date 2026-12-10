@@ -446,3 +446,29 @@ button.tp-gbox:hover{transform:translateY(-3px)}
 .tp-perk .tg-svgi{width:30px;height:30px}
 .tp-worldprev{display:flex;align-items:center;justify-content:center;gap:10px;margin:8px 0}
 .tp-worldprev small{font-size:13px;color:#4a4363;max-width:180px}
+
+/* Mercato : cartes façon FIFA */
+.tp-mkhead{display:flex;align-items:center;gap:8px;background:#fff;border:3px solid var(--ol);border-radius:16px;padding:8px 12px}
+.tp-mkhead b{font-family:'Lilita One',sans-serif;font-weight:400;font-size:22px;color:#15803d}.tp-mkhead small{color:#4a4363}
+.tp-mkhead .tg-svgi{width:28px;height:28px}
+.tp-futgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;margin-top:10px}
+.tp-fut{--c1:#c8875a;--c2:#8a5a36;--ink:#2a1a0e;position:relative;border:3px solid var(--ol);border-radius:18px 18px 22px 22px;padding:10px 10px 12px;background:linear-gradient(160deg,var(--c1),var(--c2));color:var(--ink);display:flex;flex-direction:column;gap:6px;box-shadow:0 4px 0 var(--ol)}
+.tp-fut.argent{--c1:#e5e7eb;--c2:#9ca3af;--ink:#1f2937}
+.tp-fut.or{--c1:#fde68a;--c2:#d4a017;--ink:#3b2a00}
+.tp-fut.legende{--c1:#5eead4;--c2:#0f766e;--ink:#fff;box-shadow:0 4px 0 var(--ol),0 0 18px rgba(45,212,191,.6)}
+.tp-futtop{display:flex;justify-content:space-between;align-items:flex-start}
+.tp-futtop>div:first-child{display:flex;flex-direction:column;line-height:1}
+.tp-futovr{font-family:'Lilita One',sans-serif;font-weight:400;font-size:34px}
+.tp-futtop small{font-weight:800;font-size:11px;text-transform:uppercase;letter-spacing:.04em}
+.tp-futtop i{font-style:normal;font-weight:800;font-size:11px;background:rgba(0,0,0,.25);color:#fff;border-radius:6px;padding:2px 5px;margin-top:4px;align-self:flex-start}
+.tp-futface{width:64px;height:64px}
+.tp-futname{font-family:'Lilita One',sans-serif;font-size:20px;text-align:center;border-top:2px solid rgba(0,0,0,.2);border-bottom:2px solid rgba(0,0,0,.2);padding:2px 0}
+.tp-futstats{display:grid;grid-template-columns:repeat(5,1fr);text-align:center;font-size:10px;font-weight:800}
+.tp-futstats b{display:block;font-family:'Lilita One',sans-serif;font-weight:400;font-size:16px}
+.tp-futown{font-size:12px;font-weight:700;text-align:center;opacity:.9}
+.tp-fut>small,.tp-fut small{font-size:11px;font-weight:700}
+.tp-fut .tp-btn{width:100%}
+.tp-futact{display:flex;flex-direction:column;gap:6px}
+.tp-futact label{display:flex;flex-direction:column;font-size:11px;font-weight:800}
+.tp-futact input{border:2px solid var(--ol);border-radius:10px;padding:6px 8px;font:inherit;font-size:14px;width:100%;box-sizing:border-box}
+.tp-cardtag{font-style:normal;font-size:10px;background:#0f766e;color:#fff;border-radius:6px;padding:1px 5px;vertical-align:middle}

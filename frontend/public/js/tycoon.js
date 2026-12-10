@@ -455,6 +455,7 @@
       shop: () => { head.innerHTML = `${I('shop')} Boutique`; body.innerHTML = shopHTML(s); },
       rewards: () => { head.innerHTML = `${I('rewards')} Paliers de PR`; body.innerHTML = rewardsHTML(s); },
       top: () => { head.innerHTML = `${I('top')} Classement PR`; renderTop(); },
+      market: () => { head.innerHTML = `${I('market')} Mercato`; renderMarket(); },
     }[k];
     if (R) R();
     updatePanel(s, now());
@@ -473,6 +474,7 @@
     if (k === 'pass') return [s.pass];
     if (k === 'rewards') return [s.rewards, V.codes.length];
     if (k === 'hype') return [V.hype.week];
+    if (k === 'market') return 0; // rechargé à l'ouverture et après chaque achat / vente
     return 0;
   }
   const qtyBar = () => `<div class="tp-qty">${[['1', '×1'], ['10', '×10'], ['next', 'Palier'], ['max', 'Max']].map(([q, l]) => `<button data-q="${q}" class="${qty === q ? 'on' : ''}">${l}</button>`).join('')}</div>`;
@@ -518,11 +520,12 @@
       ${teams.map((tm, ti) => { const ids = s.players.map((p, k) => (p.team || 0) === ti ? k : -1).filter(k => k >= 0); const ri = E.recruitInfo(s, ti); return `<div class="tp-teambox">
         <div class="tp-teamhead"><b>${esc(tm.name)}</b><small>${ids.length}/${E.PLAYER_MAX} joueurs</small><button class="tp-ico" data-teamrename="${ti}" title="Renommer l'équipe">✏️</button></div>
         <div class="tp-renamebox hidden" id="tp-tbox-${ti}"><input id="tp-tname-${ti}" maxlength="16" value="${esc(tm.name)}"/><button class="tp-btn green" data-teamnameok="${ti}">OK</button></div>
-        <div class="tp-roster">${ids.map(k => { const p = s.players[k]; return `<button class="tp-pcard" data-open="player" data-arg="${k}">${A.portrait({ ...lookOf(s, p), bg: '#ffe9a8' }, 56)}<span><b>${esc(p.name)}</b><small>Niveau ${E.ratingOf(p).toFixed(1).replace('.', ',')} · ${E.tickets(p, t).n} ${I('ticket')}</small></span><span class="tp-pr"><b>${E.prFmt(E.prOf(p, t))}</b><small>PR</small></span></button>`; }).join('')}
+        <div class="tp-roster">${ids.map(k => { const p = s.players[k]; return `<button class="tp-pcard" data-open="player" data-arg="${k}">${A.portrait({ ...lookOf(s, p), bg: '#ffe9a8' }, 56)}<span><b>${esc(p.name)}${p.card ? ' <i class="tp-cardtag">MERCATO</i>' : ''}</b><small>Niveau ${E.ratingOf(p).toFixed(1).replace('.', ',')} · ${E.tickets(p, t).n} ${I('ticket')}</small></span><span class="tp-pr"><b>${E.prFmt(E.prOf(p, t))}</b><small>PR</small></span></button>`; }).join('')}
         ${ri ? `<button class="tp-pcard add" data-open="recruit" data-arg="${ti}">＋<span><b>Recruter dans ${esc(tm.name)}</b><small>${E.openPoles(s) < ri.poles ? `Ouvre ${ri.poles} pôles` : `${F(ri.cost)} 🪙`}</small></span></button>` : ''}</div></div>`; }).join('')}
       ${nt ? `<div class="tp-newteam"><div><b>Créer une nouvelle équipe</b><small>Une 2e salle de jeu, 5 nouveaux joueurs à monter${E.openPoles(s) < nt.poles ? ` · il faut ${nt.poles} pôles ouverts (tu en as ${E.openPoles(s)})` : ''}</small></div>
         <div class="tp-renamebox"><input id="tp-newteam" maxlength="16" placeholder="Nom de l'équipe"/><button class="tp-btn gold" id="tp-newteambtn" ${E.openPoles(s) >= nt.poles && nt.cost <= s.coins ? '' : 'disabled'}>${F(nt.cost)} ${I('coin')}</button></div></div>` : ''}
-      <p class="tp-note">Chaque joueur a son setup, ses tickets, son PR et ses earnings. Le classement prend ton meilleur joueur, toutes équipes confondues.</p>`;
+      <button class="tp-big" data-open="market"><span>${I('market')} Mercato : acheter des joueurs</span><b>${E.usd(s.earnings || 0)}</b></button>
+      <p class="tp-note">Chaque joueur a son setup, ses tickets, son PR et ses earnings. Le classement additionne le PR de tous tes joueurs.</p>`;
   }
   function recruitHTML(s) {
     const team = panel && panel.arg !== undefined && !Number.isNaN(panel.arg) ? panel.arg : undefined;
@@ -698,6 +701,50 @@
       <div class="tp-ladder">${V.rewards.map(r => `<div class="tp-rung${r.done ? ' done' : ''}"><span class="tp-rung-lvl">${E.prFmt(r.pr)}</span><span>${text(r)}<div class="tp-bar"><i style="width:${Math.min(100, best / r.pr * 100)}%"></i></div></span><span>${r.done ? '✅' : '🔒'}</span></div>`).join('')}</div>
       ${codes ? `<h4>Mes codes</h4>${codes}<p class="tp-note">À saisir au paiement sur la boutique K13 (« Ajouter un code promo »).</p>` : ''}`;
   }
+  // ── Mercato : cartes uniques façon FIFA, achat / vente en earnings ───────────────
+  let mkTab = 'free', mkCards = null, mkBusy = false;
+  const RAR_LBL = { legende: 'Légende', or: 'Or', argent: 'Argent', bronze: 'Bronze' };
+  function futCard(c, s) {
+    const stats = E.CARD_STATS.map(([k, l]) => `<span><b>${c.stats[k] ?? '–'}</b>${l}</span>`).join('');
+    const face = A.portrait({ ...A.worker(c.id * 7 + c.name.length), shirt: c.club === 'K13' ? '#1eaaa9' : '#475569', shirt2: '#0f172a', bg: 'transparent' }, 64);
+    const slot = E.freeTeam(s) >= 0, earn = s.earnings || 0;
+    let act = '';
+    if (c.mine) {
+      act = `<div class="tp-futact"><label>Prix de vente $<input type="number" min="1" id="mk-p-${c.id}" value="${c.list_price || Math.round(c.price * 1.5)}"/></label>
+        <button class="tp-btn ${c.list_price ? '' : 'gold'}" data-mklist="${c.id}">${c.list_price ? 'Changer le prix' : 'Mettre en vente'}</button>
+        ${c.list_price ? `<button class="tp-btn" data-mkunlist="${c.id}">Retirer de la vente</button>` : ''}
+        <button class="tp-btn" data-mkrel="${c.id}">Libérer (+${E.usd(Math.floor(c.price / 2))})</button></div>`;
+    } else {
+      const price = c.owner ? c.list_price : c.price;
+      act = `<button class="tp-btn gold" data-mkbuy="${c.id}" ${slot && earn >= price ? '' : 'disabled'}>Acheter ${E.usd(price)}</button>${!slot ? '<small>Équipes pleines</small>' : earn < price ? `<small>Il manque ${E.usd(price - earn)}</small>` : ''}`;
+    }
+    return `<div class="tp-fut ${c.rarity}"><div class="tp-futtop"><div><b class="tp-futovr">${c.ovr}</b><small>${esc(RAR_LBL[c.rarity] || '')}</small>${c.club ? `<i>${esc(c.club)}</i>` : ''}</div><div class="tp-futface">${face}</div></div>
+      <div class="tp-futname">${esc(c.name)}</div><div class="tp-futstats">${stats}</div>
+      <div class="tp-futown">${c.mine ? (c.list_price ? `Dans ton orga · en vente ${E.usd(c.list_price)}` : 'Dans ton orga') : c.owner ? `Chez ${esc(c.owner)}` : 'Libre'}</div>${act}</div>`;
+  }
+  async function renderMarket(reload = true) {
+    const body = $('tg-mbody');
+    if (reload || !mkCards) { body.innerHTML = '<p class="tp-note">Chargement du mercato…</p>'; const r = await api('GET', '/api/user/tycoon/market'); if (!r.ok || panel?.kind !== 'market') return; mkCards = r.cards; }
+    const s = live();
+    const tabs = [['free', 'Libres'], ['sale', 'En vente'], ['mine', 'Mes joueurs'], ['all', 'Tous']];
+    const list = mkCards.filter(c => (mkTab === 'free' ? !c.owner_id : mkTab === 'sale' ? c.owner_id && c.list_price && !c.mine : mkTab === 'mine' ? c.mine : true));
+    body.innerHTML = `<div class="tp-mkhead">${I('usd')}<b>${E.usd(s.earnings || 0)}</b><small>earnings de ton orga</small></div>
+      <p class="tp-note">Chaque joueur existe en un seul exemplaire. Libre : tu l'achètes au jeu. Chez un membre : seulement s'il le met en vente (il touche le prix moins 5 %). Le joueur part avec ses cups et son PR. Tout se paie en earnings, jamais en gemmes.</p>
+      <div class="tp-tabs">${tabs.map(([k, l]) => `<button data-mktab="${k}" class="${mkTab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <div class="tp-futgrid">${list.map(c => futCard(c, s)).join('') || '<p class="tp-note">Personne ici pour le moment.</p>'}</div>`;
+  }
+  async function marketAct(a) {
+    if (mkBusy) return; mkBusy = true;
+    clearTimeout(Q.t);
+    for (let k = 0; k < 60 && (Q.busy || Q.list.length); k++) { if (!Q.busy) await flush(); else await sleep(80); }
+    const r = await api('POST', '/api/user/tycoon/market', a);
+    mkBusy = false;
+    if (!r.ok) return soft(r.message || 'Action impossible.');
+    apply(r); draw();
+    mkCards = r.market.cards;
+    toast(r.market.message, 'success'); if (a.type === 'buy') boom();
+    renderMarket(false);
+  }
   async function renderTop() {
     $('tg-mbody').innerHTML = '<p class="tp-note">Chargement…</p>';
     const r = await api('GET', '/api/user/tycoon/leaderboard');
@@ -793,6 +840,11 @@
     if (d.rename !== undefined) { const k = Number(d.rename), box = $('tp-renamebox'); if (box) { box.classList.toggle('hidden'); $('tp-rename')?.focus(); } return; }
     if (t.id === 'tp-renameok') { const k = Number(t.dataset.p), n = $('tp-rename').value; if (quick({ type: 'rename', p: k, name: n })) { renderPanel(true); draw(); } return; }
     if (d.defcat) { defCat = d.defcat; return renderPanel(true); }
+    if (d.mktab) { mkTab = d.mktab; return renderMarket(false); }
+    if (d.mkbuy) return marketAct({ type: 'buy', card: Number(d.mkbuy) });
+    if (d.mklist) return marketAct({ type: 'list', card: Number(d.mklist), price: Number($(`mk-p-${d.mklist}`)?.value) });
+    if (d.mkunlist) return marketAct({ type: 'list', card: Number(d.mkunlist), price: 0 });
+    if (d.mkrel) { if (!t.classList.contains('sure')) { t.classList.add('sure'); t.textContent = 'Sûr ? Touche encore'; return; } return marketAct({ type: 'release', card: Number(d.mkrel) }); }
     if (d.gift !== undefined) {
       if (giftBusy) return;
       giftBusy = true; renderPanel(true);

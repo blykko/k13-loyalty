@@ -688,6 +688,11 @@ router.post('/impersonate/stop', (req, res) => {
   res.json({ ok: true, url: '/admin' });
 });
 
+// ── Mercato du Tycoon : cartes de joueurs ─────────────────────────────────────
+router.get('/tycoon/cards', (req, res) => res.json({ ok: true, cards: require('../services/tycoon-market').adminList() }));
+router.post('/tycoon/cards', (req, res) => { try { res.json({ ok: true, card: require('../services/tycoon-market').adminSaveCard(req.body || {}) }); } catch (e) { tyErr(res, e); } });
+router.delete('/tycoon/cards/:id', async (req, res) => { try { res.json(await require('../services/tycoon-market').adminRemoveCard(int(req.params.id))); } catch (e) { tyErr(res, e); } });
+
 // ── K13 Tycoon ─────────────────────────────────────────────────────────────────
 router.get('/tycoon', (req, res) => {
   const t = require('../services/tycoon'), E = require('../../frontend/public/js/tycoon-engine');

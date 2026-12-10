@@ -353,6 +353,38 @@
   class GameError extends Error {}
   const fail = m => { throw new GameError(m); };
   const roomIdx = (s, x) => { const i = Number(x); if (!Number.isInteger(i) || !s.rooms[i]) fail('Pôle inconnu.'); return i; };
+  // ── Mercato : cartes de joueurs façon FIFA (note /99 → talent de départ) ──────────
+  const CARD_STATS = [['vis', 'VIS', 'Visée'], ['con', 'CON', 'Construction'], ['edt', 'EDT', 'Edit'], ['qi', 'QI', 'Game sense'], ['clt', 'CLT', 'Clutch']];
+  const cardRarity = ovr => (ovr >= 90 ? 'legende' : ovr >= 80 ? 'or' : ovr >= 70 ? 'argent' : 'bronze');
+  const cardTalent = ovr => Math.max(4, Math.round((Number(ovr) - 50) / 1.6));
+  const cardPrice = ovr => Math.round(50 * Math.pow(1.12, Math.max(0, Number(ovr) - 50)));
+  // Équipe qui a une place libre (celle demandée si possible)
+  function freeTeam(s, want) {
+    const ok = t => s.teams[t] && s.players.filter(p => (p.team || 0) === t).length < PLAYER_MAX;
+    if (want !== undefined && want !== null && ok(Number(want))) return Number(want);
+    return s.teams.findIndex((_, t) => ok(t));
+  }
+  // Ajoute le joueur d'une carte (ou le joueur venu d'une autre orga, avec ses cups et son entraînement)
+  function addCardPlayer(s, card, team, now, moved) {
+    const p = moved ? JSON.parse(JSON.stringify(moved)) : newPlayer(s.players.length, now, card.name);
+    p.id = s.players.length; p.team = team; p.card = card.id;
+    p.name = uniqueName(s, card.name);
+    p.talent = cardTalent(card.ovr);
+    if (!moved) p.look = lookFor(`card-${card.id}-${card.name}`);
+    p.tickets = TICKET_MAX; p.ticketAt = now;
+    s.players.push(p);
+    return p;
+  }
+  // Retire un joueur (vendu) : renumérote et nettoie ce qui pointait sur lui
+  function removePlayer(s, idx) {
+    if (s.players.length <= 1) fail('Il te faut au moins un joueur dans ton orga.');
+    const [p] = s.players.splice(idx, 1);
+    s.players.forEach((x, k) => { x.id = k; });
+    s.missions = s.missions.filter(m => m.kind !== 'setup' || m.p !== idx).map(m => (m.kind === 'setup' && m.p > idx ? { ...m, p: m.p - 1 } : m));
+    fillMissions(s);
+    return p;
+  }
+
   const cleanName = n => String(n || '').replace(/[^\p{L}\p{N} _.\-]/gu, '').trim().slice(0, 16);
 
   function act(s, a, now) {
@@ -459,6 +491,7 @@
       }
       case 'rename': {
         const pl = s.players[playerIdx(s, a.p)], n = cleanName(a.name);
+        if (pl.card) fail('Les joueurs du mercato gardent leur pseudo.');
         if (n.length < 2) fail('Pseudo : 2 à 16 caractères.');
         pl.name = uniqueName(s, n, pl);
         return { name: pl.name };
@@ -657,7 +690,7 @@
 
   return {
     ROOMS, SETUP, SETUP_MAX, TRAIN, CUPS, PR_TABLE, PR_CUPS, cupName, cupsFor, prDropNext, defaultCup, PR_MAX, PR_DAYS, TICKET_MS, TICKET_MAX, SPEED_AT, PROFIT_AT, FURNI_AT, MAX_LEVEL, SHIFT_MS, ABILITY, GameError,
-    GEAR_MAX, GEAR_X, gearCost, SETUP_HOURS, repGain, WORLDS, worldName, WORLD_PERKS, worldPerk, REP_X, PLAYER_MAX, TEAM_MAX, TEAMS_NEW, newTeamInfo, teamPlayers, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, ASSET_SLOTS,
+    GEAR_MAX, GEAR_X, gearCost, SETUP_HOURS, repGain, WORLDS, worldName, WORLD_PERKS, worldPerk, REP_X, PLAYER_MAX, TEAM_MAX, TEAMS_NEW, newTeamInfo, teamPlayers, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, ASSET_SLOTS, CARD_STATS, cardRarity, cardTalent, cardPrice, freeTeam, addCardPlayer, removePlayer, newPlayer,
     VERSION, migrate, create, clone, settle, act, playCup, cupFor, prOf, tickets, syncTickets, rating, setupCost, setupTierName, trainCost,
     cost, maxBuy, nextMilestone, unlocked, furniture, cycle, payout, ratePerSec, incomePerSec, globalMult, gearMult, working,
     fillMissions, missionProgress, missionLabel, claimMission, warp, earn,
