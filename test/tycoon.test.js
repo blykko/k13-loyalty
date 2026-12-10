@@ -409,3 +409,28 @@ test('chaque ville a son bonus et le setup ne demande aucune cup', () => {
   for (let k = 0; k < 30; k++) E.act(s, { type: 'train', player: 0 }, Date.now());
   assert.ok((s.players[0].train || 0) > before);
 });
+
+test('recharge de tickets en pièces, prix qui monte dans la journée', () => {
+  const E = require('../frontend/public/js/tycoon-engine.js');
+  const t = Date.now(), s = E.create(t);
+  assert.throws(() => E.act(s, { type: 'buytickets' }, t), /déjà pleins/);
+  s.players[0].tickets = 0; s.coins = 1e12;
+  const c1 = E.ticketCost(s, t);
+  E.act(s, { type: 'buytickets' }, t);
+  assert.equal(E.tickets(s.players[0], t).n, E.TICKET_MAX);
+  assert.equal(s.coins, 1e12 - c1);
+  s.players[0].tickets = 0;
+  assert.ok(E.ticketCost(s, t) > c1);
+  s.coins = 0;
+  assert.throws(() => E.act(s, { type: 'buytickets' }, t), /Pas assez/);
+});
+
+test('pass : des tickets sur la ligne gratuite, jamais sur la premium', () => {
+  const E = require('../frontend/public/js/tycoon-engine.js');
+  assert.ok(E.PASS_REWARDS.filter(r => r.free?.tickets).length >= 8);
+  assert.ok(!E.PASS_REWARDS.some(r => r.prem?.tickets));
+  const t = Date.now(), s = E.create(t);
+  s.players[0].tickets = 1; s.pass.xp = 2 * E.PASS_XP;
+  E.claimPass(s, 2, 'free', t, {});
+  assert.equal(E.tickets(s.players[0], t).n, 5);
+});
