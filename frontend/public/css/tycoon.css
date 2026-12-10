@@ -472,3 +472,4 @@ button.tp-gbox:hover{transform:translateY(-3px)}
 .tp-futact label{display:flex;flex-direction:column;font-size:11px;font-weight:800}
 .tp-futact input{border:2px solid var(--ol);border-radius:10px;padding:6px 8px;font:inherit;font-size:14px;width:100%;box-sizing:border-box}
 .tp-cardtag{font-style:normal;font-size:10px;background:#0f766e;color:#fff;border-radius:6px;padding:1px 5px;vertical-align:middle}
+.tp-mkfilters{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.tp-mkfilters .tp-sel{flex:1;min-width:140px}

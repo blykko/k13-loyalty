@@ -702,7 +702,7 @@
       ${codes ? `<h4>Mes codes</h4>${codes}<p class="tp-note">À saisir au paiement sur la boutique K13 (« Ajouter un code promo »).</p>` : ''}`;
   }
   // ── Mercato : cartes uniques façon FIFA, achat / vente en earnings ───────────────
-  let mkTab = 'free', mkCards = null, mkBusy = false;
+  let mkTab = 'free', mkCards = null, mkBusy = false, mkRar = 'all', mkSort = 'ovr', mkShow = 24;
   const RAR_LBL = { legende: 'Légende', or: 'Or', argent: 'Argent', bronze: 'Bronze' };
   function futCard(c, s) {
     const stats = E.CARD_STATS.map(([k, l]) => `<span><b>${c.stats[k] ?? '–'}</b>${l}</span>`).join('');
@@ -727,11 +727,17 @@
     if (reload || !mkCards) { body.innerHTML = '<p class="tp-note">Chargement du mercato…</p>'; const r = await api('GET', '/api/user/tycoon/market'); if (!r.ok || panel?.kind !== 'market') return; mkCards = r.cards; }
     const s = live();
     const tabs = [['free', 'Libres'], ['sale', 'En vente'], ['mine', 'Mes joueurs'], ['all', 'Tous']];
-    const list = mkCards.filter(c => (mkTab === 'free' ? !c.owner_id : mkTab === 'sale' ? c.owner_id && c.list_price && !c.mine : mkTab === 'mine' ? c.mine : true));
+    const priceOf = c => (c.owner_id ? c.list_price || Infinity : c.price);
+    const list = mkCards.filter(c => (mkTab === 'free' ? !c.owner_id : mkTab === 'sale' ? c.owner_id && c.list_price && !c.mine : mkTab === 'mine' ? c.mine : true))
+      .filter(c => mkRar === 'all' || c.rarity === mkRar)
+      .sort((x, y) => (mkSort === 'cheap' ? priceOf(x) - priceOf(y) : mkSort === 'pricey' ? priceOf(y) - priceOf(x) : y.ovr - x.ovr));
     body.innerHTML = `<div class="tp-mkhead">${I('usd')}<b>${E.usd(s.earnings || 0)}</b><small>earnings de ton orga</small></div>
       <p class="tp-note">Chaque joueur existe en un seul exemplaire. Libre : tu l'achètes au jeu. Chez un membre : seulement s'il le met en vente (il touche le prix moins 5 %). Le joueur part avec ses cups et son PR. Tout se paie en earnings, jamais en gemmes.</p>
       <div class="tp-tabs">${tabs.map(([k, l]) => `<button data-mktab="${k}" class="${mkTab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-      <div class="tp-futgrid">${list.map(c => futCard(c, s)).join('') || '<p class="tp-note">Personne ici pour le moment.</p>'}</div>`;
+      <div class="tp-mkfilters"><select class="tp-sel" data-mkrar>${[['all', 'Toutes les raretés'], ['legende', 'Légendes'], ['or', 'Or'], ['argent', 'Argent'], ['bronze', 'Bronze']].map(([k, l]) => `<option value="${k}" ${mkRar === k ? 'selected' : ''}>${l} (${k === 'all' ? mkCards.length : mkCards.filter(c => c.rarity === k).length})</option>`).join('')}</select>
+        <select class="tp-sel" data-mksort>${[['ovr', 'Meilleure note'], ['cheap', 'Moins cher'], ['pricey', 'Plus cher']].map(([k, l]) => `<option value="${k}" ${mkSort === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      <div class="tp-futgrid">${list.slice(0, mkShow).map(c => futCard(c, s)).join('') || '<p class="tp-note">Personne ici pour le moment.</p>'}</div>
+      ${list.length > mkShow ? `<button class="tp-big" data-mkmore="1"><span>Voir plus de joueurs</span><b>${list.length - mkShow}</b></button>` : ''}`;
   }
   async function marketAct(a) {
     if (mkBusy) return; mkBusy = true;
@@ -840,7 +846,8 @@
     if (d.rename !== undefined) { const k = Number(d.rename), box = $('tp-renamebox'); if (box) { box.classList.toggle('hidden'); $('tp-rename')?.focus(); } return; }
     if (t.id === 'tp-renameok') { const k = Number(t.dataset.p), n = $('tp-rename').value; if (quick({ type: 'rename', p: k, name: n })) { renderPanel(true); draw(); } return; }
     if (d.defcat) { defCat = d.defcat; return renderPanel(true); }
-    if (d.mktab) { mkTab = d.mktab; return renderMarket(false); }
+    if (d.mktab) { mkTab = d.mktab; mkShow = 24; return renderMarket(false); }
+    if (d.mkmore) { mkShow += 24; return renderMarket(false); }
     if (d.mkbuy) return marketAct({ type: 'buy', card: Number(d.mkbuy) });
     if (d.mklist) return marketAct({ type: 'list', card: Number(d.mklist), price: Number($(`mk-p-${d.mklist}`)?.value) });
     if (d.mkunlist) return marketAct({ type: 'list', card: Number(d.mkunlist), price: 0 });
@@ -898,6 +905,8 @@
     if (t.id === 'tg-zfit') { fit(); return applyCam(); }
   });
   document.addEventListener('change', e => {
+    if (e.target.matches?.('#tg [data-mkrar]')) { mkRar = e.target.value; mkShow = 24; return renderMarket(false); }
+    if (e.target.matches?.('#tg [data-mksort]')) { mkSort = e.target.value; mkShow = 24; return renderMarket(false); }
     const sel = e.target.closest('#tg [data-cupsel]');
     if (sel && V) { quick({ type: 'cuppref', p: Number(sel.dataset.cupsel), cup: sel.value }); document.querySelectorAll(`#tg [data-cupsel="${sel.dataset.cupsel}"]`).forEach(x => { x.value = sel.value; }); }
   });

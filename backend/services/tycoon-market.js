@@ -6,11 +6,14 @@
  *    Le membre peut la mettre en vente à son prix ; un autre membre l'achète, le vendeur touche le prix moins 5 %.
  *  - Libérer : le joueur repart au mercato du jeu, le membre récupère 50 % du prix de la carte.
  * Tout se paie en earnings ($) du jeu : aucune gemme ni argent réel ne passe d'un membre à l'autre.
+ * Le mercato ne se vide jamais : s'il reste moins de FREE_MIN joueurs libres, de nouveaux joueurs inventés arrivent
+ * (surtout bronze / argent, quelques or, de rares légendes ; les 95+ restent réservés aux vrais joueurs K13).
  */
 const E = require('../../frontend/public/js/tycoon-engine');
 const { dbGet, dbAll, dbRun } = require('../models/db');
 
 const TAX = 0.05, RELEASE = 0.5, LIST_MIN = 0.5, LIST_MAX = 50;
+const START = 150, FREE_MIN = 25, REFILL = 20;
 const T = () => require('./tycoon');
 
 // Joueurs de départ (l'admin les modifie, en ajoute ou en retire dans l'onglet Tycoon)
@@ -22,11 +25,54 @@ const SEED = [
   ['Lumen', '', 73, [72, 75, 73, 71, 74]], ['Zeffo', '', 72, [74, 70, 71, 72, 73]], ['Pixl', '', 70, [69, 72, 70, 70, 69]],
   ['Brizz', '', 68, [70, 66, 67, 68, 69]], ['Kayou', '', 66, [65, 68, 66, 65, 66]], ['Tilou', '', 64, [66, 62, 63, 64, 65]], ['Mixo', '', 62, [60, 64, 62, 61, 63]],
 ];
+// Joueurs inventés : pseudo façon Fortnite, note tirée (beaucoup de bronze / argent, peu d'or, rares légendes)
+const SYL = ['ka', 'ry', 'zo', 'mi', 'lu', 'xe', 'no', 'va', 'ti', 'ro', 'ky', 'za', 'fe', 'do', 'ra', 'si', 'ny', 'pa', 'qu', 've', 'jo', 'ze', 'ma', 'li'];
+const END = ['', '', 'x', 'z', 'n', 'o', 'ii', 'k', 'y', 'rr', 's', 'h'];
+const TAGS = ['', '', '', '', 'FN', 'TTV', 'YT', '!', '.', 'z'];
+function inventName(used) {
+  for (let k = 0; k < 200; k++) {
+    const r = n => Math.floor(Math.random() * n);
+    let n = SYL[r(SYL.length)] + SYL[r(SYL.length)] + (r(3) ? '' : SYL[r(SYL.length)]) + END[r(END.length)];
+    n = n[0].toUpperCase() + n.slice(1);
+    const tag = TAGS[r(TAGS.length)];
+    if (tag) n = tag.length <= 1 ? n + tag : (r(2) ? `${tag} ${n}` : `${n} ${tag}`);
+    n = n.slice(0, 16);
+    if (!used.has(n.toLowerCase())) { used.add(n.toLowerCase()); return n; }
+  }
+  return `Joueur ${Date.now() % 100000}`;
+}
+function rollOvr() {
+  const x = Math.random();
+  if (x < 0.55) return 58 + Math.floor(Math.random() * 12); // bronze 58-69
+  if (x < 0.85) return 70 + Math.floor(Math.random() * 10); // argent
+  if (x < 0.97) return 80 + Math.floor(Math.random() * 10); // or
+  return 90 + Math.floor(Math.random() * 5);                // légende 90-94
+}
+function generate(n, { min, max } = {}) {
+  const used = new Set(dbAll('SELECT name FROM tycoon_cards').map(r => r.name.toLowerCase()));
+  for (let k = 0; k < n; k++) {
+    let ovr = rollOvr();
+    if (min || max) { const lo = Math.max(40, min || 58), hi = Math.max(lo, Math.min(94, max || 94)); ovr = lo + Math.floor(Math.random() * (hi - lo + 1)); }
+    // Profils : sniper, builder, editeur, cerveau, clutch… une stat forte, une faible
+    const strong = Math.floor(Math.random() * 5), weak = (strong + 1 + Math.floor(Math.random() * 4)) % 5;
+    const st = Object.fromEntries(E.CARD_STATS.map(([key], i) => [key, Math.max(30, Math.min(99, ovr + (i === strong ? 6 : i === weak ? -7 : Math.round(Math.random() * 6 - 3))))]));
+    dbRun('INSERT INTO tycoon_cards (name, club, ovr, stats) VALUES (?,?,?,?)', [inventName(used), '', ovr, JSON.stringify(st)]);
+  }
+  return n;
+}
 let seeded = false;
 function seed() {
   if (seeded) return; seeded = true;
-  if (dbGet('SELECT COUNT(*) AS n FROM tycoon_cards').n) return;
-  for (const [name, club, ovr, st] of SEED) dbRun('INSERT INTO tycoon_cards (name, club, ovr, stats) VALUES (?,?,?,?)', [name, club, ovr, JSON.stringify(Object.fromEntries(E.CARD_STATS.map(([k], i) => [k, st[i]])))]);
+  if (!dbGet('SELECT COUNT(*) AS n FROM tycoon_cards').n) {
+    for (const [name, club, ovr, st] of SEED) dbRun('INSERT INTO tycoon_cards (name, club, ovr, stats) VALUES (?,?,?,?)', [name, club, ovr, JSON.stringify(Object.fromEntries(E.CARD_STATS.map(([k], i) => [k, st[i]])))]);
+  }
+  const total = dbGet('SELECT COUNT(*) AS n FROM tycoon_cards WHERE active=1').n;
+  if (total < START) generate(START - total);
+}
+// Après chaque achat : s'il reste peu de joueurs libres, une nouvelle vague arrive
+function refill() {
+  const free = dbGet('SELECT COUNT(*) AS n FROM tycoon_cards WHERE active=1 AND owner_id IS NULL').n;
+  if (free < FREE_MIN) { generate(REFILL); console.log(`[Tycoon] Mercato : ${REFILL} nouveaux joueurs (il en restait ${free} libres)`); }
 }
 
 function parse(row) {
@@ -84,6 +130,7 @@ async function act(userId, a = {}) {
     dbRun('UPDATE tycoon_cards SET owner_id=?, list_price=NULL WHERE id=?', [userId, c.id]);
     dbRun('INSERT INTO tycoon_transfers (card_id, from_id, to_id, price) VALUES (?,?,?,?)', [c.id, c.owner_id, userId, price]);
     if (c.owner_id) notifySale(c, c.owner_id, userId, price);
+    refill();
     return { message: `${p.name} rejoint ${s.teams[team].name} !`, player: s.players.length - 1 };
   }
 
@@ -161,4 +208,10 @@ async function adminRemoveCard(id) {
   return { ok: true };
 }
 
-module.exports = { list, act, adminList, adminSaveCard, adminRemoveCard, TAX, RELEASE, LIST_MIN, LIST_MAX, _seed: () => { seeded = false; seed(); } };
+function adminGenerate(n, opts = {}) {
+  seed();
+  const k = Math.max(1, Math.min(500, Math.round(Number(n) || 0)));
+  return { generated: generate(k, { min: Number(opts.min) || undefined, max: Math.min(94, Number(opts.max) || 94) }) };
+}
+
+module.exports = { list, act, adminList, adminSaveCard, adminRemoveCard, adminGenerate, START, FREE_MIN, TAX, RELEASE, LIST_MIN, LIST_MAX, _seed: () => { seeded = false; seed(); } };

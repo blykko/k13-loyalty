@@ -140,10 +140,16 @@ async function loadCardsAdmin() {
     <td class="muted">${c.owner ? esc(c.owner) + (c.list_price ? ` · en vente $${c.list_price}` : '') : 'Libre'}</td>
     <td><div class="actions"><button class="btn-sm" type="button" data-card-save="${c.id}">Enregistrer</button><button class="btn-sm" type="button" data-card-del="${c.id}" style="color:var(--red)">✕</button></div></td></tr>`;
   el('tya-cards').innerHTML = `<p class="muted" style="font-size:12px;margin:0 0 8px">Chaque carte existe en un seul exemplaire. Note /99 → talent de départ du joueur (99 ≈ +29 de niveau). Prix vide = automatique selon la note. Les membres revendent entre eux en earnings ($), le jeu prend 5 %. Avant d'ajouter un vrai joueur (K13, pro Fortnite), demande-lui son accord pour utiliser son pseudo.</p>
-    <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Pseudo</th><th>Club</th><th>Note</th>${CARD_STATS.map(([, l]) => `<th>${l}</th>`).join('')}<th>Prix $</th><th>Propriétaire</th><th></th></tr></thead>
+    <div class="toolbar"><span class="muted" style="font-size:13px">${TYA_CARDS.filter(c => c.active).length} cartes · ${TYA_CARDS.filter(c => c.active && !c.owner).length} libres. Générer</span><input class="fi" id="tya-gen-n" type="number" value="50" style="min-width:0;width:70px"/><span class="muted" style="font-size:13px">joueurs inventés, note de</span><input class="fi" id="tya-gen-min" type="number" value="58" style="min-width:0;width:60px"/><span class="muted" style="font-size:13px">à</span><input class="fi" id="tya-gen-max" type="number" value="94" style="min-width:0;width:60px"/><button class="btn-sm" type="button" id="tya-gen">Générer</button></div>
+    <div style="overflow-x:auto;max-height:520px;overflow-y:auto"><table class="tbl"><thead><tr><th>Pseudo</th><th>Club</th><th>Note</th>${CARD_STATS.map(([, l]) => `<th>${l}</th>`).join('')}<th>Prix $</th><th>Propriétaire</th><th></th></tr></thead>
     <tbody>${TYA_CARDS.map(row).join('')}${row({ id: 'new', name: '', club: '', ovr: 75, stats: {}, autoPrice: true, price: 'auto', active: true, owner: null })}</tbody></table></div>`;
 }
 document.addEventListener('click', async e => {
+  if (e.target.id === 'tya-gen') {
+    const r = await api('POST', '/api/admin/tycoon/cards/generate', { n: Number(el('tya-gen-n').value), min: Number(el('tya-gen-min').value), max: Number(el('tya-gen-max').value) });
+    toast(r.ok ? `${r.generated} joueurs ajoutés au mercato.` : r.message, r.ok ? 'success' : 'error');
+    return loadCardsAdmin();
+  }
   const save = e.target.closest('[data-card-save]'), del = e.target.closest('[data-card-del]');
   if (!save && !del) return;
   const tr = e.target.closest('[data-card]'), id = tr.dataset.card;

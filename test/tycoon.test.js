@@ -481,7 +481,9 @@ test('mercato : carte unique, achat au jeu, revente entre membres en earnings, l
   const uid2 = db.dbGet("SELECT id FROM users WHERE username='acheteur'").id;
   await tycoon.state(uid2);
   const cards = M.list(uid);
-  assert.ok(cards.length >= 10 && cards[0].ovr >= 90, 'joueurs de départ, les K13 en tête');
+  assert.ok(cards.length >= M.START && cards[0].ovr >= 95, 'beaucoup de joueurs, les K13 en tête');
+  assert.ok(cards.filter(x => x.ovr >= 95).every(x => x.club === 'K13'), 'les 95+ restent aux vrais K13');
+  assert.equal(new Set(cards.map(x => x.name.toLowerCase())).size, cards.length, 'pseudos uniques');
   const c = cards.find(x => !x.owner_id && x.ovr < 70);
   // Achat au jeu
   const s = saved(); s.earnings = 0; s.players = s.players.slice(0, 1); put(s);
@@ -513,6 +515,13 @@ test('mercato : carte unique, achat au jeu, revente entre membres en earnings, l
   // Libérer : retour au mercato du jeu, 50 % du prix
   await M.act(uid2, { type: 'release', card: c.id });
   assert.equal(M.list(uid).find(x => x.id === c.id).owner_id, null);
+  // Le mercato se recharge quand il reste peu de joueurs libres
+  db.dbRun('UPDATE tycoon_cards SET owner_id=? WHERE owner_id IS NULL AND id IN (SELECT id FROM tycoon_cards WHERE owner_id IS NULL LIMIT (SELECT COUNT(*) - 5 FROM tycoon_cards WHERE owner_id IS NULL))', [uid2]);
+  const cheap = M.list(uid).find(x => !x.owner_id);
+  const s9 = saved(); s9.earnings = 1e9; put(s9);
+  await M.act(uid, { type: 'buy', card: cheap.id });
+  assert.ok(M.list(uid).filter(x => !x.owner_id).length >= M.FREE_MIN - 10, 'nouvelle vague de joueurs');
+  assert.equal(M.adminGenerate(10, { min: 80, max: 85 }).generated, 10);
   // Admin : créer / modifier / supprimer une carte
   const nc = M.adminSaveCard({ name: 'TestPro', ovr: 91, stats: { vis: 95 } });
   assert.equal(nc.rarity, 'legende');
