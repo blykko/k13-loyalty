@@ -21,6 +21,22 @@
     'theme:k13': { wall: '#0f4a45', wallTop: '#17635c', side: '#082e2a', mixTo: '#06231f', tint: 0.6, corridor: '#0c3a36', lawn: '#4fae7c', lawn2: '#449b6d', dark: true },
   };
   const theme = id => THEMES[id] || THEMES['theme:base'];
+  // Extérieur selon le monde (la ville où est le local)
+  const WORLD_LOOK = [
+    { lawn: '#f1d9a0', lawn2: '#e6c886', tree: '#3fa34d', sea: true },   // Sète : plage
+    { lawn: '#8ed36b', lawn2: '#7cc35a', tree: '#3fa34d' },              // Montpellier
+    { lawn: '#9bc96b', lawn2: '#88b85a', tree: '#e07a2e' },              // Lyon : automne
+    { lawn: '#b8bcc6', lawn2: '#a8adb8', tree: '#4d9a52' },              // Paris : ville
+    { lawn: '#6fae6a', lawn2: '#5f9d5b', tree: '#2f7d3a' },              // Londres
+    { lawn: '#a9b1a3', lawn2: '#9aa294', tree: '#5a8f4e' },              // Berlin
+    { lawn: '#f0c987', lawn2: '#e4b96e', tree: '#2e9c5a', palm: true },  // Los Angeles
+    { lawn: '#3a3f6b', lawn2: '#31365e', tree: '#ec4899' },              // Séoul : néons
+    { lawn: '#a7d99a', lawn2: '#95c987', tree: '#f9a8d4' },              // Tokyo : cerisiers
+    { lawn: '#f3d7a1', lawn2: '#e8c88a', tree: '#2e9c5a', palm: true },  // Dubaï
+    { lawn: '#7fd18c', lawn2: '#6cc07a', tree: '#1f8a4c', palm: true },  // Rio
+    { lawn: '#9aa3b5', lawn2: '#8b94a6', tree: '#4d9a52' },              // New York
+  ];
+  const worldLook = n => WORLD_LOOK[(n || 0) % WORLD_LOOK.length];
 
   // ── Persos ──────────────────────────────────────────────────────────────────────
   const SKINS = ['#f1c7a5', '#e0ac85', '#c68863', '#8d5a3b', '#5c3a24'];
@@ -116,7 +132,9 @@
   const bleachers = (x, y, w) => `<g>${[0, 1, 2].map(k => rr(x - w / 2, y - 14 * k - 12, w, 14, 3, ['#94a3b8', '#a8b5c7', '#cbd5e1'][k])).join('')}</g>`;
   const neonSign = (x, y, label, c) => `<g class="tg-neon">${txt(x, y, label, 26, c, `stroke="${c}" stroke-width="1" style="filter:drop-shadow(0 0 6px ${c})"`)}</g>`;
   const cone = (x, y) => `<g><path d="M${x - 9} ${y} L${x} ${y - 24} L${x + 9} ${y}Z" fill="#fb923c" stroke="${OL}" stroke-width="2.5" stroke-linejoin="round"/><rect x="${x - 5}" y="${y - 14}" width="10" height="4" fill="#fff"/></g>`;
-  const tree = (x, y, s = 1) => `<g transform="translate(${x} ${y}) scale(${s})">${shadow(0, 4, 26, 8)}<rect x="-6" y="-24" width="12" height="28" rx="4" fill="#8b5a2b" stroke="${OL}" stroke-width="3"/><circle cx="0" cy="-46" r="30" fill="#3fa34d" stroke="${OL}" stroke-width="3"/><circle cx="-10" cy="-54" r="10" fill="#5cc46a" opacity=".8"/></g>`;
+  const tree = (x, y, s = 1, c = '#3fa34d', palm = false) => palm
+    ? `<g transform="translate(${x} ${y}) scale(${s})">${shadow(0, 4, 20, 6)}<path d="M-3 4 Q-8 -30 2 -62 L8 -61 Q0 -30 5 4Z" fill="#a16207" stroke="${OL}" stroke-width="3"/><path d="M4 -62 q-30 -6 -40 8 q22 -12 40 -6 q-24 4 -30 26 q16 -22 30 -26 q14 18 34 20 q-14 -22 -34 -22 q26 -14 40 -6 q-14 -14 -40 6z" fill="${c}" stroke="${OL}" stroke-width="3" stroke-linejoin="round"/></g>`
+    : `<g transform="translate(${x} ${y}) scale(${s})">${shadow(0, 4, 26, 8)}<rect x="-6" y="-24" width="12" height="28" rx="4" fill="#8b5a2b" stroke="${OL}" stroke-width="3"/><circle cx="0" cy="-46" r="30" fill="${c}" stroke="${OL}" stroke-width="3"/><circle cx="-10" cy="-54" r="10" fill="#fff" opacity=".25"/></g>`;
   const bush = (x, y) => `<g>${shadow(x, y + 3, 20, 5)}<circle cx="${x - 10}" cy="${y - 8}" r="12" fill="#4caf50" stroke="${OL}" stroke-width="3"/><circle cx="${x + 9}" cy="${y - 10}" r="14" fill="#5cbf60" stroke="${OL}" stroke-width="3"/></g>`;
   function mascot(id, x, y) {
     const c = { 'mascot:chat': '#f97316', 'mascot:robot': '#94a3b8', 'mascot:renard': '#ea580c', 'mascot:dragon': '#16a34a', 'mascot:k13': '#21d4c6' }[id];
@@ -154,7 +172,7 @@
   }
   // Un pôle selon son niveau (meubles), ses équipements et son staff
   function pole(i, room, def, o) {
-    const th = o.th, f = o.furni, g = room.gear || [0, 0, 0], neon = o.neon;
+    const th = o.th, f = o.furni, g = room.gear || [0, 0, 0], neon = o.neon, kind = def.art || def.id;
     const floor = mix(def.color, th.mixTo, th.tint);
     const people = Math.max(1, Math.min(3, 1 + Math.floor(f / 4)));
     let back = '', mid = '', front = '';
@@ -168,30 +186,30 @@
     if (f >= 7) mid += plant(312, 236, 0.8);
     // Spécifique au pôle (les équipements se voient)
     const work = [];
-    const sit = (n, x, y, extra = '') => { const p = worker(i * 5 + n, { headset: def.id === 'stream' ? 1 : 0 }); work.push({ y, s: `${chairBack(x, y, 2, '#334155', def.color)}${seated(x, y, p)}${extra}${desk(x, y)}${hands(x, y, SKINS[p.skin])}` }); };
-    if (def.id === 'stream') {
+    const sit = (n, x, y, extra = '') => { const p = worker(i * 5 + n, { headset: kind === 'stream' ? 1 : 0 }); work.push({ y, s: `${chairBack(x, y, 2, '#334155', def.color)}${seated(x, y, p)}${extra}${desk(x, y)}${hands(x, y, SKINS[p.skin])}` }); };
+    if (kind === 'stream') {
       back += tv(228, 30, 70, 34, 'LIVE', '#ef4444');
       for (let n = 0; n < people; n++) { const [x, y] = SPOTS[n]; sit(n, x, y); work[work.length - 1].s += monitorBack(x, y - 2, 50, 28, '#9146ff') + (g[0] ? `<circle cx="${x}" cy="${y - 34}" r="5" fill="#111" stroke="${OL}" stroke-width="2"/>` : '') + (g[1] ? micArm(x + 40, y) : ''); }
       if (g[2]) { mid += ringLight(30, 150); if (g[2] >= 3) mid += ringLight(286, 150); }
-    } else if (def.id === 'clips') {
+    } else if (kind === 'clips') {
       back += poster(228, 30, '▶ CLIPS', '#ec4899', '#fff', 76, 30);
       for (let n = 0; n < people; n++) { const [x, y] = SPOTS[n]; sit(n, x, y); work[work.length - 1].s += monitorBack(x, y - 2, g[1] ? 62 : 48, g[1] ? 32 : 28, '#ec4899') + (g[2] ? rr(x + 30, y - 6, 24, 6, 2, '#1f2937') : ''); }
       if (g[0]) mid += tv(300, 112, 44, 30, '', '#f9a8d4');
-    } else if (def.id === 'coaching') {
+    } else if (kind === 'coaching') {
       back += g[1] ? tv(228, 30, 76, 36, 'REPLAY', '#22c55e') : poster(228, 30, 'VOD', '#22c55e', '#fff', 60, 30);
       if (g[0]) mid += whiteboard(290, 100);
       if (g[2]) mid += sofa(170, 230, '#16a34a');
       const coach = worker(i * 7, { shirt: '#16a34a', shirt2: '#052e16', wave: true });
       work.push({ y: 176, s: standing(232, 176, coach) });
       for (let n = 1; n < people; n++) { const [x, y] = [[92, 150], [110, 212]][n - 1]; sit(n, x, y); work[work.length - 1].s += laptop(x, y - 2); }
-    } else if (def.id === 'youtube') {
+    } else if (kind === 'youtube') {
       back += `<rect x="190" y="12" width="84" height="44" fill="${g[2] ? '#fde68a' : '#e5e7eb'}" stroke="${OL}" stroke-width="3"/>${g[2] ? txt(232, 42, 'K13 TV', 17, '#b45309') : ''}`;
       work.push({ y: 150, s: standing(170, 150, worker(i * 3, { shirt: '#ef4444', shirt2: '#7f1d1d', wave: true })) });
       mid += tripodCam(170, 226);
       if (g[0]) mid += tripodCam(80, 214);
       if (g[1]) { mid += softbox(60, 160); mid += softbox(282, 160); }
       for (let n = 1; n < Math.min(3, people); n++) { const [x, y] = [[270, 214], [80, 214]][n - 1]; work.push({ y, s: standing(x, y, worker(i * 3 + n)) }); }
-    } else if (def.id === 'merch') {
+    } else if (kind === 'merch') {
       back += poster(228, 30, 'SHOP', '#f59e0b', '#fff', 70, 30);
       mid += rack(70, 140, ['#21d4c6', '#0d2b26', '#fff', '#21d4c6']);
       if (g[0]) mid += rack(270, 140, ['#f59e0b', '#111827', '#ef4444', '#fff']);
@@ -199,11 +217,11 @@
       const v = worker(i * 11, { shirt: '#f59e0b', shirt2: '#78350f' });
       work.push({ y: 196, s: `${seated(140, 196, v)}${counter(150, 196, g[2] ? 130 : 100)}` });
       for (let n = 1; n < people; n++) work.push({ y: 150 + n * 20, s: standing(150 + n * 50, 150 + n * 20, worker(i + n * 13)) });
-    } else if (def.id === 'spons') {
+    } else if (kind === 'spons') {
       back += g[2] ? tv(228, 30, 80, 36, 'DEALS', '#0ea5e9') : poster(228, 30, 'DEALS', '#0ea5e9', '#fff', 70, 30);
       if (g[1]) mid += coffee(318, 116);
       for (let n = 0; n < people; n++) { const [x, y] = SPOTS[n]; sit(n, x, y); work[work.length - 1].s += laptop(x, y - 2, g[0] ? '#e2e8f0' : '#cbd5e1'); }
-    } else if (def.id === 'lan') {
+    } else if (kind === 'lan') {
       mid += stage(170, 98, g[1] ? 200 : 140, neon);
       back += tv(228, 30, 84, 36, 'LAN', '#6366f1');
       const n = 2 + g[0];
@@ -340,5 +358,5 @@
   };
   const icon = (k, cls = '') => (ICONS[k] ? ICONS[k].replace('class="tg-svgi"', `class="tg-svgi ${cls}"`) : '');
 
-  window.TycoonArt = { ICONS, icon, W, H, WALL, OL, THEMES, theme, mix, esc, SKINS, HAIRS, DEFS, portrait, worker, pole, gamingRoom, plot, tree, bush, standing, rr, txt, shadow };
+  window.TycoonArt = { ICONS, icon, worldLook, W, H, WALL, OL, THEMES, theme, mix, esc, SKINS, HAIRS, DEFS, portrait, worker, pole, gamingRoom, plot, tree, bush, standing, rr, txt, shadow };
 }());

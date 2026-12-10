@@ -27,6 +27,29 @@
     { id: 'agence', name: 'Agence esport', emoji: '🏢', cost: 2.6873856e10, r: 1.067, rev: 8.957952e7, time: 1536, mgr: 6e10, mgrName: 'Nora', mgrRole: 'Directrice', color: '#14b8a6', gear: ['Open space', 'Salle de réunion', 'Mur des trophées'] },
   ];
   // Un palier tous les 25 niveaux (×2) : le revenu suit le prix, la progression ne ralentit pas
+  // Après l'agence, les pôles continuent sans fin : chaque nouveau pôle coûte ×25 et rapporte en proportion
+  const EXTRA = [
+    ['podcast', 'Studio podcast', '🎙️', 'stream', 'Malik', 'Animateur', ['Micros podcast', 'Table de mixage', 'Fond lumineux']],
+    ['analyse', 'Salle d\'analyse', '📊', 'coaching', 'Jade', 'Analyste', ['Écrans de stats', 'Logiciel d\'analyse', 'Tableau des adversaires']],
+    ['photo', 'Studio photo', '📸', 'youtube', 'Yanis', 'Photographe', ['Appareil photo', 'Flashs', 'Fond studio']],
+    ['academie', 'Académie K13', '🎓', 'coaching', 'Camille', 'Formatrice', ['Postes élèves', 'Vidéoprojecteur', 'Bibliothèque de VOD']],
+    ['presse', 'Salle de presse', '📰', 'spons', 'Rayan', 'Attaché de presse', ['Pupitre', 'Mur de logos', 'Caméras presse']],
+    ['vr', 'Salle VR', '🥽', 'lan', 'Zoé', 'Animatrice VR', ['Casques VR', 'Tapis de jeu', 'Écran géant']],
+    ['sport', 'Salle de sport', '🏋️', 'coaching', 'Bilal', 'Préparateur physique', ['Tapis de course', 'Haltères', 'Coin récup']],
+    ['boutique2', 'Flagship store', '🛍️', 'merch', 'Lina', 'Responsable boutique', ['Vitrines', 'Cabines d\'essayage', 'Caisse connectée']],
+    ['tv', 'Plateau TV', '📡', 'youtube', 'Hugo B.', 'Régisseur', ['Régie', 'Caméras plateau', 'Décor LED']],
+    ['arena', 'Arène K13', '🏟️', 'lan', 'Inès B.', 'Directrice de l\'arène', ['Scène géante', 'Écrans géants', 'Tribunes']],
+  ];
+  const ROMAN = ['', ' II', ' III', ' IV', ' V', ' VI', ' VII', ' VIII', ' IX', ' X'];
+  const XCOLORS = ['#f97316', '#84cc16', '#06b6d4', '#a855f7', '#e11d48', '#0ea5e9', '#10b981', '#eab308', '#6366f1', '#ec4899'];
+  for (let k = 0; ROOMS.length < 100; k++) {
+    const [id, name, emoji, art, mgrName, mgrRole, gear] = EXTRA[k % EXTRA.length], round = Math.floor(k / EXTRA.length);
+    const prev = ROOMS[ROOMS.length - 1], cost = prev.cost * 25, time = 900;
+    ROOMS.push({ id: round ? `${id}${round + 1}` : id, name: name + ROMAN[round % ROMAN.length], emoji, art, cost, r: 1.068, rev: 2.2e-6 * cost * time, time, mgr: cost * 2, mgrName, mgrRole, color: XCOLORS[k % XCOLORS.length], gear });
+  }
+  // Mondes : chaque déménagement t'emmène dans une nouvelle ville (décor différent)
+  const WORLDS = ['Sète', 'Montpellier', 'Lyon', 'Paris', 'Londres', 'Berlin', 'Los Angeles', 'Séoul', 'Tokyo', 'Dubaï', 'Rio', 'New York'];
+  const worldName = s => { const n = s.moves || 0; return WORLDS[n % WORLDS.length] + (n >= WORLDS.length ? ` ${Math.floor(n / WORLDS.length) + 1}` : ''); };
   const SPEED_AT = [25, 50, 75, 100];
   const PROFIT_AT = Array.from({ length: 36 }, (_, k) => 125 + k * 25);
   const ALL_AT = [25, 50, 100, 200, 300];
@@ -50,13 +73,14 @@
   ];
   const SETUP_MAX = 10;
   const SETUP_GROWTH = 30;
-  const setupCost = (item, lvl) => Math.round(item.base * Math.pow(SETUP_GROWTH, lvl)); // pour passer de lvl à lvl+1
+  // Prix pour passer de lvl à lvl+1 : le plus haut entre un prix fixe et quelques heures de revenus de l'orga (hors boosts).
+  // Les pièces montent très vite : sans ça, on maxait le setup en un jour (et le PR avec).
+  const SETUP_HOURS = [0, 0.3, 0.75, 1.5, 3, 6, 10, 18, 30, 48];
+  const baseIps = s => (s ? incomePerSec(s, {}, 0) : 0);
+  const setupCost = (item, lvl, s) => Math.round(Math.max(item.base * Math.pow(SETUP_GROWTH, lvl), SETUP_HOURS[lvl] * (0.5 + item.base / 2000) * 3600 * baseIps(s)));
   const setupTierName = (item, lvl) => item.tiers[Math.min(item.tiers.length - 1, Math.floor(lvl / (SETUP_MAX / item.tiers.length + 0.01)))];
   const TRAIN = { base: 40, r: 1.38, max: 100 };
-  // Un vrai joueur progresse en jouant : chaque niveau de setup et d'entraînement demande un nombre de cups jouées
-  const SETUP_REQ = [0, 10, 30, 60, 120, 200, 320, 500, 750, 1100];
-  const TRAIN_REQ = lvl => lvl * 12;
-  const trainCost = lvl => Math.round(TRAIN.base * Math.pow(TRAIN.r, lvl));
+  const trainCost = (lvl, s) => Math.round(Math.max(TRAIN.base * Math.pow(TRAIN.r, lvl), 0.05 * Math.pow(1.04, lvl) * 3600 * baseIps(s)));
 
   // ── L'équipe : jusqu'à 5 joueurs ─────────────────────────────────────────────────
   const PLAYER_MAX = 5;
@@ -231,7 +255,8 @@
   const cycle = (s, i) => ROOMS[i].time / Math.pow(2, countAt(s.rooms[i].lvl, SPEED_AT));
   function globalMult(s, mods = {}, t = 0) {
     const owned = s.rooms.filter(r => r.lvl > 0);
-    const minL = owned.length === ROOMS.length ? Math.min(...s.rooms.map(r => r.lvl)) : 0;
+    // Bonus « tous les pôles » : sur les 8 premiers pôles (les suivants sont sans fin)
+    const minL = s.rooms.slice(0, 8).every(r => r.lvl > 0) ? Math.min(...s.rooms.slice(0, 8).map(r => r.lvl)) : 0;
     let m = Math.pow(3, countAt(minL, ALL_AT)) * (1 + REP_X * (s.rep || 0));
     // Une équipe forte attire plus de monde : le meilleur joueur compte en plein, les autres un peu
     const rs = s.players.map(ratingOf).sort((a, b) => b - a);
@@ -352,8 +377,7 @@
         if (!item) fail('Objet inconnu.');
         const lvl = pl.setup[item.id] || 0;
         if (lvl >= SETUP_MAX) fail('Déjà au top !');
-        if ((pl.stats.cups || 0) < SETUP_REQ[lvl]) fail(`${pl.name} doit jouer ${SETUP_REQ[lvl] - (pl.stats.cups || 0)} cup(s) de plus pour ce niveau.`);
-        const c = setupCost(item, lvl);
+        const c = setupCost(item, lvl, s);
         if (c > s.coins) fail('Pas assez de pièces.');
         s.coins -= c; pl.setup[item.id] = lvl + 1;
         return { item: item.id, lvl: lvl + 1, name: setupTierName(item, lvl + 1) };
@@ -361,8 +385,7 @@
       case 'train': {
         const pl = s.players[playerIdx(s, a.p)];
         if ((pl.train || 0) >= TRAIN.max) fail('Entraînement au maximum !');
-        if ((pl.stats.cups || 0) < TRAIN_REQ(pl.train || 0)) fail(`${pl.name} doit jouer ${TRAIN_REQ(pl.train || 0) - (pl.stats.cups || 0)} cup(s) de plus avant le prochain entraînement.`);
-        const c = trainCost(pl.train || 0);
+        const c = trainCost(pl.train || 0, s);
         if (c > s.coins) fail('Pas assez de pièces.');
         s.coins -= c; pl.train = (pl.train || 0) + 1;
         return { train: pl.train };
@@ -421,7 +444,7 @@
     if (kind === 'top') return { id: seq, kind: 'top', lim: s.stats.best && s.stats.best <= 100 ? 10 : 100, goal: 1, since: s.last, warp, gems };
     if (kind === 'setup') {
       const pi = seq % s.players.length, pl = s.players[pi];
-      const item = [...SETUP].sort((a, b) => setupCost(a, pl.setup[a.id]) - setupCost(b, pl.setup[b.id])).find(x => pl.setup[x.id] < SETUP_MAX);
+      const item = [...SETUP].sort((a, b) => setupCost(a, pl.setup[a.id], s) - setupCost(b, pl.setup[b.id], s)).find(x => pl.setup[x.id] < SETUP_MAX);
       if (item) return { id: seq, kind, p: pi, item: item.id, goal: pl.setup[item.id] + 1, warp, gems };
     }
     if (kind === 'gear') {
@@ -563,8 +586,8 @@
       ['chest', 'Coffre 🎁'], ['team', 'Équipe 👥'], ['missions', 'Missions 🎯'], ['pass', 'Pass 🎫'], ['shop', 'Boutique 🛍️'], ['rewards', 'Récompenses 🏷️'], ['top', 'Classement 🏆'],
       ['cup', 'Cash cup'], ['logo', 'Logo K13']].map(([k, l]) => ({ key: `icon:${k}`, group: 'Icônes', label: l })),
     { key: 'room:gaming', group: 'Salles (fond)', label: 'Salle de jeu' },
-    ...ROOMS.map(r => ({ key: `room:${r.id}`, group: 'Salles (fond)', label: r.name })),
-    ...ROOMS.map(r => ({ key: `staff:${r.id}`, group: 'Staff (portrait)', label: `${r.mgrName} · ${r.mgrRole}` })),
+    ...ROOMS.slice(0, 18).map(r => ({ key: `room:${r.id}`, group: 'Salles (fond)', label: r.name })),
+    ...ROOMS.slice(0, 18).map(r => ({ key: `staff:${r.id}`, group: 'Staff (portrait)', label: `${r.mgrName} · ${r.mgrRole}` })),
     ...SETUP.map(x => ({ key: `setup:${x.id}`, group: 'Setup (icônes)', label: x.name })),
   ];
 
@@ -583,7 +606,7 @@
 
   return {
     ROOMS, SETUP, SETUP_MAX, TRAIN, CUPS, PR_TABLE, PR_CUPS, cupName, cupsFor, prDropNext, defaultCup, PR_MAX, PR_DAYS, TICKET_MS, TICKET_MAX, SPEED_AT, PROFIT_AT, FURNI_AT, MAX_LEVEL, SHIFT_MS, ABILITY, GameError,
-    GEAR_MAX, GEAR_X, gearCost, SETUP_REQ, TRAIN_REQ, repGain, REP_X, PLAYER_MAX, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, ASSET_SLOTS,
+    GEAR_MAX, GEAR_X, gearCost, SETUP_HOURS, repGain, WORLDS, worldName, REP_X, PLAYER_MAX, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, ASSET_SLOTS,
     VERSION, migrate, create, clone, settle, act, playCup, cupFor, prOf, tickets, syncTickets, rating, setupCost, setupTierName, trainCost,
     cost, maxBuy, nextMilestone, unlocked, furniture, cycle, payout, ratePerSec, incomePerSec, globalMult, gearMult, working,
     fillMissions, missionProgress, missionLabel, claimMission, warp, earn,

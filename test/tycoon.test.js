@@ -26,7 +26,9 @@ test('moteur : pôles (lancer, staff, paliers, équipements), hors ligne plafonn
   E.act(s, { type: 'hire', i: 0 }, 75e3);
   assert.throws(() => E.act(s, { type: 'hire', i: 0 }, 75e3), /Déjà recruté/);
   assert.throws(() => E.act(s, { type: 'level', i: 2, k: 1 }, 75e3), /Ouvre d'abord/);
-  assert.throws(() => E.act(s, { type: 'level', i: 99, k: 1 }, 75e3), /Pôle inconnu/);
+  assert.throws(() => E.act(s, { type: 'level', i: 999, k: 1 }, 75e3), /Pôle inconnu/);
+  assert.ok(E.ROOMS.length >= 100, 'des pôles sans fin après l\'agence');
+  assert.equal(E.worldName({ moves: 0 }), 'Sète'); assert.equal(E.worldName({ moves: 3 }), 'Paris');
   const r0 = E.ratePerSec(s, 0, {}, 0);
   E.act(s, { type: 'gear', i: 0, j: 0 }, 75e3);
   assert.equal(s.rooms[0].gear[0], 1);
@@ -127,15 +129,22 @@ test('moteur : cups ×0,5 → ×5, tableau de PR, tickets, PR = 90 dernières cu
   assert.equal(E.defaultCup(p, 0), 'cash');
 });
 
-test('moteur : setup et entraînement se débloquent en jouant, déménagement', () => {
+test('moteur : setup payé en pièces sans cadenas (prix qui suit les revenus), déménagement', () => {
   const s = E.create(0), p = s.players[0];
   s.coins = 1e30;
   E.act(s, { type: 'setup', p: 0, id: 'pc' }, 0);
-  assert.throws(() => E.act(s, { type: 'setup', p: 0, id: 'pc' }, 0), /doit jouer 10 cup/);
-  p.stats.cups = 10;
   E.act(s, { type: 'setup', p: 0, id: 'pc' }, 0);
   E.act(s, { type: 'train', p: 0 }, 0);
-  assert.throws(() => E.act(s, { type: 'train', p: 0 }, 0), /doit jouer 2 cup/);
+  E.act(s, { type: 'train', p: 0 }, 0);
+  assert.equal(p.setup.pc, 2, 'aucun cadenas : on paie et c\'est tout');
+  // Plus l'orga gagne, plus le setup coûte (en heures de revenus)
+  const it = E.SETUP.find(x => x.id === 'pc');
+  const c0 = E.setupCost(it, 5, s);
+  s.rooms[0].lvl = 600; s.rooms[0].mgr = true;
+  const c1 = E.setupCost(it, 5, s);
+  assert.ok(c1 > c0 * 100, `prix qui suit les revenus (${c0} → ${c1})`);
+  assert.ok(Math.abs(c1 / (E.incomePerSec(s, {}, 0) * 3600) - E.SETUP_HOURS[5] * 1.5) < 0.01, 'niveau 6 du PC = 6 h × 1,5 de revenus');
+  s.rooms[0].lvl = 1;
   // Déménager : le local repart de zéro contre des étoiles (+10 % de pièces chacune), l'équipe reste
   assert.throws(() => E.act(s, { type: 'move' }, 0), /Pas encore assez/);
   s.runEarned = 1e14; s.rooms[3].lvl = 50;
