@@ -14,6 +14,7 @@ async function loadTycoonAdmin() {
     kpi('Actifs 24 h', st.active24h.toLocaleString('fr-FR'), `${st.active7d} sur 7 jours`),
     kpi('Gemmes vendues (30 j)', `${(st.sales30d.cents / 100).toFixed(2).replace('.', ',')} €`, `${st.sales30d.n} achat(s)`),
     kpi('Codes promo gagnés', st.codes.n, `${st.codes.used} utilisé(s)`),
+    kpi('Meilleur PR', Number(st.topPR).toLocaleString('fr-FR')),
   ].join('');
   const chk = (id, v, label) => `<div class="fg"><label style="display:flex;gap:8px;align-items:center;font-size:13px"><input type="checkbox" id="${id}" ${v ? 'checked' : ''}/> ${label}</label></div>`;
   const num = (id, v, label) => `<div class="fg"><label class="fl" for="${id}">${label}</label><input class="fi" id="${id}" type="number" min="0" step="any" value="${v}"/></div>`;
@@ -21,7 +22,8 @@ async function loadTycoonAdmin() {
     + num('tya-chestGems', c.chestGems, 'Gemmes du coffre du jour') + num('tya-chestMinutes', c.chestMinutes, 'Minutes de revenus du coffre du jour')
     + num('tya-exPoints', c.exchange.points, 'Échange : points K13 Loyalty…') + num('tya-exGems', c.exchange.gems, '… contre gemmes') + num('tya-exDaily', c.exchange.dailyGems, 'Maximum de gemmes par jour en échange')
     + num('tya-promoDays', c.promoDays, 'Validité des codes promo (jours)') + num('tya-offline', c.offlineHours, 'Heures hors ligne') + num('tya-offlineJ', c.jerseyOfflineHours, 'Heures hors ligne avec le maillot');
-  el('tya-general').innerHTML += `<div class="fg"><label class="fl" for="tya-launch">La Hype compte à partir du (AAAA-MM-JJ)</label><input class="fi" id="tya-launch" value="${esc(c.launch)}"/></div>
+  el('tya-general').innerHTML += `<div class="fg"><label class="fl" for="tya-hypeFull">Hype sur 7 jours pour le bonus maximum</label><input class="fi" type="number" id="tya-hypeFull" value="${c.hypeFull}"/></div>
+    <div class="fg"><label class="fl" for="tya-hypeMax">Bonus Hype maximum (0,25 = +25 % de PR et de pièces)</label><input class="fi" type="number" step="0.05" id="tya-hypeMax" value="${c.hypeMax}"/></div>
     <div class="card-title" style="margin-top:12px">Pass saison</div>
     <div class="fg"><label class="fl">Identifiant (changer = nouvelle saison, tout le monde repart du palier 0)</label><input class="fi" id="tya-passId" value="${esc(c.pass.id)}"/></div>
     <div class="fg"><label class="fl">Nom</label><input class="fi" id="tya-passName" value="${esc(c.pass.name)}"/></div>
@@ -39,18 +41,18 @@ async function loadTycoonAdmin() {
 }
 function renderRewardsAdmin(list) {
   el('tya-rewards').innerHTML = list.map((r, n) => `<div class="toolbar" data-reward="${n}" data-id="${esc(r.id)}" style="margin-bottom:6px">
-    <input class="fi" style="min-width:0" type="number" min="2" max="50" value="${r.hq}" data-f="hq" title="Niveau du QG"/>
+    <input class="fi" style="min-width:0" type="number" min="1" max="200000" value="${r.pr}" data-f="pr" title="PR"/>
     <select class="fi" style="min-width:0" data-f="type">${['promo', 'gems', 'points', 'cos'].map(t => `<option value="${t}"${t === r.type ? ' selected' : ''}>${{ promo: 'Code promo %', gems: 'Gemmes', points: 'Points Loyalty', cos: 'Skin (id)' }[t]}</option>`).join('')}</select>
     <input class="fi" style="min-width:0" value="${esc(r.value)}" data-f="value"/>
     <button class="btn-sm" data-del-reward="${n}" type="button">✕</button></div>`).join('');
 }
 function readRewards() {
-  return [...document.querySelectorAll('[data-reward]')].map(row => { const type = row.querySelector('[data-f=type]').value, v = row.querySelector('[data-f=value]').value; return { id: row.dataset.id || undefined, hq: Number(row.querySelector('[data-f=hq]').value), type, value: type === 'cos' ? v : Number(v) }; });
+  return [...document.querySelectorAll('[data-reward]')].map(row => { const type = row.querySelector('[data-f=type]').value, v = row.querySelector('[data-f=value]').value; return { id: row.dataset.id || undefined, pr: Number(row.querySelector('[data-f=pr]').value), type, value: type === 'cos' ? v : Number(v) }; });
 }
 document.addEventListener('click', async e => {
   const b = e.target.closest('button');
   if (!b || !tya) return;
-  if (b.id === 'tya-add-reward') { const l = readRewards(); l.push({ hq: 45, type: 'gems', value: 500 }); renderRewardsAdmin(l); }
+  if (b.id === 'tya-add-reward') { const l = readRewards(); l.push({ pr: 100000, type: 'gems', value: 500 }); renderRewardsAdmin(l); }
   if (b.dataset.delReward !== undefined) { const l = readRewards(); l.splice(Number(b.dataset.delReward), 1); renderRewardsAdmin(l); }
   if (b.id === 'ty-save') {
     const v = id => el(id).value;
@@ -58,7 +60,7 @@ document.addEventListener('click', async e => {
       enabled: el('tya-enabled').checked, gemsForSale: el('tya-sale').checked,
       chestGems: v('tya-chestGems'), chestMinutes: v('tya-chestMinutes'), promoDays: v('tya-promoDays'), offlineHours: v('tya-offline'), jerseyOfflineHours: v('tya-offlineJ'),
       exchange: { points: v('tya-exPoints'), gems: v('tya-exGems'), dailyGems: v('tya-exDaily') },
-      launch: v('tya-launch'), pass: { id: v('tya-passId'), name: v('tya-passName'), from: v('tya-passFrom'), to: v('tya-passTo'), gems: Number(v('tya-passGems')) },
+      hypeFull: Number(v('tya-hypeFull')), hypeMax: Number(v('tya-hypeMax')), pass: { id: v('tya-passId'), name: v('tya-passName'), from: v('tya-passFrom'), to: v('tya-passTo'), gems: Number(v('tya-passGems')) },
       rewards: readRewards(),
       packs: [...document.querySelectorAll('[data-pack]')].map(row => ({ gems: Number(row.querySelector('[data-f=gems]').value), price: Math.round(Number(row.querySelector('[data-f=price]').value) * 100), tag: row.querySelector('[data-f=tag]').value })),
       sponsor: { name: v('tya-spName'), url: v('tya-spUrl'), logo: v('tya-spLogo') },

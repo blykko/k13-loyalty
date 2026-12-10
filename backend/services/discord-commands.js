@@ -21,7 +21,7 @@ const COMMANDS = [
   new SlashCommandBuilder().setName('defis').setDescription('Tes défis du jour restants'),
   new SlashCommandBuilder().setName('parrainage').setDescription('Ton lien de parrainage'),
   new SlashCommandBuilder().setName('badges').setDescription('Tes badges débloqués'),
-  new SlashCommandBuilder().setName('tycoon').setDescription('Ta structure dans le K13 Tycoon (le jeu du site)'),
+  new SlashCommandBuilder().setName('tycoon').setDescription('Ton joueur pro dans le K13 Tycoon : PR, earnings, niveau'),
   new SlashCommandBuilder().setName('post-x').setDescription('Annonce un post X de K13 dans le salon réseaux avec @Notifs Réseaux (staff)')
     .addStringOption(o => o.setName('lien').setDescription('Lien du post X (https://x.com/K13esport/status/…)').setRequired(true))
     .addStringOption(o => o.setName('message').setDescription('Texte optionnel ajouté au-dessus du lien').setMaxLength(1500)),
@@ -170,16 +170,18 @@ async function handleCommand(i) {
   if (name === 'tycoon') {
     const E = require('../../frontend/public/js/tycoon-engine');
     const v = await require('./tycoon').state(u.id);
-    const st = v.state, ips = E.incomePerSec(st, v.mods, Date.now());
+    const st = v.state;
     const site = require('./notify').siteUrl();
-    const embed = new EmbedBuilder().setColor(0x21D4C6).setTitle(`🏭 La structure de ${u.discord_username || u.username}`)
+    const embed = new EmbedBuilder().setColor(0x21D4C6).setTitle(`🎮 Le joueur pro de ${u.discord_username || u.username}`)
       .setDescription([
-        `🏠 **QG niveau ${st.hq}** · ${E.hqStage(st.hq).name} · ${E.divisionName(st.prestiges)}`,
-        `🪙 **${E.fmt(st.coins)}** pièces · ${E.fmt(ips)}/s · 💎 ${st.gems}`,
-        `⚡ ${Math.floor(v.hype.available).toLocaleString('fr-FR')} Hype${v.hype.nextCost ? ` (prochain niveau : ${v.hype.nextCost.hype.toLocaleString('fr-FR')})` : ''}`,
+        `🏆 **${E.prFmt(v.pr)} PR** · ${v.cup.name}`,
+        `💵 Earnings : **${E.usd(st.earnings)}** · ${st.stats.cups} cups · ${st.stats.wins} victoire(s)`,
+        `📈 Niveau du joueur : **${v.rating}** / 100`,
+        `🎟️ ${v.tickets.n} ticket(s) de cup · 🪙 ${E.fmt(st.coins)} pièces`,
+        v.hype.bonus > 0 ? `⚡ Bonus Hype : +${Math.round(v.hype.bonus * 100)} %` : null,
         v.chestReady ? '🎁 Ton coffre du jour t\'attend !' : null,
       ].filter(Boolean).join('\n'));
-    const row = site ? [new ActionRowBuilder().addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(`${site}/#tycoon`).setLabel('Jouer').setEmoji('🏭'))] : [];
+    const row = site ? [new ActionRowBuilder().addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(`${site}/#tycoon`).setLabel('Jouer').setEmoji('🎮'))] : [];
     return i.reply({ embeds: [embed], components: row, flags: MessageFlags.Ephemeral });
   }
 }

@@ -194,36 +194,37 @@
   </main>
 
   <!-- SHOP -->
-  <!-- K13 TYCOON : le QG -->
+  <!-- K13 TYCOON : ton joueur pro dans les locaux K13 -->
   <main class="page" id="page-tycoon">
     <div class="hq" id="hq">
-      <div class="hq-scene" id="hq-scene"></div>
       <div class="hq-top">
-        <div class="hq-res">
-          <div class="hq-coins"><span class="hq-coin-ico">🪙</span><span id="hq-coins">0</span><small id="hq-ips">0/s</small></div>
-          <button class="hq-pill hype" data-sheet="hq" title="Hype : gagnée en faisant les défis K13">⚡ <b id="hq-hype">0</b></button>
-          <button class="hq-pill gem" data-sheet="shop" data-shoptab="gems">💎 <b id="hq-gems">0</b></button>
-        </div>
-        <button class="hq-badge" data-sheet="hq"><span class="hq-badge-lvl" id="hq-lvl">1</span><span><b id="hq-stage">Le garage</b><small id="hq-div">Division 5</small></span></button>
+        <div class="hq-coins"><span>🪙</span><b id="hq-coins">0</b><small id="hq-ips">0/s</small></div>
+        <div class="hq-stat pr" title="PR des 28 derniers jours (max 200 000)">🏆 <b id="hq-pr">0</b><small>PR</small></div>
+        <div class="hq-stat usd" title="Earnings gagnés en cash cups">💵 <b id="hq-usd">$0</b></div>
+        <button class="hq-stat gem" data-sheet="shop" data-shoptab="gems">💎 <b id="hq-gems">0</b><i>+</i></button>
+        <button class="hq-stat hype" data-sheet="hype" id="hq-hype">⚡ +0 %</button>
+        <button class="hq-stat boost" data-sheet="shop" data-shoptab="boosts" id="hq-boost">🚀 ×2</button>
+        <div class="hq-qty" id="hq-qty"><button data-q="1" class="on">×1</button><button data-q="10">×10</button><button data-q="next">Palier</button><button data-q="max">Max</button></div>
       </div>
-      <div class="hq-chips" id="hq-chips"></div>
-      <div class="hq-tip hidden" id="hq-tip"></div>
-      <div class="hq-offline hidden" id="hq-offline"></div>
-      <button class="hq-chest hidden" id="hq-chest">🎁<span>Coffre du jour</span></button>
+      <div class="hq-scroll" id="hq-scroll">
+        <div class="hq-stage" id="hq-scene"></div>
+        <div class="hq-rows" id="hq-rows"></div>
+      </div>
       <div class="hq-dock">
-        <button data-sheet="hq"><span>🏠</span>QG</button>
+        <button class="hq-chest hidden" id="hq-chest"><span>🎁</span>Coffre</button>
+        <button class="hq-qtycycle" id="hq-qtycycle"><span id="hq-qtyval">×1</span>Achat</button>
         <button data-sheet="missions"><span>🎯</span>Missions<i class="hq-dot hidden" id="dot-missions"></i></button>
         <button data-sheet="pass"><span>🎫</span>Pass<i class="hq-dot hidden" id="dot-pass"></i></button>
-        <button data-sheet="shop"><span>🛍️</span>Boutique</button>
-        <button data-sheet="list"><span>📋</span>Salles<i class="hq-dot hidden" id="dot-list"></i></button>
-        <button data-sheet="rewards"><span>🎁</span>Récompenses</button>
-        <button data-sheet="top"><span>🏆</span>Top</button>
+        <button data-sheet="shop"><span>🛍️</span>Boutique<i class="hq-new" id="dot-shop">NEW</i></button>
+        <button data-sheet="rewards"><span>🏷️</span>Récompenses</button>
+        <button data-sheet="top"><span>🏆</span>Classement</button>
       </div>
-      <button class="hq-runall hidden" id="hq-runall">▶ Tout lancer</button>
       <div class="hq-sheet hidden" id="hq-sheet">
         <div class="hq-sheet-head"><b id="hq-sheet-title"></b><button class="hq-x" id="hq-sheet-close" aria-label="Fermer">✕</button></div>
         <div class="hq-sheet-body" id="hq-sheet-body"></div>
       </div>
+      <div class="hq-cup hidden" id="hq-cup"></div>
+      <div class="hq-toastline hidden" id="hq-offline"></div>
     </div>
   </main>
 

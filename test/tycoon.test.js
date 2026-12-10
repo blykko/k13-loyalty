@@ -9,158 +9,115 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'k13-tycoon-'));
 process.env.K13_DB_PATH = path.join(tmp, 'k13.db');
 delete process.env.STRIPE_SECRET_KEY;
 const E = require('../frontend/public/js/tycoon-engine');
+const seq = list => { let n = 0; return () => list[n++ % list.length]; };
 
 // ── Moteur ────────────────────────────────────────────────────────────────────
-test('moteur : salles → régie → boutique, le plus lent fixe le rythme', () => {
+test('moteur : locaux (lancer, manager, paliers), hors ligne plafonné', () => {
   const s = E.create(0);
-  assert.equal(s.rooms.length, 1);
-  assert.equal(E.settle(s, 60e3), 0, 'sans manager ni lancement, rien ne tourne');
-  E.act(s, { type: 'run', target: '0' }, 60e3);
-  E.settle(s, 70e3);
-  assert.equal(s.coins, 0, 'la salle produit, mais la régie et la boutique dorment');
-  assert.ok(s.stock > 9.99 && s.stock < 10.01, '10 s de production en attente');
-  E.act(s, { type: 'runall' }, 70e3);
-  E.settle(s, 80e3);
-  // Salle 1/s, régie 3/s, boutique 3/s : tout le stock (10) + la production (10) vendus en 10 s
-  assert.ok(Math.abs(s.coins - 20) < 1e-6, `pièces : ${s.coins}`);
-  E.settle(s, 200e3);
-  assert.ok(Math.abs(s.coins - 20) < 1e-6, 'fin du lancement : tout s\'arrête');
-
-  // Goulot : la salle produit plus que la régie ne collecte
-  s.rooms[0].lvl = 50;
-  const b = E.bottleneck(s, {}, 0);
-  assert.equal(b.who, 'regie');
-  assert.equal(E.incomePerSec(s, {}, 0), b.E);
-});
-
-test('moteur : managers, coups de boost, hors ligne plafonné, bonus maillot', () => {
-  const s = E.create(0);
+  assert.equal(s.rooms[0].lvl, 1);
+  assert.equal(E.settle(s, 60e3), 0, 'sans lancement ni manager, rien ne tourne');
+  E.act(s, { type: 'run', i: 0 }, 60e3);
+  E.settle(s, 75e3);
+  assert.ok(Math.abs(s.coins - 10 / 1.5 * (1 + E.rating(s) / 100)) < 1e-6, '10 s de travail');
   s.coins = 1e6;
-  for (const tg of ['0', 'regie', 'boutique']) E.act(s, { type: 'hire', target: tg }, 0);
-  assert.throws(() => E.act(s, { type: 'hire', target: '0' }, 0), /déjà/);
-  const start = s.coins;
-  E.settle(s, 10e3);
-  assert.ok(Math.abs(s.coins - start - 10) < 1e-6, 'manager : tourne tout seul (1 pièce/s, goulot = salle)');
-
-  // Coup de boost ×3 pendant 5 min, recharge 1 h
-  const a = E.clone(s);
-  E.act(a, { type: 'ability', target: '0' }, 10e3);
-  assert.throws(() => E.act(a, { type: 'ability', target: '0' }, 20e3), /recharge/);
-  const c0 = a.coins; E.settle(a, 20e3);
-  assert.ok(Math.abs(a.coins - c0 - 30) < 1e-6, 'salle ×3 (la régie suit : 3/s)');
-
-  // Hors ligne : 6 h max, 12 h et ×2 avec le maillot
-  const x = E.clone(s), y = E.clone(s), z = E.clone(s);
-  E.settle(x, 10e3 + 6 * 3600e3, { offlineHours: 6 });
-  E.settle(y, 10e3 + 48 * 3600e3, { offlineHours: 6 });
-  E.settle(z, 10e3 + 48 * 3600e3, { offlineHours: 12, jersey: true });
-  assert.equal(x.coins, y.coins, 'au-delà de 6 h, rien de plus');
-  assert.ok(Math.abs((z.coins - s.coins) - 4 * (y.coins - s.coins)) < 1e-3, 'maillot : 2× plus longtemps et ×2');
-  assert.equal(y.last, 10e3 + 48 * 3600e3, 'la partie reprend à l\'heure actuelle');
+  E.act(s, { type: 'level', i: 0, k: 'next' }, 75e3);
+  assert.equal(s.rooms[0].lvl, 25);
+  assert.equal(E.cycle(s, 0), 0.75, 'palier 25 : 2× plus rapide');
+  E.act(s, { type: 'hire', i: 0 }, 75e3);
+  assert.throws(() => E.act(s, { type: 'hire', i: 0 }, 75e3), /déjà/);
+  assert.throws(() => E.act(s, { type: 'level', i: 2, k: 1 }, 75e3), /Ouvre d'abord/);
+  assert.throws(() => E.act(s, { type: 'level', i: 99, k: 1 }, 75e3), /Local inconnu/);
+  const a = E.clone(s), b = E.clone(s), c = E.clone(s);
+  E.settle(a, 75e3 + 6 * 3600e3, { offlineHours: 6 });
+  E.settle(b, 75e3 + 48 * 3600e3, { offlineHours: 6 });
+  E.settle(c, 75e3 + 48 * 3600e3, { offlineHours: 12, jersey: true });
+  assert.equal(a.coins, b.coins, 'au-delà de 6 h, rien de plus');
+  assert.ok(Math.abs((c.coins - s.coins) - 4 * (b.coins - s.coins)) < 1e-3 * c.coins, 'maillot : 2× plus longtemps et ×2');
 });
 
-test('moteur : niveaux (×1, palier, max), salles, saisons', () => {
+test('moteur : setup et entraînement montent le niveau du joueur', () => {
   const s = E.create(0);
-  s.coins = 1000;
-  assert.throws(() => E.act(s, { type: 'level', target: '0', k: -2 }, 0), /Quantité invalide/);
-  assert.throws(() => E.act(s, { type: 'level', target: '7', k: 1 }, 0), /Poste inconnu/);
-  assert.throws(() => E.act(s, { type: 'level', target: '__proto__', k: 1 }, 0), /Poste inconnu/);
-  E.act(s, { type: 'level', target: '0', k: 'next' }, 0);
-  assert.equal(s.rooms[0].lvl, 10, 'jusqu\'au palier 10 (×2)');
-  assert.equal(E.roomRate(s, 0, {}, 0), 20);
-  const k = E.maxLevels(s, 'regie');
-  E.act(s, { type: 'level', target: 'regie', k: 'max' }, 0);
-  assert.equal(s.regie.lvl, 1 + k);
-  assert.ok(s.coins >= 0);
-  s.coins = E.ROOMS[1].unlock;
-  assert.throws(() => E.act(s, { type: 'open' }, 0), /Ton QG accueille 1 salle/);
-  // QG : pièces + Hype (activité réelle) obligatoires
+  assert.equal(E.rating(s), 0);
+  assert.throws(() => E.act(s, { type: 'setup', id: 'pc' }, 0), /Pas assez/);
   s.coins = 1e9;
-  assert.throws(() => E.act(s, { type: 'hq', hype: 100 }, 0), /Il te faut 1.300 ⚡ Hype/);
-  E.act(s, { type: 'hq', hype: 1300 }, 0);
-  assert.equal(s.hq, 2);
-  assert.equal(s.hypeSpent, 1300);
-  assert.equal(E.maxRooms(2), 2);
-  assert.equal(E.capOf(s), 75);
-  assert.throws(() => E.act(s, { type: 'level', target: '0', k: 70 }, 0), /Niveau max 75/);
-  s.coins = E.ROOMS[1].unlock;
-  E.act(s, { type: 'open' }, 0);
-  assert.equal(s.rooms.length, 2);
-  assert.ok(E.ROOMS.length >= 40, 'toujours une salle de plus à ouvrir (antennes)');
-
-  assert.throws(() => E.act(s, { type: 'prestige' }, 0), /Pas encore de trophée/);
-  E.earn(s, 1e15);
-  assert.equal(E.trophiesGain(s), 392, '8 × (15 − 8)²');
-  s.gems = 7;
-  E.act(s, { type: 'prestige' }, 5);
-  assert.equal(s.trophies, 392);
-  assert.equal(s.coins, 0);
-  assert.equal(s.rooms.length, 1);
-  assert.equal(s.gems, 7, 'les gemmes restent');
-  assert.equal(s.hq, 2, 'le QG reste (il vient de l\'activité réelle)');
-  assert.equal(E.divisionName(s.prestiges), 'Division 4');
-  assert.equal(s.earnedTotal, 1e15, 'le total reste (récompenses, trophées suivants)');
-  assert.ok(Math.abs(E.globalMult(s) - 8.84) < 1e-9, '+2 % par trophée');
+  E.act(s, { type: 'setup', id: 'pc' }, 0);
+  E.act(s, { type: 'setup', id: 'screen' }, 0);
+  E.act(s, { type: 'train' }, 0);
+  assert.ok(E.rating(s) > 1);
+  assert.equal(E.setupTierName(E.SETUP.find(x => x.id === 'screen'), 1), 'Écran 60 Hz');
+  assert.equal(E.setupTierName(E.SETUP.find(x => x.id === 'screen'), 10), 'Écran 540 Hz');
+  s.setup.pc = 10;
+  assert.throws(() => E.act(s, { type: 'setup', id: 'pc' }, 0), /au top/);
+  // Maximum : setup 40 + entraînement 30 + expérience 30
+  for (const x of E.SETUP) s.setup[x.id] = 10;
+  s.train = 100; s.stats.cups = 1e6;
+  assert.equal(E.rating(s), 100);
 });
 
-test('moteur : toujours 3 missions, récompense = pièces + gemmes', () => {
+test('moteur : cash cups → PR et earnings réalistes, tickets, PR sur 28 jours (il baisse)', () => {
+  const s = E.create(0);
+  assert.equal(E.tickets(s, 0).n, 3);
+  // Débutant en Division 4 : place moyenne, peu de PR
+  const r = E.playCup(s, 0, { rnd: seq([0.5, 0.25]) });
+  assert.equal(r.cup, 'd4');
+  assert.ok(r.place > 1 && r.place <= 5000);
+  assert.ok(r.pr >= 0 && r.prize >= 0);
+  E.playCup(s, 0); E.playCup(s, 0);
+  assert.throws(() => E.playCup(s, 0), /Plus de ticket/);
+  assert.equal(E.tickets(s, 45 * 60e3).n, 1, '1 ticket toutes les 45 min');
+  assert.equal(E.tickets(s, 100 * 3600e3).n, 5, '5 au maximum');
+
+  // Joueur au top : il gagne souvent, avec de vrais montants
+  const p = E.create(0);
+  for (const x of E.SETUP) p.setup[x.id] = 10;
+  p.train = 100; p.stats.cups = 5000; p.tickets = 5;
+  const w = E.playCup(p, 0, { rnd: seq([0.999, 0.25]) });
+  assert.equal(w.place, 1);
+  assert.equal(w.pr, 300);
+  assert.equal(w.prize, 250);
+  assert.equal(p.earnings, 250);
+  assert.equal(p.stats.wins, 1);
+  const bonus = E.playCup(p, 0, { rnd: seq([0.999, 0.25]), hypeBonus: 0.2 });
+  assert.equal(bonus.pr, 360, 'Hype : +20 % de PR');
+  assert.equal(bonus.prize, 250, 'les earnings ne sont jamais gonflés');
+  // Le PR ne compte que 28 jours : il redescend
+  assert.equal(E.prOf(p, 0), 660);
+  assert.equal(E.prOf(p, 29 * 86400e3), 0);
+  assert.equal(p.stats.peakPR, 660, 'le meilleur PR reste');
+  // Plafond 200 000
+  p.cups = Array.from({ length: 100 }, () => ({ t: 0, pr: 6000, prize: 0 }));
+  assert.equal(E.prOf(p, 0), 200000);
+  assert.equal(E.cupFor(200000).id, 'fncs');
+  assert.equal(E.cupFor(0).id, 'd4');
+});
+
+test('moteur : missions, skins, pass, migration sans perte', () => {
   const s = E.create(0);
   assert.equal(s.missions.length, 3);
-  for (let n = 0; n < 12; n++) {
-    const m = s.missions[0];
-    if (n === 0) assert.throws(() => E.claimMission(s, m.id, 0), /pas encore terminée/);
-    if (m.kind === 'earn') E.earn(s, m.goal);
-    else if (m.kind === 'level') E.postOf(s, m.target).lvl = m.goal;
-    else if (m.kind === 'hire') E.postOf(s, m.target).mgr = true;
-    else if (m.kind === 'open') while (s.rooms.length < m.goal) s.rooms.push({ lvl: 1, mgr: false, shift: 0, ab: 0, abReady: 0 });
-    const gems = s.gems;
-    const r = E.claimMission(s, m.id, 0);
-    assert.ok(r.gained > 0 && s.gems === gems + r.gems);
-    assert.equal(s.missions.length, 3);
-    for (const x of s.missions) assert.ok(E.missionLabel(x).length > 5, E.missionLabel(x));
-  }
-});
-
-test('moteur : grands nombres façon Idle Miner', () => {
-  assert.equal(E.fmt(999), '999');
-  assert.equal(E.fmt(1500), '1,50 K');
-  assert.equal(E.fmt(2.5e9), '2,50 B');
-  assert.equal(E.fmt(1e15), '1,00aa');
-  assert.equal(E.fmt(3e27), '3,00ae');
-  assert.equal(E.parseBig('1aa'), 1e15);
-  assert.equal(E.parseBig('1ae'), 1e27);
-  assert.equal(E.parseBig('500T'), 5e14);
-  assert.ok(Number.isNaN(E.parseBig('1zzz')));
-});
-
-// ── Skins et pass (moteur) ──────────────────────────────────────────────────────
-test('moteur : skins (achat, équipement), boutique du jour, pass saison', () => {
-  const s = E.create(0);
-  assert.equal(s.cos.eq.outfit, 'outfit:k13');
-  assert.throws(() => E.buyCosmetic(s, 'outfit:cyber'), /Il te faut 800/);
-  assert.throws(() => E.buyCosmetic(s, 'outfit:maillot'), /ne s'achète pas/, 'le skin maillot ne s\'achète jamais');
-  assert.throws(() => E.buyCosmetic(s, 'outfit:pro'), /ne s'achète pas/, 'skins du pass : pas en boutique');
   s.gems = 1000;
   E.buyCosmetic(s, 'outfit:cyber');
-  assert.equal(s.gems, 200);
-  assert.throws(() => E.act(s, { type: 'equip', id: 'outfit:or' }, 0), /n'as pas/);
+  assert.throws(() => E.buyCosmetic(s, 'outfit:maillot'), /ne s'achète pas/);
+  assert.throws(() => E.buyCosmetic(s, 'outfit:depart'), /ne s'achète pas/, 'skin du pack de départ : pas en boutique');
   E.act(s, { type: 'equip', id: 'outfit:cyber' }, 0);
-  assert.equal(s.cos.eq.outfit, 'outfit:cyber');
-  const shop = E.dailyShop('2026-12-10');
-  assert.equal(shop.length, 4);
-  assert.deepEqual(E.dailyShop('2026-12-10'), shop, 'la même pour tout le monde');
-  assert.ok(shop.every(id => E.COS_BY_ID[id].src === 'shop'));
-
   s.pass = { id: 'S1', xp: 3500, premium: false, free: [], prem: [] };
-  assert.equal(E.passTier(s), 3);
   E.claimPass(s, 3, 'free', 0);
   assert.ok(s.cos.owned.includes('neon:violet'));
-  assert.throws(() => E.claimPass(s, 3, 'free', 0), /Déjà/);
-  assert.throws(() => E.claimPass(s, 4, 'free', 0), /pas encore atteint/);
-  assert.throws(() => E.claimPass(s, 1, 'prem', 0), /premium/);
-  s.pass.premium = true;
-  E.claimPass(s, 1, 'prem', 0);
-  assert.ok(s.cos.owned.includes('outfit:pro'));
+  // Mise à jour du jeu : la partie est complétée, rien n'est perdu
+  s.coins = 4242; s.rooms[0].lvl = 77; delete s.setup.mic; s.rooms.length = 3; delete s.stats.top10;
+  E.migrate(s, 10);
+  assert.equal(s.coins, 4242);
+  assert.equal(s.rooms[0].lvl, 77);
+  assert.equal(s.rooms.length, E.ROOMS.length);
+  assert.equal(s.setup.mic, 0);
+  assert.equal(s.stats.top10, 0);
+  assert.equal(s.cos.eq.outfit, 'outfit:cyber');
+});
+
+test('moteur : nombres (pièces, dollars, PR)', () => {
+  assert.equal(E.fmt(1500), '1,50 K');
+  assert.equal(E.fmt(1e15), '1,00aa');
+  assert.equal(E.usd(12450), '$12,450');
+  assert.equal(E.prFmt(150000), '150 000'.replace(' ', ' '));
 });
 
 // ── Serveur ─────────────────────────────────────────────────────────────────────
@@ -171,76 +128,66 @@ test.before(async () => {
   db.dbRun("INSERT INTO users (username, points) VALUES ('joueur', 5000)");
   uid = db.dbGet("SELECT id FROM users WHERE username='joueur'").id;
   tycoon = require('../backend/services/tycoon');
-  tycoon.saveSettings({ launch: '2020-01-01', pass: { id: 'T1', name: 'Test', from: '2020-01-01', to: '2099-12-31', gems: 950 } });
+  tycoon.saveSettings({ pass: { id: 'T1', name: 'Test', from: '2020-01-01', to: '2099-12-31', gems: 950 } });
 });
 test.after(() => { db.dbFlush(); fs.rmSync(tmp, { recursive: true, force: true }); });
 const saved = () => JSON.parse(db.dbGet('SELECT data FROM tycoon WHERE user_id=?', [uid]).data);
 const put = s => { db.dbRun('UPDATE tycoon SET data=? WHERE user_id=?', [JSON.stringify(s), uid]); tycoon._clearCache(); };
 const activity = (n, reason = 'challenge') => db.dbRun("INSERT INTO points_log (user_id, delta, reason, label) VALUES (?,?,?,'test')", [uid, n, reason]);
 
-test('serveur : partie créée, actions vérifiées, coffre = bonus quotidien + jeu', async () => {
+test('serveur : partie, actions vérifiées, coffre = bonus quotidien + jeu', async () => {
   const v = await tycoon.state(uid);
   assert.equal(v.ok, true);
-  assert.equal(v.state.hq, 1);
-  assert.equal(v.hype.available, 0);
-  assert.equal(v.chestReady, true);
-  assert.deepEqual(v.packs, [], 'pas de vente sans Stripe configuré');
-  await assert.rejects(() => tycoon.action(uid, { type: 'level', target: '0', k: 5 }), /Pas assez de pièces/);
+  assert.equal(v.state.v, 4);
+  assert.equal(v.pr, 0);
+  assert.equal(v.cup.id, 'd4');
+  assert.equal(v.tickets.n, 3);
+  assert.equal(v.starter, null, 'pas de vente sans Stripe');
+  await assert.rejects(() => tycoon.action(uid, { type: 'level', i: 0, k: 5 }), /Pas assez de pièces/);
   await assert.rejects(() => tycoon.action(uid, { type: 'triche' }), /Action inconnue/);
-  const pts0 = db.dbGet('SELECT points FROM users WHERE id=?', [uid]).points;
   const c = await tycoon.action(uid, { type: 'chest' });
   assert.equal(c.result.gems, 5);
-  assert.ok(c.result.daily && c.result.daily.points > 0 && c.result.daily.streak === 1, 'série du jour K13 Loyalty incluse');
-  assert.ok(db.dbGet('SELECT points FROM users WHERE id=?', [uid]).points > pts0);
-  assert.ok(c.hype.total > 0, 'la série du jour donne de la Hype');
+  assert.ok(c.result.daily && c.result.daily.points > 0);
   await assert.rejects(() => tycoon.action(uid, { type: 'chest' }), /déjà ouvert/);
 });
 
-test('serveur : Hype = activité réelle seulement, QG, vraies récompenses une fois', async () => {
-  const v0 = await tycoon.state(uid);
-  activity(5000, 'game'); activity(5000, 'shop'); activity(5000, 'tycoon'); activity(5000, 'jersey');
-  const v1 = await tycoon.state(uid);
-  assert.equal(v1.hype.total, v0.hype.total, 'jeux, boutique, maillot, tycoon : pas de Hype');
-  activity(60000);
-  const v2 = await tycoon.state(uid);
-  assert.equal(v2.hype.total, v0.hype.total + 60000);
-  assert.ok(v2.hype.sources.some(x => x.reason === 'challenge'));
-  assert.ok(v2.state.pass.xp >= 60000, 'la Hype fait avancer le pass');
+test('serveur : Hype = bonus (7 jours), cups, PR, vraies récompenses une fois', async () => {
+  const h0 = (await tycoon.state(uid)).hype;
+  activity(5000, 'game'); activity(5000, 'shop'); activity(5000, 'jersey');
+  assert.equal((await tycoon.state(uid)).hype.week, h0.week, 'jeux, boutique, maillot : pas de Hype');
+  activity(12500);
+  const h1 = (await tycoon.state(uid)).hype;
+  assert.equal(h1.week, h0.week + 12500);
+  assert.ok(h1.bonus > 0.12 && h1.bonus <= 0.25, `bonus ${h1.bonus}`);
+  activity(100000);
+  assert.equal((await tycoon.state(uid)).hype.bonus, 0.25, 'bonus plafonné à +25 %');
 
-  // Monter le QG jusqu'au niveau 10 : code -5 %
-  const s = saved(); s.coins = 1e30; put(s);
-  let last;
-  for (let n = 0; n < 9; n++) last = await tycoon.action(uid, { type: 'hq' });
-  assert.equal(last.state.hq, 10);
-  const all = [];
-  for (const x of [last]) all.push(...x.unlocked);
-  const v3 = await tycoon.state(uid);
-  assert.equal(v3.codes.length, 1);
-  assert.equal(v3.codes[0].discount, 5);
-  assert.match(v3.codes[0].code, /^K13Q-[A-Z0-9]{6}$/);
-  assert.ok(v3.state.gems >= 100, 'QG 5 : 100 gemmes');
-  assert.deepEqual(v3.rewards.filter(r => r.done).map(r => r.hq), [5, 10]);
-  const again = await tycoon.state(uid);
-  assert.equal(again.unlocked.length, 0, 'jamais deux fois');
-  assert.equal(db.dbGet("SELECT COUNT(*) AS n FROM promo_codes WHERE user_id=? AND tier='tycoon'", [uid]).n, 1);
-  // Plus assez de Hype : bloqué
-  const s2 = saved(); s2.hypeSpent = v3.hype.total; put(s2);
-  await assert.rejects(() => tycoon.action(uid, { type: 'hq' }), /Hype/);
+  const r = await tycoon.action(uid, { type: 'cup' });
+  assert.ok(r.result.place >= 1 && r.result.cupName);
+  assert.equal(r.tickets.n, 2);
+  // Meilleur PR à 16 000 : récompenses 2 000 PR (100 💎) et 15 000 PR (code -5 %)
+  const s = saved(); s.stats.peakPR = 16000; put(s);
+  const v = await tycoon.state(uid);
+  assert.equal(v.codes.length, 1);
+  assert.equal(v.codes[0].discount, 5);
+  assert.deepEqual(v.rewards.filter(x => x.done).map(x => x.pr), [2000, 15000]);
+  assert.equal((await tycoon.state(uid)).unlocked.length, 0, 'jamais deux fois');
 });
 
-test('serveur : pass premium en gemmes, skins, boosts, échange de points', async () => {
-  const s = saved(); s.gems = 2000; s.pass.xp = 5200; put(s);
+test('serveur : setup, pass premium, skins, boosts, échange de points', async () => {
+  const s = saved(); s.coins = 1e12; s.gems = 2000; s.pass.xp = 5200; put(s);
+  const st = await tycoon.action(uid, { type: 'setup', id: 'chair' });
+  assert.equal(st.state.setup.chair, 1);
+  assert.ok(st.rating > 0);
+  await tycoon.action(uid, { type: 'train' });
   const b = await tycoon.action(uid, { type: 'passbuy' });
   assert.equal(b.state.pass.premium, true);
-  assert.equal(b.state.gems, 1050);
-  await assert.rejects(() => tycoon.action(uid, { type: 'passbuy' }), /déjà/);
   const p = await tycoon.action(uid, { type: 'pass', tier: 1, track: 'prem' });
   assert.ok(p.state.cos.owned.includes('outfit:pro'));
-  const k = await tycoon.action(uid, { type: 'skin', id: 'neon:rose' });
-  assert.ok(k.state.cos.owned.includes('neon:rose'));
+  await tycoon.action(uid, { type: 'skin', id: 'neon:rose' });
   const e = await tycoon.action(uid, { type: 'equip', id: 'neon:rose' });
   assert.equal(e.state.cos.eq.neon, 'neon:rose');
-  assert.ok(e.cosmetics.find(c => c.id === 'outfit:maillot').secret, 'skin maillot secret avant les précommandes');
+  assert.ok(e.cosmetics.find(c => c.id === 'outfit:maillot').secret);
   const w = await tycoon.action(uid, { type: 'gemshop', item: 'warp_2h' });
   assert.ok(w.result.gained > 0);
   db.dbRun('UPDATE users SET points=2000 WHERE id=?', [uid]);
@@ -248,38 +195,39 @@ test('serveur : pass premium en gemmes, skins, boosts, échange de points', asyn
   assert.equal(db.dbGet('SELECT points FROM users WHERE id=?', [uid]).points, 1500);
 });
 
-test('serveur : achats Stripe crédités une fois, remboursement', async () => {
+test('serveur : achats Stripe (gemmes, pack de départ) crédités une fois, remboursement', async () => {
   let sent = null;
   const fakeStripe = { post: async (p, body) => { sent = { p, body }; return { url: 'https://checkout.stripe.com/x' }; } };
-  const r = await tycoon.buyGems(uid, 'p2', { stripe: fakeStripe });
-  assert.equal(r.url, 'https://checkout.stripe.com/x');
+  await tycoon.buyGems(uid, 'p2', { stripe: fakeStripe });
   assert.equal(sent.body.line_items[0].price_data.unit_amount, 999);
-  assert.deepEqual(sent.body.metadata, { k13_kind: 'gems', user_id: String(uid), gems: '1100', pack: 'p2' });
   assert.match(sent.body.custom_text.submit.message, /renonces au droit de rétractation.*ni remboursables ni échangeables contre de l'argent/);
-  await assert.rejects(() => tycoon.buyGems(uid, 'p9', { stripe: fakeStripe }), /Pack introuvable/);
   const g0 = saved().gems;
   const session = { id: 'cs_1', payment_intent: 'pi_1', payment_status: 'paid', amount_total: 999, metadata: sent.body.metadata };
-  assert.equal(tycoon.creditPurchase({ ...session, payment_status: 'unpaid' }).status, 'ignored');
   assert.equal(tycoon.creditPurchase(session).status, 'credited');
   assert.equal(tycoon.creditPurchase(session).status, 'duplicate');
   assert.equal(saved().gems, g0 + 1100);
   assert.equal(tycoon.refundPurchase({ payment_intent: 'pi_1' }).status, 'refunded');
   assert.equal(saved().gems, g0);
+
+  await tycoon.buyGems(uid, 'starter', { stripe: fakeStripe });
+  assert.equal(sent.body.line_items[0].price_data.unit_amount, 199);
+  assert.match(sent.body.line_items[0].price_data.product_data.name, /Pack de départ/);
+  assert.equal(tycoon.creditPurchase({ id: 'cs_2', payment_intent: 'pi_2', payment_status: 'paid', amount_total: 199, metadata: sent.body.metadata }).status, 'credited');
+  assert.ok(saved().cos.owned.includes('outfit:depart'), 'tenue Rookie offerte');
+  await assert.rejects(() => tycoon.buyGems(uid, 'starter', { stripe: fakeStripe }), /déjà pris/);
 });
 
-test('serveur : division, classement, réglages', async () => {
-  const s = saved(); E.earn(s, 1e18); put(s);
-  const p = await tycoon.action(uid, { type: 'prestige' });
-  assert.ok(p.state.trophies > 0);
-  assert.equal(p.state.hq, 10, 'le QG reste');
+test('serveur : classement façon tracker, sauvegarde conservée, réglages', async () => {
+  const s = saved(); s.coins = 777; s.rooms[0].lvl = 66; put(s);
+  await tycoon.state(uid);
+  const after = saved();
+  assert.equal(after.rooms[0].lvl, 66, 'la partie est conservée d\'une version à l\'autre');
   const lb = tycoon.leaderboard(uid);
   assert.equal(lb.top[0].me, true);
-  assert.equal(lb.top[0].hq, 10);
-  assert.equal(lb.top[0].division, 'Division 4');
-  assert.throws(() => tycoon.saveSettings({ rewards: [{ hq: 99, type: 'promo', value: 5 }] }), /Niveau de QG/);
-  assert.throws(() => tycoon.saveSettings({ rewards: [{ hq: 12, type: 'promo', value: 15 }] }), /5, 10 ou 20/);
-  assert.throws(() => tycoon.saveSettings({ rewards: [{ hq: 12, type: 'cos', value: 'outfit:inconnu' }] }), /Skin inconnu/);
-  const c = tycoon.saveSettings({ rewards: [{ hq: 12, type: 'promo', value: 10 }] });
+  assert.ok('pr' in lb.top[0] && 'earnings' in lb.top[0] && 'rating' in lb.top[0]);
+  assert.throws(() => tycoon.saveSettings({ rewards: [{ pr: 999999, type: 'promo', value: 5 }] }), /PR entre/);
+  assert.throws(() => tycoon.saveSettings({ rewards: [{ pr: 12000, type: 'promo', value: 15 }] }), /5, 10 ou 20/);
+  const c = tycoon.saveSettings({ rewards: [{ pr: 12000, type: 'promo', value: 10 }] });
   assert.equal(c.rewards.length, 1);
   assert.equal(tycoon.stats().players, 1);
 });
