@@ -90,9 +90,17 @@ initDb().then(() => {
   app.get('/', sendIndex);
   app.get('/leaderboard', (_, res) => res.sendFile(path.join(PUBLIC, 'leaderboard.html')));
   // Studio : lien signé « Poster sur X » → x.com avec le texte validé déjà rempli
+  // Page de partage : sur téléphone, « Partager » envoie l'affiche ET le texte à l'appli X ; sur PC, copier l'affiche puis Ctrl+V dans X
   app.get('/studio/x/:id/:sig', (req, res) => {
-    const url = require('./services/studio').xRedirect(Number(req.params.id), req.params.sig);
-    return url ? res.redirect(302, url) : res.status(404).send('Lien invalide ou post refusé.');
+    const studio = require('./services/studio');
+    if (req.query.direct) {
+      const url = studio.xRedirect(Number(req.params.id), req.params.sig);
+      return url ? res.redirect(302, url) : res.status(404).send('Lien invalide ou post refusé.');
+    }
+    const p = studio.xShare(Number(req.params.id), req.params.sig);
+    if (!p) return res.status(404).send('Lien invalide ou post refusé.');
+    res.setHeader('Cache-Control', 'no-store');
+    res.type('html').send(require('./services/studio/share-page')(p));
   });
   // JS/CSS/HTML : le navigateur revalide à chaque chargement (ETag → 304 si inchangé),
   // sinon après une mise à jour il mélange une page neuve avec un ancien script.

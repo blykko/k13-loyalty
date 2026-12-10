@@ -126,7 +126,7 @@ function createDiscordStudio({ service, channelId, roleIds, getClient, links, fe
       const what = post.kind === 'result' ? 'Résultats' : 'Gameday';
       await channel.send({
         content: `${ping()}📣 C'est l'heure : ${what.toLowerCase()} « ${cut(post.data.cupName || '', 80)} » prêt à poster.
-👉 « Poster sur X » ouvre X avec le texte, joins l'affiche et poste. Le bot ne poste rien lui-même.`,
+👉 « Poster sur X » : sur téléphone, « Partager » envoie l'affiche + le texte à l'appli X ; sur PC, X s'ouvre avec le texte et l'affiche est copiée (Ctrl+V). Le bot ne poste rien lui-même.`,
         components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(links.x(post)).setLabel('Poster sur X'))],
         reply: post.discord_message_id ? { messageReference: post.discord_message_id, failIfNotExists: false } : undefined,
         allowedMentions: { roles: pingRoleId ? [pingRoleId] : [] },
@@ -198,7 +198,7 @@ function createDiscordStudio({ service, channelId, roleIds, getClient, links, fe
     if (action === 'pub') {
       await service.publish(id, { by: who });
       return i.followUp({
-        content: `✅ Post #${id} validé. Rien n'a été posté : ouvre « Poster sur X » (texte prérempli), joins l'affiche (clic droit → Enregistrer l'image) et poste.`,
+        content: `✅ Post #${id} validé. Rien n'a été posté : ouvre « Poster sur X » : l'affiche et le texte partent ensemble vers X, tu n'as plus qu'à poster.`,
         flags: MessageFlags.Ephemeral,
       });
     }
@@ -206,7 +206,7 @@ function createDiscordStudio({ service, channelId, roleIds, getClient, links, fe
     if (action === 'ok') {
       const post = await autopilot().approve(id, { by: who });
       return i.followUp({
-        content: post.status === 'published' ? `✅ Post #${id} validé : ouvre « Poster sur X », joins l'affiche et poste (le bot ne poste rien).` : `✅ Post #${id} validé : il partira à <t:${unix(post.data.publishAt)}:t>.`,
+        content: post.status === 'published' ? `✅ Post #${id} validé : ouvre « Poster sur X » : affiche + texte ensemble, tu n'as plus qu'à poster (le bot ne poste rien).` : `✅ Post #${id} validé : il partira à <t:${unix(post.data.publishAt)}:t>.`,
         flags: MessageFlags.Ephemeral,
       });
     }

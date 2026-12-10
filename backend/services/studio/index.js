@@ -142,4 +142,14 @@ function xRedirect(id, sig) {
   return post.status !== 'refused' ? xIntentUrl(post.caption) : null;
 }
 
-module.exports = { get, isEnabled, logStatus, config, startScheduler, xRedirect, sign, checkSignature };
+// Page « Poster sur X » : l'affiche et le texte ensemble (partage du téléphone, ou copier-coller sur PC)
+function xShare(id, sig) {
+  const studio = get();
+  if (!studio || !checkSignature(id, sig)) return null;
+  let post;
+  try { post = studio.service.get(id); } catch { return null; }
+  if (post.status === 'refused') return null;
+  return { id: post.id, caption: post.caption || '', image: post.image ? `/uploads/${post.image}` : null, intent: xIntentUrl(post.caption || ''), name: post.data?.cupName || '' };
+}
+
+module.exports = { get, isEnabled, logStatus, config, startScheduler, xRedirect, xShare, sign, checkSignature };
