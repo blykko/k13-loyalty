@@ -46,6 +46,8 @@ function addPoints(userId, pts, reason = 'challenge', label = null) {
   dbRun("UPDATE users SET points=points+?, lifetime_points=lifetime_points+?, last_seen=datetime('now') WHERE id=?", [pts, pts, userId]);
   logPoints(userId, pts, reason, label);
   updateRank(userId);
+  // Les points sont devenus la Hype : chaque point gagné donne aussi des pièces dans le K13 Tycoon
+  try { require('./tycoon').creditHype(userId, pts); } catch (e) { console.warn('[Tycoon] Hype → pièces :', e.message); }
 }
 function removePoints(userId, pts, reason = 'revoke', label = null) {
   if (!pts || pts <= 0) return;
@@ -145,7 +147,7 @@ function autoCheck(userId, opts = {}) {
     const p = getProgress(userId, ch);
     if (p && p.required > 0 && p.current >= p.required && completeChallenge(userId, ch, pk)) {
       awarded += ch.points;
-      console.log(`[Challenges] "${ch.name}" auto-validé pour user ${userId} (+${ch.points} pts)`);
+      console.log(`[Challenges] "${ch.name}" auto-validé pour user ${userId} (+${ch.points} ⚡)`);
     }
   }
   return awarded;
@@ -187,7 +189,7 @@ function approvePending(entryId, { note = null, by = 'admin' } = {}) {
   dbRun('UPDATE user_challenges SET screenshot_path=NULL WHERE id=?', [entry.id]);
   notify.resolvePendingMessage(entry.discord_msg_id, true, by).catch(() => {});
   notify.notifyResult(entry.user_id, ch, true, note);
-  return { ok: true, message: `+${ch.points} pts attribués.`, userId: entry.user_id, challenge: ch };
+  return { ok: true, message: `+${ch.points} ⚡ attribués.`, userId: entry.user_id, challenge: ch };
 }
 function rejectPending(entryId, { note = null, by = 'admin' } = {}) {
   const entry = dbGet('SELECT * FROM user_challenges WHERE id=? AND verified=0', [entryId]);
@@ -220,7 +222,7 @@ function validateRedirectTimer(userId, token) {
     return { ok: false, message: `Attends encore ${delay - elapsed} secondes.` };
   dbRun("UPDATE pending_redirects SET validated_at=datetime('now') WHERE id=?", [p.id]);
   if (!completeChallenge(userId, ch)) return { ok: false, message: 'Déjà complété !' };
-  return { ok: true, message: `+${ch.points} pts ! Challenge "${ch.name}" validé ✅`, points: ch.points };
+  return { ok: true, message: `+${ch.points} ⚡ ! Challenge "${ch.name}" validé ✅`, points: ch.points };
 }
 
 // ── Screenshot ─────────────────────────────────────────────────────────────────
@@ -237,7 +239,7 @@ function submitScreenshot(userId, challengeId, filePath) {
   if (!needsAdminReview(ch)) {
     // Validation automatique à la réception du screen (les points ne sont donnés qu'une fois)
     completeChallenge(userId, ch, pk);
-    return { ok: true, keepFile: false, message: `✅ Screenshot reçu ! +${ch.points} pts attribués.` };
+    return { ok: true, keepFile: false, message: `✅ Screenshot reçu ! +${ch.points} ⚡ attribués.` };
   }
 
   // Validation admin : remplace un éventuel ancien screen en attente
@@ -288,7 +290,7 @@ async function verifyChallenge(userId, slug) {
       return { ok: false, message: 'Erreur Twitch : ' + e.message };
     }
     completeChallenge(userId, ch, pk);
-    return { ok: true, message: `+${ch.points} pts ! Follow Twitch vérifié ✅`, points: ch.points };
+    return { ok: true, message: `+${ch.points} ⚡ ! Follow Twitch vérifié ✅`, points: ch.points };
   }
 
   // ── Discord : rejoindre le serveur ──────────────────────────────────────
@@ -297,7 +299,7 @@ async function verifyChallenge(userId, slug) {
     const ok = await discord.checkGuildMember(user.discord_id).catch(() => false);
     if (!ok) return { ok: false, message: 'Tu n\'es pas encore dans le serveur Discord K13.' };
     completeChallenge(userId, ch, pk);
-    return { ok: true, message: `+${ch.points} pts ! Bienvenue sur le Discord K13 🎉`, points: ch.points };
+    return { ok: true, message: `+${ch.points} ⚡ ! Bienvenue sur le Discord K13 🎉`, points: ch.points };
   }
 
   // ── Challenges à seuil (messages, vocal, invitations, watchtime) ────────
@@ -317,7 +319,7 @@ async function verifyChallenge(userId, slug) {
       return { ok: false, message: `${cur} ${label}. Encore ${left}.`, progress: p };
     }
     completeChallenge(userId, ch, pk);
-    return { ok: true, message: `+${ch.points} pts ! "${ch.name}" validé ✅`, points: ch.points };
+    return { ok: true, message: `+${ch.points} ⚡ ! "${ch.name}" validé ✅`, points: ch.points };
   }
 
   return { ok: false, message: `Type de challenge "${ch.type}" non géré. Contacte l'admin.` };

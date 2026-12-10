@@ -82,7 +82,7 @@ async function loadJersey() {
   el('jersey-tag').textContent = j.grinder ? '👕 Grinder K13 : porte les couleurs' : '👕 Maillot officiel';
   el('jersey-title').textContent = `${j.title}${j.price ? ` · ${j.price}` : ''}`;
   el('jersey-text').textContent = j.text || '';
-  el('jersey-pts').textContent = `💎 +${Number(j.points).toLocaleString('fr-FR')} pts`;
+  el('jersey-pts').textContent = `⚡ +${Number(j.points).toLocaleString('fr-FR')} Hype`;
   if (j.image) { el('jersey-img').src = j.image; el('jersey-img').classList.remove('hidden'); }
   if (j.goal) {
     el('jersey-goal-lbl').textContent = `🎯 ${j.sold.toLocaleString('fr-FR')} / ${j.goal.toLocaleString('fr-FR')} maillots commandés cette saison`;
@@ -121,9 +121,8 @@ function renderAll() {
 
   el('hero-name').textContent = u.discord_username || u.username;
   el('hero-rank').textContent = RANKS[u.rank] || u.rank;
-  el('hero-pts').textContent = fmtNum(u.points);
-  el('nav-pts').textContent = fmtNum(u.points) + ' pts';
-  el('shop-pts').textContent = fmtNum(u.points) + ' pts';
+  // Les points sont devenus la Hype ⚡ (elle donne des pièces dans le K13 Tycoon) : on affiche la Hype gagnée
+  el('hero-pts').textContent = fmtNum(u.lifetime_points);
 
   // Progression vers le rang suivant (basée sur les points cumulés)
   const nr = u.nextRank;
@@ -131,7 +130,7 @@ function renderAll() {
     const prevMin = { silver: 0, gold: 10000 }[nr.id] ?? 0;
     const pct = Math.max(0, Math.min(100, Math.round((u.lifetime_points - prevMin) / (nr.min - prevMin) * 100)));
     el('hero-next-lbl').textContent = `Prochain rang : ${RANKS[nr.id]}`;
-    el('hero-next-val').textContent = `encore ${fmtNum(nr.remaining)} pts`;
+    el('hero-next-val').textContent = `encore ${fmtNum(nr.remaining)} ⚡`;
     el('hero-next-bar').style.width = pct + '%';
   } else {
     el('hero-next-lbl').textContent = 'Rang maximum atteint 🎉';
@@ -197,7 +196,7 @@ function renderLive() {
   el('btn-live').classList.toggle('hidden', !canTrack);
   el('live-text').textContent = live.seConfigured
     ? (STATE.user?.twitch_id ? '— ton visionnage est compté automatiquement.' : '— lie ton Twitch pour que ton visionnage compte.')
-    : (STATE.user?.twitch_id ? '— lance le suivi pendant que tu regardes.' : '— lie ton Twitch pour gagner des points.');
+    : (STATE.user?.twitch_id ? '— lance le suivi pendant que tu regardes.' : '— lie ton Twitch pour gagner de la Hype.');
 }
 
 function renderDashDaily() {
@@ -245,7 +244,7 @@ function renderChallengesPage() {
 
 function chItem(c) {
   const isTime = c.type === 'watchtime' || c.type === 'vocal';
-  const meta = [`<span class="ch-pts">+${c.points} pts</span>`];
+  const meta = [`<span class="ch-pts">+${c.points} ⚡</span>`];
   if (c.repeat_seconds) meta.push(`<span class="ch-tag">${repeatText(c.repeat_seconds)}</span>`);
   const typeTag = { redirect: '🔗 Lien', screen: '📸 Screen', watchtime: '📺 Auto', messages: '🤖 Auto', vocal: '🤖 Auto', invite: '🤖 Auto', join: '✓ Vérif. auto', follow: '✓ Vérif. auto' }[c.type];
   if (typeTag) meta.push(`<span class="ch-tag">${typeTag}</span>`);
@@ -314,7 +313,7 @@ function renderCodes() {
       <div><div class="code-val">${esc(c.code)}</div><div class="code-meta">-${c.discount}% · <span class="pill ${status[0]}">${status[1]}</span></div></div>
       ${status[0] === 'active' ? `<button class="btn-sm" data-action="copy" data-code="${esc(c.code)}">Copier</button>` : ''}
     </div>`;
-  }).join('') || '<p class="empty-msg">Aucun code pour l\'instant — échange tes points ci-dessus.</p>';
+  }).join('') || '<p class="empty-msg">Aucun code pour l\'instant : débloque-les dans le K13 Tycoon.</p>';
 }
 
 function renderOrders() {
@@ -591,15 +590,15 @@ function renderDaily() {
   el('daily-title').textContent = `Série de ${d.streak} jour${d.streak > 1 ? 's' : ''}${d.shields ? ` · 🧊 ${d.shields}` : ''}`;
   el('daily-flame').classList.toggle('cold', !d.streak);
   el('daily-sub').textContent = d.claimed
-    ? `✅ Récupéré ! Reviens dans ${fmtUntil(d.resetsAt)} pour +${d.nextReward} pts.`
-    : `+${d.nextReward} pts à récupérer aujourd'hui${d.shieldsNeeded ? ` — 🧊 ${d.shieldsNeeded} protection${d.shieldsNeeded > 1 ? 's' : ''} va sauver ta série` : d.streak ? ' — ne casse pas ta série !' : ''}`
-      + (d.nextMilestone ? ` · Palier ${d.nextMilestone.day} jours : +${d.nextMilestone.bonus} pts` : '');
+    ? `✅ Récupéré ! Reviens dans ${fmtUntil(d.resetsAt)} pour +${d.nextReward} ⚡.`
+    : `+${d.nextReward} ⚡ à récupérer aujourd'hui${d.shieldsNeeded ? ` — 🧊 ${d.shieldsNeeded} protection${d.shieldsNeeded > 1 ? 's' : ''} va sauver ta série` : d.streak ? ' — ne casse pas ta série !' : ''}`
+      + (d.nextMilestone ? ` · Palier ${d.nextMilestone.day} jours : +${d.nextMilestone.bonus} ⚡` : '');
   // 7 pastilles : jours déjà faits dans la semaine de série en cours
   const pos = d.streak % 7 || (d.streak ? 7 : 0);
   el('daily-week').innerHTML = Array.from({ length: 7 }, (_, i) => `<span class="dw ${i < pos ? 'on' : ''} ${i === 6 ? 'gift' : ''}">${i === 6 ? '🎁' : i + 1}</span>`).join('');
   const btn = el('btn-daily');
   btn.disabled = d.claimed;
-  btn.textContent = d.claimed ? '✓ Fait' : `🎁 +${d.nextReward} pts`;
+  btn.textContent = d.claimed ? '✓ Fait' : `🎁 +${d.nextReward} ⚡`;
   btn.classList.toggle('pulse', !d.claimed);
 }
 el('btn-daily').addEventListener('click', async () => {
@@ -616,7 +615,7 @@ let giftOpening = false;
 function renderGift() {
   const g = STATE.gift; if (!g || giftOpening) return;
   el('gift-card').classList.toggle('opened', !g.available);
-  el('gift-sub').textContent = g.available ? `Choisis 1 cadeau parmi 3 · jusqu'à ${fmtNum(g.max)} pts 💎` : `Déjà ouvert · prochain dans ${fmtUntil(g.resetsAt)}`;
+  el('gift-sub').textContent = g.available ? `Choisis 1 cadeau parmi 3 · jusqu'à ${fmtNum(g.max)} ⚡` : `Déjà ouvert · prochain dans ${fmtUntil(g.resetsAt)}`;
   if (!g.available && !el('gift-boxes').dataset.revealed) {
     document.querySelectorAll('.gift-box').forEach(b => { b.disabled = true; b.textContent = '🎁'; });
   }
@@ -664,13 +663,13 @@ async function loadProfile() {
   if (!r.ok) return;
   const ref = r.referral;
   el('ref-link').value = ref.link;
-  el('ref-desc').innerHTML = `Partage ton lien : quand un ami s'inscrit et valide son premier défi, tu gagnes <strong>+${fmtNum(ref.referrerReward)} pts</strong> et lui <strong>+${fmtNum(ref.refereeReward)} pts</strong>.`;
+  el('ref-desc').innerHTML = `Partage ton lien : quand un ami s'inscrit et valide son premier défi, tu gagnes <strong>+${fmtNum(ref.referrerReward)} ⚡</strong> et lui <strong>+${fmtNum(ref.refereeReward)} pts</strong>.`;
   el('ref-count').innerHTML = `${ref.count} filleul${ref.count > 1 ? 's' : ''} · ${ref.rewarded} actif${ref.rewarded > 1 ? 's' : ''}
     <div class="ref-steps">${ref.milestones.map(m => `<span class="ref-step ${ref.rewarded >= m.count ? 'on' : ''}">${ref.rewarded >= m.count ? '✅' : '🎯'} ${m.count} actifs : +${fmtNum(m.bonus)}</span>`).join('')}</div>`;
   el('rank-pos').innerHTML = `
-    <div><span class="rp-num">${r.points ? '#' + r.points.position : '–'}</span><span class="rp-lbl">Solde actuel${r.points ? ` · ${fmtNum(r.points.points)} pts` : ''}</span></div>
-    <div><span class="rp-num">${r.month ? '#' + r.month.position : '–'}</span><span class="rp-lbl">Ce mois${r.month ? ` · ${fmtNum(r.month.points)} pts` : ''}</span></div>
-    <div><span class="rp-num">${r.all ? '#' + r.all.position : '–'}</span><span class="rp-lbl">Depuis toujours${r.all ? ` · ${fmtNum(r.all.points)} pts` : ''}</span></div>`;
+    <div><span class="rp-num">${r.points ? '#' + r.points.position : '–'}</span><span class="rp-lbl">Solde actuel${r.points ? ` · ${fmtNum(r.points.points)} ⚡` : ''}</span></div>
+    <div><span class="rp-num">${r.month ? '#' + r.month.position : '–'}</span><span class="rp-lbl">Ce mois${r.month ? ` · ${fmtNum(r.month.points)} ⚡` : ''}</span></div>
+    <div><span class="rp-num">${r.all ? '#' + r.all.position : '–'}</span><span class="rp-lbl">Depuis toujours${r.all ? ` · ${fmtNum(r.all.points)} ⚡` : ''}</span></div>`;
   const have = r.badges.filter(b => b.unlocked).length;
   el('badge-count').textContent = `${have}/${r.badges.length}`;
   el('badges-grid').innerHTML = r.badges.map(b => `<div class="badge ${b.unlocked ? 'on' : ''}" title="${esc(b.desc)}">
@@ -683,7 +682,7 @@ async function loadProfile() {
     || '<tr><td class="empty-td">Aucun mouvement pour l\'instant.</td></tr>';
 }
 function deleteAccount() {
-  confirmModal('🗑️', 'Supprimer ton compte ?', 'Tous tes points, défis, codes promo et ton historique seront définitivement effacés. Cette action est irréversible.', 'Continuer', async () => {
+  confirmModal('🗑️', 'Supprimer ton compte ?', 'Toute ta progression (Hype, K13 Tycoon), défis, codes promo et ton historique seront définitivement effacés. Cette action est irréversible.', 'Continuer', async () => {
     const typed = prompt('Tape SUPPRIMER pour confirmer la suppression définitive :');
     if (typed !== 'SUPPRIMER') return toast('Suppression annulée.');
     const r = await api('POST', '/api/user/delete', { confirm: 'SUPPRIMER' });
@@ -694,9 +693,7 @@ function deleteAccount() {
 // ── Solde et petites animations ────────────────────────────────────────────────
 function updateBalance(points) {
   if (!STATE.user || points === undefined) return;
-  STATE.user.points = points;
-  ['nav-pts', 'shop-pts'].forEach(id => { const e = el(id); if (e) e.textContent = fmtNum(points) + ' pts'; });
-  el('hero-pts').textContent = fmtNum(points);
+  STATE.user.points = points; // plus affiché : les points sont devenus la Hype
 }
 function confetti() {
   const colors = ['#F59E0B', '#2563EB', '#10B981', '#EF4444', '#A855F7'];
@@ -712,6 +709,8 @@ function confetti() {
 // ── Navigation ─────────────────────────────────────────────────────────────────
 function showPage(id, push = true) {
   if (id === 'games') id = 'tycoon'; // l'ancien casino est remplacé par le K13 Tycoon
+  // Défis et boutique sont dans le jeu : on ouvre le QG sur le bon panneau
+  if (id === 'challenges' || id === 'shop') { const panel = id === 'challenges' ? 'defis' : 'shop'; showPage('tycoon', false); window.Tycoon?.panel(panel, id === 'shop' ? 'k13' : undefined); if (push) history.pushState({}, '', location.pathname); return; }
   if (!el('page-' + id)) id = 'tycoon';
   document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === 'page-' + id));
   document.querySelectorAll('.nav-link[data-page]').forEach(b => b.classList.toggle('active', b.dataset.page === id));

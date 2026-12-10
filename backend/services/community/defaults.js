@@ -186,17 +186,17 @@ const TEXTS = {
   'apply.code.found': { group: 'Candidatures', label: 'Capture lue : code trouvé', vars: ['code'], text: 'Bien vu, je vois le code **{code}** sur ta capture ✅ Un manager valide ça très vite.' },
   'apply.code.unreadable': { group: 'Candidatures', label: 'Capture lue : code pas trouvé', vars: ['code'], text: 'J\'ai bien ta capture 📸 mais je n\'arrive pas à lire le code **{code}** dessus. Pas grave, un manager va regarder.' },
   'grinder.week.dm': { group: 'Grinders', label: 'MP de semaine validée', vars: ['jeu', 'score', 'points', 'serie'], text: 'Semaine validée ✅ (score {score} en {jeu})\n{points}\n{serie}' },
-  'grinder.loyalty': { group: 'Grinders', label: 'MP d\'acceptation : invitation à lier K13 Loyalty', vars: [], text: '💎 Lie ton Discord sur K13 Loyalty : chaque semaine de grind validée te rapporte des points, à dépenser en récompenses.' },
-  'jersey.pitch': { group: 'Maillot', label: 'Carte maillot (MP d\'acceptation)', vars: ['points'], text: 'Tu joues sous nos couleurs, porte-les aussi 🔥 Ton maillot officiel, floqué à ton pseudo et ton numéro.\n> - **+{points} pts** sur K13 Loyalty\n> - Le rôle **Ultra K13** sur le Discord' },
-  'jersey.week': { group: 'Maillot', label: 'Ligne maillot dans le MP de semaine validée', vars: ['points'], text: '👕 Et si tu grindais en maillot K13 ? Floqué à ton pseudo, **+{points} pts** et le rôle Ultra 👇' },
-  'jersey.me': { group: 'Maillot', label: 'Ligne maillot dans « Ma progression »', vars: ['points'], text: 'Pas encore le tien : **+{points} pts** et le rôle Ultra en le commandant 👇' },
+  'grinder.loyalty': { group: 'Grinders', label: 'MP d\'acceptation : invitation à lier K13 Loyalty', vars: [], text: '💎 Lie ton Discord sur K13 Loyalty : chaque semaine de grind validée te rapporte de la Hype ⚡ : des pièces dans ton K13 Tycoon et de vrais avantages K13.' },
+  'jersey.pitch': { group: 'Maillot', label: 'Carte maillot (MP d\'acceptation)', vars: ['points'], text: 'Tu joues sous nos couleurs, porte-les aussi 🔥 Ton maillot officiel, floqué à ton pseudo et ton numéro.\n> - **+{points} ⚡ Hype** sur K13 Loyalty\n> - Le rôle **Ultra K13** sur le Discord' },
+  'jersey.week': { group: 'Maillot', label: 'Ligne maillot dans le MP de semaine validée', vars: ['points'], text: '👕 Et si tu grindais en maillot K13 ? Floqué à ton pseudo, **+{points} ⚡** et le rôle Ultra 👇' },
+  'jersey.me': { group: 'Maillot', label: 'Ligne maillot dans « Ma progression »', vars: ['points'], text: 'Pas encore le tien : **+{points} ⚡** et le rôle Ultra en le commandant 👇' },
   'jersey.count': { group: 'Maillot', label: 'Compteur de ventes', vars: ['vendus', 'objectif'], text: '🎯 Déjà **{vendus}** maillots commandés cette saison, objectif **{objectif}** !' },
   'jersey.site': { group: 'Maillot', label: 'Carte maillot sur le site K13 Loyalty', vars: [], text: 'Porte les couleurs K13 : maillot officiel floqué à ton pseudo et ton numéro. Les points et le rôle Ultra arrivent tout seuls après la commande.' },
   'dm.autoreply': { group: 'MP', label: 'Réponse automatique à un MP reçu (vide = aucune)', vars: ['membre'], text: '' },
 
   'prono.question': { group: 'Pronos', label: 'Question du prono', vars: ['cup', 'heure', 'points'], text: 'Quelle sera la **meilleure place K13** sur **{cup}** ? Choisis ta réponse avec les boutons 👇' },
   'prono.closed': { group: 'Pronos', label: 'Prono clôturé', vars: ['cup', 'votes'], text: '🔒 Pronos clôturés pour **{cup}** ({votes} votes). Résultat après la cup !' },
-  'prono.result': { group: 'Pronos', label: 'Résultat du prono', vars: ['cup', 'place', 'reponse', 'gagnants', 'points'], text: '✅ **{cup}** : meilleure place K13 **{place}** → bonne réponse **{reponse}**. {gagnants} gagnant(s), +{points} pts chacun (compte K13 Loyalty lié) 🎉' },
+  'prono.result': { group: 'Pronos', label: 'Résultat du prono', vars: ['cup', 'place', 'reponse', 'gagnants', 'points'], text: '✅ **{cup}** : meilleure place K13 **{place}** → bonne réponse **{reponse}**. {gagnants} gagnant(s), +{points} ⚡ chacun (compte K13 Loyalty lié) 🎉' },
 
   'reengage.dm': { group: 'Relances', label: 'MP de relance des membres inactifs (option désactivée par défaut)', vars: ['membre', 'jours', 'cups'], text: 'Salut {membre} 👋 ça fait {jours} jours qu\'on ne t\'a pas vu sur le Discord K13 !\nCette semaine : {cups}\nPasse dire bonjour, on t\'attend 💙' },
 };

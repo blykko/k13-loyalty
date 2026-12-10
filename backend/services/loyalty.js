@@ -48,7 +48,7 @@ function claimDaily(userId) {
   const today = T.parisDate();
   if (user.last_daily === today) {
     const st = dailyStatus(user);
-    return { ok: false, already: true, ...st, message: `Déjà récupéré aujourd'hui ! Reviens demain pour ${st.nextReward} pts (série de ${st.streak} 🔥).` };
+    return { ok: false, already: true, ...st, message: `Déjà récupéré aujourd'hui ! Reviens demain pour ${st.nextReward} ⚡ (série de ${st.streak} 🔥).` };
   }
   const missed = missedDays(user, today), shields = user.streak_shields || 0;
   const saved = missed > 0 && user.streak > 0 && missed <= shields ? missed : 0;
@@ -65,7 +65,7 @@ function claimDaily(userId) {
   const badges = afterEvent(userId, 'daily');
   return { ok: true, streak, reward, bonus, lost, badges,
     shieldsUsed: saved,
-    message: `+${reward + bonus} pts ! Série : ${streak} jour${streak > 1 ? 's' : ''} 🔥${bonus ? ` (palier +${bonus} pts 🎉)` : ''}${saved ? ` — 🧊 ${saved} protection${saved > 1 ? 's' : ''} utilisée${saved > 1 ? 's' : ''}, ta série est sauvée !` : ''}${lost ? ` — ta série de ${lost} jours était perdue, c'est reparti !` : ''}` };
+    message: `+${reward + bonus} ⚡ ! Série : ${streak} jour${streak > 1 ? 's' : ''} 🔥${bonus ? ` (palier +${bonus} ⚡ 🎉)` : ''}${saved ? ` — 🧊 ${saved} protection${saved > 1 ? 's' : ''} utilisée${saved > 1 ? 's' : ''}, ta série est sauvée !` : ''}${lost ? ` — ta série de ${lost} jours était perdue, c'est reparti !` : ''}` };
 }
 
 // ── Cadeau du jour : choisir 1 cadeau parmi 3 ──────────────────────────────────
@@ -93,7 +93,7 @@ function openGift(userId, choice) {
   const best = Math.max(...values);
   return { ok: true, values, choice, won, jackpot: won === GIFT_TABLE[GIFT_TABLE.length - 1][0],
     balance: dbGet('SELECT points FROM users WHERE id=?', [userId]).points,
-    message: `🎁 +${won.toLocaleString('fr-FR')} pts !${won < best ? ` (le meilleur cadeau valait ${best.toLocaleString('fr-FR')} pts…)` : won >= 2500 ? ' 🎉' : ''}` };
+    message: `🎁 +${won.toLocaleString('fr-FR')} ⚡ !${won < best ? ` (le meilleur cadeau valait ${best.toLocaleString('fr-FR')} ⚡…)` : won >= 2500 ? ' 🎉' : ''}` };
 }
 
 // ── Parrainage ─────────────────────────────────────────────────────────────────
@@ -144,7 +144,7 @@ function rewardReferral(userId) {
   try {
     const { EmbedBuilder } = require('discord.js');
     require('./notify').dmUser(u.referred_by, new EmbedBuilder().setColor(0x059669)
-      .setTitle('🤝 Parrainage validé !').setDescription(`**${name}** a validé son premier défi : **+${(REFERRER_REWARD + milestone).toLocaleString('fr-FR')} pts** pour toi !${milestone ? `\n🎉 Palier de ${count} filleuls atteint !` : ''}`));
+      .setTitle('🤝 Parrainage validé !').setDescription(`**${name}** a validé son premier défi : **+${(REFERRER_REWARD + milestone).toLocaleString('fr-FR')} ⚡** pour toi !${milestone ? `\n🎉 Palier de ${count} filleuls atteint !` : ''}`));
   } catch {}
 }
 

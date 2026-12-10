@@ -9,7 +9,7 @@ const COLORS = { ok: 0x059669, pending: 0xD97706, ko: 0xDC2626 };
 const euros = cents => (cents / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
 
 function buyerLine(order) {
-  if (order.user_id && order.discord_id) return `<@${order.discord_id}> · +${order.pointsLabel} pts crédités`;
+  if (order.user_id && order.discord_id) return `<@${order.discord_id}> · +${order.pointsLabel} ⚡ crédités`;
   if (order.discord_id) return `<@${order.discord_id}> · pas de compte K13 Loyalty : points en attente`;
   return '⚠️ Non rattaché : à faire dans l\'admin (Maillots)';
 }

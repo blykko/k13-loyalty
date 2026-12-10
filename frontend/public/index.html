@@ -22,11 +22,11 @@
   <div class="auth-card">
     <div class="auth-logo"><img src="/img/k13-logo.png" alt="K13" class="logo-img"/><span class="auth-logo-text">K13 Loyalty</span></div>
     <h1 class="auth-title">Programme de fidélité</h1>
-    <p class="auth-subtitle">Gagne des points en soutenant K13, et débloque des réductions exclusives.</p>
+    <p class="auth-subtitle">Monte ton orga esport K13, relève des défis et débloque de vraies réductions.</p>
     <ul class="auth-perks">
       <li><span>🎯</span> Relève des défis Discord, Twitch et réseaux</li>
       <li><span>🏅</span> Monte de rang : Bronze → Silver → Gold</li>
-      <li><span>🎟️</span> Échange tes points contre des codes promo</li>
+      <li><span>🎟️</span> Débloque des codes promo dans le jeu</li>
     </ul>
     <a href="/auth/discord" class="btn-discord">
       <svg width="20" height="20" viewBox="0 0 71 55" fill="white" aria-hidden="true"><path d="M60.1 4.9A58.5 58.5 0 0 0 45.5.4a40.6 40.6 0 0 0-1.7 3.5 54.1 54.1 0 0 0-16.5 0A38.2 38.2 0 0 0 25.5.4 58.4 58.4 0 0 0 10.9 5C1.6 18.7-.9 32 .3 45.1a58.9 58.9 0 0 0 18 9.1 42.7 42.7 0 0 0 3.7-6 38.4 38.4 0 0 1-5.9-2.8l1.4-1.1a42 42 0 0 0 35.9 0l1.4 1.1a38.3 38.3 0 0 1-5.9 2.9 42.6 42.6 0 0 0 3.7 6 58.8 58.8 0 0 0 18-9.2C72 29.8 68.2 16.5 60.1 4.9ZM23.7 37.3c-3.6 0-6.5-3.3-6.5-7.3s2.8-7.3 6.5-7.3c3.6 0 6.5 3.3 6.5 7.3s-2.9 7.3-6.5 7.3Zm23.5 0c-3.6 0-6.5-3.3-6.5-7.3s2.8-7.3 6.5-7.3c3.6 0 6.5 3.3 6.5 7.3s-2.9 7.3-6.5 7.3Z"/></svg>
@@ -43,14 +43,13 @@
     <div class="nav-brand"><img src="/img/k13-logo.png" alt="K13" class="logo-img sm"/></div>
     <div class="nav-links" role="tablist">
       <button class="nav-link active" data-page="tycoon"><span class="nl-ico">🏠</span><span>Mon QG</span></button>
-      <button class="nav-link" data-page="challenges"><span class="nl-ico">⚡</span><span>Défis</span><span class="nav-badge hidden" id="nav-badge"></span></button>
-      <button class="nav-link" data-page="shop"><span class="nl-ico">🛒</span><span>Boutique</span></button>
-      <a class="nav-link" href="/leaderboard"><span class="nl-ico">🏆</span><span>Classement</span></a>
+      <button class="nav-link hidden" data-page="challenges"><span class="nl-ico">⚡</span><span>Défis</span><span class="nav-badge hidden" id="nav-badge"></span></button>
+
       <button class="nav-link" data-page="dashboard"><span class="nl-ico">👤</span><span>Compte</span></button>
     </div>
     <div class="nav-right">
       <button class="icon-btn" id="btn-dark" title="Mode sombre" aria-label="Mode sombre">🌙</button>
-      <div class="pts-chip" id="nav-pts">0 pts</div>
+      <div class="pts-chip hidden" id="nav-pts"></div>
       <button class="nav-avatar" id="nav-avatar" data-page="profile" title="Mon profil" aria-label="Mon profil"><span>?</span></button>
       <button class="icon-btn" id="btn-logout" title="Se déconnecter" aria-label="Se déconnecter">⎋</button>
     </div>
@@ -66,7 +65,7 @@
           <div class="hero-rank" id="hero-rank">–</div>
         </div>
       </div>
-      <div class="hero-right"><div class="hero-pts" id="hero-pts">0</div><div class="hero-pts-lbl">points disponibles</div></div>
+      <div class="hero-right"><div class="hero-pts" id="hero-pts">0</div><div class="hero-pts-lbl">⚡ Hype gagnée</div></div>
       <div class="hero-next" id="hero-next">
         <div class="hero-next-row"><span id="hero-next-lbl">–</span><span id="hero-next-val"></span></div>
         <div class="hero-next-track"><div class="hero-next-bar" id="hero-next-bar"></div></div>
@@ -127,7 +126,7 @@
 
     <div class="stats-grid">
       <div class="stat"><div class="stat-icon">✅</div><div class="stat-val" id="s-done">0</div><div class="stat-lbl">Défis en cours validés</div></div>
-      <div class="stat"><div class="stat-icon">⭐</div><div class="stat-val" id="s-life">0</div><div class="stat-lbl">Points gagnés au total</div></div>
+      <div class="stat"><div class="stat-icon">⭐</div><div class="stat-val" id="s-life">0</div><div class="stat-lbl">Hype gagnée au total</div></div>
       <div class="stat"><div class="stat-icon">📺</div><div class="stat-val" id="s-watch">0</div><div class="stat-lbl">Visionnage Twitch</div></div>
       <div class="stat"><div class="stat-icon">💬</div><div class="stat-val" id="s-msg">0</div><div class="stat-lbl">Messages Discord</div></div>
     </div>
@@ -158,7 +157,7 @@
       <h1 class="page-title">Défis</h1>
       <label class="switch"><input type="checkbox" id="hide-done"/><span>Masquer les défis terminés</span></label>
     </div>
-    <button class="hype-banner" data-page="tycoon">⚡ <span>Chaque point gagné ici te donne autant de <b>Hype</b> pour monter ton QG (et débloquer les codes promo).</span> <b>Mon QG →</b></button>
+    <button class="hype-banner" data-page="tycoon">⚡ <span>Chaque défi te donne de la <b>Hype</b> : des pièces pour ton QG et un bonus sur le PR de tes joueurs.</span> <b>Mon QG →</b></button>
     <div class="cat-tabs" id="cat-tabs"></div>
     <div id="challenges-sections"></div>
   </main>
@@ -182,7 +181,7 @@
     </div>
     <div class="section-title">🏅 Badges <span class="section-sub" id="badge-count"></span></div>
     <div class="badges-grid" id="badges-grid"></div>
-    <div class="section-title">📜 Historique des points</div>
+    <div class="section-title">📜 Historique de la Hype</div>
     <div class="card"><table class="tbl"><tbody id="history-body"></tbody></table></div>
     <div class="section-title">⚙️ Paramètres</div>
     <div class="card settings">
@@ -200,28 +199,31 @@
     <div class="tg" id="tg">
       <div class="tg-world" id="tg-world"></div>
       <header class="tg-hud">
-        <div class="tg-res coin"><span class="tg-resi" data-ico="coin"></span><span class="tg-resv"><b id="tg-coins">0</b><small id="tg-ips">0/s</small></span></div>
-        <button class="tg-res gem" data-open="shop" data-tab="gems"><span class="tg-resi" data-ico="gem"></span><span class="tg-resv"><b id="tg-gems">0</b></span><em>+</em></button>
-        <button class="tg-res pr" data-open="team" title="PR de ton meilleur joueur (28 derniers jours, max 200 000)"><span class="tg-resi" data-ico="pr"></span><span class="tg-resv"><b id="tg-pr">0</b><small>PR</small></span></button>
+        <div class="tg-res coin" data-tip="Tes pièces : elles montent tes pôles, ton staff, le setup de tes joueurs et s'échangent contre de vrais avantages K13"><span class="tg-resi" data-ico="coin"></span><span class="tg-resv"><b id="tg-coins">0</b><small id="tg-ips">0/s</small></span></div>
+        <button class="tg-res gem" data-open="shop" data-tab="gems" data-tip="Gemmes : skins, pass et boosts. Touche pour en avoir"><span class="tg-resi" data-ico="gem"></span><span class="tg-resv"><b id="tg-gems">0</b></span><em>+</em></button>
+        <button class="tg-res pr" data-open="team" data-tip="PR de ton meilleur joueur (ses 90 dernières cups, max 200 000). Il débloque de vraies récompenses"><span class="tg-resi" data-ico="pr"></span><span class="tg-resv"><b id="tg-pr">0</b><small>PR</small></span></button>
       </header>
       <div class="tg-side left">
-        <button class="tg-round chest hidden" id="tg-chest"><span data-ico="chest"></span><small>Coffre</small></button>
-        <button class="tg-round hype" id="tg-hype" data-open="hype"></button>
-        <button class="tg-round boost" id="tg-boost" data-open="shop" data-tab="boosts"></button>
-        <button class="tg-round starter hidden" id="tg-starter" data-open="shop" data-tab="gems"><span>🎁</span><small>1,99 €</small></button>
+        <button class="tg-round chest hidden" id="tg-chest" data-tip="Coffre du jour : des pièces et ta série du jour"><span data-ico="chest"></span></button>
+        <button class="tg-round hype" id="tg-hype" data-open="hype" data-tip="Bonus Hype : tes défis K13 de la semaine boostent tes pièces et le PR de tes joueurs"></button>
+        <button class="tg-round boost" id="tg-boost" data-open="shop" data-tab="boosts" data-tip="Boost ×2 : toutes tes pièces doublées pendant quelques heures"></button>
+        <button class="tg-round move hidden" id="tg-move" data-open="move" data-tip="Déménager : le local repart de zéro contre des étoiles qui boostent tes pièces pour toujours"></button>
+        <button class="tg-offerbtn hidden" id="tg-offerbtn" data-tip="Offre du moment"></button>
       </div>
       <div class="tg-side right">
-        <button class="tg-round" data-open="rewards"><span data-ico="rewards"></span><small>Récomp.</small></button>
-        <button class="tg-round" data-open="top"><span data-ico="top"></span><small>Top</small></button>
-        <div class="tg-zoom"><button id="tg-zin" aria-label="Zoomer">＋</button><button id="tg-zfit" aria-label="Tout voir">⤢</button><button id="tg-zout" aria-label="Dézoomer">－</button></div>
+        <button class="tg-round" data-open="rewards" data-tip="Vraies récompenses : codes promo et skins débloqués au PR"><span data-ico="rewards"></span></button>
+        <button class="tg-round" data-open="top" data-tip="Classement PR de toutes les orgas"><span data-ico="top"></span></button>
+        <div class="tg-zoom"><button id="tg-zin" aria-label="Zoomer" data-tip="Zoomer">＋</button><button id="tg-zfit" aria-label="Tout voir" data-tip="Voir tout le local">⤢</button><button id="tg-zout" aria-label="Dézoomer" data-tip="Dézoomer">－</button></div>
       </div>
       <nav class="tg-dock">
-        <button data-open="team"><span data-ico="team"></span><small>Équipe</small><i class="tg-dot hidden" id="dot-team"></i></button>
-        <button data-open="missions"><span data-ico="missions"></span><small>Missions</small><i class="tg-dot hidden" id="dot-missions"></i></button>
-        <button class="tg-cupbtn" id="tg-cupbtn"><span data-ico="cup"></span><b>CASH CUP</b><em id="tg-cupn">0</em></button>
-        <button data-open="pass"><span data-ico="pass"></span><small>Pass</small><i class="tg-dot hidden" id="dot-pass"></i></button>
-        <button data-open="shop"><span data-ico="shop"></span><small>Boutique</small><i class="tg-new">NEW</i></button>
+        <button data-open="team" data-tip="Ton équipe : joueurs, setup, entraînement"><span data-ico="team"></span><small>Équipe</small><i class="tg-dot hidden" id="dot-team"></i></button>
+        <button data-open="defis" data-tip="Défis K13 et missions : de la Hype et des pièces"><span data-ico="defis"></span><small>Défis</small><i class="tg-dot hidden" id="dot-defis"></i></button>
+        <button class="tg-cupbtn" id="tg-cupbtn" data-tip="Cash cups : tes joueurs gagnent du PR et des earnings"><span data-ico="cup"></span><b>CASH CUP</b><em id="tg-cupn">0</em></button>
+        <button data-open="pass" data-tip="Pass saison : 30 paliers de récompenses"><span data-ico="pass"></span><small>Pass</small><i class="tg-dot hidden" id="dot-pass"></i></button>
+        <button data-open="shop" data-tab="k13" data-tip="Boutique : avantages K13, skins, boosts, gemmes"><span data-ico="shop"></span><small>Boutique</small><i class="tg-new">NEW</i></button>
       </nav>
+      <div class="tg-tip hidden" id="tg-tip"></div>
+      <div class="tg-offer hidden" id="tg-offer"></div>
       <div class="tg-tuto hidden" id="tg-tuto"><span id="tg-tuto-txt"></span><i class="tg-hand">👇</i></div>
       <div class="tg-soft hidden" id="tg-soft"></div>
       <div class="tg-modal hidden" id="tg-modal">
@@ -235,7 +237,7 @@
   <main class="page" id="page-shop">
     <div class="page-head">
       <h1 class="page-title">Boutique</h1>
-      <div class="pts-chip lg" id="shop-pts">0 pts</div>
+      <div class="pts-chip lg hidden" id="shop-pts"></div>
     </div>
     <div class="shop-grid" id="shop-grid"></div>
     <div class="section-title mt">Mes codes promo</div>

@@ -7,6 +7,8 @@
 .tg .hidden{display:none!important}
 .tg .ic{display:inline-flex;align-items:center;justify-content:center;line-height:1}
 .tg img.ic{width:1.25em;height:1.25em;object-fit:contain;vertical-align:-.25em}
+.tg-svgi{width:1.35em;height:1.35em;display:inline-block;vertical-align:-.3em;overflow:visible}
+.tg .ic.big .tg-svgi,.tg-svgi.big{width:64px;height:64px}
 .tg-world{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform;cursor:grab}
 .tg-world:active{cursor:grabbing}
 .tg-svg{display:block}
@@ -57,11 +59,13 @@ button.tg-res{cursor:pointer}
 .tg-res.gem .tg-resi{background:radial-gradient(circle at 35% 30%,#d9fbff,#38d3f5)}
 .tg-res.pr .tg-resi{background:radial-gradient(circle at 35% 30%,#ffe2c2,#ff9f1c)}
 .tg-resi img.ic{width:36px;height:36px}
+.tg-resi .tg-svgi{width:40px;height:40px}
+.tg-resi{background:none!important;border:none!important;box-shadow:none!important}
 .tg-resv{display:flex;flex-direction:column;line-height:1}
 .tg-resv b{font-family:'Lilita One',sans-serif;font-weight:400;font-size:23px;color:#ffd23f;letter-spacing:.3px;text-shadow:0 2px 0 rgba(0,0,0,.35)}
 .tg-res.gem .tg-resv b{color:#8ff0ff}
 .tg-res.pr .tg-resv b{color:#ffc58a}
-.tg-resv small{font-size:11px;color:#cfc6ff;margin-top:2px}
+.tg-resv small{font-size:12.5px;color:#e4dcff;margin-top:2px;font-weight:900}
 .tg-res em{font-style:normal;margin-left:auto;width:24px;height:24px;border-radius:8px;background:var(--green);border:2px solid var(--ol);display:flex;align-items:center;justify-content:center;font-family:'Lilita One',sans-serif;font-size:20px;color:#fff;box-shadow:inset 0 -3px 0 var(--green2)}
 
 /* Boutons ronds sur les côtés */
@@ -70,8 +74,10 @@ button.tg-res{cursor:pointer}
 .tg-round{pointer-events:auto;width:62px;min-height:62px;border-radius:18px;border:3px solid var(--ol);background:#fff8ec;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
   box-shadow:inset 0 -4px 0 rgba(0,0,0,.12),0 3px 0 rgba(0,0,0,.25);font:inherit;color:var(--ink);cursor:pointer;padding:4px}
 .tg-round>span,.tg-round .ic{font-size:26px}
-.tg-round small{font-size:10.5px}
-.tg-round b{font-family:'Lilita One',sans-serif;font-weight:400;font-size:15px}
+.tg-round .tg-svgi{width:36px;height:36px}
+.tg-round small{font-size:11px}
+.tg-round b{font-family:'Lilita One',sans-serif;font-weight:400;font-size:15px;line-height:1;margin-top:1px;background:#2a2040;color:#fff;border-radius:8px;padding:2px 6px}
+.tg-round.move{background:#d1fae5;animation:tgPulse 1.6s ease-in-out infinite}
 .tg-round.hype{background:#fff1c7}.tg-round.boost{background:#ffe0c2}.tg-round.boost.on{background:#ff9f1c;color:#fff}
 .tg-round.chest{background:#ffd23f;animation:tgPulse 1.2s ease-in-out infinite}
 .tg-round.starter{background:linear-gradient(180deg,#ff8a3d,#ff5f6d);color:#fff;animation:tgPulse 1.6s ease-in-out infinite}
@@ -84,7 +90,9 @@ button.tg-res{cursor:pointer}
 .tg-dock>button{position:relative;width:78px;height:70px;border-radius:18px;border:3px solid var(--ol);background:linear-gradient(180deg,#5b8cff,#3f6be8);color:#fff;font:inherit;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer;box-shadow:inset 0 -5px 0 rgba(0,0,0,.2),0 4px 0 rgba(0,0,0,.3)}
 .tg-dock>button>span{font-size:28px;line-height:1}
-.tg-dock>button small{font-size:11.5px;text-shadow:0 1px 0 rgba(0,0,0,.3)}
+.tg-dock .tg-svgi{width:36px;height:36px}
+.tg-dock .tg-cupbtn .tg-svgi{width:44px;height:44px}
+.tg-dock>button small{font-size:12.5px;text-shadow:0 1px 0 rgba(0,0,0,.45)}
 .tg-dock>button:active{transform:translateY(2px);box-shadow:inset 0 -3px 0 rgba(0,0,0,.2),0 2px 0 rgba(0,0,0,.3)}
 .tg-dock .tg-cupbtn{width:132px;height:86px;background:linear-gradient(180deg,#ffd23f,#ff9f1c);color:var(--ink)}
 .tg-cupbtn b{font-family:'Lilita One',sans-serif;font-weight:400;font-size:19px;letter-spacing:.5px}
@@ -112,7 +120,7 @@ button.tg-res{cursor:pointer}
 .tg-x{width:40px;height:40px;border-radius:12px;border:3px solid var(--ol);background:#ff4d6d;color:#fff;font:inherit;font-size:18px;cursor:pointer;box-shadow:inset 0 -4px 0 rgba(0,0,0,.2)}
 .tg-mbody{overflow:auto;padding:14px 16px 18px;touch-action:pan-y;user-select:text}
 .tg-mbody h4{font-family:'Lilita One',sans-serif;font-weight:400;font-size:18px;margin:16px 0 8px;color:#4b3b8f}
-.tp-note{font-size:13px;color:#6b6385;font-weight:700;margin:8px 0}
+.tp-note{font-size:14px;color:#3f3858;font-weight:700;margin:8px 0;line-height:1.4}
 .tp-legal{font-size:11px;color:#8a83a3;margin-top:12px;font-weight:700}
 .tp-warn{color:#c2410c;font-size:13px}
 .tp-bar{height:12px;border-radius:999px;background:#e7dcc8;border:2px solid var(--ol);overflow:hidden;margin:6px 0}
@@ -198,7 +206,8 @@ button.tg-res{cursor:pointer}
 .tp-pr b{font-family:'Lilita One',sans-serif;font-weight:400;font-size:20px;color:#b7791f;display:block}
 .tp-pcard.add{border-style:dashed;background:#f0fdf4;font-size:30px;color:#23963a}
 .tp-field{display:flex;flex-direction:column;gap:4px;width:100%;font-size:13px;text-align:left}
-.tp-field input{font:inherit;font-weight:700;padding:10px 12px;border-radius:12px;border:3px solid var(--ol);background:#fff}
+.tp-field input{font:inherit;font-weight:800;padding:10px 12px;border-radius:12px;border:3px solid var(--ol);background:#fff!important;color:#2a2040!important;-webkit-text-fill-color:#2a2040}
+.tp-field input::placeholder{color:#8a83a3;-webkit-text-fill-color:#8a83a3}
 
 /* Cash cup : résultat */
 .tg-cupres{position:absolute;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;background:rgba(20,12,40,.55);padding:14px}
@@ -221,7 +230,7 @@ button.tg-res{cursor:pointer}
 /* Missions, pass, boutique, récompenses, classement */
 .tp-mission{display:flex;align-items:center;gap:10px;background:#fff;border:3px solid var(--ol);border-radius:16px;padding:8px 10px;margin-bottom:8px}
 .tp-mission>div{flex:1;min-width:0;display:flex;flex-direction:column}
-.tp-mission small{font-size:12px;color:#6b6385}
+.tp-mission small{font-size:13px;color:#4a4363}
 .tp-mission .tp-btn.ready{animation:tgPulse 1s ease-in-out infinite}
 .tp-hypebig{font-family:'Lilita One',sans-serif;font-size:46px;color:#e08a00;text-align:center}
 .tp-hypebig small{display:block;font-family:'Nunito',sans-serif;font-size:13px;color:#6b6385}
@@ -312,3 +321,63 @@ button.tg-res{cursor:pointer}
   .tp-tracker b,.tp-teamtop b{font-size:17px}
   .tp-li.tracker,.tp-tracker-h{grid-template-columns:30px 1fr 64px 70px}
 }
+
+/* ── v6 : bulles d'aide, offres, défis, boutique K13, cups ─────────────────────────── */
+.tg-tip{position:absolute;z-index:12;transform:translate(-50%,-100%);max-width:240px;background:#2a2040;color:#fff;border:3px solid #fff;border-radius:14px;padding:8px 12px;font-size:13.5px;line-height:1.35;text-align:center;pointer-events:none;box-shadow:0 4px 12px rgba(0,0,0,.3)}
+.tg-tip.below{transform:translate(-50%,0)}
+.tg-offerbtn{pointer-events:auto;display:flex;align-items:center;gap:6px;height:62px;max-width:62px;overflow:hidden;padding:0 8px;border-radius:18px;border:3px solid var(--ol);background:linear-gradient(135deg,#ff8a3d,#ff4d6d);color:#fff;font:inherit;cursor:pointer;box-shadow:inset 0 -4px 0 rgba(0,0,0,.2),0 3px 0 rgba(0,0,0,.25);animation:tgOfferGrow 9s ease-in-out infinite}
+.tg-offerbtn .tg-svgi{width:40px;height:40px;flex:none}
+.tg-offi{flex:none;display:flex}
+.tg-offt{display:flex;flex-direction:column;white-space:nowrap;text-align:left}
+.tg-offt b{font-family:'Lilita One',sans-serif;font-weight:400;font-size:16px}
+.tg-offt small{font-size:12.5px}
+.tg-offerbtn:hover{max-width:260px;animation:none}
+@keyframes tgOfferGrow{0%,62%,100%{max-width:62px}70%,92%{max-width:260px}}
+.tg-offer{position:absolute;inset:0;z-index:11;display:flex;align-items:center;justify-content:center;background:rgba(20,12,40,.55);padding:16px}
+.tp-offer{position:relative;width:min(360px,100%);background:linear-gradient(180deg,#fff3c4,#ffe08a);border:4px solid var(--ol);border-radius:26px;padding:34px 20px 16px;text-align:center;box-shadow:0 10px 0 rgba(0,0,0,.25);animation:tgPop .25s ease-out}
+.tp-offer-rib{position:absolute;top:-18px;left:50%;transform:translateX(-50%) rotate(-2deg);background:#ff4d6d;color:#fff;border:3px solid var(--ol);border-radius:12px;padding:5px 16px;font-family:'Lilita One',sans-serif;font-size:18px;white-space:nowrap}
+.tp-offer-ico .tg-svgi{width:96px;height:96px;animation:tgBob2 1.6s ease-in-out infinite}
+.tp-offer-t{display:block;font-family:'Lilita One',sans-serif;font-weight:400;font-size:28px;margin:4px 0}
+.tp-offer ul{list-style:none;padding:0;margin:8px 0;text-align:left;font-size:15px}
+.tp-offer li{padding:5px 0 5px 28px;position:relative}
+.tp-offer li::before{content:'';position:absolute;left:4px;top:8px;width:16px;height:16px;border-radius:50%;background:var(--green);border:2px solid var(--ol)}
+.tp-later{border:none;background:none;font:inherit;color:#5b5275;margin-top:8px;cursor:pointer;text-decoration:underline}
+.tp-defis-top{display:flex;gap:10px;align-items:center;background:#fff1c7;border:3px solid var(--ol);border-radius:16px;padding:8px 12px;font-size:14px}
+.tp-defis-top .tg-svgi{width:36px;height:36px;flex:none}
+.tp-def-real{color:#1f2937}
+.tp-def-real .ch-section{background:#fff;border:3px solid var(--ol);border-radius:16px;padding:8px;margin-bottom:10px}
+.tp-def-real .cat-tabs{margin-bottom:8px}
+#tp-def-gift .gift-card{background:#fff;border:3px solid var(--ol);border-radius:16px;margin:12px 0;color:#1f2937}
+.tp-movehero{display:flex;align-items:center;gap:14px;justify-content:center}
+.tp-movehero b{font-family:'Lilita One',sans-serif;font-weight:400;font-size:34px;color:#b7791f;display:block}
+.tp-k13{display:flex;flex-direction:column;gap:8px}
+.tp-k13i{display:flex;align-items:center;gap:10px;background:#fff;border:3px solid var(--ol);border-radius:16px;padding:8px 10px}
+.tp-k13i .tp-li-main small{font-size:12.5px;color:#4a4363}
+.tp-bought{color:#b45309!important;font-weight:900}
+.tp-sel{font:inherit;font-weight:800;font-size:13.5px;padding:6px 8px;border-radius:10px;border:3px solid var(--ol);background:#fff;color:#2a2040;max-width:100%;margin:4px 0}
+.tp-cuprow .tp-sel{width:100%;font-size:15px;padding:9px 10px;margin-top:10px}
+.tp-pcard.cup{cursor:default}
+.tp-pcard.cup>span{gap:2px}
+.tp-locked{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;color:#6b6385;background:#ede9f6;border:2px dashed #b8b0cf;border-radius:10px;padding:4px 8px;margin-top:4px}
+.tp-locked .tg-svgi{width:18px;height:18px}
+.tp-prtable{margin-top:10px;background:#fff;border:3px solid var(--ol);border-radius:14px;padding:8px 12px}
+.tp-prtable summary{cursor:pointer;font-family:'Lilita One',sans-serif;font-size:16px}
+.tp-prtable>div{display:grid;grid-template-columns:1fr auto 1fr auto;gap:4px 12px;margin-top:8px;font-size:13.5px}
+.tp-prtable b{text-align:right}
+.tp-cuptotal .up{color:#16a34a}.tp-cuptotal .down{color:#dc2626}
+.tp-train>.ic .tg-svgi{width:34px;height:34px}
+.tp-it>.ic .tg-svgi{width:34px;height:34px}
+.tp-tabs button .tg-svgi{width:22px;height:22px}
+.tp-tracker .tg-svgi,.tp-teamtop .tg-svgi,.tp-cupgains .tg-svgi{width:24px;height:24px}
+@media (max-width:720px){
+  .tg-round .tg-svgi{width:28px;height:28px}
+  .tg-dock .tg-svgi{width:28px;height:28px}
+  .tg-dock .tg-cupbtn .tg-svgi{width:34px;height:34px}
+  .tg-offerbtn{height:50px;max-width:50px}
+  .tg-offerbtn .tg-svgi{width:32px;height:32px}
+  .tg-resi .tg-svgi{width:32px;height:32px}
+  .tp-prtable>div{grid-template-columns:1fr auto}
+}
+.tg-offerbtn .tg-offt{animation:tgOfferTxt 9s ease-in-out infinite}
+.tg-offerbtn:hover .tg-offt{animation:none;opacity:1}
+@keyframes tgOfferTxt{0%,64%,100%{opacity:0}72%,90%{opacity:1}}

@@ -73,51 +73,85 @@ test('moteur : équipe (recrutement, setup et entraînement par joueur)', () => 
   assert.equal(E.rating(s), 100, 'niveau de l\'équipe = meilleur joueur');
 });
 
-test('moteur : cash cups → PR et earnings réalistes, tickets, PR sur 28 jours (il baisse)', () => {
+test('moteur : cups ×0,5 → ×5, tableau de PR, tickets, PR = 90 dernières cups (il baisse)', () => {
   const s = E.create(0);
   const me = s.players[0];
-  assert.equal(E.tickets(me, 0).n, 5);
-  // Débutant en Division 4 : la toute première cup se passe bien, puis place moyenne, peu de PR
+  assert.equal(E.tickets(me, 0).n, 8);
+  // Débutant : Cash Cup ouverte (×0,5) ; la toute première cup se passe bien
   const r = E.playCup(s, 0, { rnd: seq([0.5, 0.25]) });
-  assert.equal(r.cup, 'd4');
-  assert.ok(r.place > 1 && r.place <= 2000, `1re cup : place ${r.place}`);
-  assert.ok(r.pr > 0 && r.prize >= 0);
-  for (let k = 0; k < 4; k++) E.playCup(s, 0);
+  assert.equal(r.cup, 'open');
+  assert.equal(r.mult, 0.5);
+  assert.ok(r.place > 1 && r.place <= 100, `1re cup : place ${r.place}`);
+  for (let k = 0; k < 7; k++) E.playCup(s, 0);
   assert.throws(() => E.playCup(s, 0), /plus de ticket/);
-  assert.equal(E.tickets(me, 45 * 60e3).n, 1, '1 ticket toutes les 45 min');
-  assert.equal(E.tickets(me, 100 * 3600e3).n, 5, '5 au maximum');
+  assert.equal(E.tickets(me, 15 * 60e3).n, 1, '1 ticket toutes les 15 min');
+  assert.equal(E.tickets(me, 100 * 3600e3).n, 8, '8 au maximum');
+  assert.throws(() => E.playCup(s, 100 * 3600e3, { cup: 'final' }), /Il faut 100/, 'les grosses cups demandent du PR');
 
-  // Joueur au top : il gagne souvent, avec de vrais montants
+  // Joueur au top : il gagne, avec les vrais montants du tableau ×multiplicateur
   const t = E.create(0), p = t.players[0];
   for (const x of E.SETUP) p.setup[x.id] = 10;
   p.train = 100; p.stats.cups = 5000; t.stats.cups = 5000;
-  const w = E.playCup(t, 0, { rnd: seq([0.999, 0.25]) });
+  const w = E.playCup(t, 0, { cup: 'open', rnd: seq([0.999, 0.25]) });
   assert.equal(w.place, 1);
-  assert.equal(w.pr, 300);
-  assert.equal(w.prize, 250);
-  assert.equal(p.earnings, 250);
-  assert.equal(t.earnings, 250, 'earnings de l\'équipe');
+  assert.equal(w.pr, 500, 'top 1 = 1000 PR ×0,5');
+  assert.equal(w.prize, 100);
+  assert.equal(p.earnings, 100);
+  assert.equal(t.earnings, 100, 'earnings de l\'équipe');
   assert.equal(p.stats.wins, 1);
-  const bonus = E.playCup(t, 0, { rnd: seq([0.999, 0.25]), hypeBonus: 0.2 });
-  assert.equal(bonus.pr, 360, 'Hype : +20 % de PR');
-  assert.equal(bonus.prize, 250, 'les earnings ne sont jamais gonflés');
-  // Le PR ne compte que 28 jours : il redescend
-  assert.equal(E.prOf(p, 0), 660);
-  assert.equal(E.prOf(p, 29 * 86400e3), 0);
-  assert.equal(p.stats.peakPR, 660, 'le meilleur PR reste');
-  assert.equal(t.stats.peakPR, 660);
-  assert.equal(E.prOf(t, 0), 660, 'PR de l\'équipe = meilleur joueur');
-  // Plafond 200 000
-  p.cups = Array.from({ length: 100 }, () => ({ t: 0, pr: 6000, prize: 0 }));
+  const bonus = E.playCup(t, 0, { cup: 'open', rnd: seq([0.999, 0.25]), hypeBonus: 0.2 });
+  assert.equal(bonus.pr, 600, 'Hype : +20 % de PR');
+  assert.equal(bonus.prize, 100, 'les earnings ne sont jamais gonflés');
+  // Tableau personnalisé (admin)
+  const cus = E.playCup(t, 0, { cup: 'open', rnd: seq([0.999, 0.25]), table: [[1, 2000], [10000, 0]] });
+  assert.equal(cus.pr, 1000);
+  assert.equal(E.prOf(p, 0), 2100);
+  // 1 cup ≈ 2 jours : seules les 90 dernières comptent, les plus vieilles s'effacent
+  p.cups = Array.from({ length: 90 }, () => ({ t: 0, cup: 'cash', place: 1, pr: 1000, prize: 0 }));
+  assert.equal(E.prOf(p, 0), 90000);
+  assert.equal(E.prDropNext(p), 1000);
+  p.stats.peakPR = 90000; p.tickets = 8;
+  E.playCup(t, 0, { cup: 'open', rnd: seq([0.001, 0.25]) });
+  assert.ok(E.prOf(p, 0) < 90000, 'le PR baisse si la nouvelle cup rapporte moins que la plus vieille');
+  assert.equal(p.cups.length, 90);
+  assert.equal(p.stats.peakPR, 90000, 'le meilleur PR reste');
+  assert.equal(E.prOf(t, 0), E.prOf(p, 0), 'PR de l\'équipe = meilleur joueur');
+  // Plafond 200 000, cups accessibles selon le PR
+  p.cups = Array.from({ length: 90 }, () => ({ t: 0, pr: 6000, prize: 0 }));
   assert.equal(E.prOf(p, 0), 200000);
-  assert.equal(E.cupFor(200000).id, 'fncs');
-  assert.equal(E.cupFor(0).id, 'd4');
+  assert.equal(E.cupFor(200000).id, 'final');
+  assert.equal(E.cupFor(0).id, 'open');
+  assert.deepEqual(E.cupsFor(9000).map(c => c.id), ['open', 'cash', 'elite']);
+  // Cup préférée
+  E.act(t, { type: 'cuppref', p: 0, cup: 'cash' }, 0);
+  assert.equal(E.defaultCup(p, 0), 'cash');
+});
+
+test('moteur : setup et entraînement se débloquent en jouant, déménagement', () => {
+  const s = E.create(0), p = s.players[0];
+  s.coins = 1e30;
+  E.act(s, { type: 'setup', p: 0, id: 'pc' }, 0);
+  assert.throws(() => E.act(s, { type: 'setup', p: 0, id: 'pc' }, 0), /doit jouer 10 cup/);
+  p.stats.cups = 10;
+  E.act(s, { type: 'setup', p: 0, id: 'pc' }, 0);
+  E.act(s, { type: 'train', p: 0 }, 0);
+  assert.throws(() => E.act(s, { type: 'train', p: 0 }, 0), /doit jouer 2 cup/);
+  // Déménager : le local repart de zéro contre des étoiles (+10 % de pièces chacune), l'équipe reste
+  assert.throws(() => E.act(s, { type: 'move' }, 0), /Pas encore assez/);
+  s.runEarned = 1e14; s.rooms[3].lvl = 50;
+  assert.equal(E.repGain(s), 11);
+  const m0 = E.globalMult(s);
+  const r = E.act(s, { type: 'move' }, 0);
+  assert.equal(r.stars, 11);
+  assert.equal(s.coins, 0); assert.equal(s.rooms[3].lvl, 0); assert.equal(s.rooms[0].lvl, 1);
+  assert.equal(p.setup.pc, 2, 'le setup est gardé');
+  assert.ok(Math.abs(E.globalMult(s) / m0 - 2.1) < 0.01, '11 étoiles = ×2,1');
 });
 
 test('moteur : missions, skins, pass, migration sans perte', () => {
   const s = E.create(0);
   assert.equal(s.missions.length, 3);
-  s.gems = 1000;
+  s.gems = 1500;
   E.buyCosmetic(s, 'outfit:cyber');
   assert.throws(() => E.buyCosmetic(s, 'outfit:maillot'), /ne s'achète pas/);
   assert.throws(() => E.buyCosmetic(s, 'outfit:depart'), /ne s'achète pas/, 'skin du pack de départ : pas en boutique');
@@ -182,17 +216,19 @@ const activity = (n, reason = 'challenge') => db.dbRun("INSERT INTO points_log (
 test('serveur : partie, actions vérifiées, coffre = bonus quotidien + jeu', async () => {
   const v = await tycoon.state(uid);
   assert.equal(v.ok, true);
-  assert.equal(v.state.v, 5);
+  assert.equal(v.state.v, 6);
   assert.equal(v.state.players[0].name, 'joueur', 'le joueur 1 porte le pseudo du membre');
   assert.equal(v.pr, 0);
-  assert.equal(v.cup.id, 'd4');
-  assert.equal(v.tickets.n, 5);
+  assert.equal(v.cup.id, 'open');
+  assert.equal(v.tickets.n, 8);
+  assert.equal(v.prTable[0][1], 1000);
   assert.equal(v.starter, null, 'pas de vente sans Stripe');
   await assert.rejects(() => tycoon.action(uid, { type: 'level', i: 0, k: 5 }), /Pas assez de pièces/);
   await assert.rejects(() => tycoon.action(uid, { type: 'triche' }), /Action inconnue/);
   const c = await tycoon.action(uid, { type: 'chest' });
-  assert.equal(c.result.gems, 5);
+  assert.ok([0, 5].includes(c.result.gems), 'gemmes rares : 0 ou 5');
   assert.ok(c.result.daily && c.result.daily.points > 0);
+  assert.ok(c.result.gained > c.result.daily.points * 20 - 1, 'la série du jour (Hype) donne aussi des pièces');
   await assert.rejects(() => tycoon.action(uid, { type: 'chest' }), /déjà ouvert/);
 });
 
@@ -209,11 +245,12 @@ test('serveur : Hype = bonus (7 jours), cups, PR, vraies récompenses une fois',
 
   const r = await tycoon.action(uid, { type: 'cup', p: 0 });
   assert.ok(r.result.place >= 1 && r.result.cupName);
-  assert.equal(r.tickets.n, 4);
+  assert.equal(r.tickets.n, 7);
+  await assert.rejects(() => tycoon.action(uid, { type: 'cup', p: 0, cup: 'final' }), /Il faut/);
   const all = await tycoon.action(uid, { type: 'cupall' });
-  assert.equal(all.result.results.length, 4, 'toute l\'équipe joue ses tickets');
+  assert.equal(all.result.results.length, 7, 'toute l\'équipe joue ses tickets');
   await assert.rejects(() => tycoon.action(uid, { type: 'cupall' }), /Plus de ticket/);
-  // Meilleur PR à 16 000 : récompenses 2 000 PR (100 💎) et 15 000 PR (code -5 %)
+  // Meilleur PR à 16 000 : récompenses 2 000 PR (40 💎) et 15 000 PR (code -5 %)
   const s = saved(); s.stats.peakPR = 16000; put(s);
   const v = await tycoon.state(uid);
   assert.equal(v.codes.length, 1);
@@ -222,7 +259,7 @@ test('serveur : Hype = bonus (7 jours), cups, PR, vraies récompenses une fois',
   assert.equal((await tycoon.state(uid)).unlocked.length, 0, 'jamais deux fois');
 });
 
-test('serveur : setup, pass premium, skins, boosts, échange de points', async () => {
+test('serveur : setup, pass premium, skins, boosts, boutique K13 en pièces', async () => {
   const s = saved(); s.coins = 1e12; s.gems = 2000; s.pass.xp = 5200; put(s);
   const st = await tycoon.action(uid, { type: 'setup', p: 0, id: 'chair' });
   assert.equal(st.state.players[0].setup.chair, 1);
@@ -247,9 +284,45 @@ test('serveur : setup, pass premium, skins, boosts, échange de points', async (
   assert.ok(e.cosmetics.find(c => c.id === 'outfit:maillot').secret);
   const w = await tycoon.action(uid, { type: 'gemshop', item: 'warp_2h' });
   assert.ok(w.result.gained > 0);
-  db.dbRun('UPDATE users SET points=2000 WHERE id=?', [uid]);
-  await tycoon.action(uid, { type: 'exchange' });
-  assert.equal(db.dbGet('SELECT points FROM users WHERE id=?', [uid]).points, 1500);
+  await assert.rejects(() => tycoon.action(uid, { type: 'exchange' }), /désactivé/, 'plus d\'échange de points');
+  // Boutique K13 (vrais avantages) payée en pièces, prix ×4 à chaque rachat
+  const shopV = (await tycoon.state(uid)).k13;
+  const item = shopV.find(i => i.type === 'streak_shield');
+  assert.ok(item && item.price >= 1e6);
+  const s2 = saved(); s2.coins = item.price * 10; put(s2);
+  const pts0 = db.dbGet('SELECT points FROM users WHERE id=?', [uid]).points;
+  const k = await tycoon.action(uid, { type: 'k13buy', item: item.id });
+  assert.equal(k.result.ok, true);
+  assert.ok(k.state.coins < item.price * 10 - item.price + 1, 'payé en pièces');
+  assert.equal(db.dbGet('SELECT points FROM users WHERE id=?', [uid]).points, pts0, 'les points ne bougent pas');
+  assert.equal(k.k13.find(i => i.id === item.id).price, item.price * 4, 'rachat ×4');
+  const s3 = saved(); s3.coins = 10; put(s3);
+  await assert.rejects(() => tycoon.action(uid, { type: 'k13buy', item: item.id }), /Il te faut/);
+  // Les points gagnés (défis…) deviennent des pièces dans le jeu
+  const before = saved().coins;
+  require('../backend/services/challenges').addPoints(uid, 300, 'challenge', 'Défi test');
+  assert.ok(saved().coins >= before + 300 * 20);
+  const g = await tycoon.state(uid);
+  assert.ok(g.hypeGift && g.hypeGift.hype === 300 && g.hypeGift.coins > 0);
+  assert.equal((await tycoon.state(uid)).hypeGift, null, 'annoncé une seule fois');
+});
+
+test('admin : menu de triche et tableau de PR', async () => {
+  assert.throws(() => tycoon.cheat('inconnu-xyz', 'coins', 1), /introuvable/);
+  const r = tycoon.cheat(String(uid), 'coins', 5000);
+  assert.match(r.message, /pièces/);
+  assert.equal(tycoon.cheat('joueur', 'gems', 50).summary.gems, saved().gems);
+  tycoon.cheat(String(uid), 'pr', 12000);
+  assert.ok(saved().players[0].stats.peakPR >= 12000);
+  tycoon.cheat(String(uid), 'maxteam');
+  assert.equal(saved().players[0].setup.pc, 10);
+  tycoon.cheat(String(uid), 'tickets');
+  assert.equal(saved().players[0].tickets, 8);
+  assert.throws(() => tycoon.cheat(String(uid), 'nimporte'), /inconnue/);
+  assert.throws(() => tycoon.saveSettings({ prTable: [[1, 100], [10, 500]] }), /PR qui baissent/);
+  const c = tycoon.saveSettings({ prTable: [[10, 300], [1, 1000], [100, 50]] });
+  assert.deepEqual(c.prTable, [[1, 1000], [10, 300], [100, 50]]);
+  tycoon.saveSettings({ prTable: E.PR_TABLE });
 });
 
 test('serveur : achats Stripe (gemmes, pack de départ) crédités une fois, remboursement', async () => {

@@ -466,7 +466,7 @@ test('pronos : ouverture avant la cup, vote, clôture, résolution avec les tops
   const p = store.pronoForEvent(7);
   const card = guild.sent.at(-1).embeds[0].toJSON();
   assert.equal(card.title, '🔮 Prono · Cash Cup Trio');
-  assert.match(card.description, /meilleure place K13.*Début : .*à 19h00.*1.000 pts/s);
+  assert.match(card.description, /meilleure place K13.*Début : .*à 19h00.*1.000 ⚡/s);
   const v = await P.vote(p.id, 'u1', 'top50');
   assert.equal(v.linked, true);
   await P.vote(p.id, 'u2', 'top50');

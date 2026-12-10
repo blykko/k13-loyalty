@@ -8,8 +8,8 @@
   const F = n => E.fmt(n);
   const N = n => fmtNum(Math.floor(n));
   const sleep = ms => new Promise(r => setTimeout(r, ms));
-  let V = null, offset = 0, loop = null, sync = null, qty = '1', jersey = null, shopTab = 'skins';
-  let ASSETS = {}, assetsV = -1, mapKey = '', panel = null, layout = null;
+  let V = null, offset = 0, loop = null, sync = null, qty = '1', jersey = null, shopTab = 'k13';
+  let ASSETS = {}, assetsV = -1, mapKey = '', panel = null, layout = null, pendingPanel = null, offerT = 0;
   const cam = { x: 0, y: 0, z: 1, fitted: false };
 
   const now = () => Date.now() + offset;
@@ -18,10 +18,10 @@
   const RAR = { commun: '#94a3b8', rare: '#3b82f6', 'épique': '#a855f7', 'légendaire': '#f59e0b', exclusif: '#21d4c6' };
   const KIND_ICO = { outfit: '👕', theme: '🏠', neon: '💡', mascot: '🐾' };
   const boom = () => { if (typeof confetti === 'function') confetti(); };
-  const EMO = { coin: '🪙', gem: '💎', pr: '🏆', usd: '💵', ticket: '🎟️', hype: '⚡', boost: '🚀', chest: '🎁', team: '👥', missions: '🎯', pass: '🎫', shop: '🛍️', rewards: '🏷️', top: '📊', cup: '🏆', logo: '🎮' };
-  // Icône : image de l'admin si elle existe, sinon l'emoji
-  const I = (k, cls = '') => { const u = ASSETS[`icon:${k}`]; return u ? `<img class="ic ${cls}" src="${esc(u)}" alt="">` : `<span class="ic ${cls}">${EMO[k] || '•'}</span>`; };
-  const SI = it => { const u = ASSETS[`setup:${it.id}`]; return u ? `<img class="ic" src="${esc(u)}" alt="">` : `<span class="ic">${it.emoji}</span>`; };
+  // Icône : image de l'admin si elle existe, sinon l'icône dessinée du jeu
+  const I = (k, cls = '') => { const u = ASSETS[`icon:${k}`]; return u ? `<img class="ic ${cls}" src="${esc(u)}" alt="">` : `<span class="ic ${cls}">${A.icon(k) || '•'}</span>`; };
+  const SI = it => { const u = ASSETS[`setup:${it.id}`]; return u ? `<img class="ic" src="${esc(u)}" alt="">` : `<span class="ic">${A.icon(it.id)}</span>`; };
+  const eur = c => `${(c / 100).toFixed(2).replace('.', ',')} €`;
   const outfitColors = s => (E.COS_BY_ID[s.cos.eq.outfit] || E.COS_BY_ID['outfit:k13']).colors;
   const neonColor = s => { const c = (E.COS_BY_ID[s.cos.eq.neon] || {}).colors || ['#22d3ee']; return c.length > 1 ? '#a855f7' : c[0]; };
   const lookOf = (s, p) => ({ ...p.look, shirt: outfitColors(s)[0], shirt2: outfitColors(s)[1] || '#111827', cap: outfitColors(s)[0], headset: (p.setup.headset || 0) >= 1 ? 1 : 0, neon: neonColor(s) });
@@ -41,8 +41,11 @@
     if (!r.ok) { toast(r.message || 'Jeu indisponible.', 'error'); return false; }
     apply(r);
     if (r.offline) offlineCard(r.offline);
+    if (r.hypeGift) setTimeout(() => toast(`⚡ Tes défis K13 t'ont rapporté +${F(r.hypeGift.coins)} pièces (+${N(r.hypeGift.hype)} Hype)`, 'success'), 600);
     await loadAssets();
     draw(true);
+    if (pendingPanel) { const [k, tab] = pendingPanel; pendingPanel = null; if (tab) shopTab = tab; openPanel(k); }
+    clearTimeout(offerT); offerT = setTimeout(() => offer('load'), 40e3);
     return true;
   }
   async function loadAssets() {
@@ -55,8 +58,9 @@
     if (u.type === 'promo') { toast(`🎉 ${N(u.pr)} PR atteints : code -${u.value} % sur la boutique K13 → ${u.code}`, 'success'); boom(); }
     else toast(`🎉 ${u.pr ? `${N(u.pr)} PR : ` : ''}${u.text}`, 'success');
   }
-  let lastSoft = 0;
-  function soft(msg) { if (Date.now() - lastSoft < 1200) return; lastSoft = Date.now(); const o = $('tg-soft'); o.textContent = msg; o.classList.remove('hidden'); clearTimeout(soft.t); soft.t = setTimeout(() => o.classList.add('hidden'), 1800); }
+  let lastSoft = 0, poorHits = [];
+  function soft(msg) {
+    if (/Pas assez de pièces/.test(msg)) { poorHits = poorHits.filter(t => Date.now() - t < 30e3).concat(Date.now()); if (poorHits.length >= 4) { poorHits = []; offer('poor'); } } if (Date.now() - lastSoft < 1200) return; lastSoft = Date.now(); const o = $('tg-soft'); o.textContent = msg; o.classList.remove('hidden'); clearTimeout(soft.t); soft.t = setTimeout(() => o.classList.add('hidden'), 1800); }
 
   // Achats rapides : appliqués tout de suite, envoyés en paquet ; jamais de blocage
   const Q = { list: [], busy: false, t: 0 };
@@ -189,10 +193,10 @@
       <rect x="9" y="${H - 9}" width="${W - 18}" height="9" fill="#2a2040" opacity=".55"/><rect id="tg-wb-${i}" x="9" y="${H - 9}" width="0" height="9" fill="#ffd23f"/>
       <g class="tg-hint hidden" id="tg-hint-${i}" pointer-events="none"><g class="tg-bob">${A.rr(W / 2 - 74, 110, 148, 40, 14, '#ffffff')}${A.txt(W / 2, 137, '👆 Touche pour lancer', 15, '#2a2040')}</g></g>
       <g class="tg-lvl" data-open="pole" data-i="${i}" style="cursor:pointer">${A.rr(14, H - 62, 112, 48, 14, '#ffd23f')}
-        <text id="tg-lv-${i}" x="62" y="${H - 38}" font-size="18" fill="#2a2040" text-anchor="middle" font-family="Lilita One, sans-serif">Niv. 1</text>
-        <text id="tg-rt-${i}" x="62" y="${H - 21}" font-size="12" fill="#6b4f00" text-anchor="middle" font-family="Lilita One, sans-serif"></text>
+        <text id="tg-lv-${i}" x="62" y="${H - 38}" font-size="20" fill="#2a2040" text-anchor="middle" font-family="Lilita One, sans-serif">Niv. 1</text>
+        <text id="tg-rt-${i}" x="62" y="${H - 20}" font-size="14" fill="#2a2040" text-anchor="middle" font-family="Lilita One, sans-serif"></text>
         <g class="tg-up" id="tg-up-${i}"><circle cx="112" cy="${H - 62}" r="15" fill="#3ccf4e" stroke="#2a2040" stroke-width="3"/><path d="M104 ${H - 60} L112 ${H - 70} L120 ${H - 60} M112 ${H - 70} L112 ${H - 54}" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none"/></g></g>
-      <g class="tg-mgr" data-open="pole" data-i="${i}" style="cursor:pointer" id="tg-mg-${i}">${A.rr(W - 66, H - 62, 52, 48, 14, '#ffffff')}<text id="tg-mgt-${i}" x="${W - 40}" y="${H - 31}" font-size="22" text-anchor="middle">🧑‍💼</text></g>
+      <g class="tg-mgr" data-open="pole" data-i="${i}" style="cursor:pointer" id="tg-mg-${i}">${A.rr(W - 66, H - 62, 52, 48, 14, '#ffffff')}<g transform="translate(${W - 59} ${H - 57}) scale(0.8)">${A.ICONS.staff.replace(/<\/?svg[^>]*>/g, '')}</g><text id="tg-mgt-${i}" x="${W - 22}" y="${H - 18}" font-size="15" text-anchor="middle"></text></g>
     </g>`;
   }
 
@@ -253,15 +257,21 @@
     lastTick = t;
     $('tg-coins').textContent = F(s.coins);
     const ips = E.incomePerSec(s, mods, t);
-    $('tg-ips').textContent = `${F(ips)}/s`;
+    $('tg-ips').textContent = `${F(ips)}/s${s.rep ? ` · ★${s.rep}` : ''}`;
+    fitText($('tg-coins'));
     $('tg-gems').textContent = N(s.gems);
     $('tg-pr').textContent = E.prFmt(E.prOf(s, t));
     const hb = Math.round((V.hype.bonus || 0) * 100);
-    $('tg-hype').innerHTML = `${I('hype')}<b>+${hb} %</b>`;
-    $('tg-boost').innerHTML = `${I('boost')}<b>${s.boostUntil > t ? mins(s.boostUntil - t) : '×2'}</b>`;
+    setHTML('tg-hype', `${I('hype')}<b>+${hb}%</b>`);
+    setHTML('tg-boost', `${I('boost')}<b>${s.boostUntil > t ? mins(s.boostUntil - t) : '×2'}</b>`);
     $('tg-boost').classList.toggle('on', s.boostUntil > t);
+    const rg = E.repGain(s);
+    $('tg-move').classList.toggle('hidden', !(rg >= 1 && E.openPoles(s) >= 4));
+    setHTML('tg-move', `${I('move')}<b>+${rg}★</b>`);
+    const top = offers(s, t)[0];
+    $('tg-offerbtn').classList.toggle('hidden', !top);
+    if (top) setHTML('tg-offerbtn', `<span class="tg-offi">${I(top.icon)}</span><span class="tg-offt"><b>${esc(top.title)}</b><small>${esc(top.price)}</small></span>`);
     $('tg-chest').classList.toggle('hidden', !V.chestReady);
-    $('tg-starter').classList.toggle('hidden', !V.starter);
     const tk = E.teamTickets(s, t);
     $('tg-cupn').textContent = tk;
     $('tg-cupbtn').classList.toggle('ready', tk > 0);
@@ -272,7 +282,8 @@
       lv.textContent = `Niv. ${p.lvl}`;
       $(`tg-up-${i}`).classList.toggle('on', E.cost(s, i, 1) <= s.coins);
       const on = E.working(p, t), cyc = E.cycle(s, i) * 1000, rate = E.ratePerSec(s, i, mods, t) * (p.ab > t ? E.ABILITY.x : 1);
-      $(`tg-rt-${i}`).textContent = on ? `${F(rate)}/s` : 'en pause';
+      $(`tg-rt-${i}`).textContent = on ? `${F(rate)}/s` : 'EN PAUSE';
+      $(`tg-rt-${i}`).setAttribute('fill', on ? '#2a2040' : '#c2410c');
       const wb = $(`tg-wb-${i}`);
       const frac = !on ? 0 : cyc < 400 ? 1 : ((t % cyc) / cyc);
       wb.setAttribute('width', String(Math.round((A.W - 18) * frac)));
@@ -280,7 +291,7 @@
       $(`tg-hint-${i}`).classList.toggle('hidden', on);
       $(`tg-room-${i}`)?.classList.toggle('boosted', p.ab > t);
       const mg = $(`tg-mgt-${i}`);
-      mg.textContent = !p.mgr ? (E.ROOMS[i].mgr <= s.coins ? '🙋' : '🧑‍💼') : p.ab > t ? '⚡' : p.abReady > t ? '💤' : '⚡';
+      mg.textContent = !p.mgr ? '+' : p.ab > t ? '×3' : p.abReady > t ? '' : '⚡';
       $(`tg-mg-${i}`).classList.toggle('on', (!p.mgr && E.ROOMS[i].mgr <= s.coins) || (p.mgr && p.abReady <= t));
       // Pièces qui sortent du pôle
       if (on && dt) {
@@ -303,13 +314,17 @@
     document.querySelector('.tg-recruit')?.classList.toggle('ok', !!ri && E.openPoles(s) >= ri.poles && ri.cost <= s.coins);
     // Points rouges
     const canMission = s.missions.some(m => E.missionProgress(s, m) >= m.goal);
-    $('dot-missions').classList.toggle('hidden', !canMission);
+    $('dot-defis').classList.toggle('hidden', !(canMission || !document.getElementById('nav-badge')?.classList.contains('hidden')));
     const P = V.pass;
     $('dot-pass').classList.toggle('hidden', !(P.live && P.rewards.some(r => r.tier <= P.tier && ((r.free && !P.claimedFree.includes(r.tier)) || (P.premium && r.prem && !P.claimedPrem.includes(r.tier))))));
     $('dot-team').classList.toggle('hidden', !(ri && E.openPoles(s) >= ri.poles && ri.cost <= s.coins));
     updatePanel(s, t);
     tuto(s, t);
   }
+  // Le chiffre rétrécit s'il est trop long pour sa case
+  function fitText(el) { const n = el.textContent.length; el.style.fontSize = n > 7 ? '0.82em' : ''; }
+  const htmlCache = {};
+  function setHTML(id, h) { if (htmlCache[id] !== h) { htmlCache[id] = h; $(id).innerHTML = h; } }
   let floats = 0;
   function floatCoin(i, amount) {
     if (floats > 14 || !layout || !(amount > 0)) return;
@@ -349,8 +364,18 @@
   }
 
   // ── Panneaux ─────────────────────────────────────────────────────────────────────
-  function openPanel(kind, arg) { panel = { kind, arg }; $('tg-modal').classList.remove('hidden'); renderPanel(true); $('tg-mbody').scrollTop = 0; }
-  function closePanel() { panel = null; $('tg-modal').classList.add('hidden'); }
+  function openPanel(kind, arg) { unmountDefis(); panel = { kind, arg }; $('tg-modal').classList.remove('hidden'); renderPanel(true); $('tg-mbody').scrollTop = 0; if (kind === 'defis' && typeof loadAll === 'function') loadAll().catch(() => {}); }
+  function closePanel() { unmountDefis(); panel = null; $('tg-modal').classList.add('hidden'); }
+  // Les vrais défis K13 (et le cadeau du jour) sont affichés dans le jeu : on déplace leurs blocs dans le panneau
+  const MOVED = ['gift-card', 'cat-tabs', 'challenges-sections'];
+  const homes = {};
+  function mountDefis() {
+    const box = $('tp-def-real'); if (!box) return;
+    for (const id of MOVED) { const el = document.getElementById(id); if (!el) continue; if (!homes[id]) homes[id] = { parent: el.parentNode, next: el.nextSibling }; (id === 'gift-card' ? $('tp-def-gift') : box).appendChild(el); }
+  }
+  function unmountDefis() {
+    for (const id of MOVED) { const el = document.getElementById(id), h = homes[id]; if (el && h && el.parentNode !== h.parent) h.parent.insertBefore(el, h.next && h.next.parentNode === h.parent ? h.next : null); }
+  }
   let panelKey = '';
   function renderPanel(force) {
     if (!panel || !V) return;
@@ -359,6 +384,7 @@
     const key = JSON.stringify([panel, panelSig(s)]);
     if (!force && (key === panelKey || holdI)) return;
     panelKey = key;
+    unmountDefis();
     const head = $('tg-mtitle'), body = $('tg-mbody'), k = panel.kind;
     $('tg-modal').dataset.kind = k;
     const R = {
@@ -368,7 +394,9 @@
       recruit: () => { head.innerHTML = `${I('team')} Recruter un joueur`; body.innerHTML = recruitHTML(s); },
       cup: () => { head.innerHTML = `${I('cup')} Cash cups`; body.innerHTML = cupHTML(s); },
       hype: () => { head.innerHTML = `${I('hype')} Bonus Hype`; body.innerHTML = hypeHTML(); },
-      missions: () => { head.innerHTML = `${I('missions')} Missions`; body.innerHTML = missionsHTML(s); },
+      missions: () => { head.innerHTML = `${I('defis')} Défis`; body.innerHTML = missionsHTML(s); mountDefis(); },
+      defis: () => { head.innerHTML = `${I('defis')} Défis`; body.innerHTML = missionsHTML(s); mountDefis(); },
+      move: () => { head.innerHTML = `${I('move')} Déménager`; body.innerHTML = moveHTML(s); },
       pass: () => { head.innerHTML = `${I('pass')} ${esc(V.pass.name)}`; body.innerHTML = passHTML(); },
       shop: () => { head.innerHTML = `${I('shop')} Boutique`; body.innerHTML = shopHTML(s); },
       rewards: () => { head.innerHTML = `${I('rewards')} Vraies récompenses`; body.innerHTML = rewardsHTML(s); },
@@ -384,8 +412,9 @@
     if (k === 'player') { const p = s.players[panel.arg]; return p ? [p.name, p.setup, p.train, p.stats.cups, E.tickets(p, now()).n] : 0; }
     if (k === 'team' || k === 'cup') return s.players.map(p => [p.name, p.stats.cups, E.tickets(p, now()).n, p.train, p.setup]);
     if (k === 'recruit') return [s.players.length];
-    if (k === 'missions') return s.missions.map(m => m.id);
-    if (k === 'shop') return [shopTab, s.cos, V.starter && 1, V.balance];
+    if (k === 'missions' || k === 'defis') return s.missions.map(m => m.id);
+    if (k === 'shop') return [shopTab, s.cos, V.starter && 1, V.k13.map(i => i.bought)];
+    if (k === 'move') return [E.repGain(s), s.rep];
     if (k === 'pass') return [s.pass];
     if (k === 'rewards') return [s.rewards, V.codes.length];
     if (k === 'hype') return [V.hype.week];
@@ -415,14 +444,16 @@
     const hist = [...p.cups].reverse().slice(0, 6);
     return `<div class="tp-player"><div class="tp-face">${A.portrait({ ...lookOf(s, p), bg: '#ffe9a8' }, 92)}</div>
         <div class="tp-player-main"><div class="tp-name"><b>${esc(p.name)}</b><button class="tp-ico" data-rename="${k}" title="Renommer">✏️</button></div>
-          <span class="tp-chip">${esc(cup.name)}</span>
+          <span class="tp-chip">Accès jusqu'à : ${esc(cup.name)}</span>
           <div class="tp-rating"><span>Niveau</span><b>${R.toFixed(1).replace('.', ',')}</b><small>/100</small></div><div class="tp-bar"><i style="width:${R}%"></i></div></div></div>
-      <div class="tp-tracker"><div>${I('pr')}<b>${E.prFmt(pr)}</b><small>PR (28 j)</small></div><div>${I('usd')}<b>${E.usd(p.earnings)}</b><small>Earnings</small></div><div><b>${p.stats.cups}</b><small>cups · ${p.stats.wins} top 1</small></div></div>
-      <button class="tp-big gold" data-cup="${k}" id="pl-cup"><span>Jouer une cash cup</span><b id="pl-tk"></b><small id="pl-next"></small></button>
+      <div class="tp-tracker"><div>${I('pr')}<b>${E.prFmt(pr)}</b><small>PR (${E.PR_CUPS} cups)</small></div><div>${I('usd')}<b>${E.usd(p.earnings)}</b><small>Earnings</small></div><div><b>${p.stats.cups}</b><small>cups · ${p.stats.wins} top 1</small></div></div>
+      <div class="tp-cuprow">${cupSelect(s, k)}</div>
+      <button class="tp-big gold" data-cup="${k}" id="pl-cup"><span>Jouer la cup</span><b id="pl-tk"></b><small id="pl-next"></small></button>
+      <p class="tp-note">PR = ses ${E.PR_CUPS} dernières cups (1 cup ≈ 2 jours Fortnite).${E.prDropNext(p) ? ` À la prochaine cup, une vieille cup de <b>${N(E.prDropNext(p))} PR</b> s'efface.` : ''} Il progresse en jouant : chaque niveau de setup se débloque après un certain nombre de cups.</p>
       <h4>Setup</h4>
-      <div class="tp-setup">${E.SETUP.map(it => { const l = p.setup[it.id] || 0; return `<div class="tp-it">${SI(it)}<b>${l ? esc(E.setupTierName(it, l)) : `Sans ${it.name.toLowerCase()}`}</b><span class="tp-dots small">${Array.from({ length: E.SETUP_MAX }, (_, n) => `<i class="${n < l ? 'on' : ''}"></i>`).join('')}</span>${l < E.SETUP_MAX ? `<button class="tp-btn green" data-setup="${it.id}" data-p="${k}">${F(E.setupCost(it, l))} ${I('coin')}</button>` : '<span class="tp-max">MAX</span>'}</div>`; }).join('')}</div>
-      <div class="tp-train"><span class="tp-emo">🏋️</span><div><b>Entraînement ${p.train}/${E.TRAIN.max}</b><small>Aim, build, stratégie : +0,3 de niveau</small></div>${p.train < E.TRAIN.max ? `<button class="tp-btn green" data-train="${k}">${F(E.trainCost(p.train))} ${I('coin')}</button>` : '<span class="tp-max">MAX</span>'}</div>
-      ${hist.length ? `<h4>Dernières cups</h4><div class="tp-hist">${hist.map(c => `<div><span>${esc((E.CUPS.find(x => x.id === c.cup) || {}).name || c.cup).replace('Cash Cup · ', '')}</span><b>#${N(c.place)}</b><span>+${N(c.pr)} PR</span><span class="usd">${c.prize ? E.usd(c.prize) : '—'}</span></div>`).join('')}</div>` : ''}`;
+      <div class="tp-setup">${E.SETUP.map(it => { const l = p.setup[it.id] || 0; return `<div class="tp-it">${SI(it)}<b>${l ? esc(E.setupTierName(it, l)) : `Sans ${it.name.toLowerCase()}`}</b><span class="tp-dots small">${Array.from({ length: E.SETUP_MAX }, (_, n) => `<i class="${n < l ? 'on' : ''}"></i>`).join('')}</span>${l >= E.SETUP_MAX ? '<span class="tp-max">MAX</span>' : p.stats.cups < E.SETUP_REQ[l] ? `<span class="tp-locked">${I('lock')} ${E.SETUP_REQ[l] - p.stats.cups} cups</span>` : `<button class="tp-btn green" data-setup="${it.id}" data-p="${k}">${F(E.setupCost(it, l))} ${I('coin')}</button>`}</div>`; }).join('')}</div>
+      <div class="tp-train">${I('train')}<div><b>Entraînement ${p.train}/${E.TRAIN.max}</b><small>Aim, build, stratégie : +0,3 de niveau</small></div>${p.train >= E.TRAIN.max ? '<span class="tp-max">MAX</span>' : p.stats.cups < E.TRAIN_REQ(p.train) ? `<span class="tp-locked">${I('lock')} ${E.TRAIN_REQ(p.train) - p.stats.cups} cups</span>` : `<button class="tp-btn green" data-train="${k}">${F(E.trainCost(p.train))} ${I('coin')}</button>`}</div>
+      ${hist.length ? `<h4>Dernières cups</h4><div class="tp-hist">${hist.map(c => `<div><span>${esc(E.cupName(c.cup))}</span><b>#${N(c.place)}</b><span>+${N(c.pr)} PR</span><span class="usd">${c.prize ? E.usd(c.prize) : '—'}</span></div>`).join('')}</div>` : ''}`;
   }
   function teamHTML(s) {
     const t = now(), ri = E.recruitInfo(s);
@@ -441,11 +472,14 @@
       ${okPoles ? '' : `<p class="tp-warn">Ouvre d'abord ${ri.poles} pôles (tu en as ${E.openPoles(s)}).</p>`}
       <button class="tp-big" id="tp-recruit" ${okPoles && ri.cost <= s.coins ? '' : 'disabled'}><span>Recruter</span><b>${F(ri.cost)} ${I('coin')}</b></button></div>`;
   }
+  const cupSelect = (s, k) => { const p = s.players[k], pr = E.prOf(p, now()), cur = E.defaultCup(p, now());
+    return `<select class="tp-sel" data-cupsel="${k}">${E.CUPS.map(c => `<option value="${c.id}" ${c.id === cur ? 'selected' : ''} ${pr >= c.minPR ? '' : 'disabled'}>${esc(c.name)} · PR ×${String(c.mult).replace('.', ',')}${pr >= c.minPR ? '' : ` (${E.prFmt(c.minPR)} PR)`}</option>`).join('')}</select>`; };
   function cupHTML(s) {
     const t = now(), n = E.teamTickets(s, t);
-    return `<p class="tp-note">Chaque joueur a ses tickets (1 toutes les 45 min, 5 max). Les places dépendent de son niveau face à la division : le PR et les earnings sont ceux d'un vrai joueur.</p>
+    return `<p class="tp-note">1 cup ≈ 2 jours sur Fortnite : le PR d'un joueur = ses ${E.PR_CUPS} dernières cups (≈ 6 mois), les plus vieilles s'effacent. Les grosses cups rapportent plus de PR (×0,5 → ×5) mais le niveau est bien plus dur.</p>
       <button class="tp-big gold" id="tp-cupall" ${n ? '' : 'disabled'}><span>Toute l'équipe joue</span><b>${n} ${I('ticket')}</b></button>
-      <div class="tp-roster">${s.players.map((p, k) => { const tk = E.tickets(p, t), pr = E.prOf(p, t); return `<div class="tp-pcard">${A.portrait({ ...lookOf(s, p), bg: '#ffe9a8' }, 52)}<span><b>${esc(p.name)}</b><small>${esc(E.cupFor(pr).name.replace('Cash Cup · ', ''))} · ${E.prFmt(pr)} PR</small><small>${tk.n}/${E.TICKET_MAX} ${I('ticket')}${tk.next ? ` · prochain dans ${mins(tk.next - t)}` : ''}</small></span><button class="tp-btn gold" data-cup="${k}" ${tk.n ? '' : 'disabled'}>Jouer</button></div>`; }).join('')}</div>
+      <div class="tp-roster">${s.players.map((p, k) => { const tk = E.tickets(p, t), pr = E.prOf(p, t); return `<div class="tp-pcard cup">${A.portrait({ ...lookOf(s, p), bg: '#ffe9a8' }, 52)}<span><b>${esc(p.name)} · ${E.prFmt(pr)} PR</b>${cupSelect(s, k)}<small>${tk.n}/${E.TICKET_MAX} tickets${tk.next ? ` · prochain dans ${mins(tk.next - t)}` : ''}</small></span><button class="tp-btn gold" data-cup="${k}" ${tk.n ? '' : 'disabled'}>Jouer</button></div>`; }).join('')}</div>
+      <details class="tp-prtable"><summary>Tableau de PR (×1)</summary><div>${V.prTable.map(([pl, v]) => `<span>Top ${N(pl)}</span><b>${N(v)}</b>`).join('')}</div></details>
       ${V.hype.bonus ? `<p class="tp-note">${I('hype')} Bonus Hype : +${Math.round(V.hype.bonus * 100)} % de PR sur tes cups.</p>` : ''}`;
   }
   // Mise à jour sur place (sans reconstruire le panneau)
@@ -505,14 +539,19 @@
       <button class="tp-big" data-page="challenges"><span>⚡ Faire des défis</span></button>`;
   }
   function missionsHTML(s) {
-    const all = typeof STATE !== 'undefined' ? STATE.challenges || [] : [];
-    const real = all.filter(c => !c.completed).sort((a, b) => b.points - a.points).slice(0, 4);
-    const ico = c => (typeof PLATFORMS !== 'undefined' && PLATFORMS[c.platform]?.icon) || '🎯';
-    return `<h4>Dans le jeu</h4>${s.missions.map(m => `<div class="tp-mission"><div><b>${esc(E.missionLabel(m, s))}</b><div class="tp-bar"><i data-mfill="${m.id}"></i></div><small data-mtxt="${m.id}"></small></div>
-        <button class="tp-btn green" data-claim="${m.id}" disabled>${m.warp} min ${I('coin')}${m.gems ? ` + ${m.gems} ${I('gem')}` : ''}</button></div>`).join('')}
-      <h4>Sur K13 (bonus ⚡ Hype + points)</h4>
-      ${real.length ? real.map(c => `<div class="tp-mission real"><div><b>${esc(ico(c))} ${esc(c.name || 'Défi')}</b><small>${esc(c.description || '')}</small></div><span class="tp-tag">+${N(c.points || 0)}</span></div>`).join('') : '<p class="tp-note">Tous tes défis du moment sont faits 💪</p>'}
-      <button class="tp-big" data-page="challenges"><span>Voir tous les défis →</span></button>`;
+    return `<div class="tp-defis-top">${I('hype')}<span>Chaque défi K13 te donne de la <b>Hype</b> : des pièces tout de suite et un bonus sur le PR de tes joueurs.</span></div>
+      <h4>Missions du QG</h4>${s.missions.map(m => `<div class="tp-mission"><div><b>${esc(E.missionLabel(m, s))}</b><div class="tp-bar"><i data-mfill="${m.id}"></i></div><small data-mtxt="${m.id}"></small></div>
+        <button class="tp-btn green" data-claim="${m.id}" disabled>${m.warp} min ${I('coin')}</button></div>`).join('')}
+      <div id="tp-def-gift"></div>
+      <h4>Défis K13</h4><div class="tp-def-real" id="tp-def-real"></div>`;
+  }
+  function moveHTML(s) {
+    const g = E.repGain(s);
+    return `<div class="tp-movehero">${I('move', 'big')}<div><b>+${g} ★</b><small>étoiles de réputation</small></div></div>
+      <p class="tp-note">Ton local devient trop petit : déménage dans un plus grand. Tes pôles, leur staff, leurs équipements et tes pièces repartent de zéro, mais chaque étoile donne <b>+${Math.round(E.REP_X * 100)} % de pièces pour toujours</b>. Tu iras beaucoup plus vite.</p>
+      <div class="tp-tracker"><div>${I('star')}<b>${s.rep || 0} → ${(s.rep || 0) + g}</b><small>étoiles</small></div><div><b>×${(1 + E.REP_X * (s.rep || 0)).toFixed(1).replace('.', ',')} → ×${(1 + E.REP_X * ((s.rep || 0) + g)).toFixed(1).replace('.', ',')}</b><small>pièces</small></div><div>${I('team')}<b>Gardée</b><small>équipe, setup, PR</small></div></div>
+      <p class="tp-note">Plus tu gagnes de pièces avant de déménager, plus tu reçois d'étoiles.</p>
+      <button class="tp-big gold" id="tp-move" ${g >= 1 ? '' : 'disabled'}><span>Déménager</span><b>+${g} ★</b></button>`;
   }
   function passHTML() {
     const P = V.pass;
@@ -541,22 +580,26 @@
     return `<div class="tp-skin${c.equipped ? ' on' : ''}" style="--rar:${RAR[c.rarity] || '#94a3b8'}"><div class="tp-sw">${sw}</div><b>${esc(c.name)}</b><small>${esc(c.rarity)}</small>${act}</div>`;
   }
   function shopHTML(s) {
-    const tabs = `<div class="tp-tabs">${[['skins', '✨ Skins'], ['boosts', '🚀 Boosts'], ['gems', '💎 Gemmes']].map(([k, l]) => `<button data-shoptab="${k}" class="${shopTab === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+    const tabs = `<div class="tp-tabs">${[['k13', 'rewards', 'K13'], ['skins', 'pass', 'Skins'], ['boosts', 'boost', 'Boosts'], ['gems', 'gem', 'Gemmes']].map(([k, ic, l]) => `<button data-shoptab="${k}" class="${shopTab === k ? 'on' : ''}">${I(ic)} ${l}</button>`).join('')}</div>`;
+    if (shopTab === 'k13') {
+      return tabs + `<p class="tp-note">De vrais avantages K13, payés avec les pièces de ton QG. Le prix suit ta progression et augmente à chaque achat.</p>
+        <div class="tp-k13">${V.k13.map(it => `<div class="tp-k13i"><span class="tp-emo">${esc(it.emoji || { promo_code: '🏷️', discord_role: '🏅', product: '📦', streak_shield: '🧊' }[it.type] || '🎁')}</span>
+          <span class="tp-li-main"><b>${esc(it.name)}</b><small>${esc(it.description)}</small>${it.bought ? `<small class="tp-bought">Acheté ${it.bought} fois</small>` : ''}${it.stock > 0 ? `<small>Plus que ${it.stock}</small>` : ''}</span>
+          <button class="tp-btn gold" data-k13="${it.id}" ${it.stock === 0 ? 'disabled' : ''}>${it.stock === 0 ? 'Épuisé' : `${F(it.price)} ${I('coin')}`}</button></div>`).join('') || '<p class="tp-note">Aucun article pour le moment.</p>'}</div>`;
+    }
     if (shopTab === 'skins') {
       return tabs + `<h4>⭐ À la une aujourd'hui</h4><div class="tp-skins">${V.cosmetics.filter(c => c.featured).map(skinCard).join('')}</div>`
         + [['outfit', 'Tenues de l\'équipe'], ['theme', 'Thèmes du local'], ['neon', 'Néons'], ['mascot', 'Mascottes']].map(([k, l]) => `<h4>${KIND_ICO[k]} ${l}</h4><div class="tp-skins">${V.cosmetics.filter(c => c.kind === k).map(skinCard).join('')}</div>`).join('');
     }
     if (shopTab === 'boosts') {
-      return tabs + Object.entries(V.gemShop).map(([id, it]) => `<div class="tp-li"><span class="tp-emo">${it.kind === 'x2' ? '🚀' : '⏩'}</span><span class="tp-li-main"><b>${esc(it.label)}</b><small>${it.kind === 'x2' ? 'Toutes tes pièces doublées' : `${it.hours} h de pièces tout de suite`}</small></span><button class="tp-btn gold" data-gemshop="${id}" data-gems="${it.gems}">${it.gems} ${I('gem')}</button></div>`).join('')
+      return tabs + Object.entries(V.gemShop).map(([id, it]) => `<div class="tp-li"><span class="tp-emo">${I(it.kind === 'x2' ? 'boost' : 'coin')}</span><span class="tp-li-main"><b>${esc(it.label)}</b><small>${it.kind === 'x2' ? 'Toutes tes pièces doublées' : `${it.hours} h de pièces tout de suite`}</small></span><button class="tp-btn gold" data-gemshop="${id}" data-gems="${it.gems}">${it.gems} ${I('gem')}</button></div>`).join('')
         + '<p class="tp-note">Les boosts accélèrent tes pièces, jamais ton PR ni tes tickets.</p>'
         + `<div class="tp-li perk"><span class="tp-emo">👕</span><span class="tp-li-main"><b>Bonus maillot K13 : ×2 pièces à vie</b><small>Et 12 h hors ligne au lieu de 6.</small></span>${V.bonuses.jersey ? '<span class="tp-tag">Actif</span>' : jersey?.live ? `<a class="tp-btn green" href="${esc(jersey.url)}" target="_blank" rel="noopener">Voir</a>` : ''}</div>`;
     }
-    const ex = V.exchange;
     return tabs + `<div class="tp-gembal">${I('gem')} ${N(s.gems)} gemmes</div>
-      ${V.starter ? `<button class="tp-starter" data-pack="starter"><span class="tp-emo">🎁</span><span><b>Pack de départ</b><small>${V.starter.gems} 💎 + tenue Rookie exclusive · une seule fois</small></span><b class="tp-price">${(V.starter.price / 100).toFixed(2).replace('.', ',')} €</b></button>` : ''}
+      ${V.starter ? `<button class="tp-starter" data-pack="starter"><span class="tp-emo">${I('chest')}</span><span><b>Pack de départ</b><small>${V.starter.gems} 💎 + tenue Rookie exclusive · une seule fois</small></span><b class="tp-price">${(V.starter.price / 100).toFixed(2).replace('.', ',')} €</b></button>` : ''}
       ${V.packs.length ? `<div class="tp-packs">${V.packs.map(p => `<button class="tp-pack" data-pack="${p.id}">${p.tag ? `<em>${esc(p.tag)}</em>` : ''}<span class="tp-gemico">${I('gem')}</span><b>${N(p.gems)}</b><span class="tp-price">${(p.price / 100).toFixed(2).replace('.', ',')} €</span></button>`).join('')}</div>` : ''}
-      <div class="tp-li"><span class="tp-emo">🔁</span><span class="tp-li-main"><b>${N(ex.points)} points → ${ex.gems} 💎</b><small>${ex.today}/${ex.dailyGems} 💎 aujourd'hui · tu as ${N(V.balance)} pts</small></span><button class="tp-btn" data-exchange="1" ${V.balance >= ex.points && ex.today + ex.gems <= ex.dailyGems ? '' : 'disabled'}>Échanger</button></div>
-      <p class="tp-note">Gratuit aussi : coffre du jour, missions, pass, paliers de PR.</p>
+      <p class="tp-note">Les gemmes sont rares en jeu : paliers de PR, pass, et parfois le coffre du jour.</p>
       <p class="tp-legal">Paiement sécurisé par Stripe. Les gemmes servent uniquement dans le jeu (skins, pass, boosts de pièces) : ni remboursables, ni échangeables contre de l'argent ou des points, et elles ne donnent pas de PR. Mineur ? Demande l'accord d'un parent.</p>`;
   }
   function rewardsHTML(s) {
@@ -578,7 +621,7 @@
 
   // ── La cash cup : petite animation puis résultat ─────────────────────────────────
   async function playCup(k) {
-    const box = $('tg-cupres'), s = live(), p = s.players[k], cup = E.cupFor(E.prOf(p, now()));
+    const box = $('tg-cupres'), s = live(), p = s.players[k], cup = E.CUPS.find(c => c.id === E.defaultCup(p, now()));
     closePanel();
     box.innerHTML = `<div class="tp-cupcard"><small>${esc(p.name)} · ${esc(cup.name)} · ${N(cup.players)} joueurs</small><div class="tp-cupplace" id="tg-cupplace">#${N(cup.players)}</div><div class="tp-cupsub">En game…</div></div>`;
     box.classList.remove('hidden');
@@ -600,7 +643,7 @@
       box.innerHTML = `<div class="tp-cupcard${res.place <= 10 ? ' win' : ''}"><small>${esc(res.name)} · ${esc(res.cupName)}</small>
         <div class="tp-cupplace">#${N(res.place)}</div><div class="tp-cupsub">${top}</div>
         <div class="tp-cupgains"><div>${I('pr')}<b>+${N(res.pr)}</b><small>PR</small></div><div>${I('usd')}<b>${res.prize ? E.usd(res.prize) : '$0'}</b><small>earnings</small></div><div>${I('coin')}<b>+${F(res.coins)}</b><small>pièces</small></div></div>
-        <div class="tp-cuptotal">PR de ${esc(res.name)} : <b>${E.prFmt(res.prTotal)}</b>${V.hype.bonus ? ` · ⚡ +${Math.round(V.hype.bonus * 100)} %` : ''}</div>
+        <div class="tp-cuptotal">PR ×${String(res.mult).replace('.', ',')} · PR de ${esc(res.name)} : <b>${E.prFmt(res.prTotal)}</b> <span class="${res.prDelta >= 0 ? 'up' : 'down'}">(${res.prDelta >= 0 ? '+' : ''}${N(res.prDelta)})</span>${V.hype.bonus ? ` · Hype +${Math.round(V.hype.bonus * 100)} %` : ''}</div>
         <div class="tp-row2"><button class="tp-btn" data-cupok="1">OK</button>${tk > 0 ? `<button class="tp-btn gold" data-cup="${k}">Rejouer (${tk} 🎟️)</button>` : ''}</div></div>`;
       if (res.place <= 10) boom();
     }
@@ -650,7 +693,7 @@
     const d = t.dataset;
     if (d.page) { closePanel(); return; }
     if (t.id === 'tg-mclose' || d.act === 'close') return closePanel();
-    if (d.open) { if (d.tab) shopTab = d.tab; $('tg-cupres').classList.add('hidden'); return openPanel(d.open, d.i !== undefined ? Number(d.i) : d.arg !== undefined ? Number(d.arg) : undefined); }
+    if (d.open) { if (d.tab) shopTab = d.tab; closeOffer(); $('tg-cupres').classList.add('hidden'); return openPanel(d.open, d.i !== undefined ? Number(d.i) : d.arg !== undefined ? Number(d.arg) : undefined); }
     if (d.player !== undefined) return openPanel('player', Number(d.player));
     if (d.act === 'run') { const i = Number(d.i); if (V.state.rooms[i].mgr) return openPanel('pole', i); quick({ type: 'run', i }); return; }
     if (d.act === 'open') { const i = Number(d.i); if (quick({ type: 'level', i, k: 1 })) { toast(`🎉 ${E.ROOMS[i].name} ouvert : ton local s'agrandit !`, 'success'); draw(); } return; }
@@ -664,7 +707,7 @@
     if (d.cup !== undefined) return playCup(Number(d.cup));
     if (t.id === 'tp-cupall') return playAll();
     if (t.id === 'tg-cupbtn') return openPanel('cup');
-    if (d.cupok) { $('tg-cupres').classList.add('hidden'); return; }
+    if (d.cupok) { $('tg-cupres').classList.add('hidden'); if (Math.random() < 0.35) setTimeout(() => offer('cup'), 500); return; }
     if (d.shoptab) { shopTab = d.shoptab; return renderPanel(true); }
     if (d.claim) return call({ type: 'mission', id: Number(d.claim) }).then(r => { if (r) { soft(`🎯 +${F(r.result.gained)} 🪙${r.result.gems ? ` · +${r.result.gems} 💎` : ''}`); renderPanel(true); } });
     if (t.id === 'tg-chest') return call({ type: 'chest' }).then(r => { if (r) { toast(`🎁 +${F(r.result.gained)} 🪙 · +${r.result.gems} 💎${r.result.daily ? ` · +${N(r.result.daily.points)} pts (série ${r.result.daily.streak} 🔥)` : ''}`, 'success'); boom(); } });
@@ -674,12 +717,75 @@
     if (d.pass) return call({ type: 'pass', tier: Number(d.pass), track: d.track }).then(r => r && renderPanel(true));
     if (t.id === 'tp-passbuy') { if (confirm(`Prendre le pass premium pour ${N(V.pass.gems)} 💎 ?`)) call({ type: 'passbuy' }).then(r => { if (r) { boom(); renderPanel(true); } }); return; }
     if (d.exchange) { if (confirm(`Échanger ${N(V.exchange.points)} points contre ${V.exchange.gems} 💎 ?`)) call({ type: 'exchange' }).then(r => r && renderPanel(true)); return; }
-    if (d.pack) return call({ type: 'buygems', pack: d.pack });
+    if (d.pack) return buyPack(d.pack);
+    if (d.k13) { const it = V.k13.find(x => x.id === Number(d.k13)); if (it && confirm(`Acheter « ${it.name} » pour ${F(it.price)} pièces ?`)) call({ type: 'k13buy', item: it.id }).then(r => { if (r) { toast(r.result.result ? `✅ ${r.result.item} : ${r.result.result}` : `✅ ${r.result.item}`, 'success'); boom(); renderPanel(true); } }); return; }
+    if (t.id === 'tp-move') { if (confirm('Déménager ? Tes pôles et tes pièces repartent de zéro, ton équipe reste.')) call({ type: 'move' }).then(r => { if (r) { closePanel(); toast(`🚚 Nouveau local ! +${r.result.stars} ★ : tes pièces vont beaucoup plus vite`, 'success'); boom(); cam.fitted = false; draw(true); } }); return; }
+    if (d.offer) { closeOffer(); const o = offers(live(), now()).find(x => x.id === d.offer); if (!o) return; if (o.pack) return buyPack(o.pack); if (o.gemshop) { shopTab = 'boosts'; return openPanel('shop'); } if (o.open) { shopTab = o.tab || shopTab; return openPanel(o.open); } return; }
+    if (d.later) return closeOffer();
+    if (t.id === 'tg-offerbtn') { const o = offers(live(), now())[0]; if (o) showOffer(o); return; }
     if (d.copy) { navigator.clipboard?.writeText(d.copy).then(() => toast('Code copié ✅', 'success')); return; }
     if (t.id === 'tg-zin') return zoomAt(1.2, root.clientWidth / 2, root.clientHeight / 2);
     if (t.id === 'tg-zout') return zoomAt(1 / 1.2, root.clientWidth / 2, root.clientHeight / 2);
     if (t.id === 'tg-zfit') { fit(); return applyCam(); }
   });
+  document.addEventListener('change', e => {
+    const sel = e.target.closest('#tg [data-cupsel]');
+    if (sel && V) { quick({ type: 'cuppref', p: Number(sel.dataset.cupsel), cup: sel.value }); document.querySelectorAll(`#tg [data-cupsel="${sel.dataset.cupsel}"]`).forEach(x => { x.value = sel.value; }); }
+  });
+  // Bulles d'aide : survol (ordinateur) ou appui long (téléphone) sur un bouton qui a data-tip
+  let tipT = 0;
+  function showTip(el) {
+    const tip = $('tg-tip'), b = el.getBoundingClientRect(), root = $('tg').getBoundingClientRect();
+    tip.textContent = el.dataset.tip; tip.classList.remove('hidden');
+    const x = Math.min(Math.max(b.left - root.left + b.width / 2, 110), root.width - 110);
+    const below = b.top - root.top < 120;
+    tip.style.left = `${x}px`; tip.style.top = `${below ? b.bottom - root.top + 10 : b.top - root.top - 10}px`; tip.classList.toggle('below', below);
+  }
+  const hideTip = () => { clearTimeout(tipT); $('tg-tip')?.classList.add('hidden'); };
+  document.addEventListener('pointerover', e => { const el = e.target.closest('#tg [data-tip]'); if (el && e.pointerType === 'mouse') showTip(el); });
+  document.addEventListener('pointerout', e => { if (e.target.closest('#tg [data-tip]') && e.pointerType === 'mouse') hideTip(); });
+  document.addEventListener('pointerdown', e => { const el = e.target.closest('#tg [data-tip]'); hideTip(); if (el && e.pointerType !== 'mouse') tipT = setTimeout(() => showTip(el), 450); });
+  document.addEventListener('pointerup', () => { clearTimeout(tipT); setTimeout(hideTip, 1600); });
+
+  // ── Offres (fenêtres d'achat) : au bon moment, jamais en boucle ─────────────────
+  function offers(s, t) {
+    if (!V) return [];
+    const list = [];
+    if (V.starter) list.push({ id: 'starter', icon: 'chest', title: 'Pack de départ', price: eur(V.starter.price), pack: 'starter', perks: [`${N(V.starter.gems)} gemmes`, 'Tenue Rookie exclusive', 'Une seule fois par compte'] });
+    if (V.pass.live && !V.pass.premium) list.push({ id: 'pass', icon: 'pass', title: 'Pass saison premium', price: `${N(V.pass.gems)} gemmes`, open: 'pass', perks: ['Tenue Joueur pro tout de suite', 'Skins, mascottes et boosts sur 30 paliers', 'Gemmes à récupérer en jouant'] });
+    if (!(s.boostUntil > t) && V.gemShop.x2_4h) list.push({ id: 'boost', icon: 'boost', title: 'Boost ×2', price: `${V.gemShop.x2_4h.gems} gemmes`, gemshop: 'x2_4h', perks: ['Toutes tes pièces doublées', 'Pendant 4 h, même hors ligne', 'Monte tes pôles 2× plus vite'] });
+    if (V.packs.length) { const best = V.packs[Math.min(1, V.packs.length - 1)]; list.push({ id: 'gems', icon: 'gem', title: `${N(best.gems)} gemmes`, price: eur(best.price), pack: best.id, perks: ['Skins, pass, boosts', best.tag ? `${best.tag} de gemmes offertes` : 'Paiement sécurisé Stripe'] }); }
+    return list;
+  }
+  const OFFER_GAP = 10 * 60e3, OFFER_SAME = 6 * 3600e3;
+  const ls = { get: k => { try { return Number(localStorage.getItem(k)) || 0; } catch { return 0; } }, set: (k, v) => { try { localStorage.setItem(k, String(v)); } catch {} } };
+  function offer(reason) {
+    if (!V || panel || !$('tg-cupres').classList.contains('hidden') || !$('page-tycoon')?.classList.contains('active')) return;
+    if (Date.now() - ls.get('k13t-offer') < OFFER_GAP) return;
+    const s = live(), list = offers(s, now());
+    const pick = reason === 'poor' ? list.find(o => o.id === 'boost') : list.find(o => Date.now() - ls.get(`k13t-offer-${o.id}`) > OFFER_SAME);
+    if (pick) showOffer(pick);
+  }
+  function showOffer(o) {
+    ls.set('k13t-offer', Date.now()); ls.set(`k13t-offer-${o.id}`, Date.now());
+    const box = $('tg-offer');
+    box.innerHTML = `<div class="tp-offer"><div class="tp-offer-rib">OFFRE SPÉCIALE</div><div class="tp-offer-ico">${I(o.icon, 'big')}</div><b class="tp-offer-t">${esc(o.title)}</b>
+      <ul>${o.perks.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+      <button class="tp-big gold" data-offer="${o.id}"><span>${o.pack ? 'Acheter' : 'Voir'}</span><b>${esc(o.price)}</b></button>
+      <button class="tp-later" data-later="1">Plus tard</button></div>`;
+    box.classList.remove('hidden');
+  }
+  function closeOffer() { $('tg-offer')?.classList.add('hidden'); }
+  // Paiement Stripe : nouvel onglet (ouvert tout de suite pour ne pas être bloqué par le navigateur)
+  async function buyPack(pack) {
+    const w = window.open('about:blank', '_blank');
+    const r = await req('POST', { type: 'buygems', pack });
+    if (r.ok && r.url) {
+      if (w) { w.location.href = r.url; toast('💳 Paiement ouvert dans un nouvel onglet. Tes gemmes arrivent dès qu\'il est validé.', 'success'); setTimeout(() => resync(), 15000); }
+      else location.href = r.url;
+    } else { if (w) w.close(); soft(r.message || 'Paiement indisponible.'); }
+  }
+
   document.addEventListener('pointerdown', onDown);
   document.addEventListener('pointermove', onMove);
   document.addEventListener('pointerup', onUp);
@@ -716,6 +822,7 @@
         if (r.ok && !Q.busy && !Q.list.length) { apply(r); await loadAssets(); draw(); }
       }, 45000);
     },
-    close() { clearInterval(loop); clearInterval(sync); loop = sync = null; closePanel(); },
+    close() { clearInterval(loop); clearInterval(sync); loop = sync = null; closePanel(); closeOffer(); },
+    panel(kind, tab) { if (V) { if (tab) shopTab = tab; openPanel(kind); } else pendingPanel = [kind, tab]; },
   };
 }());

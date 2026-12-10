@@ -17,17 +17,18 @@
   // ── Les pôles (production de pièces) ──────────────────────────────────────────
   // gear : 3 équipements par pôle (niveau 0 → 5), chacun ×1,15 sur la production du pôle par niveau
   const ROOMS = [
-    { id: 'stream', name: 'Studio stream', emoji: '📺', cost: 4, r: 1.07, rev: 1, time: 1, mgr: 150, mgrName: 'Lucas', mgrRole: 'Modo Twitch', color: '#8b5cf6', gear: ['Webcam', 'Micro', 'Éclairage'] },
-    { id: 'clips', name: 'Studio clips', emoji: '📱', cost: 60, r: 1.15, rev: 60, time: 3, mgr: 3000, mgrName: 'Inès', mgrRole: 'Monteuse', color: '#ec4899', gear: ['Logiciel de montage', 'PC de montage', 'Tablette graphique'] },
-    { id: 'coaching', name: 'Salle de coaching', emoji: '🎯', cost: 720, r: 1.14, rev: 540, time: 6, mgr: 4e4, mgrName: 'Karim', mgrRole: 'Coach', color: '#22c55e', gear: ['Tableau tactique', 'Écran géant', 'Canapé VOD'] },
-    { id: 'youtube', name: 'Studio YouTube', emoji: '🎬', cost: 8640, r: 1.13, rev: 4320, time: 12, mgr: 3e5, mgrName: 'Léa', mgrRole: 'Réalisatrice', color: '#ef4444', gear: ['Caméra 4K', 'Softbox', 'Décor'] },
-    { id: 'merch', name: 'Boutique merch', emoji: '👕', cost: 311040, r: 1.12, rev: 51840, time: 24, mgr: 1.5e6, mgrName: 'Hugo', mgrRole: 'Vendeur', color: '#f59e0b', gear: ['Portants', 'Imprimante DTF', 'Comptoir'] },
-    { id: 'spons', name: 'Bureau sponsors', emoji: '🤝', cost: 1.24416e7, r: 1.11, rev: 622080, time: 96, mgr: 6e7, mgrName: 'Sarah', mgrRole: 'Partenariats', color: '#0ea5e9', gear: ['Bureau', 'Machine à café', 'Écran de présentation'] },
-    { id: 'lan', name: 'Salle LAN', emoji: '🖥️', cost: 5.971968e8, r: 1.10, rev: 7.46496e6, time: 384, mgr: 2e9, mgrName: 'Théo', mgrRole: 'Organisateur', color: '#6366f1', gear: ['Rangées de PC', 'Scène', 'Gradins'] },
-    { id: 'agence', name: 'Agence esport', emoji: '🏢', cost: 2.6873856e10, r: 1.09, rev: 8.957952e7, time: 1536, mgr: 6e10, mgrName: 'Nora', mgrRole: 'Directrice', color: '#14b8a6', gear: ['Open space', 'Salle de réunion', 'Mur des trophées'] },
+    { id: 'stream', name: 'Studio stream', emoji: '📺', cost: 4, r: 1.06, rev: 1, time: 1, mgr: 150, mgrName: 'Lucas', mgrRole: 'Modo Twitch', color: '#8b5cf6', gear: ['Webcam', 'Micro', 'Éclairage'] },
+    { id: 'clips', name: 'Studio clips', emoji: '📱', cost: 60, r: 1.061, rev: 60, time: 3, mgr: 3000, mgrName: 'Inès', mgrRole: 'Monteuse', color: '#ec4899', gear: ['Logiciel de montage', 'PC de montage', 'Tablette graphique'] },
+    { id: 'coaching', name: 'Salle de coaching', emoji: '🎯', cost: 720, r: 1.062, rev: 540, time: 6, mgr: 4e4, mgrName: 'Karim', mgrRole: 'Coach', color: '#22c55e', gear: ['Tableau tactique', 'Écran géant', 'Canapé VOD'] },
+    { id: 'youtube', name: 'Studio YouTube', emoji: '🎬', cost: 8640, r: 1.063, rev: 4320, time: 12, mgr: 3e5, mgrName: 'Léa', mgrRole: 'Réalisatrice', color: '#ef4444', gear: ['Caméra 4K', 'Softbox', 'Décor'] },
+    { id: 'merch', name: 'Boutique merch', emoji: '👕', cost: 311040, r: 1.064, rev: 51840, time: 24, mgr: 1.5e6, mgrName: 'Hugo', mgrRole: 'Vendeur', color: '#f59e0b', gear: ['Portants', 'Imprimante DTF', 'Comptoir'] },
+    { id: 'spons', name: 'Bureau sponsors', emoji: '🤝', cost: 1.24416e7, r: 1.065, rev: 622080, time: 96, mgr: 6e7, mgrName: 'Sarah', mgrRole: 'Partenariats', color: '#0ea5e9', gear: ['Bureau', 'Machine à café', 'Écran de présentation'] },
+    { id: 'lan', name: 'Salle LAN', emoji: '🖥️', cost: 5.971968e8, r: 1.066, rev: 7.46496e6, time: 384, mgr: 2e9, mgrName: 'Théo', mgrRole: 'Organisateur', color: '#6366f1', gear: ['Rangées de PC', 'Scène', 'Gradins'] },
+    { id: 'agence', name: 'Agence esport', emoji: '🏢', cost: 2.6873856e10, r: 1.067, rev: 8.957952e7, time: 1536, mgr: 6e10, mgrName: 'Nora', mgrRole: 'Directrice', color: '#14b8a6', gear: ['Open space', 'Salle de réunion', 'Mur des trophées'] },
   ];
-  const SPEED_AT = [25, 50, 100, 200];
-  const PROFIT_AT = [300, 400, 500, 600, 700, 800, 900, 1000];
+  // Un palier tous les 25 niveaux (×2) : le revenu suit le prix, la progression ne ralentit pas
+  const SPEED_AT = [25, 50, 75, 100];
+  const PROFIT_AT = Array.from({ length: 36 }, (_, k) => 125 + k * 25);
   const ALL_AT = [25, 50, 100, 200, 300];
   const MAX_LEVEL = 1000;
   const FURNI_AT = [1, 10, 25, 50, 100, 150, 200, 300, 400, 600, 800, 1000]; // le pôle se remplit à ces niveaux
@@ -52,6 +53,9 @@
   const setupCost = (item, lvl) => Math.round(item.base * Math.pow(SETUP_GROWTH, lvl)); // pour passer de lvl à lvl+1
   const setupTierName = (item, lvl) => item.tiers[Math.min(item.tiers.length - 1, Math.floor(lvl / (SETUP_MAX / item.tiers.length + 0.01)))];
   const TRAIN = { base: 40, r: 1.38, max: 100 };
+  // Un vrai joueur progresse en jouant : chaque niveau de setup et d'entraînement demande un nombre de cups jouées
+  const SETUP_REQ = [0, 10, 30, 60, 120, 200, 320, 500, 750, 1100];
+  const TRAIN_REQ = lvl => lvl * 12;
   const trainCost = lvl => Math.round(TRAIN.base * Math.pow(TRAIN.r, lvl));
 
   // ── L'équipe : jusqu'à 5 joueurs ─────────────────────────────────────────────────
@@ -84,31 +88,40 @@
   function ratingOf(p) {
     const setup = SETUP.reduce((t, x) => t + x.w * (p.setup[x.id] || 0), 0) / SETUP_WMAX * 40;
     const train = (p.train || 0) / TRAIN.max * 30;
-    const exp = 30 * (1 - Math.exp(-(p.stats.cups || 0) / 800));
+    const exp = 30 * (1 - Math.exp(-(p.stats.cups || 0) / 3000));
     return Math.min(100, Math.round(((p.talent || 0) + setup + train + exp) * 10) / 10);
   }
   // Compatible : un joueur, ou toute l'équipe (meilleur joueur)
   const rating = x => (x.players ? Math.max(0, ...x.players.map(ratingOf)) : ratingOf(x));
 
   // ── Cash cups ──────────────────────────────────────────────────────────────────
-  // prize : [place max, $] ; pr : [place max, PR] (comme les vrais tournois : seul le haut du classement gagne gros)
+  // PR de base (×1) comme sur Fortnite Tracker : [place max, PR]. Chaque type de cup le multiplie (×0,5 → ×5).
+  // 1 cup ≈ 2 jours sur Fortnite : le PR d'un joueur = ses 90 dernières cups (≈ 6 mois), les plus vieilles s'effacent.
+  const PR_TABLE = [[1, 1000], [2, 900], [3, 850], [4, 825], [5, 800], [6, 775], [7, 750], [8, 725], [9, 700], [10, 625], [15, 600], [20, 550], [25, 500], [30, 475],
+    [40, 425], [50, 375], [60, 325], [70, 300], [80, 275], [90, 250], [100, 225], [150, 200], [200, 175], [250, 150], [300, 125], [400, 100], [500, 50],
+    [1000, 20], [2500, 15], [5000, 10], [7500, 5], [10000, 0]];
   const CUPS = [
-    { id: 'd4', name: 'Cash Cup · Division 4', minPR: 0, diff: 18, players: 5000, prize: [[1, 250], [5, 100], [25, 40], [100, 15]], pr: [[1, 300], [10, 120], [50, 60], [200, 25], [1000, 8], [2500, 3], [5000, 1]] },
-    { id: 'd3', name: 'Cash Cup · Division 3', minPR: 2500, diff: 38, players: 3000, prize: [[1, 600], [10, 200], [50, 60], [200, 20]], pr: [[1, 700], [10, 280], [50, 130], [300, 50], [1000, 15], [3000, 2]] },
-    { id: 'd2', name: 'Cash Cup · Division 2', minPR: 10000, diff: 56, players: 1500, prize: [[1, 1500], [10, 500], [50, 150], [300, 40]], pr: [[1, 1500], [10, 600], [50, 280], [300, 100], [1000, 30]] },
-    { id: 'd1', name: 'Cash Cup · Division 1', minPR: 30000, diff: 72, players: 1000, prize: [[1, 3500], [10, 1000], [50, 300], [500, 60]], pr: [[1, 3000], [10, 1200], [50, 550], [300, 200], [1000, 60]] },
-    { id: 'fncs', name: 'FNCS · Grande finale', minPR: 80000, diff: 88, players: 500, prize: [[1, 15000], [10, 4000], [50, 1000], [200, 250]], pr: [[1, 6000], [10, 2500], [50, 1100], [200, 400], [500, 120]] },
+    { id: 'open', name: 'Cash Cup ouverte', short: 'Ouverte', mult: 0.5, minPR: 0, diff: 10, players: 10000, prize: [[1, 100], [10, 40], [50, 15], [100, 5]] },
+    { id: 'cash', name: 'Cash Cup', short: 'Cash Cup', mult: 1, minPR: 1500, diff: 36, players: 15000, prize: [[1, 400], [10, 150], [50, 50], [200, 20], [500, 10]] },
+    { id: 'elite', name: 'Cash Cup Élite', short: 'Élite', mult: 2, minPR: 8000, diff: 56, players: 10000, prize: [[1, 1000], [10, 400], [50, 150], [200, 60], [1000, 15]] },
+    { id: 'qualif', name: 'FNCS · Qualifs', short: 'Qualifs', mult: 3, minPR: 22000, diff: 72, players: 10000, prize: [[1, 2500], [10, 1000], [50, 300], [300, 100], [1000, 30]] },
+    { id: 'semi', name: 'FNCS · Demi-finale', short: 'Demi', mult: 4, minPR: 50000, diff: 84, players: 5000, prize: [[1, 5000], [10, 2000], [50, 700], [300, 200], [1000, 60]] },
+    { id: 'final', name: 'FNCS · Grande finale', short: 'Finale', mult: 5, minPR: 100000, diff: 92, players: 1000, prize: [[1, 20000], [3, 10000], [10, 5000], [50, 1500], [100, 800], [500, 200], [1000, 100]] },
   ];
-  const PR_MAX = 200000, PR_DAYS = 28;
-  const TICKET_MS = 45 * 60e3, TICKET_MAX = 5;
+  const LEGACY_CUPS = { d4: 'Cash Cup · Division 4', d3: 'Cash Cup · Division 3', d2: 'Cash Cup · Division 2', d1: 'Cash Cup · Division 1', fncs: 'FNCS · Grande finale' };
+  const cupName = id => (CUPS.find(c => c.id === id) || {}).name || LEGACY_CUPS[id] || id;
+  const PR_MAX = 200000, PR_CUPS = 90, PR_DAYS = 180;
+  const TICKET_MS = 15 * 60e3, TICKET_MAX = 8;
   const lookup = (table, place) => { for (const [max, v] of table) if (place <= max) return v; return 0; };
   const cupFor = pr => [...CUPS].reverse().find(c => pr >= c.minPR);
-  // PR d'un joueur (28 derniers jours) ; pour l'équipe : le meilleur joueur
+  const cupsFor = pr => CUPS.filter(c => pr >= c.minPR);
+  // PR d'un joueur (ses 90 dernières cups) ; pour l'équipe : le meilleur joueur
   function prOf(x, now) {
     if (x.players) return Math.max(0, ...x.players.map(p => prOf(p, now)));
-    const from = now - PR_DAYS * 86400e3;
-    return Math.min(PR_MAX, x.cups.filter(c => c.t >= from).reduce((t, c) => t + c.pr, 0));
+    return Math.min(PR_MAX, x.cups.slice(-PR_CUPS).reduce((t, c) => t + c.pr, 0));
   }
+  // PR que le joueur va perdre à sa prochaine cup (la plus vieille sort des 90)
+  const prDropNext = p => (p.cups.length >= PR_CUPS ? p.cups[p.cups.length - PR_CUPS].pr : 0);
   const bestPlayer = (s, now) => s.players.reduce((b, p, i) => (prOf(p, now) > prOf(s.players[b], now) ? i : b), 0);
   // Tickets d'un joueur : 1 toutes les 45 min, 5 max en réserve
   function tickets(p, now) {
@@ -120,25 +133,30 @@
     if (k > 0) { p.tickets = Math.min(TICKET_MAX, p.tickets + k); p.ticketAt += k * TICKET_MS; }
     if (p.tickets >= TICKET_MAX) p.ticketAt = Math.max(p.ticketAt, now - TICKET_MS + 1);
   }
+  // Cup jouée par défaut : la préférée si le joueur y a accès, sinon la plus haute accessible
+  const defaultCup = (p, now) => { const pr = prOf(p, now), pref = CUPS.find(c => c.id === p.cupPref); return pref && pr >= pref.minPR ? pref.id : cupFor(pr).id; };
   const teamTickets = (s, now) => s.players.reduce((t, p) => t + tickets(p, now).n, 0);
   // Loi normale (Box-Muller) et sa fonction de répartition
   const gauss = rnd => Math.sqrt(-2 * Math.log(Math.max(1e-12, rnd()))) * Math.cos(2 * Math.PI * rnd());
   const phi = z => 0.5 * (1 + Math.tanh(0.7978845608 * (z + 0.044715 * z * z * z)));
   const playerIdx = (s, x) => { const i = Number(x || 0); if (!Number.isInteger(i) || !s.players[i]) fail('Joueur inconnu.'); return i; };
   // Une cup : la place dépend du niveau du joueur face au niveau du tournoi, avec du hasard (comme en vrai)
-  function playCup(s, now, { p: pi = 0, rnd = Math.random, hypeBonus = 0 } = {}) {
+  function playCup(s, now, { p: pi = 0, cup: cupId, rnd = Math.random, hypeBonus = 0, table = PR_TABLE } = {}) {
     const i = playerIdx(s, pi), p = s.players[i];
     syncTickets(p, now);
     if (p.tickets < 1) fail(`${p.name} n'a plus de ticket : le prochain arrive bientôt.`);
-    const pr0 = prOf(p, now), cup = cupFor(pr0), R = ratingOf(p);
+    const pr0 = prOf(p, now), R = ratingOf(p);
+    const cup = cupId ? CUPS.find(c => c.id === cupId) : cupFor(pr0);
+    if (!cup) fail('Cup inconnue.');
+    if (pr0 < cup.minPR) fail(`Il faut ${prFmt(cup.minPR)} PR pour jouer la ${cup.name}.`);
     let z = (R - cup.diff) / 11 + gauss(rnd) * 0.9;
-    if (!(s.stats.cups > 0)) z = Math.max(z, 0.4); // la toute première cup de l'orga se passe bien
+    if (!(s.stats.cups > 0)) z = Math.max(z, 2.6); // la toute première cup de l'orga se passe très bien (top 50)
     const place = Math.max(1, Math.min(cup.players, Math.ceil(cup.players * (1 - phi(z)))));
-    const pr = Math.round(lookup(cup.pr, place) * (1 + hypeBonus));
+    const pr = Math.round(lookup(table, place) * cup.mult * (1 + hypeBonus));
     const prize = lookup(cup.prize, place);
     p.tickets--; if (p.tickets === TICKET_MAX - 1) p.ticketAt = now;
     p.cups.push({ t: now, cup: cup.id, place, pr, prize });
-    p.cups = p.cups.filter(c => c.t >= now - PR_DAYS * 86400e3);
+    if (p.cups.length > PR_CUPS) p.cups = p.cups.slice(-PR_CUPS);
     p.earnings += prize; s.earnings += prize;
     for (const st of [p.stats, s.stats]) {
       st.cups = (st.cups || 0) + 1;
@@ -152,14 +170,14 @@
     // Bonus de pièces selon la place (de 1 à 30 min de revenus)
     const minutes = place === 1 ? 30 : place <= 10 ? 15 : place <= 100 ? 6 : place <= 1000 ? 2 : 1;
     const coins = warp(s, minutes * 60, now, {});
-    return { p: i, name: p.name, cup: cup.id, cupName: cup.name, players: cup.players, place, pr, prize, coins, prTotal: pr1, rating: R };
+    return { p: i, name: p.name, cup: cup.id, cupName: cup.name, mult: cup.mult, players: cup.players, place, pr, prize, coins, prTotal: pr1, prDelta: pr1 - pr0, rating: R };
   }
 
   // ── État ───────────────────────────────────────────────────────────────────────
   const post = () => ({ lvl: 0, mgr: false, shift: 0, ab: 0, abReady: 0, gear: [0, 0, 0] });
   function create(now, name) {
     const s = {
-      v: VERSION, coins: 0, gems: 0, earnedTotal: 0, earnings: 0,
+      v: VERSION, coins: 0, gems: 0, earnedTotal: 0, runEarned: 0, rep: 0, moves: 0, earnings: 0,
       rooms: ROOMS.map(post), players: [newPlayer(0, now, name)],
       stats: { cups: 0, wins: 0, top10: 0, best: null, peakPR: 0 },
       boostUntil: 0, last: now, missions: [], missionSeq: 0, missionsDone: 0, chestDay: '', rewards: [],
@@ -173,7 +191,7 @@
   const clone = s => JSON.parse(JSON.stringify(s));
   // Sauvegardes : à chaque mise à jour du jeu, on COMPLÈTE les parties existantes (nouveaux pôles, objets, stats…),
   // on ne les remet jamais à zéro. Ajouter un champ ici quand on en crée un nouveau.
-  const VERSION = 5;
+  const VERSION = 6;
   function migrate(s, now, name) {
     // v4 → v5 : le joueur unique devient le joueur 1 de l'équipe (setup, entraînement, cups, PR, earnings gardés)
     if (!Array.isArray(s.players)) {
@@ -198,6 +216,9 @@
       for (const k of Object.keys(f.stats)) if (p.stats[k] === undefined) p.stats[k] = f.stats[k];
     }
     for (const k of Object.keys(d.stats)) if (s.stats[k] === undefined) s.stats[k] = d.stats[k];
+    if (s.runEarned === 0 && s.earnedTotal > 0 && !s.moves) s.runEarned = s.earnedTotal;
+    // v5 → v6 : le PR = les 90 dernières cups (plus les 28 derniers jours), tickets plus fréquents
+    for (const p of s.players) { if (p.cups.length > PR_CUPS) p.cups = p.cups.slice(-PR_CUPS); }
     for (const k of Object.keys(DEFAULT_EQ)) if (!s.cos.eq[k]) s.cos.eq[k] = DEFAULT_EQ[k];
     for (const id of Object.values(DEFAULT_EQ)) if (!s.cos.owned.includes(id)) s.cos.owned.push(id);
     s.missions = (s.missions || []).filter(m => m && m.kind); fillMissions(s);
@@ -211,7 +232,7 @@
   function globalMult(s, mods = {}, t = 0) {
     const owned = s.rooms.filter(r => r.lvl > 0);
     const minL = owned.length === ROOMS.length ? Math.min(...s.rooms.map(r => r.lvl)) : 0;
-    let m = Math.pow(3, countAt(minL, ALL_AT));
+    let m = Math.pow(3, countAt(minL, ALL_AT)) * (1 + REP_X * (s.rep || 0));
     // Une équipe forte attire plus de monde : le meilleur joueur compte en plein, les autres un peu
     const rs = s.players.map(ratingOf).sort((a, b) => b - a);
     m *= 1 + (rs[0] || 0) / 100 + rs.slice(1).reduce((a, b) => a + b, 0) / 500;
@@ -232,8 +253,12 @@
 
   function earn(s, amount) {
     if (!(amount > 0) || !Number.isFinite(amount)) return;
-    s.coins += amount; s.earnedTotal += amount;
+    s.coins += amount; s.earnedTotal += amount; s.runEarned = (s.runEarned || 0) + amount;
   }
+  // Étoiles de réputation gagnées en déménageant maintenant (selon les pièces gagnées depuis le dernier déménagement)
+  // +10 % de pièces par étoile ; étoiles = 5 × (nombre de zéros au-delà de 1 000 milliards) : chaque déménagement rapporte un peu plus
+  const REP_X = 0.1;
+  const repGain = s => { const e = s.runEarned || 0; return e < 1e12 ? 0 : Math.floor(5 * Math.log10(e / 1e12)) + 1; };
   // Le temps passe : chaque pôle produit pendant qu'il travaille (hors ligne : plafond)
   function settle(s, now, mods = {}) {
     const cap = (mods.offlineHours || 6) * 3600e3;
@@ -327,6 +352,7 @@
         if (!item) fail('Objet inconnu.');
         const lvl = pl.setup[item.id] || 0;
         if (lvl >= SETUP_MAX) fail('Déjà au top !');
+        if ((pl.stats.cups || 0) < SETUP_REQ[lvl]) fail(`${pl.name} doit jouer ${SETUP_REQ[lvl] - (pl.stats.cups || 0)} cup(s) de plus pour ce niveau.`);
         const c = setupCost(item, lvl);
         if (c > s.coins) fail('Pas assez de pièces.');
         s.coins -= c; pl.setup[item.id] = lvl + 1;
@@ -335,6 +361,7 @@
       case 'train': {
         const pl = s.players[playerIdx(s, a.p)];
         if ((pl.train || 0) >= TRAIN.max) fail('Entraînement au maximum !');
+        if ((pl.stats.cups || 0) < TRAIN_REQ(pl.train || 0)) fail(`${pl.name} doit jouer ${TRAIN_REQ(pl.train || 0) - (pl.stats.cups || 0)} cup(s) de plus avant le prochain entraînement.`);
         const c = trainCost(pl.train || 0);
         if (c > s.coins) fail('Pas assez de pièces.');
         s.coins -= c; pl.train = (pl.train || 0) + 1;
@@ -351,11 +378,28 @@
         s.players.push(newPlayer(s.players.length, now, name));
         return { recruited: s.players.length - 1, name };
       }
+      case 'cuppref': {
+        // Cup préférée d'un joueur (jouée par « Toute l'équipe »)
+        const pl = s.players[playerIdx(s, a.p)];
+        if (a.cup && !CUPS.some(c => c.id === a.cup)) fail('Cup inconnue.');
+        pl.cupPref = a.cup || null;
+        return {};
+      }
       case 'rename': {
         const pl = s.players[playerIdx(s, a.p)], n = cleanName(a.name);
         if (n.length < 2) fail('Pseudo : 2 à 16 caractères.');
         pl.name = n;
         return { name: n };
+      }
+      case 'move': {
+        // Déménager : le local repart de zéro (pôles, staff, équipements, pièces) contre des étoiles de réputation
+        // qui boostent les pièces pour toujours. L'équipe (joueurs, setup, PR, earnings) est gardée.
+        const g = repGain(s);
+        if (g < 1) fail('Pas encore assez de réputation pour déménager.');
+        s.rep = (s.rep || 0) + g; s.moves = (s.moves || 0) + 1; s.runEarned = 0; s.coins = 0;
+        s.rooms = ROOMS.map(post); s.rooms[0].lvl = 1;
+        s.missions = []; fillMissions(s);
+        return { stars: g, rep: s.rep };
       }
       case 'equip': {
         const c = COS_BY_ID[a.id];
@@ -371,9 +415,9 @@
   // ── Missions : toujours 3 objectifs ───────────────────────────────────────────
   function makeMission(s) {
     const seq = s.missionSeq++;
-    const gems = [0, 1, 0, 1, 0, 2][seq % 6], warp = [3, 4, 5, 3, 6, 8][seq % 6];
+    const gems = 0, warp = [3, 4, 5, 3, 6, 8][seq % 6]; // les gemmes sont rares : pas dans les missions
     const kind = ['level', 'cups', 'setup', 'gear', 'earn', 'top'][seq % 6];
-    if (kind === 'cups') return { id: seq, kind, goal: (s.stats.cups || 0) + 3, warp, gems };
+    if (kind === 'cups') return { id: seq, kind, goal: (s.stats.cups || 0) + 5, warp, gems };
     if (kind === 'top') return { id: seq, kind: 'top', lim: s.stats.best && s.stats.best <= 100 ? 10 : 100, goal: 1, since: s.last, warp, gems };
     if (kind === 'setup') {
       const pi = seq % s.players.length, pl = s.players[pi];
@@ -409,7 +453,7 @@
   }
   function missionLabel(m, s) {
     if (m.kind === 'level') return m.goal === 1 ? `Ouvre ${ROOMS[m.i].emoji} ${ROOMS[m.i].name}` : `Monte ${ROOMS[m.i].emoji} ${ROOMS[m.i].name} au niveau ${m.goal}`;
-    if (m.kind === 'cups') return 'Joue 3 cash cups';
+    if (m.kind === 'cups') return 'Joue 5 cash cups';
     if (m.kind === 'setup') { const it = SETUP.find(x => x.id === m.item), who = s?.players?.[m.p || 0]?.name; return `Améliore ${it.emoji} ${it.name.toLowerCase()}${who ? ` de ${who}` : ''} (niveau ${m.goal})`; }
     if (m.kind === 'gear') return `Équipe ${ROOMS[m.i].emoji} ${ROOMS[m.i].name} : ${ROOMS[m.i].gear[m.j]} niveau ${m.goal}`;
     if (m.kind === 'top') return `Fais un top ${m.lim} en cash cup`;
@@ -435,32 +479,32 @@
   // ── Skins (cosmétiques uniquement) ───────────────────────────────────────────
   const COSMETICS = [
     { id: 'outfit:k13', kind: 'outfit', name: 'Hoodie K13', rarity: 'commun', src: 'base', colors: ['#1eaaa9', '#0d2b26'] },
-    { id: 'outfit:nuit', kind: 'outfit', name: 'Nuit blanche', rarity: 'rare', src: 'shop', gems: 300, colors: ['#1f1b3a', '#7c3aed'] },
-    { id: 'outfit:rouge', kind: 'outfit', name: 'Rush rouge', rarity: 'rare', src: 'shop', gems: 300, colors: ['#dc2626', '#1f2937'] },
-    { id: 'outfit:camo', kind: 'outfit', name: 'Camo', rarity: 'rare', src: 'shop', gems: 400, colors: ['#4d7c0f', '#365314'] },
-    { id: 'outfit:neige', kind: 'outfit', name: 'Neige', rarity: 'rare', src: 'shop', gems: 400, colors: ['#f8fafc', '#93c5fd'] },
-    { id: 'outfit:cyber', kind: 'outfit', name: 'Cyber', rarity: 'épique', src: 'shop', gems: 800, colors: ['#ec4899', '#22d3ee'] },
-    { id: 'outfit:or', kind: 'outfit', name: 'Or massif', rarity: 'légendaire', src: 'shop', gems: 1500, colors: ['#f59e0b', '#fde68a'] },
+    { id: 'outfit:nuit', kind: 'outfit', name: 'Nuit blanche', rarity: 'rare', src: 'shop', gems: 450, colors: ['#1f1b3a', '#7c3aed'] },
+    { id: 'outfit:rouge', kind: 'outfit', name: 'Rush rouge', rarity: 'rare', src: 'shop', gems: 450, colors: ['#dc2626', '#1f2937'] },
+    { id: 'outfit:camo', kind: 'outfit', name: 'Camo', rarity: 'rare', src: 'shop', gems: 600, colors: ['#4d7c0f', '#365314'] },
+    { id: 'outfit:neige', kind: 'outfit', name: 'Neige', rarity: 'rare', src: 'shop', gems: 600, colors: ['#f8fafc', '#93c5fd'] },
+    { id: 'outfit:cyber', kind: 'outfit', name: 'Cyber', rarity: 'épique', src: 'shop', gems: 1200, colors: ['#ec4899', '#22d3ee'] },
+    { id: 'outfit:or', kind: 'outfit', name: 'Or massif', rarity: 'légendaire', src: 'shop', gems: 2200, colors: ['#f59e0b', '#fde68a'] },
     { id: 'outfit:depart', kind: 'outfit', name: 'Rookie', rarity: 'rare', src: 'starter', colors: ['#f97316', '#111827'] },
     { id: 'outfit:streamer', kind: 'outfit', name: 'Streamer', rarity: 'rare', src: 'pass', colors: ['#9147ff', '#ffffff'] },
     { id: 'outfit:pro', kind: 'outfit', name: 'Joueur pro', rarity: 'épique', src: 'pass', colors: ['#0f172a', '#21d4c6'] },
     { id: 'outfit:capitaine', kind: 'outfit', name: 'Capitaine', rarity: 'légendaire', src: 'pr', colors: ['#ffffff', '#1eaaa9'] },
     { id: 'outfit:maillot', kind: 'outfit', name: 'Maillot officiel', rarity: 'exclusif', src: 'jersey', colors: ['#14532d', '#ffffff'] },
     { id: 'theme:base', kind: 'theme', name: 'Classique', rarity: 'commun', src: 'base', colors: ['#e2e8f0', '#1eaaa9'] },
-    { id: 'theme:bois', kind: 'theme', name: 'Chalet', rarity: 'rare', src: 'shop', gems: 600, colors: ['#a16207', '#fef3c7'] },
-    { id: 'theme:neon', kind: 'theme', name: 'Néon city', rarity: 'épique', src: 'shop', gems: 1000, colors: ['#111827', '#22d3ee'] },
+    { id: 'theme:bois', kind: 'theme', name: 'Chalet', rarity: 'rare', src: 'shop', gems: 900, colors: ['#a16207', '#fef3c7'] },
+    { id: 'theme:neon', kind: 'theme', name: 'Néon city', rarity: 'épique', src: 'shop', gems: 1500, colors: ['#111827', '#22d3ee'] },
     { id: 'theme:cyber', kind: 'theme', name: 'Cyber violet', rarity: 'épique', src: 'pass', colors: ['#2e1065', '#ec4899'] },
-    { id: 'theme:or', kind: 'theme', name: 'Palace', rarity: 'légendaire', src: 'shop', gems: 2000, colors: ['#fef3c7', '#d97706'] },
+    { id: 'theme:or', kind: 'theme', name: 'Palace', rarity: 'légendaire', src: 'shop', gems: 3000, colors: ['#fef3c7', '#d97706'] },
     { id: 'theme:k13', kind: 'theme', name: 'K13 Turquoise', rarity: 'épique', src: 'pass', colors: ['#0d2b26', '#21d4c6'] },
     { id: 'neon:cyan', kind: 'neon', name: 'Cyan', rarity: 'commun', src: 'base', colors: ['#22d3ee'] },
-    { id: 'neon:rose', kind: 'neon', name: 'Rose', rarity: 'commun', src: 'shop', gems: 150, colors: ['#f472b6'] },
-    { id: 'neon:vert', kind: 'neon', name: 'Vert', rarity: 'commun', src: 'shop', gems: 150, colors: ['#4ade80'] },
+    { id: 'neon:rose', kind: 'neon', name: 'Rose', rarity: 'commun', src: 'shop', gems: 250, colors: ['#f472b6'] },
+    { id: 'neon:vert', kind: 'neon', name: 'Vert', rarity: 'commun', src: 'shop', gems: 250, colors: ['#4ade80'] },
     { id: 'neon:violet', kind: 'neon', name: 'Violet', rarity: 'rare', src: 'pass', colors: ['#a78bfa'] },
-    { id: 'neon:orange', kind: 'neon', name: 'Orange', rarity: 'commun', src: 'shop', gems: 150, colors: ['#fb923c'] },
+    { id: 'neon:orange', kind: 'neon', name: 'Orange', rarity: 'commun', src: 'shop', gems: 250, colors: ['#fb923c'] },
     { id: 'neon:rgb', kind: 'neon', name: 'RGB', rarity: 'légendaire', src: 'pass', colors: ['#ff0000', '#00ff00', '#0000ff'] },
     { id: 'mascot:none', kind: 'mascot', name: 'Aucune', rarity: 'commun', src: 'base', colors: [] },
-    { id: 'mascot:chat', kind: 'mascot', name: 'Le chat', rarity: 'rare', src: 'shop', gems: 500, colors: ['#f97316'] },
-    { id: 'mascot:robot', kind: 'mascot', name: 'Robot', rarity: 'épique', src: 'shop', gems: 900, colors: ['#94a3b8'] },
+    { id: 'mascot:chat', kind: 'mascot', name: 'Le chat', rarity: 'rare', src: 'shop', gems: 750, colors: ['#f97316'] },
+    { id: 'mascot:robot', kind: 'mascot', name: 'Robot', rarity: 'épique', src: 'shop', gems: 1300, colors: ['#94a3b8'] },
     { id: 'mascot:renard', kind: 'mascot', name: 'Renard', rarity: 'épique', src: 'pass', colors: ['#ea580c'] },
     { id: 'mascot:dragon', kind: 'mascot', name: 'Dragon', rarity: 'légendaire', src: 'pass', colors: ['#16a34a'] },
     { id: 'mascot:k13', kind: 'mascot', name: 'Mascotte K13', rarity: 'légendaire', src: 'pr', colors: ['#21d4c6'] },
@@ -488,7 +532,7 @@
   const PASS_TIERS = 30, PASS_XP = 1000;
   const PASS_REWARDS = Array.from({ length: PASS_TIERS }, (_, n) => {
     const t = n + 1;
-    const free = t % 5 === 0 ? { gems: 50 } : t === 3 ? { cos: 'neon:violet' } : t === 12 ? { cos: 'outfit:streamer' } : t % 2 ? { warp: 30 } : null;
+    const free = t === 15 || t === 30 ? { gems: 25 } : t % 5 === 0 ? { boost: 1 } : t === 3 ? { cos: 'neon:violet' } : t === 12 ? { cos: 'outfit:streamer' } : t % 2 ? { warp: 30 } : null;
     const prem = { 1: { cos: 'outfit:pro' }, 4: { gems: 100 }, 6: { cos: 'mascot:renard' }, 9: { gems: 100 }, 10: { cos: 'theme:cyber' },
       14: { gems: 150 }, 15: { cos: 'neon:rgb' }, 18: { boost: 4 }, 20: { cos: 'theme:k13' }, 22: { gems: 150 }, 25: { boost: 24 },
       27: { gems: 200 }, 30: { cos: 'mascot:dragon' } }[t] || { warp: 60 };
@@ -530,15 +574,16 @@
   function fmt(n) {
     if (!Number.isFinite(n)) return '∞';
     if (n < 1000) return n < 10 && n % 1 ? n.toFixed(1).replace('.', ',') : String(Math.floor(n));
-    const e = Math.floor(Math.log10(n) / 3);
-    return `${(n / Math.pow(1000, e)).toFixed(2).replace('.', ',')}${e < SUF.length ? ' ' : ''}${suffix(e)}`;
+    const e = Math.floor(Math.log10(n) / 3), m = n / Math.pow(1000, e);
+    const d = m >= 100 ? 0 : m >= 10 ? 1 : 2;
+    return `${(Math.floor(m * Math.pow(10, d)) / Math.pow(10, d)).toFixed(d).replace('.', ',')}${e < SUF.length ? ' ' : ''}${suffix(e)}`;
   }
   const usd = n => `$${Math.round(n).toLocaleString('en-US')}`;
   const prFmt = n => Math.round(n).toLocaleString('fr-FR');
 
   return {
-    ROOMS, SETUP, SETUP_MAX, TRAIN, CUPS, PR_MAX, PR_DAYS, TICKET_MS, TICKET_MAX, SPEED_AT, PROFIT_AT, FURNI_AT, MAX_LEVEL, SHIFT_MS, ABILITY, GameError,
-    GEAR_MAX, GEAR_X, gearCost, PLAYER_MAX, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, ASSET_SLOTS,
+    ROOMS, SETUP, SETUP_MAX, TRAIN, CUPS, PR_TABLE, PR_CUPS, cupName, cupsFor, prDropNext, defaultCup, PR_MAX, PR_DAYS, TICKET_MS, TICKET_MAX, SPEED_AT, PROFIT_AT, FURNI_AT, MAX_LEVEL, SHIFT_MS, ABILITY, GameError,
+    GEAR_MAX, GEAR_X, gearCost, SETUP_REQ, TRAIN_REQ, repGain, REP_X, PLAYER_MAX, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, ASSET_SLOTS,
     VERSION, migrate, create, clone, settle, act, playCup, cupFor, prOf, tickets, syncTickets, rating, setupCost, setupTierName, trainCost,
     cost, maxBuy, nextMilestone, unlocked, furniture, cycle, payout, ratePerSec, incomePerSec, globalMult, gearMult, working,
     fillMissions, missionProgress, missionLabel, claimMission, warp, earn,

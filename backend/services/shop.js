@@ -23,13 +23,30 @@ function randomCode(tier) {
   return `K13-${tier.toUpperCase()}-${suffix}`;
 }
 
-async function purchase(userId, itemId) {
+// Paiement : en points (ancien système) ou fourni par l'appelant (pièces du K13 Tycoon)
+function pointsPayment(userId, item) {
+  return {
+    enough: user => user.points >= item.cost_points,
+    missing: user => `Il te faut ${item.cost_points} pts. Tu en as ${user.points}.`,
+    debit: () => {
+      const d = dbRun('UPDATE users SET points=points-? WHERE id=? AND points>=?', [item.cost_points, userId, item.cost_points]);
+      if (d.changes) require('./challenges').logPoints(userId, -item.cost_points, 'shop', item.name);
+      return !!d.changes;
+    },
+    refund: () => {
+      dbRun('UPDATE users SET points=points+? WHERE id=?', [item.cost_points, userId]);
+      require('./challenges').logPoints(userId, item.cost_points, 'shop', `Remboursement ${item.name}`);
+    },
+  };
+}
+
+async function purchase(userId, itemId, payment = null) {
   const user = dbGet('SELECT * FROM users WHERE id=?', [userId]);
   const item = dbGet('SELECT * FROM shop_items WHERE id=? AND active=1', [itemId]);
   if (!user || !item) return { ok: false, message: 'Article introuvable.' };
   if (item.stock === 0) return { ok: false, message: 'Stock épuisé.' };
-  if (user.points < item.cost_points)
-    return { ok: false, message: `Il te faut ${item.cost_points} pts. Tu en as ${user.points}.` };
+  const pay = payment || pointsPayment(userId, item);
+  if (!pay.enough(user)) return { ok: false, message: pay.missing(user) };
 
   const extra = parseExtra(item);
 
@@ -47,20 +64,13 @@ async function purchase(userId, itemId) {
     return { ok: false, message: `Tu as déjà ${MAX_SHIELDS} protections de série en réserve (le maximum).` };
 
   // Débit atomique (évite le double achat par double-clic)
-  const debit = dbRun('UPDATE users SET points=points-? WHERE id=? AND points>=?', [item.cost_points, userId, item.cost_points]);
-  if (!debit.changes) return { ok: false, message: 'Points insuffisants.' };
-  const { logPoints } = require('./challenges');
-  logPoints(userId, -item.cost_points, 'shop', item.name);
+  if (!pay.debit()) return { ok: false, message: 'Solde insuffisant.' };
   if (item.stock > 0) {
     const st = dbRun('UPDATE shop_items SET stock=stock-1 WHERE id=? AND stock>0', [itemId]);
-    if (!st.changes) {
-      dbRun('UPDATE users SET points=points+? WHERE id=?', [item.cost_points, userId]);
-      return { ok: false, message: 'Stock épuisé.' };
-    }
+    if (!st.changes) { pay.refund(); return { ok: false, message: 'Stock épuisé.' }; }
   }
   const refund = () => {
-    dbRun('UPDATE users SET points=points+? WHERE id=?', [item.cost_points, userId]);
-    logPoints(userId, item.cost_points, 'shop', `Remboursement ${item.name}`);
+    pay.refund();
     if (item.stock > 0) dbRun('UPDATE shop_items SET stock=stock+1 WHERE id=?', [itemId]);
   };
 
@@ -88,7 +98,7 @@ async function purchase(userId, itemId) {
     const ok = await discord.assignRole(user.discord_id, roleId).catch(() => false);
     if (!ok) {
       refund();
-      return { ok: false, message: 'Impossible d\'attribuer le rôle (points remboursés). Contacte un admin.' };
+      return { ok: false, message: 'Impossible d\'attribuer le rôle (tu as été remboursé). Contacte un admin.' };
     }
     result = 'Rôle attribué sur Discord !';
   }
@@ -111,4 +121,4 @@ async function purchase(userId, itemId) {
   return { ok: true, message: '✅ Achat confirmé !', result, item: item.name, type: item.type };
 }
 
-module.exports = { getItems, purchase, MAX_SHIELDS };
+module.exports = { getItems, purchase, parseExtra, MAX_SHIELDS };

@@ -105,7 +105,7 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
     const week = `${new Date(Date.now() - 6 * 86400e3).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} → ${new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}`;
     const files = await chartFile(top, `Top grinders ${GAMES[gameId]} de la semaine`);
     const g = S().grind;
-    const recap = validated ? `✅ **${validated.validated.length}** grinder(s) ont validé leur semaine (+${g.weeklyReward.toLocaleString('fr-FR')} pts chacun)` : null;
+    const recap = validated ? `✅ **${validated.validated.length}** grinder(s) ont validé leur semaine (+${g.weeklyReward.toLocaleString('fr-FR')} ⚡ chacun)` : null;
     return {
       embeds: [k13Embed({
         color: COLORS.gold, title: `${config.render('grinder.leaderboard.title', { semaine: week })} · ${GAMES[gameId]}`,
@@ -124,12 +124,12 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
     const pts = n => n.toLocaleString('fr-FR');
     return k13Embed({
       color: p.done ? COLORS.green : COLORS.turquoise, title: `📈 Ta progression · ${p.game}`,
-      intro: `**Cette semaine** : ${p.weekScore} / ${p.min} ${p.bar(p.weekScore, p.min)} ${p.done ? '✅ validée' : `· encore **${Math.max(0, p.min - p.weekScore)}** pour valider (+${pts(p.weeklyReward)} pts)`}`,
+      intro: `**Cette semaine** : ${p.weekScore} / ${p.min} ${p.bar(p.weekScore, p.min)} ${p.done ? '✅ validée' : `· encore **${Math.max(0, p.min - p.weekScore)}** pour valider (+${pts(p.weeklyReward)} ⚡)`}`,
       sections: [
-        { icon: '🔥', title: 'Ta série', lines: [`**${p.streak}** semaine(s) validée(s) d'affilée`, p.nextBonusIn ? `Bonus de **${pts(p.streakBonus)} pts** dans ${p.nextBonusIn} semaine(s)` : null] },
+        { icon: '🔥', title: 'Ta série', lines: [`**${p.streak}** semaine(s) validée(s) d'affilée`, p.nextBonusIn ? `Bonus de **${pts(p.streakBonus)} ⚡** dans ${p.nextBonusIn} semaine(s)` : null] },
         { icon: '🏆', title: 'Classement', lines: [`**${p.rank}e** sur ${p.of} grinders cette semaine`, `${fmtH(p.vocal)} de vocal · ${p.messages} messages`] },
         { icon: '🎯', title: 'Palier', lines: p.next ? [`Palier actuel : **${p.tier || 'aucun'}** → palier **${p.next}**`, `${p.monthScore} / ${p.need} sur 30 jours ${p.bar(p.monthScore, p.need)}`] : ['🏅 Tu es au palier maximum, respect !'] },
-        { icon: '💎', title: 'Déjà gagné', lines: [`${p.weeksValidated} semaine(s) validée(s) · **${pts(p.pointsEarned)} pts** K13 Loyalty`, p.linked === false ? 'Lie ton Discord sur K13 Loyalty pour toucher tes points 👇' : null] },
+        { icon: '💎', title: 'Déjà gagné', lines: [`${p.weeksValidated} semaine(s) validée(s) · **${pts(p.pointsEarned)} ⚡** K13 Loyalty`, p.linked === false ? 'Lie ton Discord sur K13 Loyalty pour toucher ta Hype 👇' : null] },
         ...(jersey?.live() ? [{ icon: '👕', title: 'Ton maillot', lines: [p.owns ? 'Tu portes les couleurs K13, merci 💙' : config.render('jersey.me', { points: pts(Number(process.env.JERSEY_REWARD_POINTS) || 20000) }), p.owns ? null : jersey.progressLine() || null] }] : []),
       ],
       footer: 'K13 Esport · score = vocal + messages sur le Discord',
@@ -146,7 +146,7 @@ function createDiscordCommunity({ store, config, retention, grinders, applicatio
       for (const x of v?.validated || []) {
         const content = config.render('grinder.week.dm', {
           jeu: g.label, score: x.score,
-          points: x.points ? `+${x.points.toLocaleString('fr-FR')} pts sur K13 Loyalty${x.bonus ? ` (dont ${x.bonus.toLocaleString('fr-FR')} de bonus pour ta série)` : ''} 💎` : 'Lie ton Discord sur K13 Loyalty pour toucher tes points chaque semaine 💡',
+          points: x.points ? `+${x.points.toLocaleString('fr-FR')} ⚡ sur K13 Loyalty${x.bonus ? ` (dont ${x.bonus.toLocaleString('fr-FR')} de bonus pour ta série)` : ''} 💎` : 'Lie ton Discord sur K13 Loyalty pour toucher tes points chaque semaine 💡',
           serie: x.streak > 1 ? `🔥 ${x.streak} semaines d'affilée, continue !` : '',
         }).replace(/\n+$/, '');
         const owns = !jersey?.live() || await jersey.owns(x.id);

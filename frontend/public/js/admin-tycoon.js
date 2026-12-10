@@ -19,8 +19,9 @@ async function loadTycoonAdmin() {
   const chk = (id, v, label) => `<div class="fg"><label style="display:flex;gap:8px;align-items:center;font-size:13px"><input type="checkbox" id="${id}" ${v ? 'checked' : ''}/> ${label}</label></div>`;
   const num = (id, v, label) => `<div class="fg"><label class="fl" for="${id}">${label}</label><input class="fi" id="${id}" type="number" min="0" step="any" value="${v}"/></div>`;
   el('tya-general').innerHTML = chk('tya-enabled', c.enabled, 'Jeu ouvert') + chk('tya-sale', c.gemsForSale, `Gemmes en vente${r.stripe ? '' : ' (Stripe non configuré : rien ne s\'affiche)'}`)
-    + num('tya-chestGems', c.chestGems, 'Gemmes du coffre du jour') + num('tya-chestMinutes', c.chestMinutes, 'Minutes de revenus du coffre du jour')
-    + num('tya-exPoints', c.exchange.points, 'Échange : points K13 Loyalty…') + num('tya-exGems', c.exchange.gems, '… contre gemmes') + num('tya-exDaily', c.exchange.dailyGems, 'Maximum de gemmes par jour en échange')
+    + num('tya-chestGems', c.chestGems, 'Gemmes quand le coffre du jour en donne') + num('tya-chestChance', c.chestGemChance, 'Chance que le coffre donne des gemmes (0,1 = 1 sur 10)') + num('tya-chestMinutes', c.chestMinutes, 'Minutes de revenus du coffre du jour')
+    + num('tya-k13Hours', c.k13Hours, 'Boutique K13 : heures de revenus par point de l\'ancien prix (0,004 → code -20 % à 20 000 = 80 h)') + num('tya-k13Esc', c.k13Escalate, 'Boutique K13 : prix multiplié à chaque rachat')
+    + num('tya-hypeSec', c.hypeCoinSec, '1 point de Hype gagné = X secondes de revenus en pièces')
     + num('tya-promoDays', c.promoDays, 'Validité des codes promo (jours)') + num('tya-offline', c.offlineHours, 'Heures hors ligne') + num('tya-offlineJ', c.jerseyOfflineHours, 'Heures hors ligne avec le maillot');
   el('tya-general').innerHTML += `<div class="fg"><label class="fl" for="tya-hypeFull">Hype sur 7 jours pour le bonus maximum</label><input class="fi" type="number" id="tya-hypeFull" value="${c.hypeFull}"/></div>
     <div class="fg"><label class="fl" for="tya-hypeMax">Bonus Hype maximum (0,25 = +25 % de PR et de pièces)</label><input class="fi" type="number" step="0.05" id="tya-hypeMax" value="${c.hypeMax}"/></div>
@@ -29,6 +30,12 @@ async function loadTycoonAdmin() {
     <div class="fg"><label class="fl">Nom</label><input class="fi" id="tya-passName" value="${esc(c.pass.name)}"/></div>
     <div class="toolbar"><input class="fi" style="min-width:0" id="tya-passFrom" value="${esc(c.pass.from)}" title="Début"/><input class="fi" style="min-width:0" id="tya-passTo" value="${esc(c.pass.to)}" title="Fin"/><input class="fi" style="min-width:0" type="number" id="tya-passGems" value="${c.pass.gems}" title="Prix en gemmes"/></div>`;
   renderRewardsAdmin(c.rewards);
+  el('tya-prtable').innerHTML = `<p class="muted" style="font-size:12px;margin:0 0 6px">PR de base (×1) par place. Chaque cup le multiplie : ouverte ×0,5, Cash Cup ×1, Élite ×2, Qualifs ×3, Demi ×4, Finale ×5. Une ligne = « jusqu'à la place X : Y PR ».</p>
+    <textarea class="fi" id="tya-prt" rows="10" style="font-family:monospace;width:100%">${c.prTable.map(([pl, v]) => `${pl} ${v}`).join('\n')}</textarea>`;
+  el('tya-cheat').innerHTML = `<p class="muted" style="font-size:12px;margin:0 0 8px">Pour tester le jeu sur un compte (le tien ou celui d'un membre) : ID, pseudo ou ID Discord.</p>
+    <div class="toolbar"><input class="fi" id="tya-cu" placeholder="Pseudo ou ID du membre" style="min-width:0;flex:1"/><input class="fi" id="tya-cv" placeholder="Valeur" style="min-width:0;width:120px"/></div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${[['coins', '+ Pièces (valeur)'], ['hours', '+ Heures de revenus (valeur)'], ['gems', '+ Gemmes (valeur)'], ['tickets', 'Tickets pleins'], ['pr', '+ PR (valeur)'], ['maxteam', 'Équipe au max'], ['poles', 'Ouvrir tous les pôles (niveau = valeur)'], ['boost', 'Boost ×2 (heures)'], ['chest', 'Coffre dispo'], ['premium', 'Pass premium'], ['reset', '⚠️ Remettre à zéro']].map(([k, l]) => `<button class="btn-sm${k === 'reset' ? ' danger' : ''}" type="button" data-cheat="${k}">${l}</button>`).join('')}</div>
+    <div class="muted" id="tya-cres" style="font-size:12px;margin-top:8px"></div>`;
   renderAssetsAdmin(r.slots || [], r.assets || {});
   el('tya-packs').innerHTML = c.packs.map((p, n) => `<div class="toolbar" data-pack="${n}" style="margin-bottom:6px">
     <input class="fi" style="min-width:0" type="number" min="1" value="${p.gems}" data-f="gems" title="Gemmes"/>
@@ -68,6 +75,9 @@ document.addEventListener('change', e => {
   if (f && f.files[0]) sendAsset(f.dataset.assetFile, f.files[0]);
 });
 
+function readPrTable() {
+  return el('tya-prt').value.split('\n').map(l => l.trim().split(/[\s;,:]+/).map(Number)).filter(r => r.length >= 2 && r.every(Number.isFinite)).map(r => [r[0], r[1]]);
+}
 function renderRewardsAdmin(list) {
   el('tya-rewards').innerHTML = list.map((r, n) => `<div class="toolbar" data-reward="${n}" data-id="${esc(r.id)}" style="margin-bottom:6px">
     <input class="fi" style="min-width:0" type="number" min="1" max="200000" value="${r.pr}" data-f="pr" title="PR"/>
@@ -81,6 +91,15 @@ function readRewards() {
 document.addEventListener('click', async e => {
   const b = e.target.closest('button');
   if (!b || !tya) return;
+  if (b.dataset.cheat) {
+    const kind = b.dataset.cheat, user = el('tya-cu').value.trim();
+    if (!user) return toast('Indique un membre (pseudo ou ID).', 'error');
+    if (kind === 'reset' && !confirm(`Remettre à zéro la partie de ${user} ? C'est définitif.`)) return;
+    const r = await api('POST', '/api/admin/tycoon/cheat', { user, kind, value: el('tya-cv').value });
+    toast(r.ok ? `${r.user.name} : ${r.message}` : r.message, r.ok ? 'success' : 'error');
+    if (r.ok) el('tya-cres').textContent = `${r.user.name} · ${r.summary.coins} pièces · ${r.summary.gems} gemmes · ${Number(r.summary.pr).toLocaleString('fr-FR')} PR · ${r.summary.players} joueur(s) · niveau ${r.summary.rating}`;
+    return;
+  }
   if (b.dataset.assetUrl) { const u = prompt('Lien de l\'image (https://…) :'); if (u) sendAsset(b.dataset.assetUrl, null, u.trim()); return; }
   if (b.dataset.assetDel) { if (confirm('Revenir à l\'image de base ?')) sendAsset(b.dataset.assetDel, null, ''); return; }
   if (b.id === 'tya-add-reward') { const l = readRewards(); l.push({ pr: 100000, type: 'gems', value: 500 }); renderRewardsAdmin(l); }
@@ -90,7 +109,8 @@ document.addEventListener('click', async e => {
     const body = {
       enabled: el('tya-enabled').checked, gemsForSale: el('tya-sale').checked,
       chestGems: v('tya-chestGems'), chestMinutes: v('tya-chestMinutes'), promoDays: v('tya-promoDays'), offlineHours: v('tya-offline'), jerseyOfflineHours: v('tya-offlineJ'),
-      exchange: { points: v('tya-exPoints'), gems: v('tya-exGems'), dailyGems: v('tya-exDaily') },
+      chestGemChance: v('tya-chestChance'), k13Hours: v('tya-k13Hours'), k13Escalate: v('tya-k13Esc'), hypeCoinSec: v('tya-hypeSec'),
+      prTable: readPrTable(),
       hypeFull: Number(v('tya-hypeFull')), hypeMax: Number(v('tya-hypeMax')), pass: { id: v('tya-passId'), name: v('tya-passName'), from: v('tya-passFrom'), to: v('tya-passTo'), gems: Number(v('tya-passGems')) },
       rewards: readRewards(),
       packs: [...document.querySelectorAll('[data-pack]')].map(row => ({ gems: Number(row.querySelector('[data-f=gems]').value), price: Math.round(Number(row.querySelector('[data-f=price]').value) * 100), tag: row.querySelector('[data-f=tag]').value })),

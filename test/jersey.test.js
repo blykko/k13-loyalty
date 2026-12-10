@@ -52,7 +52,7 @@ test('maillot : mis en avant aux grinders une fois les commandes ouvertes, jamai
   const r = await grinders.accept({ memberId: 'g', gameId: 'fortnite' });
   const dm = flat(r.dmPayload);
   assert.match(dm, /Maillot officiel 2027 · 50 €/);
-  assert.match(dm, /\+20.000 pts/);
+  assert.match(dm, /\+20.000 ⚡/);
   assert.match(dm, /Ultra K13/);
   assert.match(dm, /83\*\* maillots commandés cette saison, objectif \*\*250/);
   assert.match(dm, /utm_campaign=grinder-accepte","label":"Commander mon maillot"/);

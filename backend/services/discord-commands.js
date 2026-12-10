@@ -110,7 +110,7 @@ async function handleCommand(i) {
     const st = loyalty.giftStatus(u);
     if (!st.available) return i.reply({ content: `🎁 Déjà ouvert aujourd'hui ! Prochain cadeau <t:${Math.floor(new Date(st.resetsAt) / 1000)}:R>.`, flags: MessageFlags.Ephemeral });
     return i.reply({ embeds: [new EmbedBuilder().setColor(0xA855F7).setTitle('🎁 Cadeau du jour')
-      .setDescription(`Choisis un cadeau… l'un d'eux peut contenir jusqu'à **${fmt(st.max)} pts** 💎`)],
+      .setDescription(`Choisis un cadeau… l'un d'eux peut contenir jusqu'à **${fmt(st.max)} ⚡** 💎`)],
       components: [new ActionRowBuilder().addComponents([0, 1, 2].map(n =>
         new ButtonBuilder().setCustomId(`gift:${i.user.id}:${n}`).setLabel(`Cadeau ${n + 1}`).setEmoji('🎁').setStyle(ButtonStyle.Primary)))] });
   }
@@ -123,22 +123,22 @@ async function handleCommand(i) {
     const d = loyalty.dailyStatus(t);
     return i.reply({ embeds: [new EmbedBuilder().setColor(0x2563EB).setTitle(`⭐ ${t.discord_username || t.username}`)
       .addFields(
-        { name: 'Points', value: fmt(t.points) + (bal ? ` (#${bal.position})` : ''), inline: true },
+        { name: '⚡ Hype', value: fmt(t.lifetime_points), inline: true },
         { name: 'Rang', value: RANK_LABEL[t.rank] || t.rank, inline: true },
         { name: 'Série', value: `${d.streak} 🔥${d.shields ? ` · 🧊 ${d.shields}` : ''}`, inline: true },
-        { name: 'Ce mois', value: pos ? `#${pos.position} (${fmt(pos.points)} pts)` : '–', inline: true },
-        { name: 'Total gagné', value: fmt(t.lifetime_points), inline: true })] });
+        { name: 'Ce mois', value: pos ? `#${pos.position} (${fmt(pos.points)} ⚡)` : '–', inline: true },
+        { name: 'K13 Tycoon', value: 'Chaque ⚡ = des pièces dans ton QG', inline: true })] });
   }
 
   if (name === 'classement') {
     const period = i.options.getString('periode') || 'points';
     const list = loyalty.leaderboard(period, 10);
     const medals = ['🥇', '🥈', '🥉'];
-    const lines = list.map((r, n) => `${medals[n] || `**${n + 1}.**`} ${r.discord_id ? `<@${r.discord_id}>` : (r.discord_username || r.username)} — ${fmt(r.points)} pts`);
+    const lines = list.map((r, n) => `${medals[n] || `**${n + 1}.**`} ${r.discord_id ? `<@${r.discord_id}>` : (r.discord_username || r.username)} — ${fmt(r.points)} ⚡`);
     const me = u && loyalty.positionOf(u.id, period);
     return i.reply({ embeds: [new EmbedBuilder().setColor(0xF59E0B)
       .setTitle({ points: '💰 Classement des soldes', month: '🏆 Classement du mois', all: '🏆 Classement général' }[period])
-      .setDescription((lines.join('\n') || 'Personne pour l\'instant, fonce !') + (me ? `\n\nToi : **#${me.position}** (${fmt(me.points)} pts)` : ''))
+      .setDescription((lines.join('\n') || 'Personne pour l\'instant, fonce !') + (me ? `\n\nToi : **#${me.position}** (${fmt(me.points)} ⚡)` : ''))
       .setFooter({ text: { points: 'Points actuellement sur le compte (jeux et achats compris)', month: 'Points gagnés ce mois (hors jeux) · remis à zéro le 1er', all: 'Points gagnés depuis l\'inscription' }[period] })],
       allowedMentions: { parse: [] } });
   }
@@ -156,7 +156,7 @@ async function handleCommand(i) {
   if (name === 'parrainage') {
     const r = loyalty.referralInfo(u.id);
     return i.reply({ embeds: [new EmbedBuilder().setColor(0x059669).setTitle('🤝 Ton lien de parrainage')
-      .setDescription(`${r.link}\n\nQuand un ami s'inscrit avec ce lien et valide son premier défi : **+${fmt(r.referrerReward)} pts** pour toi, **+${fmt(r.refereeReward)} pts** pour lui.\n\n**Paliers bonus :**\n${r.milestones.map(m => `${r.rewarded >= m.count ? '✅' : '🎯'} ${m.count} filleuls actifs → +${fmt(m.bonus)} pts`).join('\n')}\n\nFilleuls : ${r.count} (dont ${r.rewarded} actifs)`)],
+      .setDescription(`${r.link}\n\nQuand un ami s'inscrit avec ce lien et valide son premier défi : **+${fmt(r.referrerReward)} ⚡** pour toi, **+${fmt(r.refereeReward)} ⚡** pour lui.\n\n**Paliers bonus :**\n${r.milestones.map(m => `${r.rewarded >= m.count ? '✅' : '🎯'} ${m.count} filleuls actifs → +${fmt(m.bonus)} ⚡`).join('\n')}\n\nFilleuls : ${r.count} (dont ${r.rewarded} actifs)`)],
       flags: MessageFlags.Ephemeral });
   }
 
@@ -203,8 +203,8 @@ async function handleGift(i) {
   const icon = v => v >= 10000 ? '💎' : v >= 2500 ? '🏆' : v >= 1000 ? '⭐' : '🎁';
   const boxes = r.values.map((v, n) => n === r.choice ? `**【${icon(v)} ${fmt(v)}】**` : `${icon(v)} ${fmt(v)}`).join('\u2003│\u2003');
   await i.editReply({ embeds: [new EmbedBuilder().setColor(r.jackpot ? 0xF59E0B : r.won >= 1000 ? 0x059669 : 0x2563EB)
-    .setTitle(r.jackpot ? '💎 JACKPOT !' : `🎁 +${fmt(r.won)} pts !`)
-    .setDescription(`${boxes}\n\n${r.message}\nSolde : **${fmt(r.balance)} pts** · prochain cadeau demain`)] });
+    .setTitle(r.jackpot ? '💎 JACKPOT !' : `🎁 +${fmt(r.won)} ⚡ !`)
+    .setDescription(`${boxes}\n\n${r.message}\nConverti en pièces dans ton K13 Tycoon · prochain cadeau demain`)] });
   return true;
 }
 

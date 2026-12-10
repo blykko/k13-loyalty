@@ -38,7 +38,7 @@ function createPronos({ store, config, guild, loyalty, upcomingCups = () => [], 
     return k13Embed({
       color: { open: COLORS.turquoise, closed: COLORS.grey, resolved: COLORS.green }[p.status] || COLORS.grey,
       title: `🔮 Prono · ${p.cup}`, intro: question(p),
-      sections: [{ icon: '📌', title: 'Infos', lines: [`🕖 Début : ${dayLabel(p.starts_at)} à ${hhmm(p.starts_at)}`, `💎 Bonne réponse : **${S().pronos.reward.toLocaleString('fr-FR')} pts** K13 Loyalty`, `🗳️ ${votes} vote(s)`, status] }],
+      sections: [{ icon: '📌', title: 'Infos', lines: [`🕖 Début : ${dayLabel(p.starts_at)} à ${hhmm(p.starts_at)}`, `💎 Bonne réponse : **${S().pronos.reward.toLocaleString('fr-FR')} ⚡** K13 Loyalty`, `🗳️ ${votes} vote(s)`, status] }],
       outro: extra || undefined, footer: `K13 Esport · prono n°${p.id}`,
     });
   }

@@ -665,6 +665,11 @@ router.get('/tycoon', (req, res) => {
   const t = require('../services/tycoon'), E = require('../../frontend/public/js/tycoon-engine');
   res.json({ ok: true, settings: t.settings(), stats: t.stats(), stripe: !!process.env.STRIPE_SECRET_KEY, assets: t.assets().map, slots: E.ASSET_SLOTS });
 });
+// Menu de triche (tests) : donner des pièces, des gemmes, du PR, remplir les tickets…
+router.post('/tycoon/cheat', (req, res) => {
+  try { res.json({ ok: true, ...require('../services/tycoon').cheat(req.body?.user, req.body?.kind, req.body?.value) }); }
+  catch (e) { res.status(400).json({ ok: false, message: e.message }); }
+});
 // Images du jeu : fichier (PNG, JPG, WebP, GIF, 3 Mo max) ou lien https ; vide = image de base
 const assetUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 3 * 1024 * 1024, files: 1 } });
 const IMG_MAGIC = [['png', b => b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4E && b[3] === 0x47], ['jpg', b => b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF],
