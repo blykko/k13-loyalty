@@ -23,6 +23,9 @@
   const I = (k, cls = '') => { const u = ASSETS[`icon:${k}`]; return u ? `<img class="ic ${cls}" src="${esc(u)}" alt="">` : `<span class="ic ${cls}">${A.icon(k) || '•'}</span>`; };
   const SI = it => { const u = ASSETS[`setup:${it.id}`]; return u ? `<img class="ic" src="${esc(u)}" alt="">` : `<span class="ic">${A.icon(it.id)}</span>`; };
   const eur = c => `${(c / 100).toFixed(2).replace('.', ',')} €`;
+  const left = ms => { const m = Math.max(0, Math.round(ms / 60e3)); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}` : `${m} min`; };
+  // Contenu de l'offre éclair en lignes lisibles
+  const flashPerks = f => [`${N(f.gems)} gemmes`, f.tickets && 'Tickets pleins pour toute l\'équipe', f.boost && `Boost ×2 pendant ${f.boost} h`, f.warp && `${f.warp} h de revenus en pièces`, f.cosName && `Skin « ${f.cosName} »`].filter(Boolean);
   const outfitColors = s => (E.COS_BY_ID[s.cos.eq.outfit] || E.COS_BY_ID['outfit:k13']).colors;
   const neonColor = s => { const c = (E.COS_BY_ID[s.cos.eq.neon] || {}).colors || ['#22d3ee']; return c.length > 1 ? '#a855f7' : c[0]; };
   const lookOf = (s, p) => ({ ...p.look, shirt: outfitColors(s)[0], shirt2: outfitColors(s)[1] || '#111827', cap: outfitColors(s)[0], headset: (p.setup.headset || 0) >= 1 ? 1 : 0, neon: neonColor(s) });
@@ -688,6 +691,7 @@
         + `<div class="tp-li perk"><span class="tp-emo">👕</span><span class="tp-li-main"><b>Bonus maillot K13 : ×2 pièces à vie</b><small>Et 12 h hors ligne au lieu de 6.</small></span>${V.bonuses.jersey ? '<span class="tp-tag">Actif</span>' : jersey?.live ? `<a class="tp-btn green" href="${esc(jersey.url)}" target="_blank" rel="noopener">Voir</a>` : ''}</div>`;
     }
     return tabs + `<div class="tp-gembal">${I('gem')} ${N(s.gems)} gemmes</div>
+      ${V.flash && !V.flash.bought ? `<button class="tp-starter flash" data-pack="flash"><span class="tp-emo">${I('boost')}</span><span><b>⚡ ${esc(V.flash.name)} · offre éclair</b><small>${esc(flashPerks(V.flash).join(' · '))}</small><small class="tp-flashleft" data-flashleft="${V.flash.endsAt}">Encore ${left(V.flash.endsAt - Date.now())}</small></span><b class="tp-price">${eur(V.flash.price)}</b></button>` : V.flash?.bought ? `<p class="tp-note">⚡ Offre éclair déjà prise : la suivante arrive dans ${left(V.flash.endsAt - Date.now())}.</p>` : ''}
       ${V.starter ? `<button class="tp-starter" data-pack="starter"><span class="tp-emo">${I('chest')}</span><span><b>Pack de départ</b><small>${V.starter.gems} 💎 + tenue Rookie exclusive · une seule fois</small></span><b class="tp-price">${(V.starter.price / 100).toFixed(2).replace('.', ',')} €</b></button>` : ''}
       ${V.packs.length ? `<div class="tp-packs">${V.packs.map(p => `<button class="tp-pack" data-pack="${p.id}">${p.tag ? `<em>${esc(p.tag)}</em>` : ''}<span class="tp-gemico">${I('gem')}</span><b>${N(p.gems)}</b><span class="tp-price">${(p.price / 100).toFixed(2).replace('.', ',')} €</span></button>`).join('')}</div>` : ''}
       <p class="tp-note">Les gemmes sont rares en jeu : paliers de PR, pass, et parfois le coffre du jour.</p>
@@ -929,6 +933,7 @@
   function offers(s, t) {
     if (!V) return [];
     const list = [];
+    if (V.flash && !V.flash.bought && V.flash.endsAt > Date.now()) list.push({ id: V.flash.id, flash: true, icon: 'boost', title: `⚡ ${V.flash.name}`, price: eur(V.flash.price), pack: 'flash', endsAt: V.flash.endsAt, perks: flashPerks(V.flash) });
     if (V.starter) list.push({ id: 'starter', icon: 'chest', title: 'Pack de départ', price: eur(V.starter.price), pack: 'starter', perks: [`${N(V.starter.gems)} gemmes`, 'Tenue Rookie exclusive', 'Une seule fois par compte'] });
     if (V.pass.live && !V.pass.premium) list.push({ id: 'pass', icon: 'pass', title: 'Pass saison premium', price: `${N(V.pass.gems)} gemmes`, open: 'pass', perks: ['Tenue Joueur pro tout de suite', 'Skins, mascottes et boosts sur 30 paliers', 'Gemmes à récupérer en jouant'] });
     if (!(s.boostUntil > t) && V.gemShop.x2_4h) list.push({ id: 'boost', icon: 'boost', title: 'Boost ×2', price: `${V.gemShop.x2_4h.gems} gemmes`, gemshop: 'x2_4h', perks: ['Toutes tes pièces doublées', 'Pendant 4 h, même hors ligne', 'Monte tes pôles 2× plus vite'] });
@@ -947,7 +952,7 @@
   function showOffer(o) {
     ls.set('k13t-offer', Date.now()); ls.set(`k13t-offer-${o.id}`, Date.now());
     const box = $('tg-offer');
-    box.innerHTML = `<div class="tp-offer"><div class="tp-offer-rib">OFFRE SPÉCIALE</div><div class="tp-offer-ico">${I(o.icon, 'big')}</div><b class="tp-offer-t">${esc(o.title)}</b>
+    box.innerHTML = `<div class="tp-offer${o.flash ? ' flash' : ''}"><div class="tp-offer-rib">${o.flash ? `OFFRE ÉCLAIR · ENCORE <span data-flashleft="${o.endsAt}">${left(o.endsAt - Date.now())}</span>` : 'OFFRE SPÉCIALE'}</div><div class="tp-offer-ico">${I(o.icon, 'big')}</div><b class="tp-offer-t">${esc(o.title)}</b>
       <ul>${o.perks.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
       <button class="tp-big gold" data-offer="${o.id}"><span>${o.pack ? 'Acheter' : 'Voir'}</span><b>${esc(o.price)}</b></button>
       <button class="tp-later" data-later="1">Plus tard</button></div>`;
@@ -964,6 +969,7 @@
     } else { if (w) w.close(); soft(r.message || 'Paiement indisponible.'); }
   }
 
+  setInterval(() => document.querySelectorAll('[data-flashleft]').forEach(el => { const ms = Number(el.dataset.flashleft) - Date.now(); el.textContent = el.classList.contains('tp-flashleft') ? `Encore ${left(ms)}` : left(ms); if (ms <= 0 && V) { el.removeAttribute("data-flashleft"); resync(); } }), 30e3);
   document.addEventListener('pointerdown', onDown);
   document.addEventListener('pointermove', onMove);
   document.addEventListener('pointerup', onUp);

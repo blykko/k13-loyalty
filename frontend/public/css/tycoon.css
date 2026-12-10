@@ -473,3 +473,9 @@ button.tp-gbox:hover{transform:translateY(-3px)}
 .tp-futact input{border:2px solid var(--ol);border-radius:10px;padding:6px 8px;font:inherit;font-size:14px;width:100%;box-sizing:border-box}
 .tp-cardtag{font-style:normal;font-size:10px;background:#0f766e;color:#fff;border-radius:6px;padding:1px 5px;vertical-align:middle}
 .tp-mkfilters{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.tp-mkfilters .tp-sel{flex:1;min-width:140px}
+
+/* Offre éclair */
+.tp-starter.flash{background:linear-gradient(135deg,#fde047,#f97316);border-color:var(--ol)}
+.tp-starter.flash small{display:block}
+.tp-flashleft{font-weight:800;color:#7c2d12}
+.tp-offer.flash .tp-offer-rib{background:linear-gradient(90deg,#f97316,#ef4444)}

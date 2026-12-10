@@ -547,3 +547,27 @@ test('mercato : une carte donne un petit avantage, pas un raccourci', () => {
   assert.equal(E.cardTalent(97), 14);
   assert.ok(E.cardTalent(99) <= 14);
 });
+
+test('offre éclair à 1,99 € : contenu livré, une fois par offre, change toutes les 6 h', async () => {
+  const E = require('../frontend/public/js/tycoon-engine.js');
+  const s0 = saved(); s0.players.forEach(p => { p.tickets = 0; p.ticketAt = Date.now(); }); put(s0);
+  const f = tycoon.flashOffer(uid, saved());
+  assert.ok(f && f.price === 199 && f.gems >= 100 && f.endsAt > Date.now() && f.endsAt - Date.now() <= 6 * 3600e3);
+  let sent = null;
+  const fakeStripe = { post: async (p, body) => { sent = body; return { url: 'https://checkout.stripe.com/f' }; } };
+  await tycoon.buyGems(uid, 'flash', { stripe: fakeStripe });
+  assert.equal(sent.line_items[0].price_data.unit_amount, 199);
+  assert.match(sent.line_items[0].price_data.product_data.name, new RegExp(f.name));
+  const g0 = saved().gems, b0 = saved().boostUntil || 0;
+  assert.equal(tycoon.creditPurchase({ id: 'cs_flash', payment_intent: 'pi_f', payment_status: 'paid', amount_total: 199, metadata: sent.metadata }).status, 'credited');
+  const d = saved();
+  assert.equal(d.gems, g0 + f.gems);
+  if (f.tickets) assert.ok(d.players.every(p => E.tickets(p, Date.now()).n === E.TICKET_MAX));
+  if (f.boost) assert.ok(d.boostUntil > b0);
+  if (f.cos) assert.ok(d.cos.owned.includes(f.cos));
+  assert.equal(tycoon.flashOffer(uid, d).bought, true);
+  await assert.rejects(() => tycoon.buyGems(uid, 'flash', { stripe: fakeStripe }), /déjà pris/);
+  // Le bloc suivant propose une nouvelle offre
+  const later = tycoon.flashOffer(uid, d, f.endsAt + 60e3);
+  assert.notEqual(later.id, f.id); assert.ok(!later.bought);
+});

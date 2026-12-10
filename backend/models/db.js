@@ -217,6 +217,8 @@ function initDb() {
         created_at TEXT NOT NULL DEFAULT (datetime('now'))
       );
     `);
+    // Offre éclair du Tycoon : quelle offre a été achetée (une fois par offre)
+    if (!hasCol('tycoon_purchases', 'flash')) db.run('ALTER TABLE tycoon_purchases ADD COLUMN flash TEXT');
 
     // Économie v2 : tous les montants ×10 (une seule fois). Les proportions sont conservées,
     // personne ne change de rang ; l'historique est aussi converti pour le classement du mois.

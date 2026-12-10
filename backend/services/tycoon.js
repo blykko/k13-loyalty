@@ -265,6 +265,28 @@ async function grantRewards(userId, s, b = {}) {
 
 // ── Gemmes : achats Stripe ─────────────────────────────────────────────────────
 function siteUrl() { return require('./notify').siteUrl() || ''; }
+// ── Offre éclair à 1,99 € : toujours une en cours, le contenu change toutes les 6 h (heure de Paris), 1 achat par offre ──
+const FLASH_PRICE = 199, FLASH_HOURS = 6;
+const FLASH = [
+  { kind: 'grind', name: 'Pack Grind', gems: 150, tickets: true, boost: 2 },
+  { kind: 'cash', name: 'Pack Cash', gems: 120, tickets: true, warp: 12 },
+  { kind: 'style', name: 'Pack Style', gems: 120, cos: true, boost: 1 },
+  { kind: 'turbo', name: 'Pack Turbo', gems: 100, boost: 6, warp: 4 },
+];
+function flashOffer(userId, s, now = Date.now()) {
+  const c = settings();
+  if (!c.gemsForSale) return null;
+  // Bloc de 6 h en heure de Paris (00h, 06h, 12h, 18h)
+  const paris = new Date(new Date(now).toLocaleString('en-US', { timeZone: 'Europe/Paris' }));
+  const block = Math.floor((Date.UTC(paris.getFullYear(), paris.getMonth(), paris.getDate(), paris.getHours()) / 3600e3) / FLASH_HOURS);
+  const def = FLASH[block % FLASH.length];
+  const endsAt = now + ((FLASH_HOURS - (paris.getHours() % FLASH_HOURS)) * 60 - paris.getMinutes()) * 60e3 - paris.getSeconds() * 1000;
+  const id = `flash-${block}`;
+  if (dbGet('SELECT 1 AS x FROM tycoon_purchases WHERE user_id=? AND flash=?', [userId, id])) return { id, bought: true, endsAt };
+  let cos = null;
+  if (def.cos) { const pool = E.COSMETICS.filter(x => x.src === 'shop' && !s.cos.owned.includes(x.id)); cos = pool.length ? pool[(block * 7 + userId) % pool.length].id : null; }
+  return { id, kind: def.kind, name: def.name, price: FLASH_PRICE, gems: def.gems, tickets: !!def.tickets, boost: def.boost || 0, warp: def.warp || 0, cos, cosName: cos ? E.COS_BY_ID[cos].name : null, endsAt };
+}
 async function buyGems(userId, packId, { stripe } = {}) {
   const c = settings();
   if (!c.gemsForSale) throw new E.GameError('Les gemmes ne sont pas en vente pour le moment.');
@@ -273,13 +295,21 @@ async function buyGems(userId, packId, { stripe } = {}) {
     if (dbGet("SELECT 1 AS x FROM tycoon_purchases WHERE user_id=? AND status='paid' AND session_id IN (SELECT session_id FROM tycoon_purchases WHERE user_id=?) AND gems=? AND amount_cents=?", [userId, userId, c.starter.gems, c.starter.price])) throw new E.GameError('Tu as déjà pris le pack de départ.');
     pack = { id: 'starter', gems: c.starter.gems, price: c.starter.price };
   }
+  let flash = null;
+  if (packId === 'flash') {
+    flash = flashOffer(userId, load(userId, Date.now()));
+    if (!flash || flash.bought) throw new E.GameError('Tu as déjà pris cette offre : la prochaine arrive bientôt.');
+    pack = { id: 'flash', gems: flash.gems, price: flash.price };
+  }
   if (!pack) throw new E.GameError('Pack introuvable.');
   const api = stripe || require('./shop/stripe-api').createStripeApi();
   const site = siteUrl();
-  const meta = { k13_kind: 'gems', user_id: String(userId), gems: String(pack.gems), pack: pack.id };
+  const meta = { k13_kind: 'gems', user_id: String(userId), gems: String(pack.gems), pack: pack.id,
+    ...(flash ? { flash: flash.id, f_tickets: flash.tickets ? '1' : '', f_boost: String(flash.boost), f_warp: String(flash.warp), f_cos: flash.cos || '' } : {}) };
+  const what = flash ? `${flash.name} K13 Tycoon : ${flash.gems} gemmes${flash.tickets ? ' + tickets pleins' : ''}${flash.boost ? ` + boost ×2 ${flash.boost} h` : ''}${flash.warp ? ` + ${flash.warp} h de pièces` : ''}${flash.cosName ? ` + skin ${flash.cosName}` : ''}` : null;
   const session = await api.post('/checkout/sessions', {
     mode: 'payment', locale: 'fr',
-    line_items: [{ quantity: 1, price_data: { currency: 'eur', unit_amount: pack.price, product_data: { name: pack.id === 'starter' ? `Pack de départ K13 Tycoon : ${pack.gems} gemmes + tenue Rookie` : `${pack.gems.toLocaleString('fr-FR')} gemmes K13 Tycoon`, description: 'Monnaie du jeu K13 Tycoon, sur loyalty.k13-esport.com' } } }],
+    line_items: [{ quantity: 1, price_data: { currency: 'eur', unit_amount: pack.price, product_data: { name: what || (pack.id === 'starter' ? `Pack de départ K13 Tycoon : ${pack.gems} gemmes + tenue Rookie` : `${pack.gems.toLocaleString('fr-FR')} gemmes K13 Tycoon`), description: 'Monnaie du jeu K13 Tycoon, sur loyalty.k13-esport.com' } } }],
     client_reference_id: `gems-${userId}`, metadata: meta, payment_intent_data: { metadata: meta },
     custom_text: { submit: { message: 'Les gemmes sont livrées tout de suite dans ton jeu : en payant, tu demandes cette livraison immédiate et renonces au droit de rétractation. Elles ne sont ni remboursables ni échangeables contre de l\'argent. Mineur ? Demande l\'accord d\'un parent.' } },
     success_url: `${site}/?gems=ok#tycoon`, cancel_url: `${site}/#tycoon`,
@@ -292,11 +322,18 @@ function creditPurchase(session) {
   const userId = Number(m.user_id), gems = Math.round(Number(m.gems));
   if (!userId || !(gems > 0)) return { status: 'invalid' };
   if (dbGet('SELECT 1 AS x FROM tycoon_purchases WHERE session_id=?', [session.id])) return { status: 'duplicate' };
-  dbRun('INSERT INTO tycoon_purchases (session_id, payment_intent, user_id, gems, amount_cents) VALUES (?,?,?,?,?)',
-    [session.id, session.payment_intent || null, userId, gems, session.amount_total || 0]);
-  const s = load(userId, Date.now());
+  dbRun('INSERT INTO tycoon_purchases (session_id, payment_intent, user_id, gems, amount_cents, flash) VALUES (?,?,?,?,?,?)',
+    [session.id, session.payment_intent || null, userId, gems, session.amount_total || 0, m.flash || null]);
+  const now = Date.now(), s = load(userId, now);
+  E.settle(s, now, { offlineHours: settings().offlineHours });
   s.gems += gems;
   if (m.pack === 'starter') E.grantCosmetic(s, settings().starter.cos);
+  if (m.flash) {
+    if (m.f_tickets) for (const p of s.players) { p.tickets = E.TICKET_MAX; p.ticketAt = now; }
+    if (Number(m.f_boost) > 0) s.boostUntil = Math.max(s.boostUntil || 0, now) + Number(m.f_boost) * 3600e3;
+    if (Number(m.f_warp) > 0) E.warp(s, Number(m.f_warp) * 3600, now, {});
+    if (m.f_cos && E.COS_BY_ID[m.f_cos]) E.grantCosmetic(s, m.f_cos);
+  }
   save(userId, s);
   console.log(`[Tycoon] ${gems} gemmes achetées par le membre ${userId} (${((session.amount_total || 0) / 100).toFixed(2)} €)`);
   return { status: 'credited', gems };
@@ -380,6 +417,7 @@ function view(userId, s, b, h, passLive, extra = {}) {
     gemShop: c.gemShop, exchange: { ...c.exchange, today: exchangedToday(userId) },
     packs: c.gemsForSale && process.env.STRIPE_SECRET_KEY ? c.packs : [],
     starter: c.gemsForSale && process.env.STRIPE_SECRET_KEY && !starterTaken(userId, s, c) ? c.starter : null,
+    flash: process.env.STRIPE_SECRET_KEY ? flashOffer(userId, s) : null,
     pass: { ...c.pass, live: passLive, tier: E.passTier(s), xp: s.pass.xp, tierStart: E.passNeed(E.passTier(s)), tierNext: E.passNeed(Math.min(E.PASS_TIERS, E.passTier(s) + 1)), tiers: E.PASS_TIERS, premium: s.pass.premium, claimedFree: s.pass.free, claimedPrem: s.pass.prem, rewards: E.PASS_REWARDS },
     cosmetics: cosmeticsView(s, b),
     rewards: c.rewards.map(r => ({ ...r, done: s.rewards.includes(r.id), cosName: r.type === 'cos' ? E.COS_BY_ID[r.value]?.name : null })),
@@ -688,4 +726,4 @@ function stats() {
   };
 }
 
-module.exports = { load, save, modsFor, hypeOf, state, action, leaderboard, settings, saveSettings, assets, setAsset, stats, cheat, adminGet, adminSave, adminUndo, sanitize, creditHype, k13Price, creditPurchase, refundPurchase, buyGems, grantRewards, bonusesOf, hypeWeek, HYPE_REASONS, DEFAULTS, _clearCache: () => { modsCache.clear(); rate.clear(); cache = null; assetsCache = null; } };
+module.exports = { flashOffer, load, save, modsFor, hypeOf, state, action, leaderboard, settings, saveSettings, assets, setAsset, stats, cheat, adminGet, adminSave, adminUndo, sanitize, creditHype, k13Price, creditPurchase, refundPurchase, buyGems, grantRewards, bonusesOf, hypeWeek, HYPE_REASONS, DEFAULTS, _clearCache: () => { modsCache.clear(); rate.clear(); cache = null; assetsCache = null; } };
