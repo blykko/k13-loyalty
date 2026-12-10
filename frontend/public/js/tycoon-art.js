@@ -37,6 +37,21 @@
     { lawn: '#9aa3b5', lawn2: '#8b94a6', tree: '#4d9a52' },              // New York
   ];
   const worldLook = n => WORLD_LOOK[(n || 0) % WORLD_LOOK.length];
+  // Un monument par ville (dessiné à côté du local)
+  function landmark(n, x, y) {
+    const k = (n || 0) % 12, g = b => `<g transform="translate(${x} ${y})">${b}</g>`;
+    if (k === 0) return g(`${shadow(0, 2, 30, 8)}<path d="M-14 0 L-9 -110 H9 L14 0Z" fill="#fff" ${'stroke="' + OL + '" stroke-width="3"'}/><path d="M-12 -30 H12 M-11 -60 H11 M-10 -88 H10" stroke="#ef4444" stroke-width="10"/><rect x="-13" y="-126" width="26" height="18" rx="3" fill="#fde047" stroke="${OL}" stroke-width="3"/><path d="M-16 -126 L0 -142 L16 -126Z" fill="#ef4444" stroke="${OL}" stroke-width="3"/>`);
+    if (k === 3) return g(`${shadow(0, 2, 40, 8)}<path d="M-40 0 Q-10 -60 -6 -160 L6 -160 Q10 -60 40 0 L26 0 Q12 -40 0 -44 Q-12 -40 -26 0Z" fill="#8b6f47" stroke="${OL}" stroke-width="3" stroke-linejoin="round"/><path d="M-22 -60 H22 M-12 -110 H12" stroke="${OL}" stroke-width="5"/><path d="M0 -160 V-176" stroke="${OL}" stroke-width="3"/>`);
+    if (k === 4) return g(`${shadow(0, 2, 24, 6)}<rect x="-14" y="-130" width="28" height="130" fill="#d6b97c" stroke="${OL}" stroke-width="3"/><circle cx="0" cy="-104" r="11" fill="#fff" stroke="${OL}" stroke-width="3"/><path d="M0 -104 V-112 M0 -104 L6 -100" stroke="${OL}" stroke-width="2.5"/><path d="M-16 -130 L0 -160 L16 -130Z" fill="#4b5563" stroke="${OL}" stroke-width="3"/>`);
+    if (k === 5 || k === 7) return g(`${shadow(0, 2, 22, 6)}<rect x="-5" y="-150" width="10" height="150" fill="#cbd5e1" stroke="${OL}" stroke-width="3"/><circle cx="0" cy="-120" r="16" fill="${k === 7 ? '#ec4899' : '#94a3b8'}" stroke="${OL}" stroke-width="3"/><path d="M0 -150 V-176" stroke="${OL}" stroke-width="3"/><circle cx="0" cy="-176" r="3" fill="#ef4444"/>`);
+    if (k === 6) return g(`<g>${['K', '1', '3'].map((c, j) => `<g transform="translate(${-50 + j * 50} 0)">${rr(-20, -50, 40, 50, 4, '#fff')}${txt(0, -12, c, 34, OL)}</g>`).join('')}</g>`);
+    if (k === 8) return g(`${shadow(0, 2, 40, 8)}<rect x="-30" y="-90" width="8" height="90" fill="#ef4444" stroke="${OL}" stroke-width="3"/><rect x="22" y="-90" width="8" height="90" fill="#ef4444" stroke="${OL}" stroke-width="3"/><path d="M-46 -96 Q0 -112 46 -96 L42 -86 H-42Z" fill="#1f2937" stroke="${OL}" stroke-width="3"/><rect x="-36" y="-74" width="72" height="8" fill="#ef4444" stroke="${OL}" stroke-width="3"/>`);
+    if (k === 9) return g(`${shadow(0, 2, 26, 6)}<path d="M-18 0 L-8 -190 L0 -230 L8 -190 L18 0Z" fill="#cbd5e1" stroke="${OL}" stroke-width="3" stroke-linejoin="round"/><path d="M-12 -60 H12 M-10 -120 H10 M-6 -170 H6" stroke="#64748b" stroke-width="3"/>`);
+    if (k === 10) return g(`${shadow(0, 2, 60, 10)}<path d="M-70 0 Q-60 -90 -20 -110 Q10 -120 30 -60 Q50 -20 70 0Z" fill="#4caf50" stroke="${OL}" stroke-width="3"/><path d="M0 -112 V-140 M-14 -130 H14" stroke="#fff" stroke-width="5" stroke-linecap="round"/>`);
+    if (k === 11) return g(`${[[-60, 120], [-30, 180], [0, 150], [30, 210], [60, 130]].map(([dx, hh]) => `<rect x="${dx - 14}" y="${-hh}" width="28" height="${hh}" fill="#64748b" stroke="${OL}" stroke-width="3"/>${Array.from({ length: Math.floor(hh / 24) }, (_, j) => `<rect x="${dx - 8}" y="${-hh + 10 + j * 24}" width="16" height="8" fill="#fde68a"/>`).join('')}`).join('')}`);
+    if (k === 1) return g(`${shadow(0, 2, 40, 8)}<ellipse cx="0" cy="-12" rx="40" ry="12" fill="#7dd3fc" stroke="${OL}" stroke-width="3"/><path d="M0 -12 V-60" stroke="${OL}" stroke-width="4"/><path d="M-10 -40 Q0 -70 10 -40" fill="none" stroke="#7dd3fc" stroke-width="5"/><circle cx="0" cy="-64" r="6" fill="#fde047" stroke="${OL}" stroke-width="3"/>`);
+    return g(`${shadow(0, 2, 34, 8)}<rect x="-30" y="-70" width="60" height="70" fill="#f5e6c8" stroke="${OL}" stroke-width="3"/><path d="M-34 -70 Q0 -120 34 -70Z" fill="#e7c98f" stroke="${OL}" stroke-width="3"/><rect x="-8" y="-30" width="16" height="30" rx="8" fill="#8b5a2b" stroke="${OL}" stroke-width="3"/><path d="M0 -112 V-130 M-8 -122 H8" stroke="${OL}" stroke-width="3"/>`);
+  }
 
   // ── Persos ──────────────────────────────────────────────────────────────────────
   const SKINS = ['#f1c7a5', '#e0ac85', '#c68863', '#8d5a3b', '#5c3a24'];
@@ -136,16 +151,17 @@
     ? `<g transform="translate(${x} ${y}) scale(${s})">${shadow(0, 4, 20, 6)}<path d="M-3 4 Q-8 -30 2 -62 L8 -61 Q0 -30 5 4Z" fill="#a16207" stroke="${OL}" stroke-width="3"/><path d="M4 -62 q-30 -6 -40 8 q22 -12 40 -6 q-24 4 -30 26 q16 -22 30 -26 q14 18 34 20 q-14 -22 -34 -22 q26 -14 40 -6 q-14 -14 -40 6z" fill="${c}" stroke="${OL}" stroke-width="3" stroke-linejoin="round"/></g>`
     : `<g transform="translate(${x} ${y}) scale(${s})">${shadow(0, 4, 26, 8)}<rect x="-6" y="-24" width="12" height="28" rx="4" fill="#8b5a2b" stroke="${OL}" stroke-width="3"/><circle cx="0" cy="-46" r="30" fill="${c}" stroke="${OL}" stroke-width="3"/><circle cx="-10" cy="-54" r="10" fill="#fff" opacity=".25"/></g>`;
   const bush = (x, y) => `<g>${shadow(x, y + 3, 20, 5)}<circle cx="${x - 10}" cy="${y - 8}" r="12" fill="#4caf50" stroke="${OL}" stroke-width="3"/><circle cx="${x + 9}" cy="${y - 10}" r="14" fill="#5cbf60" stroke="${OL}" stroke-width="3"/></g>`;
-  function mascot(id, x, y) {
+  function mascot(id, x, y, sc = 1) {
     const c = { 'mascot:chat': '#f97316', 'mascot:robot': '#94a3b8', 'mascot:renard': '#ea580c', 'mascot:dragon': '#16a34a', 'mascot:k13': '#21d4c6' }[id];
     if (!c) return '';
     const ears = id === 'mascot:robot' ? `<rect x="-2" y="-40" width="4" height="10" fill="${OL}"/><circle cx="0" cy="-42" r="4" fill="#ef4444"/>` : id === 'mascot:dragon' ? `<path d="M-12 -30 l-6 -12 l10 6Z M12 -30 l6 -12 l-10 6Z" fill="${c}" stroke="${OL}" stroke-width="2.5"/>` : `<path d="M-14 -24 l-4 -16 l12 8Z M14 -24 l4 -16 l-12 8Z" fill="${c}" stroke="${OL}" stroke-width="2.5"/>`;
-    return `<g class="tg-pet" style="--x:${x}px;--y:${y}px">${shadow(0, 2, 16, 5)}<ellipse cx="0" cy="-10" rx="16" ry="12" fill="${c}" stroke="${OL}" stroke-width="3"/>${ears}<circle cx="0" cy="-24" r="14" fill="${c}" stroke="${OL}" stroke-width="3"/><circle cx="-5" cy="-25" r="2.4" fill="${OL}"/><circle cx="5" cy="-25" r="2.4" fill="${OL}"/>${id === 'mascot:k13' ? txt(0, -6, 'K13', 9, '#fff') : ''}</g>`;
+    return `<g class="tg-pet" style="--x:${x}px;--y:${y}px"><g transform="scale(${sc})">${shadow(0, 2, 16, 5)}<ellipse cx="0" cy="-10" rx="16" ry="12" fill="${c}" stroke="${OL}" stroke-width="3"/>${ears}<circle cx="0" cy="-24" r="14" fill="${c}" stroke="${OL}" stroke-width="3"/><circle cx="-5" cy="-25" r="2.4" fill="${OL}"/><circle cx="5" cy="-25" r="2.4" fill="${OL}"/>${id === 'mascot:k13' ? txt(0, -6, 'K13', 9, '#fff') : ''}</g></g>`;
   }
 
   // ── Une salle : sol, murs, nom ───────────────────────────────────────────────────
   function shell(o) {
     const { w = W, h = H, floor, th, label, img, door } = o;
+    const neonC = o.neon;
     const wall = th.wall, side = th.side;
     const pat = o.pattern || 'tg-wood';
     const d = door || 'bottom';
@@ -155,6 +171,7 @@
       ${img ? `<image href="${esc(img)}" x="0" y="${WALL}" width="${w}" height="${h - WALL}" preserveAspectRatio="xMidYMid slice"/>` : ''}
       <rect x="0" y="0" width="${w}" height="${WALL}" fill="${wall}"/>
       <rect x="0" y="${WALL - 8}" width="${w}" height="8" fill="${mix(wall, '#000000', 0.12)}"/>
+      ${neonC ? `<rect x="10" y="${WALL - 6}" width="${w - 20}" height="4" rx="2" fill="${neonC}" class="tg-glow"/>` : ''}
       <rect x="0" y="0" width="${w}" height="9" fill="${th.wallTop}"/>
       <rect x="0" y="0" width="9" height="${h}" fill="${side}"/><rect x="${w - 9}" y="0" width="9" height="${h}" fill="${side}"/><rect x="0" y="${h - 9}" width="${w}" height="9" fill="${side}"/>
       ${doorRect}
@@ -238,14 +255,15 @@
     const mx = 304, my = o.door === 'top' ? 140 : 160;
     if (room.mgr) staff = standing(mx, my, worker(i * 17 + 3, { shirt: '#ffffff', shirt2: def.color, hold: `<rect x="${mx - 8}" y="${my - 56}" width="16" height="20" rx="2" fill="#fef3c7" stroke="${OL}" stroke-width="2.5"/>` }));
     work.sort((a, b) => a.y - b.y);
-    return `${shell({ th, floor, label: `${def.emoji} ${def.name}`, img: o.img, door: o.door, pattern: ['tg-carpet', 'tg-wood', 'tg-tiles'][i % 3] })}${back}${mid}${work.map(x => x.s).join('')}${staff}${front}`;
+    return `${shell({ th, floor, label: `${def.emoji} ${def.name}`, img: o.img, door: o.door, neon, pattern: ['tg-carpet', 'tg-wood', 'tg-tiles'][i % 3] })}${back}${mid}${work.map(x => x.s).join('')}${staff}${front}`;
   }
 
   // La salle de jeu : les joueurs de l'équipe et leur setup
   function gamingRoom(o) {
     const { w, h, th, players, outfit, neon, wins, mascotId, recruit } = o;
+    const ids = o.ids || players.map((_, k) => k);
     const floor = th.dark ? '#1b1838' : '#3a3358';
-    let back = `${windowW(70, 30, 74, 30, th.dark)}${neonSign(w / 2, 44, 'K13 ESPORT', neon)}`;
+    let back = `${windowW(70, 30, 74, 30, th.dark)}${neonSign(w / 2, 44, String(o.teamName || 'K13 ESPORT').toUpperCase().slice(0, 16), neon)}`;
     if (w > 500) back += windowW(w - 70, 30, 74, 30, th.dark);
     else back += poster(w - 56, 30, 'GG', '#7c3aed');
     const nT = Math.min(6, wins || 0);
@@ -253,11 +271,13 @@
     const slots = players.length + (recruit ? 1 : 0);
     const cols = w > h ? Math.min(3, slots) : Math.min(2, slots);
     const rows = Math.ceil(slots / cols);
+    // Chaque poste (plaque + perso + bureau) fait ~190 × 220 à l'échelle 1 : on choisit l'échelle pour que tout tienne
+    const cellW = (w - 30) / cols, cellH = (h - WALL - 30) / rows;
+    const SC0 = Math.max(0.6, Math.min(1.3, cellW / 200, cellH / 225));
     const pos = Array.from({ length: slots }, (_, k) => {
       const r = Math.floor(k / cols), c = k % cols, inRow = Math.min(cols, slots - r * cols);
-      const x = w / 2 + (c - (inRow - 1) / 2) * Math.min(190, (w - 40) / cols);
-      const y0 = WALL + (rows > 1 ? 210 : 190), dy = rows > 1 ? Math.min(230, (h - WALL - 250) / (rows - 1)) : 0;
-      return [x, rows === 1 ? WALL + (h - WALL) / 2 + 40 : y0 + r * dy];
+      const x = w / 2 + (c - (inRow - 1) / 2) * cellW;
+      return [x, WALL + 15 + r * cellH + cellH / 2 + 40 * SC0];
     });
     const items = [];
     players.forEach((p, k) => {
@@ -265,8 +285,8 @@
       const look = { skin: p.look.skin, hair: p.look.hair, hairColor: p.look.hairColor, shirt: outfit[0], shirt2: outfit[1] || '#111827', cap: outfit[0], headset: L('headset') >= 6 ? 2 : L('headset') >= 1 ? 1 : 0, neon };
       const ct = L('chair') >= 8 ? 4 : L('chair') >= 5 ? 3 : L('chair') >= 2 ? 2 : L('chair') >= 1 ? 1 : 0;
       const ns = L('screen') >= 8 ? 3 : L('screen') >= 4 ? 2 : 1;
-      const SC = w > 700 || h > 500 ? 1.3 : 1.1;
-      let s = `<g class="tg-player" data-player="${k}" style="cursor:pointer" transform="translate(${x} ${y}) scale(${SC}) translate(${-x} ${-y})">`;
+      const SC = SC0, gk = ids[k];
+      let s = `<g class="tg-player" data-player="${gk}" style="cursor:pointer" transform="translate(${x} ${y}) scale(${SC}) translate(${-x} ${-y})">`;
       if (L('led') >= 2) s += `<ellipse cx="${x}" cy="${y + 42}" rx="70" ry="14" fill="${neon}" opacity=".35" class="tg-glow"/>`;
       s += chairBack(x, y, ct, outfit[1] || '#111827', outfit[0]);
       s += seated(x, y, look);
@@ -278,21 +298,21 @@
       if (L('mic') >= 3) s += micArm(x + 48, y);
       if (L('pc') >= 1) s += pcTower(x + 72, y + 36, L('pc') >= 4 ? neon : '', L('pc') >= 7 ? '#0f172a' : '#374151');
       // Plaque : pseudo + PR
-      const py = y - (ct >= 3 ? 150 : 132);
-      s += `<g class="tg-plate">${rr(x - 54, py, 108, 28, 10, '#2a2040')}${txt(x, py + 19, p.name, 15, '#fff')}</g>`;
-      s += `<g id="tg-ppr-${k}">${rr(x - 42, py + 26, 84, 22, 8, '#ffd23f')}<text id="tg-pprt-${k}" x="${x}" y="${py + 42}" font-size="14" fill="#2a2040" text-anchor="middle" font-family="Lilita One, sans-serif">0 PR</text></g>`;
+      const py = y - (ct >= 3 ? 150 : 136);
+      s += `<g class="tg-plate">${rr(x - 60, py, 120, 30, 10, '#2a2040')}${txt(x, py + 21, p.name, 17, '#fff')}</g>`;
+      s += `<g id="tg-ppr-${gk}">${rr(x - 46, py + 27, 92, 24, 8, '#ffd23f')}<text id="tg-pprt-${gk}" x="${x}" y="${py + 45}" font-size="16" fill="#2a2040" text-anchor="middle" font-family="Lilita One, sans-serif">0 PR</text></g>`;
       s += '</g>';
       items.push({ y, s });
     });
     if (recruit) {
       const [x, y] = pos[players.length];
-      const SC = w > 700 || h > 500 ? 1.3 : 1.1;
-      items.push({ y, s: `<g class="tg-recruit" data-open="recruit" style="cursor:pointer" transform="translate(${x} ${y}) scale(${SC}) translate(${-x} ${-y})">${desk(x, y, 112, '#e9e3f5', '#cfc6e6')}${chairBack(x, y, 1)}
+      const SC = SC0;
+      items.push({ y, s: `<g class="tg-recruit" data-open="recruit" data-arg="${o.team || 0}" style="cursor:pointer" transform="translate(${x} ${y}) scale(${SC}) translate(${-x} ${-y})">${desk(x, y, 112, '#e9e3f5', '#cfc6e6')}${chairBack(x, y, 1)}
         <g class="tg-bob">${rr(x - 62, y - 70, 124, 46, 14, recruit.ok ? '#3ccf4e' : '#8b84a6')}${txt(x, y - 50, '+ Recruter', 17, '#fff')}${txt(x, y - 32, recruit.label, 12, '#fff')}</g></g>` });
     }
     items.sort((a, b) => a.y - b.y);
-    const pet = mascotId && mascotId !== 'mascot:none' ? mascot(mascotId, 40, h - 30) : '';
-    return `${shell({ w, h, th, floor, label: '', img: o.img, door: o.door, pattern: 'tg-grid' })}${back}${rug(w / 2, h - 60, w * 0.6, 60, neon)}${plant(30, h - 14, 0.9)}${items.map(x => x.s).join('')}${pet}`;
+    const pet = mascotId && mascotId !== 'mascot:none' ? `<g transform="translate(0 0) scale(1)">${mascot(mascotId, 50, h - 26, 1.5)}</g>` : '';
+    return `${shell({ w, h, th, floor, label: '', img: o.img, door: o.door, neon, pattern: 'tg-grid' })}${back}${rug(w / 2, h - 60, w * 0.6, 60, neon)}${plant(30, h - 14, 0.9)}${items.map(x => x.s).join('')}${pet}`;
   }
 
   // Chantier : la prochaine salle à ouvrir
@@ -358,5 +378,5 @@
   };
   const icon = (k, cls = '') => (ICONS[k] ? ICONS[k].replace('class="tg-svgi"', `class="tg-svgi ${cls}"`) : '');
 
-  window.TycoonArt = { ICONS, icon, worldLook, W, H, WALL, OL, THEMES, theme, mix, esc, SKINS, HAIRS, DEFS, portrait, worker, pole, gamingRoom, plot, tree, bush, standing, rr, txt, shadow };
+  window.TycoonArt = { ICONS, icon, worldLook, landmark, mascot, THEMES_LIST: THEMES, W, H, WALL, OL, THEMES, theme, mix, esc, SKINS, HAIRS, DEFS, portrait, worker, pole, gamingRoom, plot, tree, bush, standing, rr, txt, shadow };
 }());

@@ -49,6 +49,22 @@
   }
   // Mondes : chaque déménagement t'emmène dans une nouvelle ville (décor différent)
   const WORLDS = ['Sète', 'Montpellier', 'Lyon', 'Paris', 'Londres', 'Berlin', 'Los Angeles', 'Séoul', 'Tokyo', 'Dubaï', 'Rio', 'New York'];
+  // Chaque monde a son bonus (de la nouveauté à chaque déménagement)
+  const WORLD_PERKS = [
+    { text: 'Ville de départ' },
+    { text: 'Boost du staff : 10 min au lieu de 5', abilityMs: 2 },
+    { text: 'Équipements : +20 % par niveau (au lieu de +15 %)', gearX: 1.2 },
+    { text: 'Cash cups : 2× plus de pièces', cupCoins: 2 },
+    { text: 'Setup des joueurs : -25 %', setupDisc: 0.25 },
+    { text: 'Entraînement : -40 %', trainDisc: 0.4 },
+    { text: 'Boost du staff : ×4 au lieu de ×3', abilityX: 4 },
+    { text: 'Toutes les pièces : ×1,5', coins: 1.5 },
+    { text: 'Cash cups : 3× plus de pièces', cupCoins: 3 },
+    { text: 'Équipements : +25 % par niveau', gearX: 1.25 },
+    { text: 'Setup des joueurs : -40 %', setupDisc: 0.4 },
+    { text: 'Toutes les pièces : ×2', coins: 2 },
+  ];
+  const worldPerk = s => (s && s.moves ? WORLD_PERKS[s.moves % WORLD_PERKS.length] : WORLD_PERKS[0]);
   const worldName = s => { const n = s.moves || 0; return WORLDS[n % WORLDS.length] + (n >= WORLDS.length ? ` ${Math.floor(n / WORLDS.length) + 1}` : ''); };
   const SPEED_AT = [25, 50, 75, 100];
   const PROFIT_AT = Array.from({ length: 36 }, (_, k) => 125 + k * 25);
@@ -77,13 +93,15 @@
   // Les pièces montent très vite : sans ça, on maxait le setup en un jour (et le PR avec).
   const SETUP_HOURS = [0, 0.3, 0.75, 1.5, 3, 6, 10, 18, 30, 48];
   const baseIps = s => (s ? incomePerSec(s, {}, 0) : 0);
-  const setupCost = (item, lvl, s) => Math.round(Math.max(item.base * Math.pow(SETUP_GROWTH, lvl), SETUP_HOURS[lvl] * (0.5 + item.base / 2000) * 3600 * baseIps(s)));
+  const setupCost = (item, lvl, s) => Math.round((1 - (worldPerk(s).setupDisc || 0)) * Math.max(item.base * Math.pow(SETUP_GROWTH, lvl), SETUP_HOURS[lvl] * (0.5 + item.base / 2000) * 3600 * baseIps(s)));
   const setupTierName = (item, lvl) => item.tiers[Math.min(item.tiers.length - 1, Math.floor(lvl / (SETUP_MAX / item.tiers.length + 0.01)))];
   const TRAIN = { base: 40, r: 1.38, max: 100 };
-  const trainCost = (lvl, s) => Math.round(Math.max(TRAIN.base * Math.pow(TRAIN.r, lvl), 0.05 * Math.pow(1.04, lvl) * 3600 * baseIps(s)));
+  const trainCost = (lvl, s) => Math.round((1 - (worldPerk(s).trainDisc || 0)) * Math.max(TRAIN.base * Math.pow(TRAIN.r, lvl), 0.05 * Math.pow(1.04, lvl) * 3600 * baseIps(s)));
 
   // ── L'équipe : jusqu'à 5 joueurs ─────────────────────────────────────────────────
-  const PLAYER_MAX = 5;
+  // Plusieurs équipes (5 max) de 5 joueurs max chacune
+  const PLAYER_MAX = 5, TEAM_MAX = 5;
+  const TEAMS_NEW = [{ cost: 0, poles: 0 }, { cost: 5e7, poles: 5 }, { cost: 5e12, poles: 10 }, { cost: 5e17, poles: 16 }, { cost: 5e22, poles: 22 }];
   // Recruter le joueur n : coût en pièces et nombre de pôles ouverts nécessaires ; talent de départ
   const RECRUIT = [
     { cost: 0, poles: 0, talent: 4 },
@@ -92,6 +110,8 @@
     { cost: 5e12, poles: 7, talent: 6 },
     { cost: 5e15, poles: 8, talent: 7 },
   ];
+  // Recrues suivantes (autres équipes) : ×1 000 à chaque fois
+  while (RECRUIT.length < PLAYER_MAX * TEAM_MAX) { const p = RECRUIT[RECRUIT.length - 1]; RECRUIT.push({ cost: p.cost * 1000, poles: Math.min(60, p.poles + 2), talent: Math.min(12, p.talent + 1) }); }
   const NAMES = ['Kazuo', 'Nyxen', 'Vlyn', 'Raffy', 'Tekko', 'Snowz', 'Mirox', 'Elyon', 'Zeyko', 'Jinx13', 'Ozark', 'Lunaa', 'Pyrok', 'Sk4ri', 'Draxx'];
   const SKINS = ['#f1c7a5', '#e0ac85', '#c68863', '#8d5a3b', '#5c3a24'];
   const HAIRS = ['#1f1611', '#4a2f1d', '#a0522d', '#e6c27a', '#111827', '#7c3aed'];
@@ -99,12 +119,21 @@
   function lookFor(seed) { const h = hash(seed); return { skin: h % SKINS.length, hair: (h >>> 3) % 4, hairColor: (h >>> 6) % HAIRS.length }; }
   function newPlayer(n, now, name) {
     return {
-      id: n, name: name || NAMES[(hash(now) + n) % NAMES.length], look: lookFor(`${now}-${n}`), talent: RECRUIT[n].talent,
+      id: n, team: 0, name: name || NAMES[(hash(now) + n) % NAMES.length], look: lookFor(`${now}-${n}`), talent: (RECRUIT[n] || RECRUIT[RECRUIT.length - 1]).talent,
       setup: Object.fromEntries(SETUP.map(x => [x.id, 0])), train: 0,
       cups: [], tickets: TICKET_MAX, ticketAt: now, earnings: 0, stats: { cups: 0, wins: 0, top10: 0, best: null, peakPR: 0 },
     };
   }
-  const recruitInfo = s => (s.players.length >= PLAYER_MAX ? null : RECRUIT[s.players.length]);
+  const teamPlayers = (s, t) => s.players.filter(p => (p.team || 0) === t);
+  // Recruter dans l'équipe t (par défaut : la première qui a de la place)
+  const recruitInfo = (s, t) => {
+    if (t === undefined) t = (s.teams || [0]).findIndex((_, k) => teamPlayers(s, k).length < PLAYER_MAX);
+    if (t < 0 || t >= (s.teams || [0]).length || teamPlayers(s, t).length >= PLAYER_MAX || s.players.length >= RECRUIT.length) return null;
+    return { ...RECRUIT[s.players.length], team: t };
+  };
+  const newTeamInfo = s => ((s.teams || []).length >= TEAM_MAX ? null : TEAMS_NEW[(s.teams || []).length]);
+  // Pseudo unique dans l'orga (« Pruzen » deux fois → « Pruzen 2 »)
+  const uniqueName = (s, n, except) => { const used = new Set(s.players.filter(p => p !== except).map(p => p.name.toLowerCase())); if (!used.has(n.toLowerCase())) return n; for (let k = 2; ; k++) { const c = `${n.slice(0, 13)} ${k}`; if (!used.has(c.toLowerCase())) return c; } };
   const openPoles = s => s.rooms.filter(r => r.lvl > 0).length;
 
   // Niveau d'un joueur (0 → 100) : talent + setup (40) + entraînement (30) + expérience en cups (30, ça prend du temps)
@@ -125,12 +154,12 @@
     [40, 425], [50, 375], [60, 325], [70, 300], [80, 275], [90, 250], [100, 225], [150, 200], [200, 175], [250, 150], [300, 125], [400, 100], [500, 50],
     [1000, 20], [2500, 15], [5000, 10], [7500, 5], [10000, 0]];
   const CUPS = [
-    { id: 'open', name: 'Cash Cup ouverte', short: 'Ouverte', mult: 0.5, minPR: 0, diff: 10, players: 10000, prize: [[1, 100], [10, 40], [50, 15], [100, 5]] },
-    { id: 'cash', name: 'Cash Cup', short: 'Cash Cup', mult: 1, minPR: 1500, diff: 36, players: 15000, prize: [[1, 400], [10, 150], [50, 50], [200, 20], [500, 10]] },
-    { id: 'elite', name: 'Cash Cup Élite', short: 'Élite', mult: 2, minPR: 8000, diff: 56, players: 10000, prize: [[1, 1000], [10, 400], [50, 150], [200, 60], [1000, 15]] },
-    { id: 'qualif', name: 'FNCS · Qualifs', short: 'Qualifs', mult: 3, minPR: 22000, diff: 72, players: 10000, prize: [[1, 2500], [10, 1000], [50, 300], [300, 100], [1000, 30]] },
-    { id: 'semi', name: 'FNCS · Demi-finale', short: 'Demi', mult: 4, minPR: 50000, diff: 84, players: 5000, prize: [[1, 5000], [10, 2000], [50, 700], [300, 200], [1000, 60]] },
-    { id: 'final', name: 'FNCS · Grande finale', short: 'Finale', mult: 5, minPR: 100000, diff: 92, players: 1000, prize: [[1, 20000], [3, 10000], [10, 5000], [50, 1500], [100, 800], [500, 200], [1000, 100]] },
+    { id: 'open', name: 'Cash Cup ouverte', short: 'Ouverte', mult: 0.5, minPR: 0, diff: 0, players: 10000, prize: [[1, 100], [10, 40], [50, 15], [100, 5]] },
+    { id: 'cash', name: 'Cash Cup', short: 'Cash Cup', mult: 1, minPR: 1000, diff: 18, players: 15000, prize: [[1, 400], [10, 150], [50, 50], [200, 20], [500, 10]] },
+    { id: 'elite', name: 'Cash Cup Élite', short: 'Élite', mult: 2, minPR: 6000, diff: 34, players: 10000, prize: [[1, 1000], [10, 400], [50, 150], [200, 60], [1000, 15]] },
+    { id: 'qualif', name: 'FNCS · Qualifs', short: 'Qualifs', mult: 3, minPR: 18000, diff: 50, players: 10000, prize: [[1, 2500], [10, 1000], [50, 300], [300, 100], [1000, 30]] },
+    { id: 'semi', name: 'FNCS · Demi-finale', short: 'Demi', mult: 4, minPR: 40000, diff: 64, players: 5000, prize: [[1, 5000], [10, 2000], [50, 700], [300, 200], [1000, 60]] },
+    { id: 'final', name: 'FNCS · Grande finale', short: 'Finale', mult: 5, minPR: 80000, diff: 78, players: 1000, prize: [[1, 20000], [3, 10000], [10, 5000], [50, 1500], [100, 800], [500, 200], [1000, 100]] },
   ];
   const LEGACY_CUPS = { d4: 'Cash Cup · Division 4', d3: 'Cash Cup · Division 3', d2: 'Cash Cup · Division 2', d1: 'Cash Cup · Division 1', fncs: 'FNCS · Grande finale' };
   const cupName = id => (CUPS.find(c => c.id === id) || {}).name || LEGACY_CUPS[id] || id;
@@ -192,7 +221,7 @@
     p.stats.peakPR = Math.max(p.stats.peakPR || 0, pr1);
     s.stats.peakPR = Math.max(s.stats.peakPR || 0, pr1);
     // Bonus de pièces selon la place (de 1 à 30 min de revenus)
-    const minutes = place === 1 ? 30 : place <= 10 ? 15 : place <= 100 ? 6 : place <= 1000 ? 2 : 1;
+    const minutes = (place === 1 ? 30 : place <= 10 ? 15 : place <= 100 ? 6 : place <= 1000 ? 2 : 1) * (worldPerk(s).cupCoins || 1);
     const coins = warp(s, minutes * 60, now, {});
     return { p: i, name: p.name, cup: cup.id, cupName: cup.name, mult: cup.mult, players: cup.players, place, pr, prize, coins, prTotal: pr1, prDelta: pr1 - pr0, rating: R };
   }
@@ -202,7 +231,7 @@
   function create(now, name) {
     const s = {
       v: VERSION, coins: 0, gems: 0, earnedTotal: 0, runEarned: 0, rep: 0, moves: 0, earnings: 0,
-      rooms: ROOMS.map(post), players: [newPlayer(0, now, name)],
+      rooms: ROOMS.map(post), players: [newPlayer(0, now, name)], teams: [{ name: 'K13 Esport' }],
       stats: { cups: 0, wins: 0, top10: 0, best: null, peakPR: 0 },
       boostUntil: 0, last: now, missions: [], missionSeq: 0, missionsDone: 0, chestDay: '', rewards: [],
       cos: { owned: Object.values(DEFAULT_EQ), eq: { ...DEFAULT_EQ } },
@@ -245,6 +274,8 @@
     for (const p of s.players) { if (p.cups.length > PR_CUPS) p.cups = p.cups.slice(-PR_CUPS); }
     for (const k of Object.keys(DEFAULT_EQ)) if (!s.cos.eq[k]) s.cos.eq[k] = DEFAULT_EQ[k];
     for (const id of Object.values(DEFAULT_EQ)) if (!s.cos.owned.includes(id)) s.cos.owned.push(id);
+    if (!Array.isArray(s.teams) || !s.teams.length) s.teams = [{ name: 'K13 Esport' }];
+    for (const p of s.players) if (!(p.team >= 0 && p.team < s.teams.length)) p.team = 0;
     s.missions = (s.missions || []).filter(m => m && m.kind); fillMissions(s);
     s.v = VERSION;
     return s;
@@ -257,7 +288,7 @@
     const owned = s.rooms.filter(r => r.lvl > 0);
     // Bonus « tous les pôles » : sur les 8 premiers pôles (les suivants sont sans fin)
     const minL = s.rooms.slice(0, 8).every(r => r.lvl > 0) ? Math.min(...s.rooms.slice(0, 8).map(r => r.lvl)) : 0;
-    let m = Math.pow(3, countAt(minL, ALL_AT)) * (1 + REP_X * (s.rep || 0));
+    let m = Math.pow(3, countAt(minL, ALL_AT)) * (1 + REP_X * (s.rep || 0)) * (worldPerk(s).coins || 1);
     // Une équipe forte attire plus de monde : le meilleur joueur compte en plein, les autres un peu
     const rs = s.players.map(ratingOf).sort((a, b) => b - a);
     m *= 1 + (rs[0] || 0) / 100 + rs.slice(1).reduce((a, b) => a + b, 0) / 500;
@@ -267,8 +298,8 @@
     if (t && s.boostUntil > t) m *= 2;
     return m;
   }
-  const gearMult = r => Math.pow(GEAR_X, (r.gear || []).reduce((a, b) => a + b, 0));
-  const roomMult = (s, i) => Math.pow(2, countAt(s.rooms[i].lvl, PROFIT_AT)) * gearMult(s.rooms[i]);
+  const gearMult = (r, s) => Math.pow(worldPerk(s).gearX || GEAR_X, (r.gear || []).reduce((a, b) => a + b, 0));
+  const roomMult = (s, i) => Math.pow(2, countAt(s.rooms[i].lvl, PROFIT_AT)) * gearMult(s.rooms[i], s);
   function payout(s, i, mods, t) { return ROOMS[i].rev * s.rooms[i].lvl * roomMult(s, i) * globalMult(s, mods, t); }
   function ratePerSec(s, i, mods, t) { return s.rooms[i].lvl ? payout(s, i, mods, t) / cycle(s, i) : 0; }
   function incomePerSec(s, mods, t, onlyManaged = false) {
@@ -297,7 +328,7 @@
         const cuts = [to, ...[r.ab, s.boostUntil].filter(x => x > from && x < to)].sort((a, b) => a - b);
         let t = from;
         for (const c of cuts) {
-          const mid = (t + c) / 2, x = r.ab > mid ? ABILITY.x : 1;
+          const mid = (t + c) / 2, x = r.ab > mid ? (worldPerk(s).abilityX || ABILITY.x) : 1;
           const g = ratePerSec(s, i, mods, mid) * x * (c - t) / 1000;
           earn(s, g); gained += g; t = c;
         }
@@ -358,7 +389,7 @@
         const i = roomIdx(s, a.i), p = s.rooms[i];
         if (!p.mgr) fail('Recrute d\'abord le staff.');
         if (p.abReady > now) fail('Coup de boost en recharge.');
-        p.ab = now + ABILITY.ms; p.abReady = now + ABILITY.cooldown;
+        p.ab = now + ABILITY.ms * (worldPerk(s).abilityMs || 1); p.abReady = now + ABILITY.cooldown;
         return {};
       }
       case 'gear': {
@@ -391,15 +422,33 @@
         return { train: pl.train };
       }
       case 'recruit': {
-        const r = recruitInfo(s);
-        if (!r) fail('Ton équipe est au complet.');
+        const r = recruitInfo(s, a.team === undefined || a.team === null ? undefined : Number(a.team));
+        if (!r) fail('Cette équipe est au complet (5 joueurs) : crée une nouvelle équipe.');
         if (openPoles(s) < r.poles) fail(`Ouvre ${r.poles} pôles pour recruter un nouveau joueur.`);
         if (r.cost > s.coins) fail('Pas assez de pièces.');
         s.coins -= r.cost;
         const used = new Set(s.players.map(p => p.name));
-        const name = cleanName(a.name) || NAMES.map((_, k) => NAMES[(hash(now) + k) % NAMES.length]).find(n => !used.has(n)) || `Joueur ${s.players.length + 1}`;
-        s.players.push(newPlayer(s.players.length, now, name));
-        return { recruited: s.players.length - 1, name };
+        const name = uniqueName(s, cleanName(a.name) || NAMES.map((_, k) => NAMES[(hash(now) + k) % NAMES.length]).find(n => !used.has(n)) || `Joueur ${s.players.length + 1}`);
+        const np = newPlayer(s.players.length, now, name); np.team = r.team;
+        s.players.push(np);
+        return { recruited: s.players.length - 1, name, team: r.team };
+      }
+      case 'newteam': {
+        const t = newTeamInfo(s);
+        if (!t) fail(`Maximum ${TEAM_MAX} équipes.`);
+        if (openPoles(s) < t.poles) fail(`Ouvre ${t.poles} pôles pour créer une nouvelle équipe.`);
+        if (t.cost > s.coins) fail('Pas assez de pièces.');
+        s.coins -= t.cost;
+        const name = cleanName(a.name) || `K13 ${['Fortnite', 'Académie', 'Brawl Stars', 'Rocket League', 'Valorant'][s.teams.length] || `Équipe ${s.teams.length + 1}`}`;
+        s.teams.push({ name });
+        return { team: s.teams.length - 1, name };
+      }
+      case 'teamname': {
+        const t = Number(a.team), n = cleanName(a.name);
+        if (!s.teams[t]) fail('Équipe inconnue.');
+        if (n.length < 2) fail('Nom : 2 à 16 caractères.');
+        s.teams[t].name = n;
+        return { name: n };
       }
       case 'cuppref': {
         // Cup préférée d'un joueur (jouée par « Toute l'équipe »)
@@ -411,8 +460,8 @@
       case 'rename': {
         const pl = s.players[playerIdx(s, a.p)], n = cleanName(a.name);
         if (n.length < 2) fail('Pseudo : 2 à 16 caractères.');
-        pl.name = n;
-        return { name: n };
+        pl.name = uniqueName(s, n, pl);
+        return { name: pl.name };
       }
       case 'move': {
         // Déménager : le local repart de zéro (pôles, staff, équipements, pièces) contre des étoiles de réputation
@@ -606,7 +655,7 @@
 
   return {
     ROOMS, SETUP, SETUP_MAX, TRAIN, CUPS, PR_TABLE, PR_CUPS, cupName, cupsFor, prDropNext, defaultCup, PR_MAX, PR_DAYS, TICKET_MS, TICKET_MAX, SPEED_AT, PROFIT_AT, FURNI_AT, MAX_LEVEL, SHIFT_MS, ABILITY, GameError,
-    GEAR_MAX, GEAR_X, gearCost, SETUP_HOURS, repGain, WORLDS, worldName, REP_X, PLAYER_MAX, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, ASSET_SLOTS,
+    GEAR_MAX, GEAR_X, gearCost, SETUP_HOURS, repGain, WORLDS, worldName, WORLD_PERKS, worldPerk, REP_X, PLAYER_MAX, TEAM_MAX, TEAMS_NEW, newTeamInfo, teamPlayers, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, ASSET_SLOTS,
     VERSION, migrate, create, clone, settle, act, playCup, cupFor, prOf, tickets, syncTickets, rating, setupCost, setupTierName, trainCost,
     cost, maxBuy, nextMilestone, unlocked, furniture, cycle, payout, ratePerSec, incomePerSec, globalMult, gearMult, working,
     fillMissions, missionProgress, missionLabel, claimMission, warp, earn,

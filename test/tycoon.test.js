@@ -88,7 +88,7 @@ test('moteur : cups ×0,5 → ×5, tableau de PR, tickets, PR = 90 dernières cu
   assert.throws(() => E.playCup(s, 0), /plus de ticket/);
   assert.equal(E.tickets(me, 15 * 60e3).n, 1, '1 ticket toutes les 15 min');
   assert.equal(E.tickets(me, 100 * 3600e3).n, 8, '8 au maximum');
-  assert.throws(() => E.playCup(s, 100 * 3600e3, { cup: 'final' }), /Il faut 100/, 'les grosses cups demandent du PR');
+  assert.throws(() => E.playCup(s, 100 * 3600e3, { cup: 'final' }), /Il faut 80/, 'les grosses cups demandent du PR');
 
   // Joueur au top : il gagne, avec les vrais montants du tableau ×multiplicateur
   const t = E.create(0), p = t.players[0];
@@ -385,4 +385,27 @@ test('serveur : images du jeu remplaçables par l\'admin', () => {
   const back = tycoon.setAsset('icon:pr', '');
   assert.equal(back.assets.map['icon:pr'], undefined, 'vide = image de base');
   assert.equal(back.old, 'https://cdn.k13-esport.com/pr.png');
+});
+
+test('équipes : créer une 2e équipe et y recruter, pseudos uniques', () => {
+  const E = require('../frontend/public/js/tycoon-engine.js');
+  const s = E.create(Date.now());
+  s.coins = 1e30; s.rooms.forEach(r => { r.lvl = 1; });
+  const n = E.newTeamInfo(s); assert.ok(n && n.cost > 0);
+  E.act(s, { type: 'newteam', name: 'Académie' }, Date.now());
+  assert.equal(s.teams.length, 2);
+  E.act(s, { type: 'recruit', team: 1, name: s.players[0].name }, Date.now());
+  const p = s.players.at(-1);
+  assert.equal(p.team, 1);
+  assert.notEqual(p.name, s.players[0].name);
+  assert.equal(E.teamPlayers(s, 1).length, 1);
+});
+
+test('chaque ville a son bonus et le setup ne demande aucune cup', () => {
+  const E = require('../frontend/public/js/tycoon-engine.js');
+  for (let m = 0; m < 12; m++) assert.ok(E.worldPerk({ moves: m }).text);
+  const s = E.create(Date.now()); s.coins = 1e40;
+  const before = s.players[0].train || 0;
+  for (let k = 0; k < 30; k++) E.act(s, { type: 'train', player: 0 }, Date.now());
+  assert.ok((s.players[0].train || 0) > before);
 });

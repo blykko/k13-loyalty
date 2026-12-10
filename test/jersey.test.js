@@ -38,6 +38,9 @@ test('maillot : rien ne fuite avant l\'ouverture des précommandes', async () =>
   const dm = flat(r.dmPayload);
   assert.doesNotMatch(dm, /maillot|produit|k13-esport\.com\/produit|2027/i, 'aucune mention du maillot ni du lien');
   assert.match(dm, /loyalty\.k13-esport\.com\/\?src=grinder-accepte/, 'redirigé vers K13 Loyalty');
+  const btns = JSON.parse(dm).k[0].components.map(c => c.label);
+  assert.deepEqual(btns, ['Jouer sur K13 Loyalty', 'Boutique K13'], '2 boutons : K13 Loyalty et la boutique');
+  assert.match(dm, /k13-esport\.com\/boutique\?utm_source=discord/);
   assert.match(dm, /Lie ton Discord sur K13 Loyalty/);
   assert.doesNotMatch(flat(r.welcomePayload), /maillot/i);
 });

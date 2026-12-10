@@ -30,8 +30,7 @@ function createJersey({ config, guild, soldSince = () => 0, ownsOrder = () => fa
       return !!m?.roles?.has?.(ultra);
     },
     // Lien suivi (on sait d'où viennent les ventes)
-    url(source = 'discord') {
-      const u = J().url;
+    url(source = 'discord', u = J().url) {
       try { const x = new URL(u); x.searchParams.set('utm_source', 'discord'); x.searchParams.set('utm_medium', 'bot'); x.searchParams.set('utm_campaign', source); return x.toString(); } catch { return u; }
     },
     siteLink(source = 'grinder') { const s = siteUrl(); return s ? `${s}/?src=${encodeURIComponent(source)}` : ''; },
@@ -40,12 +39,13 @@ function createJersey({ config, guild, soldSince = () => 0, ownsOrder = () => fa
       if (!j.showCount || !api.goal()) return '';
       return config.render('jersey.count', { vendus: fmt(api.sold()), objectif: fmt(api.goal()) });
     },
-    // Boutons : site K13 Loyalty (+ maillot si commandes ouvertes)
+    // 2 boutons : K13 Loyalty (le jeu) + la boutique K13 (le maillot quand les commandes sont ouvertes)
     buttons(source, { jersey = true, site = true } = {}) {
       const b = [];
-      if (jersey && api.live()) b.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(api.url(source)).setLabel(J().button || 'Commander mon maillot').setEmoji('👕'));
       const link = site && api.siteLink(source);
-      if (link) b.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(link).setLabel('Mon espace K13 Loyalty').setEmoji('💎'));
+      if (link) b.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(link).setLabel('Jouer sur K13 Loyalty').setEmoji('🎮'));
+      if (jersey && api.live()) b.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(api.url(source)).setLabel(J().button || 'Commander mon maillot').setEmoji('👕'));
+      else if (J().shopUrl) b.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(api.url(source, J().shopUrl)).setLabel('Boutique K13').setEmoji('🛍️'));
       return b.length ? [new ActionRowBuilder().addComponents(...b)] : [];
     },
     // Carte maillot (avec le visuel) : null tant que les commandes ne sont pas ouvertes

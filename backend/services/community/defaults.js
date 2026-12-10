@@ -60,6 +60,7 @@ const SETTINGS = {
     enabled: true, opensOn: '2027-01-16', closesOn: '',
     url: 'https://www.k13-esport.com/produit?p=maillot-2027', image: '', // image : URL du visuel (à coller quand le nouveau site est en ligne)
     title: 'Maillot officiel 2027', price: '50 €', button: 'Commander mon maillot',
+    shopUrl: 'https://www.k13-esport.com/boutique', // bouton « Boutique K13 » (toujours affiché, à la place du maillot tant qu'il n'est pas ouvert)
     goal: 250, soldBase: 80, countFrom: '2026-12-10', showCount: true, // ventes = soldBase + commandes payées depuis countFrom
   },
   invites: { minStayDays: 7, minAccountDays: 14 },

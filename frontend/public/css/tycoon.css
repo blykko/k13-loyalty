@@ -9,10 +9,11 @@
 .tg img.ic{width:1.25em;height:1.25em;object-fit:contain;vertical-align:-.25em}
 .tg-svgi{width:1.35em;height:1.35em;display:inline-block;vertical-align:-.3em;overflow:visible}
 .tg .ic.big .tg-svgi,.tg-svgi.big{width:64px;height:64px}
-.tg-world{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform;cursor:grab}
+.tg-world{position:absolute;left:0;top:0;transform-origin:0 0;cursor:grab}
 .tg-world:active{cursor:grabbing}
 .tg-svg{display:block}
-.tg-svg text{pointer-events:none}
+.tg-svg text{pointer-events:none;text-rendering:geometricPrecision;paint-order:stroke}
+.tg-svg{shape-rendering:geometricPrecision}
 
 /* Animations des persos et du décor */
 .tg-hd{animation:tgBob 2.6s ease-in-out infinite;transform-box:fill-box;transform-origin:center bottom}
@@ -424,3 +425,24 @@ button.tp-gbox:hover{transform:translateY(-3px)}
 .tp-worlds{display:flex;align-items:center;justify-content:center;gap:10px;margin:10px 0;font-family:'Lilita One',sans-serif;font-size:18px}
 .tp-worlds span{background:#fff;border:3px solid var(--ol);border-radius:12px;padding:4px 12px}
 .tp-worlds span.next{background:var(--gold)}
+
+/* Équipes, aperçus des skins, bonus des villes */
+.tp-teambox{background:#fff;border:3px solid var(--ol);border-radius:18px;padding:10px;margin-top:12px}
+.tp-teamhead{display:flex;align-items:center;gap:8px}
+.tp-teamhead b{font-family:'Lilita One',sans-serif;font-weight:400;font-size:20px}
+.tp-teamhead small{color:#4a4363;flex:1}
+.tp-teambox .tp-roster{margin-top:8px}
+.tp-newteam{margin-top:12px;background:linear-gradient(180deg,#fff7dc,#ffe9a8);border:3px dashed var(--ol);border-radius:18px;padding:10px 12px}
+.tp-newteam>div:first-child{display:flex;flex-direction:column}
+.tp-newteam b{font-family:'Lilita One',sans-serif;font-weight:400;font-size:18px}
+.tp-newteam small{font-size:13px;color:#4a4363}
+.tp-prev{width:92px;height:76px;display:flex;align-items:center;justify-content:center;border-radius:14px;background:#f1f5f9;border:2px solid #e2e8f0;margin:2px 0}
+.tp-prev svg{border-radius:50%}
+.tp-prev.dark{background:#1e1b3a}
+.tp-prev.q{font-family:'Lilita One',sans-serif;font-size:34px;color:#94a3b8}
+.tp-skin{min-height:180px}
+.tp-perk{display:flex;align-items:center;gap:10px;background:#ecfdf5;border:3px solid var(--ol);border-radius:16px;padding:8px 12px}
+.tp-perk>span{display:flex;flex-direction:column}
+.tp-perk .tg-svgi{width:30px;height:30px}
+.tp-worldprev{display:flex;align-items:center;justify-content:center;gap:10px;margin:8px 0}
+.tp-worldprev small{font-size:13px;color:#4a4363;max-width:180px}

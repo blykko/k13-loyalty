@@ -111,11 +111,16 @@
     const shown = Math.min(E.ROOMS.length, E.openPoles(s) + 1);
     const W = A.W, H = A.H, rooms = [];
     let gaming, bw, bh;
-    const corridors = [];
+    const corridors = [], gamings = [];
+    const teams = s.teams || [{ name: 'K13 Esport' }], rT = E.recruitInfo(s)?.team;
+    const slotsOf = t => E.teamPlayers(s, t).length + (rT === t ? 1 : 0);
     if (!portrait) {
       // Étages de 12 pôles (6 colonnes × 2 rangées autour d'un couloir) : le local s'agrandit sans devenir une bande infinie
-      const PER = 12, GW = 440, FH = 2 * H + CW, GAP = 60, floors = Math.ceil(shown / PER);
-      gaming = { x: 0, y: 0, w: GW, h: FH, door: 'right' };
+      const PER = 12, FH = 2 * H + CW, GAP = 60;
+      const GW = teams.some((_, t) => slotsOf(t) > 2) ? 660 : 440;
+      const floors = Math.max(Math.ceil(shown / PER), teams.length);
+      teams.forEach((_, t) => gamings.push({ x: 0, y: t * (FH + GAP), w: GW, h: FH, door: 'right', team: t }));
+      gaming = gamings[0];
       for (let k = 0; k < shown; k++) {
         const f = Math.floor(k / PER), w = k % PER, y0 = f * (FH + GAP);
         rooms.push({ x: GW + Math.floor(w / 2) * W, y: y0 + (w % 2 ? H + CW : 0), door: w % 2 ? 'top' : 'bottom' });
@@ -125,17 +130,19 @@
       for (let f = 1; f < floors; f++) corridors.push({ x: GW - 60, y: (f - 1) * (FH + GAP) + H, w: 60, h: f * (FH + GAP) - (f - 1) * (FH + GAP) + CW, dir: 'v', stairs: true });
       bw = GW + Math.min(PER / 2, Math.ceil(shown / 2)) * W; bh = floors * FH + (floors - 1) * GAP;
     } else {
-      gaming = { x: 0, y: 0, w: PW + W, h: 360, door: 'bottom' };
-      for (let k = 0; k < shown; k++) rooms.push({ x: PW, y: 360 + k * H, door: 'left' });
-      corridors.push({ x: 0, y: 360, w: PW, h: shown * H, dir: 'v' });
-      bw = PW + W; bh = 360 + shown * H;
+      let y = 0;
+      teams.forEach((_, t) => { const gh = 360 + (Math.ceil(Math.max(1, slotsOf(t)) / 2) - 1) * 250; gamings.push({ x: 0, y, w: PW + W, h: gh, door: 'bottom', team: t }); y += gh; });
+      gaming = gamings[0];
+      for (let k = 0; k < shown; k++) rooms.push({ x: PW, y: y + k * H, door: 'left' });
+      corridors.push({ x: 0, y, w: PW, h: shown * H, dir: 'v' });
+      bw = PW + W; bh = y + shown * H;
     }
     const corridor = corridors[0];
     const M = portrait ? 70 : 170;
-    return { portrait, shown, gaming, rooms, corridor, corridors, bw, bh, M, ww: bw + 2 * M, wh: bh + 2 * M };
+    return { portrait, shown, gaming, gamings, rooms, corridor, corridors, bw, bh, M, ww: bw + 2 * M, wh: bh + 2 * M + (portrait ? 0 : 0) };
   }
   function structKey(s) {
-    return JSON.stringify([layout?.portrait, s.moves, s.rep, s.cos.eq, assetsV, s.rooms.map(r => [r.lvl > 0, E.furniture(r.lvl), r.gear, r.mgr]), s.players.map(p => [p.name, p.look, E.SETUP.map(x => p.setup[x.id])]), Math.min(6, s.stats.wins || 0), !!E.recruitInfo(s), E.recruitInfo(s)?.cost]);
+    return JSON.stringify([layout?.portrait, s.moves, s.rep, s.cos.eq, assetsV, s.rooms.map(r => [r.lvl > 0, E.furniture(r.lvl), r.gear, r.mgr]), s.players.map(p => [p.name, p.team, p.look, E.SETUP.map(x => p.setup[x.id])]), (s.teams || []).map(t => t.name), Math.min(6, s.stats.wins || 0), !!E.recruitInfo(s), E.recruitInfo(s)?.cost]);
   }
   function draw(force) {
     if (!V) return;
@@ -164,8 +171,9 @@
     for (let x = 40; x < L.ww; x += 150) { trees.push([x + ((x * 7) % 40), M * 0.62]); trees.push([x + ((x * 13) % 50), L.wh - M * 0.18]); }
     if (!L.portrait) for (let y = M + 60; y < L.wh - M; y += 170) { trees.push([M * 0.45, y]); trees.push([L.ww - M * 0.45, y + 40]); }
     out += trees.filter(([, y]) => !wl.sea || y < L.wh - 80).map(([x, y], k) => (k % 3 === 1 && !wl.palm ? A.bush(x, y) : A.tree(x, y, 0.8 + (k % 4) * 0.08, wl.tree, wl.palm && k % 2 === 0))).join('');
-    // Panneau de la ville
-    out += `<g transform="translate(${M - 10} ${M - 74})">${A.rr(0, 0, 220, 40, 12, '#2a2040')}${A.txt(110, 27, `📍 ${E.worldName(s)}${s.rep ? `  ★ ${s.rep}` : ''}`, 18, '#fff')}</g>`;
+    // Panneau de la ville + son monument
+    out += `<g transform="translate(${M - 10} ${M - 78})">${A.rr(0, 0, 260, 46, 12, '#2a2040')}${A.txt(130, 31, `📍 ${E.worldName(s)}${s.rep ? `  ★ ${s.rep}` : ''}`, 21, '#fff')}</g>`;
+    out += A.landmark(s.moves, L.portrait ? L.ww - 70 : L.ww - M * 0.5, L.portrait ? M + 150 : M + L.bh * 0.55);
     out += `<g transform="translate(${M} ${M})">`;
     out += `<rect x="-22" y="-22" width="${L.bw + 44}" height="${L.bh + 44}" rx="18" fill="#d9d4ca" stroke="${A.OL}" stroke-width="3"/>`;
     // Couloir + passants
@@ -181,9 +189,12 @@
       }
     }
     // Salle de jeu (l'équipe)
-    const g = L.gaming, ri = E.recruitInfo(s);
-    out += `<g transform="translate(${g.x} ${g.y})" class="tg-room gaming">${A.gamingRoom({ w: g.w, h: g.h, th, players: s.players, outfit: outfitColors(s), neon, wins: s.stats.wins || 0, mascotId: s.cos.eq.mascot, door: g.door, img: ASSETS['room:gaming'],
-      recruit: ri ? { ok: false, label: E.openPoles(s) < ri.poles ? `${ri.poles} pôles requis` : `${F(ri.cost)} 🪙` } : null })}</g>`;
+    const ri = E.recruitInfo(s);
+    for (const g of L.gamings) {
+      const ids = s.players.map((p, k) => (p.team || 0) === g.team ? k : -1).filter(k => k >= 0);
+      out += `<g transform="translate(${g.x} ${g.y})" class="tg-room gaming">${A.gamingRoom({ w: g.w, h: g.h, th, players: ids.map(k => s.players[k]), ids, team: g.team, teamName: (s.teams || [])[g.team]?.name, outfit: outfitColors(s), neon, wins: g.team ? 0 : s.stats.wins || 0, mascotId: g.team ? null : s.cos.eq.mascot, door: g.door, img: ASSETS['room:gaming'],
+        recruit: ri && ri.team === g.team ? { ok: false, label: E.openPoles(s) < ri.poles ? `${ri.poles} pôles requis` : `${F(ri.cost)} 🪙` } : null })}</g>`;
+    }
     // Les pôles
     L.rooms.forEach((r, i) => {
       const def = E.ROOMS[i], room = s.rooms[i];
@@ -234,7 +245,7 @@
     cam.x = Math.min(Math.max(cam.x, mx - M - bw), box.width - mx - M);
     cam.y = Math.min(Math.max(cam.y, my - M - bh), box.height - my - M);
   }
-  function applyCam() { clampCam(); $('tg-world').style.transform = `translate(${cam.x}px, ${cam.y}px) scale(${cam.z})`; }
+  function applyCam() { clampCam(); $('tg-world').style.transform = `translate(${Math.round(cam.x)}px, ${Math.round(cam.y)}px) scale(${cam.z})`; }
   function zoomAt(f, cx, cy) {
     const z = Math.min(1.6, Math.max(0.3, cam.z * f));
     cam.x = cx - (cx - cam.x) * (z / cam.z); cam.y = cy - (cy - cam.y) * (z / cam.z); cam.z = z; applyCam();
@@ -294,7 +305,7 @@
       const lv = $(`tg-lv-${i}`); if (!lv) return;
       lv.textContent = `Niv. ${p.lvl}`;
       $(`tg-up-${i}`).classList.toggle('on', E.cost(s, i, 1) <= s.coins);
-      const on = E.working(p, t), cyc = E.cycle(s, i) * 1000, rate = E.ratePerSec(s, i, mods, t) * (p.ab > t ? E.ABILITY.x : 1);
+      const on = E.working(p, t), cyc = E.cycle(s, i) * 1000, rate = E.ratePerSec(s, i, mods, t) * (p.ab > t ? (E.worldPerk(s).abilityX || E.ABILITY.x) : 1);
       $(`tg-rt-${i}`).textContent = on ? `${F(rate)}/s` : 'EN PAUSE';
       $(`tg-rt-${i}`).setAttribute('fill', on ? '#2a2040' : '#c2410c');
       const wb = $(`tg-wb-${i}`);
@@ -453,8 +464,9 @@
     const k = panel.kind;
     if (k === 'pole') { const r = s.rooms[panel.arg]; return [r.lvl > 0, r.mgr, r.gear, r.abReady > now()]; }
     if (k === 'player') { const p = s.players[panel.arg]; return p ? [p.name, p.setup, p.train, p.stats.cups, E.tickets(p, now()).n] : 0; }
-    if (k === 'team' || k === 'cup') return s.players.map(p => [p.name, p.stats.cups, E.tickets(p, now()).n, p.train, p.setup]);
-    if (k === 'recruit') return [s.players.length];
+    if (k === 'cup') return s.players.map(p => [p.name, p.stats.cups, E.tickets(p, now()).n, p.train, p.setup]);
+    if (k === 'recruit') return [s.players.length, panel.arg];
+    if (k === 'team') return [s.players.map(p => [p.name, p.team, p.stats.cups, p.train]), (s.teams || []).map(t => t.name), E.newTeamInfo(s) && E.openPoles(s)];
     if (k === 'missions' || k === 'defis') return [s.missions.map(m => m.id), defSig()];
     if (k === 'shop') return [shopTab, s.cos, V.starter && 1, V.k13.map(i => i.bought)];
     if (k === 'move') return [E.repGain(s), s.rep];
@@ -500,21 +512,28 @@
       ${hist.length ? `<h4>Dernières cups</h4><div class="tp-hist">${hist.map(c => `<div><span>${esc(E.cupName(c.cup))}</span><b>#${N(c.place)}</b><span>+${N(c.pr)} PR</span><span class="usd">${c.prize ? E.usd(c.prize) : '—'}</span></div>`).join('')}</div>` : ''}`;
   }
   function teamHTML(s) {
-    const t = now(), ri = E.recruitInfo(s);
-    return `<div class="tp-teamtop"><div>${I('pr')}<b>${E.prFmt(E.prOf(s, t))}</b><small>meilleur PR</small></div><div>${I('usd')}<b>${E.usd(s.earnings)}</b><small>earnings de l'équipe</small></div><div><b>${s.stats.cups}</b><small>cups · ${s.stats.wins} top 1</small></div></div>
-      <div class="tp-roster">${s.players.map((p, k) => `<button class="tp-pcard" data-open="player" data-arg="${k}">${A.portrait({ ...lookOf(s, p), bg: '#ffe9a8' }, 56)}<span><b>${esc(p.name)}</b><small>Niveau ${E.ratingOf(p).toFixed(1).replace('.', ',')} · ${E.tickets(p, t).n} ${I('ticket')}</small></span><span class="tp-pr"><b>${E.prFmt(E.prOf(p, t))}</b><small>PR</small></span></button>`).join('')}
-      ${ri ? `<button class="tp-pcard add" data-open="recruit">＋<span><b>Recruter un joueur</b><small>${E.openPoles(s) < ri.poles ? `Ouvre ${ri.poles} pôles` : `${F(ri.cost)} 🪙`}</small></span></button>` : ''}</div>
-      <p class="tp-note">Chaque joueur a son setup, ses tickets, son PR et ses earnings. Le classement prend ton meilleur joueur.</p>`;
+    const t = now(), nt = E.newTeamInfo(s);
+    const teams = s.teams || [{ name: 'K13 Esport' }];
+    return `<div class="tp-teamtop"><div>${I('pr')}<b>${E.prFmt(E.prOf(s, t))}</b><small>meilleur PR</small></div><div>${I('usd')}<b>${E.usd(s.earnings)}</b><small>earnings de l'orga</small></div><div><b>${s.stats.cups}</b><small>cups · ${s.stats.wins} top 1</small></div></div>
+      ${teams.map((tm, ti) => { const ids = s.players.map((p, k) => (p.team || 0) === ti ? k : -1).filter(k => k >= 0); const ri = E.recruitInfo(s, ti); return `<div class="tp-teambox">
+        <div class="tp-teamhead"><b>${esc(tm.name)}</b><small>${ids.length}/${E.PLAYER_MAX} joueurs</small><button class="tp-ico" data-teamrename="${ti}" title="Renommer l'équipe">✏️</button></div>
+        <div class="tp-renamebox hidden" id="tp-tbox-${ti}"><input id="tp-tname-${ti}" maxlength="16" value="${esc(tm.name)}"/><button class="tp-btn green" data-teamnameok="${ti}">OK</button></div>
+        <div class="tp-roster">${ids.map(k => { const p = s.players[k]; return `<button class="tp-pcard" data-open="player" data-arg="${k}">${A.portrait({ ...lookOf(s, p), bg: '#ffe9a8' }, 56)}<span><b>${esc(p.name)}</b><small>Niveau ${E.ratingOf(p).toFixed(1).replace('.', ',')} · ${E.tickets(p, t).n} ${I('ticket')}</small></span><span class="tp-pr"><b>${E.prFmt(E.prOf(p, t))}</b><small>PR</small></span></button>`; }).join('')}
+        ${ri ? `<button class="tp-pcard add" data-open="recruit" data-arg="${ti}">＋<span><b>Recruter dans ${esc(tm.name)}</b><small>${E.openPoles(s) < ri.poles ? `Ouvre ${ri.poles} pôles` : `${F(ri.cost)} 🪙`}</small></span></button>` : ''}</div></div>`; }).join('')}
+      ${nt ? `<div class="tp-newteam"><div><b>Créer une nouvelle équipe</b><small>Une 2e salle de jeu, 5 nouveaux joueurs à monter${E.openPoles(s) < nt.poles ? ` · il faut ${nt.poles} pôles ouverts (tu en as ${E.openPoles(s)})` : ''}</small></div>
+        <div class="tp-renamebox"><input id="tp-newteam" maxlength="16" placeholder="Nom de l'équipe"/><button class="tp-btn gold" id="tp-newteambtn" ${E.openPoles(s) >= nt.poles && nt.cost <= s.coins ? '' : 'disabled'}>${F(nt.cost)} ${I('coin')}</button></div></div>` : ''}
+      <p class="tp-note">Chaque joueur a son setup, ses tickets, son PR et ses earnings. Le classement prend ton meilleur joueur, toutes équipes confondues.</p>`;
   }
   function recruitHTML(s) {
-    const ri = E.recruitInfo(s);
-    if (!ri) return '<p class="tp-note">Ton équipe est au complet (5 joueurs) 💪</p>';
+    const team = panel && panel.arg !== undefined && !Number.isNaN(panel.arg) ? panel.arg : undefined;
+    const ri = E.recruitInfo(s, team);
+    if (!ri) return '<p class="tp-note">Cette équipe est au complet (5 joueurs) : crée une nouvelle équipe dans « Équipe » 💪</p>';
     const okPoles = E.openPoles(s) >= ri.poles;
     return `<div class="tp-recruit"><div class="tp-face">${A.portrait({ ...A.worker(s.players.length * 31 + 5), shirt: outfitColors(s)[0], shirt2: outfitColors(s)[1], bg: '#dcfce7' }, 92)}</div>
-      <p>Un jeune talent veut rejoindre K13. Il arrive avec un niveau de <b>${ri.talent}</b> : à toi de l'équiper et de l'entraîner.</p>
+      <p>Un jeune talent veut rejoindre <b>${esc((s.teams || [])[ri.team]?.name || 'K13')}</b>. Il arrive avec un niveau de <b>${ri.talent}</b> : à toi de l'équiper et de l'entraîner.</p>
       <label class="tp-field">Son pseudo<input id="tp-rname" maxlength="16" placeholder="Laisse vide pour un pseudo au hasard"/></label>
       ${okPoles ? '' : `<p class="tp-warn">Ouvre d'abord ${ri.poles} pôles (tu en as ${E.openPoles(s)}).</p>`}
-      <button class="tp-big" id="tp-recruit" ${okPoles && ri.cost <= s.coins ? '' : 'disabled'}><span>Recruter</span><b>${F(ri.cost)} ${I('coin')}</b></button></div>`;
+      <button class="tp-big" id="tp-recruit" data-team="${ri.team}" ${okPoles && ri.cost <= s.coins ? '' : 'disabled'}><span>Recruter</span><b>${F(ri.cost)} ${I('coin')}</b></button></div>`;
   }
   const cupSelect = (s, k) => { const p = s.players[k], pr = E.prOf(p, now()), cur = E.defaultCup(p, now());
     return `<select class="tp-sel" data-cupsel="${k}">${E.CUPS.map(c => `<option value="${c.id}" ${c.id === cur ? 'selected' : ''} ${pr >= c.minPR ? '' : 'disabled'}>${esc(c.name)} · PR ×${String(c.mult).replace('.', ',')}${pr >= c.minPR ? '' : ` (${E.prFmt(c.minPR)} PR)`}</option>`).join('')}</select>`; };
@@ -536,7 +555,7 @@
       $('pp-lvl').textContent = `Niveau ${r.lvl}`;
       $('pp-mtxt').textContent = nb ? `${E.SPEED_AT.includes(nb) ? '×2 vitesse' : '×2 production'} au niveau ${nb}` : 'Niveau maximum';
       $('pp-mile').style.width = `${nb ? Math.floor((r.lvl - prev) / (nb - prev) * 100) : 100}%`;
-      $('pp-rate').textContent = F(E.ratePerSec(s, i, V.mods, t) * (r.ab > t ? E.ABILITY.x : 1));
+      $('pp-rate').textContent = F(E.ratePerSec(s, i, V.mods, t) * (r.ab > t ? (E.worldPerk(s).abilityX || E.ABILITY.x) : 1));
       $('pp-buyl').textContent = r.lvl >= E.MAX_LEVEL ? 'Niveau max' : `Améliorer ×${k}`;
       $('pp-buyc').innerHTML = `${F(c)} ${I('coin')}`;
       const s2 = E.clone(s); s2.rooms[i].lvl = Math.min(E.MAX_LEVEL, r.lvl + k);
@@ -561,7 +580,7 @@
       document.querySelectorAll('#tg-mbody [data-setup]').forEach(b => { const it = E.SETUP.find(x => x.id === b.dataset.setup); const c = E.setupCost(it, p.setup[it.id], s); b.disabled = c > s.coins; setHTML2(b, `${F(c)} ${I('coin')}`); });
       const tr = document.querySelector('#tg-mbody [data-train]'); if (tr) { const c = E.trainCost(p.train, s); tr.disabled = c > s.coins; setHTML2(tr, `${F(c)} ${I('coin')}`); }
     } else if (panel.kind === 'recruit') {
-      const ri = E.recruitInfo(s), b = $('tp-recruit'); if (b && ri) b.disabled = !(E.openPoles(s) >= ri.poles && ri.cost <= s.coins);
+      const b = $('tp-recruit'), ri = b && E.recruitInfo(s, Number(b.dataset.team)); if (b && ri) b.disabled = !(E.openPoles(s) >= ri.poles && ri.cost <= s.coins);
     } else if (panel.kind === 'missions') {
       s.missions.forEach(m => {
         const p = E.missionProgress(s, m), done = p >= m.goal;
@@ -599,6 +618,8 @@
     const g = E.repGain(s);
     return `<div class="tp-movehero">${I('move', 'big')}<div><b>+${g} ★</b><small>étoiles de réputation</small></div></div>
       <div class="tp-worlds"><span>📍 ${esc(E.worldName(s))}</span><b>→</b><span class="next">📍 ${esc(E.worldName({ moves: (s.moves || 0) + 1 }))}</span></div>
+      <div class="tp-perk">${I('star')}<span><b>Bonus de ${esc(E.worldName({ moves: (s.moves || 0) + 1 }))}</b><small>${esc(E.worldPerk({ moves: (s.moves || 0) + 1 }).text)}</small></span></div>
+      <div class="tp-worldprev">${A.landmark ? `<svg viewBox="-95 -240 190 250" width="110" height="140">${A.landmark((s.moves || 0) + 1, 0, 0)}</svg>` : ''}<small>Nouveau décor, nouveau monument, nouveau bonus</small></div>
       <p class="tp-note">Ton local devient trop petit : déménage dans une nouvelle ville, avec un plus grand local. Tes pôles, leur staff, leurs équipements et tes pièces repartent de zéro, mais chaque étoile donne <b>+${Math.round(E.REP_X * 100)} % de pièces pour toujours</b>. Tu iras beaucoup plus vite.</p>
       <div class="tp-tracker"><div>${I('star')}<b>${s.rep || 0} → ${(s.rep || 0) + g}</b><small>étoiles</small></div><div><b>×${(1 + E.REP_X * (s.rep || 0)).toFixed(1).replace('.', ',')} → ×${(1 + E.REP_X * ((s.rep || 0) + g)).toFixed(1).replace('.', ',')}</b><small>pièces</small></div><div>${I('team')}<b>Gardée</b><small>équipe, setup, PR</small></div></div>
       <p class="tp-note">Plus tu gagnes de pièces avant de déménager, plus tu reçois d'étoiles.</p>
@@ -621,14 +642,22 @@
         ${P.rewards.map(r => `<div class="tp-pass-t${r.tier === P.tier + 1 ? ' next' : ''}">${r.tier}</div>${cell(r.free, r.tier, 'free')}${cell(r.prem, r.tier, 'prem')}`).join('')}</div>
       <p class="tp-legal">Le pass premium est cosmétique et confort : il ne donne ni PR ni récompense réelle.</p>`;
   }
+  function skinPreview(c) {
+    if (c.secret) return '<div class="tp-prev q">?</div>';
+    if (c.kind === 'outfit') return `<div class="tp-prev">${A.portrait({ skin: 1, hair: 1, hairColor: 0, shirt: c.colors[0], shirt2: c.colors[1] || '#111827', cap: c.colors[0], headset: 1, bg: '#e0f2fe' }, 76)}</div>`;
+    if (c.kind === 'theme') { const th = A.theme(c.id); return `<div class="tp-prev"><svg viewBox="0 0 80 60" width="88" height="66"><rect width="80" height="60" fill="${th.wallTop}"/><rect width="80" height="20" fill="${th.wall}"/><rect y="20" width="80" height="40" fill="${A.mix('#8b5cf6', th.mixTo, th.tint)}"/><rect x="0" y="0" width="80" height="60" fill="none" stroke="#2a2040" stroke-width="4"/><rect x="0" y="0" width="5" height="60" fill="${th.side}"/><rect x="75" y="0" width="5" height="60" fill="${th.side}"/></svg></div>`; }
+    if (c.kind === 'neon') { const col = c.colors.length > 1 ? 'url(#tp-rgb)' : c.colors[0]; return `<div class="tp-prev dark"><svg viewBox="0 0 80 40" width="88" height="44"><defs><linearGradient id="tp-rgb"><stop offset="0" stop-color="#ff0000"/><stop offset=".5" stop-color="#00ff00"/><stop offset="1" stop-color="#0000ff"/></linearGradient></defs><text x="40" y="28" text-anchor="middle" font-size="22" font-family="Lilita One" fill="${col}" style="filter:drop-shadow(0 0 5px ${c.colors[0]})">K13</text><rect x="8" y="34" width="64" height="3" rx="1.5" fill="${col}"/></svg></div>`; }
+    if (c.kind === 'mascot') return c.id === 'mascot:none' ? '<div class="tp-prev q">—</div>' : `<div class="tp-prev"><svg viewBox="-30 -50 60 60" width="70" height="70">${A.mascot(c.id, 0, 0, 1).replace('class="tg-pet"', '')}</svg></div>`;
+    return '';
+  }
   function skinCard(c) {
-    const sw = c.colors.length ? c.colors.map(x => `<i style="background:${x}"></i>`).join('') : '<i style="background:transparent;border:2px dashed #94a3b8"></i>';
+    const sw = skinPreview(c);
     let act = '';
     if (c.equipped) act = '<span class="tp-tag">Équipé</span>';
     else if (c.owned) act = `<button class="tp-btn" data-equip="${c.id}">Équiper</button>`;
     else if (c.src === 'shop') act = `<button class="tp-btn gold" data-skin="${c.id}" data-gems="${c.gems}">${N(c.gems)} ${I('gem')}</button>`;
     else act = `<span class="tp-tag">${{ pass: '🎫 Pass', pr: '🏆 PR', jersey: c.secret ? '👕 Bientôt' : '👕 Maillot', starter: '🎁 Pack de départ' }[c.src] || ''}</span>`;
-    return `<div class="tp-skin${c.equipped ? ' on' : ''}" style="--rar:${RAR[c.rarity] || '#94a3b8'}"><div class="tp-sw">${sw}</div><b>${esc(c.name)}</b><small>${esc(c.rarity)}</small>${act}</div>`;
+    return `<div class="tp-skin${c.equipped ? ' on' : ''}" style="--rar:${RAR[c.rarity] || '#94a3b8'}">${sw}<b>${esc(c.name)}</b><small>${esc(c.rarity)}</small>${act}</div>`;
   }
   function shopHTML(s) {
     const tabs = `<div class="tp-tabs">${[['k13', 'rewards', 'K13'], ['skins', 'pass', 'Skins'], ['boosts', 'boost', 'Boosts'], ['gems', 'gem', 'Gemmes']].map(([k, ic, l]) => `<button data-shoptab="${k}" class="${shopTab === k ? 'on' : ''}">${I(ic)} ${l}</button>`).join('')}</div>`;
@@ -769,7 +798,10 @@
       });
       return;
     }
-    if (t.id === 'tp-recruit') { const n = $('tp-rname')?.value || ''; if (quick({ type: 'recruit', name: n })) { boom(); toast(`👋 ${V.state.players.at(-1).name} rejoint ton équipe !`, 'success'); openPanel('player', V.state.players.length - 1); draw(); } return; }
+    if (d.teamrename !== undefined) { $(`tp-tbox-${d.teamrename}`)?.classList.toggle('hidden'); return; }
+    if (d.teamnameok !== undefined) { const ti = Number(d.teamnameok); if (quick({ type: 'teamname', team: ti, name: $(`tp-tname-${ti}`).value })) { renderPanel(true); draw(); } return; }
+    if (t.id === 'tp-newteambtn') { if (quick({ type: 'newteam', name: $('tp-newteam')?.value || '' })) { boom(); toast(`🎉 Nouvelle équipe : ${V.state.teams.at(-1).name} ! Une nouvelle salle de jeu s'ouvre`, 'success'); renderPanel(true); draw(); } return; }
+    if (t.id === 'tp-recruit') { const n = $('tp-rname')?.value || ''; if (quick({ type: 'recruit', name: n, team: Number(t.dataset.team) })) { boom(); toast(`👋 ${V.state.players.at(-1).name} rejoint ton équipe !`, 'success'); openPanel('player', V.state.players.length - 1); draw(); } return; }
     if (d.cup !== undefined) return playCup(Number(d.cup));
     if (t.id === 'tp-cupall') return playAll();
     if (t.id === 'tg-cupbtn') return openPanel('cup');
@@ -795,7 +827,7 @@
     if (t.id === 'tp-move') {
       // Pas de fenêtre du navigateur : 1er appui = « Sûr ? », 2e appui = on déménage
       if (!t.classList.contains('sure')) { t.classList.add('sure'); t.querySelector('span').textContent = 'Sûr ? Touche encore'; setTimeout(() => { t.classList.remove('sure'); const sp = t.querySelector('span'); if (sp) sp.textContent = 'Déménager'; }, 4000); return; }
-      call({ type: 'move' }).then(r => { if (r) { closePanel(); toast(`🚚 Nouveau local ! +${r.result.stars} ★ : tes pièces vont beaucoup plus vite`, 'success'); boom(); cam.fitted = false; draw(true); } });
+      call({ type: 'move' }).then(r => { if (r) { closePanel(); toast(`🚚 Bienvenue à ${E.worldName(r.state)} ! +${r.result.stars} ★ · ${E.worldPerk(r.state).text}`, 'success'); boom(); cam.fitted = false; draw(true); } });
       return;
     }
     if (d.offer) { closeOffer(); const o = offers(live(), now()).find(x => x.id === d.offer); if (!o) return; if (o.pack) return buyPack(o.pack); if (o.gemshop) { shopTab = 'boosts'; return openPanel('shop'); } if (o.open) { shopTab = o.tab || shopTab; return openPanel(o.open); } return; }
