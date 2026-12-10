@@ -147,7 +147,7 @@ router.post('/logout', (req, res) => req.session.destroy(() => {
 router.get('/me', (req, res) => {
   if (req.session?.userId) {
     const u = dbGet('SELECT id,username,points,rank,discord_id,discord_username,discord_avatar,twitch_login,twitch_id,epic_username FROM users WHERE id=?', [req.session.userId]);
-    return res.json({ ok: true, user: u, isAdmin: !!req.session.isAdmin });
+    return res.json({ ok: true, user: u, isAdmin: !!req.session.isAdmin, adminAs: req.session.isAdmin && req.session.adminAs ? { id: req.session.adminAs.userId, name: req.session.adminAs.name } : null });
   }
   if (req.session?.isAdmin) return res.json({ ok: true, isAdmin: true });
   res.json({ ok: false });

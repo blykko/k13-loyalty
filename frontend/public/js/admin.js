@@ -181,6 +181,10 @@ async function openUser(id) {
       <span style="flex:1"></span>
       <button class="btn-sm" type="button" id="u-reset">↺ Réinitialiser ses défis…</button>
     </form>
+    <div class="toolbar">
+      <button class="btn-primary sm" type="button" id="u-tycoon">🎮 Modifier sa partie Tycoon</button>
+      <button class="btn-sm" type="button" id="u-play">👀 Ouvrir son QG (jouer sur son compte)</button>
+    </div>
     <div class="section-title" style="margin-top:6px">Défis (période en cours)</div>
     <div style="overflow-x:auto"><table class="tbl">
       <thead><tr><th>Défi</th><th>Points</th><th>Statut</th><th>Total</th><th></th></tr></thead>
@@ -207,6 +211,8 @@ async function openUser(id) {
     toast(r.message, r.ok ? 'success' : 'error');
     if (r.ok) { openUser(u.id); loadUsers(); }
   });
+  el('u-tycoon').addEventListener('click', () => openTycoonEditor(u.id));
+  el('u-play').addEventListener('click', () => impersonate(u.id));
   el('u-reset').addEventListener('click', async () => {
     const choice = await choiceDialog(`Réinitialiser les défis de ${u.discord_username || u.username} ?`,
       'Supprime ses validations et remet à zéro ses compteurs (messages, vocal, visionnage, invitations).',

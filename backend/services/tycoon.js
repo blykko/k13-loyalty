@@ -7,7 +7,7 @@
  *    récompenses (codes promo) se débloquent au PR du meilleur joueur, une fois par compte.
  *  - Hype ⚡ : points gagnés par l'activité réelle sur K13 ces 7 derniers jours → bonus (jusqu'à +25 %).
  *  - Gemmes 💎 : skins, pass premium, boosts, pack de départ. Jamais d'argent ni de points en sortie.
- *    Les tickets se rechargent en pièces (prix croissant chaque jour), jamais en gemmes. Les gemmes n'achètent ni tickets ni PR : les vraies récompenses ne s'achètent pas.
+ *    Les tickets ne s'achètent pas (ni pièces ni gemmes) : ils se rechargent avec le temps et le pass gratuit. Les gemmes n'achètent ni tickets ni PR : les vraies récompenses ne s'achètent pas.
  */
 const crypto = require('crypto');
 const E = require('../../frontend/public/js/tycoon-engine');
@@ -308,7 +308,7 @@ function refundPurchase(charge) {
   return { status: 'refunded' };
 }
 
-const QUICK = new Set(['level', 'run', 'runall', 'hire', 'ability', 'setup', 'train', 'equip', 'gear', 'recruit', 'rename', 'cuppref', 'newteam', 'teamname', 'buytickets']);
+const QUICK = new Set(['level', 'run', 'runall', 'hire', 'ability', 'setup', 'train', 'equip', 'gear', 'recruit', 'rename', 'cuppref', 'newteam', 'teamname']);
 const quickAct = x => ({ type: x.type, i: x.i === undefined ? undefined : Number(x.i), j: x.j === undefined ? undefined : Number(x.j), p: x.p === undefined ? undefined : Number(x.p), k: x.k, id: x.id, name: x.name, cup: x.cup, team: x.team === undefined || x.team === null ? undefined : Number(x.team) });
 const rate = new Map();
 function tooFast(userId) {
@@ -429,7 +429,7 @@ async function action(userId, a = {}) {
       result = { applied, error };
       break;
     }
-    case 'level': case 'run': case 'runall': case 'hire': case 'ability': case 'setup': case 'train': case 'equip': case 'gear': case 'recruit': case 'rename': case 'cuppref': case 'newteam': case 'teamname': case 'buytickets':
+    case 'level': case 'run': case 'runall': case 'hire': case 'ability': case 'setup': case 'train': case 'equip': case 'gear': case 'recruit': case 'rename': case 'cuppref': case 'newteam': case 'teamname':
       result = E.act(s, quickAct(a), now);
       break;
     case 'move':
@@ -561,6 +561,78 @@ function cheat(q, kind, value) {
   return { user: { id: u.id, name: u.discord_username || u.username }, message: msg, summary: { coins: E.fmt(s.coins), gems: s.gems, pr: E.prOf(s, now), players: s.players.length, rating: E.rating(s) } };
 }
 
+// ── Admin : voir et modifier toute la partie d'un membre (l'état d'avant est gardé pour annuler) ──
+const finite = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
+function adminDefs() {
+  return {
+    rooms: E.ROOMS.map(r => ({ id: r.id, name: r.name, emoji: r.emoji })), setup: E.SETUP.map(x => ({ id: x.id, name: x.name, emoji: x.emoji })),
+    setupMax: E.SETUP_MAX, trainMax: E.TRAIN.max, ticketMax: E.TICKET_MAX, maxLevel: E.MAX_LEVEL, worlds: E.WORLDS, playerMax: E.PLAYER_MAX, teamMax: E.TEAM_MAX,
+    cosmetics: E.COSMETICS.map(c => ({ id: c.id, kind: c.kind, name: c.name })), passTiers: E.PASS_TIERS, passXp: E.PASS_XP,
+  };
+}
+function adminGet(id) {
+  const u = dbGet('SELECT id, username, discord_username FROM users WHERE id=?', [Number(id)]);
+  if (!u) throw new E.GameError('Membre introuvable.');
+  const now = Date.now(), s = load(u.id, now);
+  E.settle(s, now, { offlineHours: settings().offlineHours });
+  save(u.id, s);
+  return {
+    user: { id: u.id, name: u.discord_username || u.username }, state: s, defs: adminDefs(), now,
+    summary: { pr: E.prOf(s, now), rating: E.rating(s), ips: E.incomePerSec(s, {}, now), open: E.openPoles(s), world: E.worldName(s) },
+    history: dbAll('SELECT id, note, by, created_at FROM tycoon_admin_log WHERE user_id=? ORDER BY id DESC LIMIT 10', [u.id]),
+  };
+}
+// Nettoie un état envoyé par l'admin : bons types, bornes du jeu, puis migrate (rien ne manque)
+function sanitize(s, now) {
+  if (!s || typeof s !== 'object' || !Array.isArray(s.players) || !s.players.length || !Array.isArray(s.rooms)) throw new E.GameError('Partie invalide : il faut au moins un joueur et la liste des pôles.');
+  if (s.players.length > E.PLAYER_MAX * E.TEAM_MAX) throw new E.GameError(`${E.PLAYER_MAX * E.TEAM_MAX} joueurs maximum.`);
+  for (const k of ['coins', 'gems', 'rep', 'moves', 'earnings', 'earnedTotal', 'runEarned', 'boostUntil']) s[k] = Math.max(0, finite(s[k]));
+  s.gems = Math.round(s.gems); s.rep = Math.round(s.rep); s.moves = Math.round(s.moves);
+  s.teams = Array.isArray(s.teams) && s.teams.length ? s.teams.slice(0, E.TEAM_MAX).map((t, i) => ({ ...t, name: String(t?.name || `Équipe ${i + 1}`).slice(0, 16) })) : [{ name: 'K13 Esport' }];
+  s.players.forEach((p, i) => {
+    p.id = i; p.name = String(p.name || `Joueur ${i + 1}`).slice(0, 16);
+    p.team = Math.min(s.teams.length - 1, Math.max(0, Math.round(finite(p.team))));
+    p.train = Math.min(E.TRAIN.max, Math.max(0, Math.round(finite(p.train))));
+    p.tickets = Math.min(E.TICKET_MAX, Math.max(0, Math.round(finite(p.tickets, E.TICKET_MAX)))); p.ticketAt = finite(p.ticketAt, now) || now;
+    p.setup = p.setup && typeof p.setup === 'object' ? p.setup : {};
+    for (const it of E.SETUP) p.setup[it.id] = Math.min(E.SETUP_MAX, Math.max(0, Math.round(finite(p.setup[it.id]))));
+    p.cups = Array.isArray(p.cups) ? p.cups.slice(-E.PR_CUPS) : [];
+    p.earnings = Math.max(0, finite(p.earnings));
+  });
+  s.rooms.forEach(r => { if (r) r.lvl = Math.min(E.MAX_LEVEL, Math.max(0, Math.round(finite(r.lvl)))); });
+  if (!s.rooms[0] || !s.rooms[0].lvl) s.rooms[0] = { ...(s.rooms[0] || {}), lvl: 1 };
+  s.pass = { id: '', free: [], prem: [], ...(s.pass || {}) }; s.pass.xp = Math.max(0, finite(s.pass.xp)); s.pass.premium = !!s.pass.premium;
+  s.cos = s.cos && typeof s.cos === 'object' ? s.cos : {};
+  s.cos.owned = [...new Set((Array.isArray(s.cos.owned) ? s.cos.owned : []).filter(id => E.COS_BY_ID[id]))];
+  s.v = E.VERSION || s.v || 6;
+  const out = E.migrate(s, now);
+  for (const [k, v] of Object.entries(out.cos.eq || {})) if (!out.cos.owned.includes(v)) out.cos.owned.push(v);
+  return out;
+}
+function adminSave(id, state, { note = 'Modification admin', by = 'admin' } = {}) {
+  const u = dbGet('SELECT id FROM users WHERE id=?', [Number(id)]);
+  if (!u) throw new E.GameError('Membre introuvable.');
+  const now = Date.now();
+  const s = sanitize(JSON.parse(JSON.stringify(state)), now);
+  const old = dbGet('SELECT data FROM tycoon WHERE user_id=?', [u.id]);
+  if (old) dbRun('INSERT INTO tycoon_admin_log (user_id, data, note, by) VALUES (?,?,?,?)', [u.id, old.data, String(note).slice(0, 120), by]);
+  else load(u.id, now);
+  s.last = now;
+  save(u.id, s);
+  modsCache.delete(u.id);
+  return adminGet(u.id);
+}
+function adminUndo(id, logId) {
+  const row = logId ? dbGet('SELECT * FROM tycoon_admin_log WHERE id=? AND user_id=?', [Number(logId), Number(id)]) : dbGet('SELECT * FROM tycoon_admin_log WHERE user_id=? ORDER BY id DESC LIMIT 1', [Number(id)]);
+  if (!row) throw new E.GameError('Rien à annuler.');
+  const cur = dbGet('SELECT data FROM tycoon WHERE user_id=?', [row.user_id]);
+  dbRun('UPDATE tycoon SET data=? WHERE user_id=?', [row.data, row.user_id]);
+  dbRun('DELETE FROM tycoon_admin_log WHERE id>=? AND user_id=?', [row.id, row.user_id]);
+  if (cur) dbRun('INSERT INTO tycoon_admin_log (user_id, data, note, by) VALUES (?,?,?,?)', [row.user_id, cur.data, `Avant l'annulation de « ${row.note} »`, 'admin']);
+  const s = load(row.user_id, Date.now()); save(row.user_id, s); modsCache.delete(row.user_id);
+  return adminGet(row.user_id);
+}
+
 // Classement façon tracker : PR, earnings, niveau du joueur
 function leaderboard(userId, limit = 25) {
   const rows = dbAll(`SELECT t.user_id, t.data, t.trophies AS pr, t.earned_total AS earnings, t.prestiges AS rating, u.username, u.discord_username, u.discord_avatar, u.discord_id
@@ -593,4 +665,4 @@ function stats() {
   };
 }
 
-module.exports = { state, action, leaderboard, settings, saveSettings, assets, setAsset, stats, cheat, creditHype, k13Price, creditPurchase, refundPurchase, buyGems, grantRewards, bonusesOf, hypeWeek, HYPE_REASONS, DEFAULTS, _clearCache: () => { modsCache.clear(); rate.clear(); cache = null; assetsCache = null; } };
+module.exports = { state, action, leaderboard, settings, saveSettings, assets, setAsset, stats, cheat, adminGet, adminSave, adminUndo, sanitize, creditHype, k13Price, creditPurchase, refundPurchase, buyGems, grantRewards, bonusesOf, hypeWeek, HYPE_REASONS, DEFAULTS, _clearCache: () => { modsCache.clear(); rate.clear(); cache = null; assetsCache = null; } };

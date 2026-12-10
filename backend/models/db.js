@@ -191,6 +191,11 @@ function initDb() {
         trophies INTEGER NOT NULL DEFAULT 0, earned_total REAL NOT NULL DEFAULT 0, prestiges INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT NOT NULL DEFAULT (datetime('now'))
       );
+      -- Modifications d'une partie par l'admin : l'état d'avant est gardé pour pouvoir annuler
+      CREATE TABLE IF NOT EXISTS tycoon_admin_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, data TEXT NOT NULL, note TEXT, by TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
       -- Gemmes achetées (Stripe) : une ligne par paiement, jamais créditée deux fois
       CREATE TABLE IF NOT EXISTS tycoon_purchases (
         session_id TEXT PRIMARY KEY, payment_intent TEXT, user_id INTEGER NOT NULL, gems INTEGER NOT NULL,

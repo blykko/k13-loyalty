@@ -188,10 +188,6 @@
   }
   // Cup jouée par défaut : la préférée si le joueur y a accès, sinon la plus haute accessible
   const defaultCup = (p, now) => { const pr = prOf(p, now), pref = CUPS.find(c => c.id === p.cupPref); return pref && pr >= pref.minPR ? pref.id : cupFor(pr).id; };
-  // Recharge de tickets payée en pièces : toute l'équipe repasse à 8, le prix monte à chaque recharge du jour
-  const tkDay = now => Math.floor((now + 3600e3) / 864e5);
-  const ticketRefills = (s, now) => (s.tkBuy && s.tkBuy.day === tkDay(now) ? s.tkBuy.n : 0);
-  const ticketCost = (s, now) => Math.round(Math.max(2e4, 0.75 * 3600 * baseIps(s)) * Math.max(1, s.players.length / 2) * Math.pow(1.6, ticketRefills(s, now)));
   const teamTickets = (s, now) => s.players.reduce((t, p) => t + tickets(p, now).n, 0);
   // Loi normale (Box-Muller) et sa fonction de répartition
   const gauss = rnd => Math.sqrt(-2 * Math.log(Math.max(1e-12, rnd()))) * Math.cos(2 * Math.PI * rnd());
@@ -454,16 +450,6 @@
         s.teams[t].name = n;
         return { name: n };
       }
-      case 'buytickets': {
-        const missing = s.players.reduce((t, p) => t + TICKET_MAX - tickets(p, now).n, 0);
-        if (!missing) fail('Tous les tickets sont déjà pleins.');
-        const c = ticketCost(s, now);
-        if (c > s.coins) fail('Pas assez de pièces.');
-        s.coins -= c;
-        s.tkBuy = { day: tkDay(now), n: ticketRefills(s, now) + 1 };
-        for (const p of s.players) { p.tickets = TICKET_MAX; p.ticketAt = now; }
-        return { tickets: missing };
-      }
       case 'cuppref': {
         // Cup préférée d'un joueur (jouée par « Toute l'équipe »)
         const pl = s.players[playerIdx(s, a.p)];
@@ -671,7 +657,7 @@
 
   return {
     ROOMS, SETUP, SETUP_MAX, TRAIN, CUPS, PR_TABLE, PR_CUPS, cupName, cupsFor, prDropNext, defaultCup, PR_MAX, PR_DAYS, TICKET_MS, TICKET_MAX, SPEED_AT, PROFIT_AT, FURNI_AT, MAX_LEVEL, SHIFT_MS, ABILITY, GameError,
-    GEAR_MAX, GEAR_X, gearCost, SETUP_HOURS, repGain, WORLDS, worldName, WORLD_PERKS, worldPerk, REP_X, PLAYER_MAX, TEAM_MAX, TEAMS_NEW, newTeamInfo, teamPlayers, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, ticketCost, ticketRefills, ASSET_SLOTS,
+    GEAR_MAX, GEAR_X, gearCost, SETUP_HOURS, repGain, WORLDS, worldName, WORLD_PERKS, worldPerk, REP_X, PLAYER_MAX, TEAM_MAX, TEAMS_NEW, newTeamInfo, teamPlayers, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, ASSET_SLOTS,
     VERSION, migrate, create, clone, settle, act, playCup, cupFor, prOf, tickets, syncTickets, rating, setupCost, setupTierName, trainCost,
     cost, maxBuy, nextMilestone, unlocked, furniture, cycle, payout, ratePerSec, incomePerSec, globalMult, gearMult, working,
     fillMissions, missionProgress, missionLabel, claimMission, warp, earn,

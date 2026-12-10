@@ -660,6 +660,34 @@ router.post('/server/restart', (req, res) => {
 // Communauté (ex-accueil_bot) : rétention, grinders, candidatures, pronos, textes, réglages
 router.use('/community', require('./admin-community'));
 
+// ── Partie Tycoon d'un membre : tout voir, tout modifier, annuler ──────────────
+const tyErr = (res, e) => res.status(e instanceof SyntaxError ? 400 : e instanceof require('../../frontend/public/js/tycoon-engine').GameError ? 400 : 500).json({ ok: false, message: e.message });
+router.get('/users/:id/tycoon', (req, res) => { try { res.json({ ok: true, ...require('../services/tycoon').adminGet(int(req.params.id)) }); } catch (e) { tyErr(res, e); } });
+router.put('/users/:id/tycoon', (req, res) => {
+  try {
+    const t = require('../services/tycoon');
+    const r = t.adminSave(int(req.params.id), req.body?.state, { note: req.body?.note || 'Modification admin', by: 'admin (site)' });
+    console.log(`[Tycoon] Partie de ${r.user.name} modifiée par l'admin : ${req.body?.note || 'modification'}`);
+    res.json({ ok: true, message: 'Partie enregistrée.', ...r });
+  } catch (e) { tyErr(res, e); }
+});
+router.post('/users/:id/tycoon/undo', (req, res) => { try { res.json({ ok: true, message: 'Modification annulée.', ...require('../services/tycoon').adminUndo(int(req.params.id), req.body?.log) }); } catch (e) { tyErr(res, e); } });
+// Jouer sur le compte d'un membre (son QG s'ouvre comme s'il était connecté) ; « Revenir » rend ta session
+router.post('/users/:id/impersonate', (req, res) => {
+  const u = dbGet('SELECT id, username, discord_username FROM users WHERE id=?', [int(req.params.id)]);
+  if (!u) return res.status(404).json({ ok: false, message: 'Membre introuvable.' });
+  if (!req.session.adminAs) req.session.adminAs = { back: req.session.userId || null };
+  req.session.adminAs.userId = u.id; req.session.adminAs.name = u.discord_username || u.username;
+  req.session.userId = u.id;
+  console.log(`[Admin] Accès au compte de ${req.session.adminAs.name} (#${u.id})`);
+  res.json({ ok: true, url: '/' });
+});
+router.post('/impersonate/stop', (req, res) => {
+  const a = req.session.adminAs;
+  if (a) { if (a.back) req.session.userId = a.back; else delete req.session.userId; delete req.session.adminAs; }
+  res.json({ ok: true, url: '/admin' });
+});
+
 // ── K13 Tycoon ─────────────────────────────────────────────────────────────────
 router.get('/tycoon', (req, res) => {
   const t = require('../services/tycoon'), E = require('../../frontend/public/js/tycoon-engine');

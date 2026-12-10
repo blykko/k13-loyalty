@@ -48,6 +48,15 @@ window.addEventListener('DOMContentLoaded', async () => {
   hide('boot');
   if (me.ok && me.user) {
     show('app');
+    // Admin sur le compte d'un membre : bandeau pour revenir
+    if (me.adminAs) {
+      const b = document.createElement('div');
+      b.id = 'admin-as';
+      b.style.cssText = 'position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:99999;background:#dc2626;color:#fff;font:700 14px system-ui,sans-serif;padding:8px 14px;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,.35);display:flex;gap:10px;align-items:center';
+      b.innerHTML = `👀 Compte de ${esc(me.adminAs.name)} (admin) <button style="background:#fff;color:#dc2626;border:0;border-radius:999px;padding:4px 10px;font-weight:700;cursor:pointer">Revenir à l'admin</button>`;
+      b.querySelector('button').onclick = async () => { const r = await api('POST', '/api/admin/impersonate/stop'); location.href = r.url || '/admin'; };
+      document.body.appendChild(b);
+    }
     showPage(location.hash.slice(1) || 'tycoon', false);
     await loadAll();
     loadLive();

@@ -410,19 +410,10 @@ test('chaque ville a son bonus et le setup ne demande aucune cup', () => {
   assert.ok((s.players[0].train || 0) > before);
 });
 
-test('recharge de tickets en pièces, prix qui monte dans la journée', () => {
+test('les tickets ne s’achètent pas', () => {
   const E = require('../frontend/public/js/tycoon-engine.js');
-  const t = Date.now(), s = E.create(t);
-  assert.throws(() => E.act(s, { type: 'buytickets' }, t), /déjà pleins/);
-  s.players[0].tickets = 0; s.coins = 1e12;
-  const c1 = E.ticketCost(s, t);
-  E.act(s, { type: 'buytickets' }, t);
-  assert.equal(E.tickets(s.players[0], t).n, E.TICKET_MAX);
-  assert.equal(s.coins, 1e12 - c1);
-  s.players[0].tickets = 0;
-  assert.ok(E.ticketCost(s, t) > c1);
-  s.coins = 0;
-  assert.throws(() => E.act(s, { type: 'buytickets' }, t), /Pas assez/);
+  const t = Date.now(), s = E.create(t); s.players[0].tickets = 0; s.coins = 1e30;
+  assert.throws(() => E.act(s, { type: 'buytickets' }, t));
 });
 
 test('pass : des tickets sur la ligne gratuite, jamais sur la premium', () => {
@@ -433,4 +424,32 @@ test('pass : des tickets sur la ligne gratuite, jamais sur la premium', () => {
   s.players[0].tickets = 1; s.pass.xp = 2 * E.PASS_XP;
   E.claimPass(s, 2, 'free', t, {});
   assert.equal(E.tickets(s.players[0], t).n, 5);
+});
+
+test('admin : modifier toute la partie d’un membre, bornes du jeu, annuler', async () => {
+  const E = require('../frontend/public/js/tycoon-engine.js');
+  const g = tycoon.adminGet(uid);
+  assert.equal(g.user.id, uid);
+  const s = g.state, n0 = s.players.length, t0 = s.teams.length;
+  s.coins = 1e20; s.gems = 777; s.moves = 3;
+  s.teams.push({ name: 'Académie' });
+  s.players[0].tickets = 99; s.players[0].train = 9999; s.players[0].setup.pc = 50; s.players[0].name = 'Nouveau nom très très long';
+  s.players.push({ name: 'Recrue', team: t0 });
+  s.rooms[3].lvl = 40;
+  s.cos.owned.push('outfit:nuit', 'pas-un-skin');
+  const r = tycoon.adminSave(uid, s, { note: 'test' });
+  const d = saved();
+  assert.equal(d.gems, 777); assert.equal(d.coins, 1e20); assert.equal(d.moves, 3);
+  assert.equal(d.players[0].tickets, E.TICKET_MAX);
+  assert.equal(d.players[0].train, E.TRAIN.max);
+  assert.equal(d.players[0].setup.pc, E.SETUP_MAX);
+  assert.equal(d.players[0].name.length, 16);
+  assert.equal(d.players.at(-1).team, t0); assert.ok(d.players.at(-1).look && d.players.at(-1).stats);
+  assert.equal(d.rooms[3].lvl, 40);
+  assert.ok(d.cos.owned.includes('outfit:nuit')); assert.ok(!d.cos.owned.includes('pas-un-skin'));
+  assert.equal(r.history[0].note, 'test');
+  assert.throws(() => tycoon.adminSave(uid, { players: [] }), /invalide/);
+  tycoon.adminUndo(uid);
+  assert.notEqual(saved().gems, 777);
+  assert.equal(saved().players.length, n0);
 });

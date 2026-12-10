@@ -541,7 +541,6 @@
     const t = now(), n = E.teamTickets(s, t);
     return `<p class="tp-note">1 cup ≈ 2 jours sur Fortnite : le PR d'un joueur = ses ${E.PR_CUPS} dernières cups (≈ 6 mois), les plus vieilles s'effacent. Les grosses cups rapportent plus de PR (×0,5 → ×5) mais le niveau est bien plus dur.</p>
       <button class="tp-big gold" id="tp-cupall" ${n ? '' : 'disabled'}><span>Toute l'équipe joue</span><b>${n} ${I('ticket')}</b></button>
-      ${n < s.players.length * E.TICKET_MAX ? `<button class="tp-big" id="tp-buytk" ${E.ticketCost(s, t) <= s.coins ? '' : 'disabled'}><span>Recharger les tickets de toute l'équipe${E.ticketRefills(s, t) ? ` (${E.ticketRefills(s, t)}e fois aujourd'hui)` : ''}</span><b>${F(E.ticketCost(s, t))} ${I('coin')}</b></button>` : ''}
       <div class="tp-roster">${s.players.map((p, k) => { const tk = E.tickets(p, t), pr = E.prOf(p, t); return `<div class="tp-pcard cup">${A.portrait({ ...lookOf(s, p), bg: '#ffe9a8' }, 52)}<span><b>${esc(p.name)} · ${E.prFmt(pr)} PR</b>${cupSelect(s, k)}<small>${tk.n}/${E.TICKET_MAX} tickets${tk.next ? ` · prochain dans ${mins(tk.next - t)}` : ''}</small></span><button class="tp-btn gold" data-cup="${k}" ${tk.n ? '' : 'disabled'}>Jouer</button></div>`; }).join('')}</div>
       <details class="tp-prtable"><summary>Tableau de PR (×1)</summary><div>${V.prTable.map(([pl, v]) => `<span>Top ${N(pl)}</span><b>${N(v)}</b>`).join('')}</div></details>
       ${V.hype.bonus ? `<p class="tp-note">${I('hype')} Bonus Hype : +${Math.round(V.hype.bonus * 100)} % de PR sur tes cups.</p>` : ''}`;
@@ -809,7 +808,6 @@
     if (t.id === 'tp-recruit') { const n = $('tp-rname')?.value || ''; if (quick({ type: 'recruit', name: n, team: Number(t.dataset.team) })) { boom(); toast(`👋 ${V.state.players.at(-1).name} rejoint ton équipe !`, 'success'); openPanel('player', V.state.players.length - 1); draw(); } return; }
     if (d.cup !== undefined) return playCup(Number(d.cup));
     if (t.id === 'tp-cupall') return playAll();
-    if (t.id === 'tp-buytk') { const r = quick({ type: 'buytickets' }); if (r) { boom(); toast('🎟️ Tickets rechargés pour toute l’équipe', 'success'); renderPanel(true); } return; }
     if (t.id === 'tg-cupbtn') return openPanel('cup');
     if (d.cupok) { $('tg-cupres').classList.add('hidden'); if (Math.random() < 0.35) setTimeout(() => offer('cup'), 500); return; }
     if (d.shoptab) { shopTab = d.shoptab; return renderPanel(true); }
