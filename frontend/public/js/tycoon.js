@@ -453,7 +453,7 @@
       move: () => { head.innerHTML = `${I('move')} Déménager`; body.innerHTML = moveHTML(s); },
       pass: () => { head.innerHTML = `${I('pass')} ${esc(V.pass.name)}`; body.innerHTML = passHTML(); },
       shop: () => { head.innerHTML = `${I('shop')} Boutique`; body.innerHTML = shopHTML(s); },
-      rewards: () => { head.innerHTML = `${I('rewards')} Vraies récompenses`; body.innerHTML = rewardsHTML(s); },
+      rewards: () => { head.innerHTML = `${I('rewards')} Paliers de PR`; body.innerHTML = rewardsHTML(s); },
       top: () => { head.innerHTML = `${I('top')} Classement PR`; renderTop(); },
     }[k];
     if (R) R();
@@ -541,6 +541,7 @@
     const t = now(), n = E.teamTickets(s, t);
     return `<p class="tp-note">1 cup ≈ 2 jours sur Fortnite : le PR d'un joueur = ses ${E.PR_CUPS} dernières cups (≈ 6 mois), les plus vieilles s'effacent. Les grosses cups rapportent plus de PR (×0,5 → ×5) mais le niveau est bien plus dur.</p>
       <button class="tp-big gold" id="tp-cupall" ${n ? '' : 'disabled'}><span>Toute l'équipe joue</span><b>${n} ${I('ticket')}</b></button>
+      ${V.gemShop.tickets_team && n < s.players.length * E.TICKET_MAX ? `<button class="tp-big" data-gemshop="tickets_team" data-gems="${V.gemShop.tickets_team.gems * s.players.length}"><span>Recharger tous les tickets</span><b>${V.gemShop.tickets_team.gems * s.players.length} ${I('gem')}</b></button>` : ''}
       <div class="tp-roster">${s.players.map((p, k) => { const tk = E.tickets(p, t), pr = E.prOf(p, t); return `<div class="tp-pcard cup">${A.portrait({ ...lookOf(s, p), bg: '#ffe9a8' }, 52)}<span><b>${esc(p.name)} · ${E.prFmt(pr)} PR</b>${cupSelect(s, k)}<small>${tk.n}/${E.TICKET_MAX} tickets${tk.next ? ` · prochain dans ${mins(tk.next - t)}` : ''}</small></span><button class="tp-btn gold" data-cup="${k}" ${tk.n ? '' : 'disabled'}>Jouer</button></div>`; }).join('')}</div>
       <details class="tp-prtable"><summary>Tableau de PR (×1)</summary><div>${V.prTable.map(([pl, v]) => `<span>Top ${N(pl)}</span><b>${N(v)}</b>`).join('')}</div></details>
       ${V.hype.bonus ? `<p class="tp-note">${I('hype')} Bonus Hype : +${Math.round(V.hype.bonus * 100)} % de PR sur tes cups.</p>` : ''}`;
@@ -663,7 +664,7 @@
     const tabs = `<div class="tp-tabs">${[['k13', 'rewards', 'K13'], ['skins', 'pass', 'Skins'], ['boosts', 'boost', 'Boosts'], ['gems', 'gem', 'Gemmes']].map(([k, ic, l]) => `<button data-shoptab="${k}" class="${shopTab === k ? 'on' : ''}">${I(ic)} ${l}</button>`).join('')}</div>`;
     if (shopTab === 'k13') {
       return tabs + `${k13Last ? `<div class="tp-k13ok">${I('star')}<span><b>${esc(k13Last.item)}</b>${k13Last.result ? `<small>${esc(k13Last.result)}</small>` : ''}</span>${k13Last.result && /^K13-/.test(k13Last.result) ? `<button class="tp-btn" data-copy="${esc(k13Last.result)}">Copier</button>` : ''}</div>` : ''}
-        <p class="tp-note">De vrais avantages K13, payés avec les pièces de ton QG. Le prix suit ta progression et augmente à chaque achat.</p>
+        <p class="tp-note">De vrais avantages K13, payés avec les pièces de ton QG. Prix fixe, le même pour tout le monde : il augmente fortement à chaque rachat du même article.</p>
         <div class="tp-k13">${V.k13.map(it => `<div class="tp-k13i"><span class="tp-emo">${esc(it.emoji || { promo_code: '🏷️', discord_role: '🏅', product: '📦', streak_shield: '🧊' }[it.type] || '🎁')}</span>
           <span class="tp-li-main"><b>${esc(it.name)}</b><small>${esc(it.description)}</small>${it.bought ? `<small class="tp-bought">Acheté ${it.bought} fois</small>` : ''}${it.stock > 0 ? `<small>Plus que ${it.stock}</small>` : ''}</span>
           <span class="tp-k13buy"><button class="tp-btn gold" data-k13="${it.id}" data-price="${it.price}" ${it.stock === 0 || it.price > s.coins ? 'disabled' : ''}>${it.stock === 0 ? 'Épuisé' : `${F(it.price)} ${I('coin')}`}</button>${it.stock !== 0 && it.price > s.coins ? `<small data-k13miss="${it.id}">Il manque ${F(it.price - s.coins)}</small>` : ''}</span></div>`).join('') || '<p class="tp-note">Aucun article pour le moment.</p>'}</div>`;
@@ -676,8 +677,10 @@
       const ipsNow = E.incomePerSec(V.state, V.mods, now());
       const coinRow = ([id, it]) => `<div class="tp-li"><span class="tp-emo">${I('coin')}</span><span class="tp-li-main"><b>+${F(Math.max(30, ipsNow * it.hours * 3600))} pièces</b><small>${esc(it.label)} · ${it.hours < 1 ? `${it.hours * 60} min` : `${it.hours} h`} de revenus, tout de suite</small></span><button class="tp-btn gold" data-gemshop="${id}" data-gems="${it.gems}">${it.gems} ${I('gem')}</button></div>`;
       const all = Object.entries(V.gemShop);
-      return tabs + `<h4>${I('coin')} Acheter des pièces</h4>` + all.filter(([, it]) => it.kind === 'warp').sort((x, y) => x[1].gems - y[1].gems).map(coinRow).join('')
-        + `<h4>${I('boost')} Boosts</h4>` + all.filter(([, it]) => it.kind !== 'warp').map(([id, it]) => `<div class="tp-li"><span class="tp-emo">${I(it.kind === 'x2' ? 'boost' : 'coin')}</span><span class="tp-li-main"><b>${esc(it.label)}</b><small>${it.kind === 'x2' ? 'Toutes tes pièces doublées' : `${it.hours} h de pièces tout de suite`}</small></span><button class="tp-btn gold" data-gemshop="${id}" data-gems="${it.gems}">${it.gems} ${I('gem')}</button></div>`).join('')
+      return tabs + ''
+        + all.filter(([, it]) => it.kind === 'tickets').map(([id, it]) => { const price = it.gems * s.players.length; return `<h4>${I('ticket')} Tickets de cup</h4><div class="tp-li"><span class="tp-emo">${I('ticket')}</span><span class="tp-li-main"><b>${esc(it.label)}</b><small>${s.players.length} joueur(s) · chacun repasse à ${E.TICKET_MAX} tickets</small></span><button class="tp-btn gold" data-gemshop="${id}" data-gems="${price}">${price} ${I('gem')}</button></div>`; }).join('')
+        + `<h4>${I('coin')} Acheter des pièces</h4>` + all.filter(([, it]) => it.kind === 'warp').sort((x, y) => x[1].gems - y[1].gems).map(coinRow).join('')
+        + `<h4>${I('boost')} Boosts</h4>` + all.filter(([, it]) => it.kind !== 'warp' && it.kind !== 'tickets').map(([id, it]) => `<div class="tp-li"><span class="tp-emo">${I(it.kind === 'x2' ? 'boost' : 'coin')}</span><span class="tp-li-main"><b>${esc(it.label)}</b><small>${it.kind === 'x2' ? 'Toutes tes pièces doublées' : `${it.hours} h de pièces tout de suite`}</small></span><button class="tp-btn gold" data-gemshop="${id}" data-gems="${it.gems}">${it.gems} ${I('gem')}</button></div>`).join('')
         + '<p class="tp-note">Les boosts accélèrent tes pièces, jamais ton PR ni tes tickets.</p>'
         + `<div class="tp-li perk"><span class="tp-emo">👕</span><span class="tp-li-main"><b>Bonus maillot K13 : ×2 pièces à vie</b><small>Et 12 h hors ligne au lieu de 6.</small></span>${V.bonuses.jersey ? '<span class="tp-tag">Actif</span>' : jersey?.live ? `<a class="tp-btn green" href="${esc(jersey.url)}" target="_blank" rel="noopener">Voir</a>` : ''}</div>`;
     }
@@ -685,13 +688,13 @@
       ${V.starter ? `<button class="tp-starter" data-pack="starter"><span class="tp-emo">${I('chest')}</span><span><b>Pack de départ</b><small>${V.starter.gems} 💎 + tenue Rookie exclusive · une seule fois</small></span><b class="tp-price">${(V.starter.price / 100).toFixed(2).replace('.', ',')} €</b></button>` : ''}
       ${V.packs.length ? `<div class="tp-packs">${V.packs.map(p => `<button class="tp-pack" data-pack="${p.id}">${p.tag ? `<em>${esc(p.tag)}</em>` : ''}<span class="tp-gemico">${I('gem')}</span><b>${N(p.gems)}</b><span class="tp-price">${(p.price / 100).toFixed(2).replace('.', ',')} €</span></button>`).join('')}</div>` : ''}
       <p class="tp-note">Les gemmes sont rares en jeu : paliers de PR, pass, et parfois le coffre du jour.</p>
-      <p class="tp-legal">Paiement sécurisé par Stripe. Les gemmes servent uniquement dans le jeu (skins, pass, boosts de pièces) : ni remboursables, ni échangeables contre de l'argent ou des points, et elles ne donnent pas de PR. Mineur ? Demande l'accord d'un parent.</p>`;
+      <p class="tp-legal">Paiement sécurisé par Stripe. Les gemmes servent uniquement dans le jeu (skins, pass, boosts de pièces) : ni remboursables, ni échangeables contre de l'argent ou des points. Le PR ne débloque que des pièces du jeu, jamais de récompense réelle. Mineur ? Demande l'accord d'un parent.</p>`;
   }
   function rewardsHTML(s) {
     const best = s.stats.peakPR || 0;
     const codes = V.codes.map(c => `<div class="tp-code${c.used ? ' used' : ''}"><b>${esc(c.code)}</b> -${c.discount} %${c.used ? ' · utilisé' : ` · jusqu'au ${new Date(c.expires_at.replace(' ', 'T') + 'Z').toLocaleDateString('fr-FR')} <button class="tp-btn" data-copy="${esc(c.code)}">Copier</button>`}</div>`).join('');
-    const text = r => (r.type === 'promo' ? `🏷️ Code <b>-${r.value} %</b> boutique K13` : r.type === 'gems' ? `💎 ${r.value} gemmes` : r.type === 'cos' ? `✨ Skin ${esc(r.cosName)}` : `${N(r.value)} pts`);
-    return `<p class="tp-note">Débloquées avec le meilleur PR atteint par un de tes joueurs, une fois chacune. Record : <b>${E.prFmt(best)} PR</b>.</p>
+    const text = r => `${I('coin')} <b>${String(r.value).replace('.', ',')} h</b> de revenus en pièces`;
+    return `<p class="tp-note">Un bonus de pièces à chaque palier, avec le meilleur PR atteint par un de tes joueurs (une fois chacun). Record : <b>${E.prFmt(best)} PR</b>.</p>
       <div class="tp-ladder">${V.rewards.map(r => `<div class="tp-rung${r.done ? ' done' : ''}"><span class="tp-rung-lvl">${E.prFmt(r.pr)}</span><span>${text(r)}<div class="tp-bar"><i style="width:${Math.min(100, best / r.pr * 100)}%"></i></div></span><span>${r.done ? '✅' : '🔒'}</span></div>`).join('')}</div>
       ${codes ? `<h4>Mes codes</h4>${codes}<p class="tp-note">À saisir au paiement sur la boutique K13 (« Ajouter un code promo »).</p>` : ''}`;
   }
@@ -699,7 +702,7 @@
     $('tg-mbody').innerHTML = '<p class="tp-note">Chargement…</p>';
     const r = await api('GET', '/api/user/tycoon/leaderboard');
     if (!r.ok || panel?.kind !== 'top') return;
-    $('tg-mbody').innerHTML = `<div class="tp-tracker-h"><span>#</span><span>Orga</span><span>PR</span><span>Earnings</span></div><div class="tp-list">${r.top.map(x => `<div class="tp-li tracker${x.me ? ' me' : ''}"><span class="tp-pos">${['🥇', '🥈', '🥉'][x.pos - 1] || x.pos}</span>
+    $('tg-mbody').innerHTML = `<div class="tp-tracker-h"><span>#</span><span>Orga</span><span>PR cumulé</span><span>Earnings</span></div><div class="tp-list">${r.top.map(x => `<div class="tp-li tracker${x.me ? ' me' : ''}"><span class="tp-pos">${['🥇', '🥈', '🥉'][x.pos - 1] || x.pos}</span>
       <span class="tp-li-main">${x.avatar ? `<img class="tp-av" src="${esc(x.avatar)}" alt=""/>` : ''}<span><b>${esc(x.name)}</b><small>${x.star ? `${esc(x.star)} · ` : ''}niveau ${x.rating} · ${x.team || 1} joueur(s)</small></span></span><b>${E.prFmt(x.pr)}</b><b class="usd">${E.usd(x.earnings)}</b></div>`).join('')}</div>
       ${r.rank && r.rank > r.top.length ? `<p class="tp-note">Ta place : ${r.rank}e</p>` : ''}`;
   }
@@ -813,7 +816,7 @@
     if (d.shoptab) { shopTab = d.shoptab; return renderPanel(true); }
     if (d.claim) return call({ type: 'mission', id: Number(d.claim) }).then(r => { if (r) { soft(`🎯 +${F(r.result.gained)} 🪙${r.result.gems ? ` · +${r.result.gems} 💎` : ''}`); renderPanel(true); } });
     if (t.id === 'tg-chest') return call({ type: 'chest' }).then(r => { if (r) { toast(`🎁 +${F(r.result.gained)} 🪙 · +${r.result.gems} 💎${r.result.daily ? ` · +${N(r.result.daily.points)} pts (série ${r.result.daily.streak} 🔥)` : ''}`, 'success'); boom(); } });
-    if (d.gemshop) return call({ type: 'gemshop', item: d.gemshop }).then(r => r && toast(r.result.boostUntil ? '🚀 Boost ×2 activé !' : `⏩ +${F(r.result.gained)} 🪙`, 'success'));
+    if (d.gemshop) return call({ type: 'gemshop', item: d.gemshop }).then(r => { if (!r) return; toast(r.result.boostUntil ? '🚀 Boost ×2 activé !' : r.result.tickets ? `🎟️ +${r.result.tickets} tickets : toute l'équipe est prête à jouer` : `⏩ +${F(r.result.gained)} 🪙`, 'success'); if (r.result.tickets) renderPanel(true); });
     if (d.skin) return call({ type: 'skin', id: d.skin }).then(r => { if (r) { toast('✨ Skin débloqué !', 'success'); renderPanel(true); } });
     if (d.equip) return call({ type: 'equip', id: d.equip }).then(r => r && renderPanel(true));
     if (d.pass) return call({ type: 'pass', tier: Number(d.pass), track: d.track }).then(r => r && renderPanel(true));

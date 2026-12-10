@@ -3,11 +3,12 @@
  * K13 Tycoon côté serveur : la partie de chaque membre est recalculée ici, le navigateur ne fait qu'afficher.
  *  - Tu diriges ton orga : pôles (pièces 🪙, staff, équipements) et une équipe de joueurs (setup, entraînement,
  *    cash cups → PR et earnings).
- *  - PR : 0 → 200 000 par joueur, ne compte que les cups des 28 derniers jours (il peut baisser). Les vraies
- *    récompenses (codes promo) se débloquent au PR du meilleur joueur, une fois par compte.
+ *  - PR : par joueur, ses 90 dernières cups. Le classement = le PR cumulé de tous les joueurs.
+ *    Les paliers de PR ne donnent que des pièces (aucune récompense réelle liée au PR).
  *  - Hype ⚡ : points gagnés par l'activité réelle sur K13 ces 7 derniers jours → bonus (jusqu'à +25 %).
  *  - Gemmes 💎 : skins, pass premium, boosts, pack de départ. Jamais d'argent ni de points en sortie.
- *    Les tickets ne s'achètent pas (ni pièces ni gemmes) : ils se rechargent avec le temps et le pass gratuit. Les gemmes n'achètent ni tickets ni PR : les vraies récompenses ne s'achètent pas.
+ *    Tickets : avec le temps, le pass, ou en gemmes (jamais en pièces).
+ *  - Boutique K13 (vrais avantages) : prix fixe en pièces, très fortement augmenté à chaque rachat.
  */
 const crypto = require('crypto');
 const E = require('../../frontend/public/js/tycoon-engine');
@@ -21,7 +22,7 @@ const DEFAULTS = {
   hypeFull: 25000, hypeMax: 0.25, // Hype des 7 derniers jours pour le bonus maximum
   chestMinutes: 30, chestGems: 5, chestGemChance: 0.1, // les gemmes sont rares : 1 coffre sur 10 en donne
   prTable: E.PR_TABLE, // PR de base (×1) par place, modifiable dans l'admin
-  k13Hours: 0.004, k13Escalate: 4, // boutique K13 : heures de revenus (au record) par point de l'ancien prix, ×4 à chaque rachat
+  k13Escalate: 20, // boutique K13 : prix fixe (ne suit pas la progression), ×20 à chaque rachat du même article
   hypeCoinSec: 3, // 1 point de Hype gagné = 3 s de revenus (minimum 20 pièces)
   gemShop: {
     x2_4h:   { label: 'Boost ×2 pendant 4 h', gems: 60, kind: 'x2', hours: 4 },
@@ -30,6 +31,7 @@ const DEFAULTS = {
     warp_2h: { label: 'Sac de pièces', gems: 50, kind: 'warp', hours: 2 },
     warp_8h: { label: 'Coffre de pièces', gems: 150, kind: 'warp', hours: 8 },
     coins_24h: { label: 'Montagne de pièces', gems: 400, kind: 'warp', hours: 24 },
+    tickets_team: { label: 'Tickets pleins pour toute l\'équipe', gems: 12, kind: 'tickets', hours: 0 }, // prix par joueur
   },
   exchange: { points: 0, gems: 0, dailyGems: 0 }, // plus d'échange : les points n'existent plus pour les joueurs
   gemsForSale: true,
@@ -41,15 +43,15 @@ const DEFAULTS = {
     { id: 'p4', gems: 6500, price: 4999, tag: '+30 %' },
   ],
   pass: { id: 'S1', name: 'Saison 1 · Hiver', from: '2026-12-10', to: '2027-02-28', gems: 950 },
-  // Vraies récompenses au PR (meilleur PR atteint, une fois par compte)
+  // Paliers de PR (record d'un joueur, une fois par compte) : uniquement des pièces = X heures de revenus
   rewards: [
-    { id: 'p2k', pr: 2000, type: 'gems', value: 40 },
-    { id: 'p15k', pr: 15000, type: 'promo', value: 5 },
-    { id: 'p30k', pr: 30000, type: 'gems', value: 120 },
-    { id: 'p50k', pr: 50000, type: 'promo', value: 10 },
-    { id: 'p80k', pr: 80000, type: 'cos', value: 'outfit:capitaine' },
-    { id: 'p150k', pr: 150000, type: 'promo', value: 20 },
-    { id: 'p200k', pr: 200000, type: 'cos', value: 'mascot:k13' },
+    { id: 'c2k', pr: 2000, type: 'coins', value: 2 },
+    { id: 'c15k', pr: 15000, type: 'coins', value: 6 },
+    { id: 'c30k', pr: 30000, type: 'coins', value: 12 },
+    { id: 'c50k', pr: 50000, type: 'coins', value: 24 },
+    { id: 'c80k', pr: 80000, type: 'coins', value: 48 },
+    { id: 'c150k', pr: 150000, type: 'coins', value: 96 },
+    { id: 'c200k', pr: 200000, type: 'coins', value: 168 },
   ],
   promoDays: 60,
   offlineHours: 6, jerseyOfflineHours: 12,
@@ -66,7 +68,10 @@ function settings() {
     ...DEFAULTS, ...saved,
     gemShop: { ...DEFAULTS.gemShop, ...(saved.gemShop || {}) }, exchange: { ...DEFAULTS.exchange, ...(saved.exchange || {}) },
     sponsor: { ...DEFAULTS.sponsor, ...(saved.sponsor || {}) }, pass: { ...DEFAULTS.pass, ...(saved.pass || {}) }, starter: { ...DEFAULTS.starter, ...(saved.starter || {}) },
-    packs: Array.isArray(saved.packs) ? saved.packs : DEFAULTS.packs, rewards: Array.isArray(saved.rewards) ? saved.rewards : DEFAULTS.rewards,
+    packs: Array.isArray(saved.packs) ? saved.packs : DEFAULTS.packs,
+    // Paliers de PR : pièces uniquement (les anciens paliers gemmes / codes / skins sont remplacés)
+    rewards: Array.isArray(saved.rewards) && saved.rewards.length && saved.rewards.every(r => r.type === 'coins') ? saved.rewards : DEFAULTS.rewards,
+    k13Escalate: saved.k13Escalate >= 10 ? saved.k13Escalate : DEFAULTS.k13Escalate,
     prTable: Array.isArray(saved.prTable) && saved.prTable.length ? saved.prTable : DEFAULTS.prTable,
     ...(saved.v < 6 ? { exchange: DEFAULTS.exchange, chestGems: DEFAULTS.chestGems } : {}),
   });
@@ -76,7 +81,7 @@ function saveSettings(input) {
   const cur = settings();
   const num = (v, d) => (v === undefined ? d : Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : (() => { throw new Error('Nombre positif attendu'); })());
   const out = { ...cur, v: 6 };
-  for (const k of ['chestMinutes', 'chestGems', 'promoDays', 'offlineHours', 'jerseyOfflineHours', 'k13Hours', 'k13Escalate', 'hypeCoinSec']) out[k] = num(input[k], cur[k]);
+  for (const k of ['chestMinutes', 'chestGems', 'promoDays', 'offlineHours', 'jerseyOfflineHours', 'k13Escalate', 'hypeCoinSec']) out[k] = num(input[k], cur[k]);
   if (input.chestGemChance !== undefined) out.chestGemChance = Math.min(1, num(input.chestGemChance, cur.chestGemChance));
   if (input.prTable !== undefined) {
     // [[place max, PR], …] : places croissantes, PR décroissants
@@ -101,10 +106,9 @@ function saveSettings(input) {
     out.rewards = input.rewards.slice(0, 30).map((r, n) => {
       const pr = Math.round(Number(r.pr));
       if (!(pr >= 1 && pr <= E.PR_MAX)) throw new Error(`PR entre 1 et ${E.PR_MAX.toLocaleString('fr-FR')}`);
-      if (!['promo', 'gems', 'points', 'cos'].includes(r.type)) throw new Error('Type : promo, gems, points ou cos');
-      if (r.type === 'promo' && ![5, 10, 20].includes(Number(r.value))) throw new Error('Code promo : 5, 10 ou 20 %');
-      if (r.type === 'cos' && !E.COS_BY_ID[r.value]) throw new Error(`Skin inconnu : ${r.value}`);
-      return { id: r.id || `p${pr}-${n}`, pr, type: r.type, value: r.type === 'cos' ? r.value : Number(r.value) };
+      const h = Number(r.value);
+      if (!(h > 0 && h <= 10000)) throw new Error('Palier de PR : heures de revenus entre 0,1 et 10 000');
+      return { id: r.id || `c${pr}-${n}`, pr, type: 'coins', value: h };
     });
   }
   if (input.sponsor) {
@@ -204,10 +208,12 @@ function load(userId, now) {
   else dbRun('INSERT OR IGNORE INTO tycoon (user_id, data) VALUES (?,?)', [userId, JSON.stringify(fresh)]);
   return fresh;
 }
-// Colonnes du classement : trophies = PR du meilleur joueur, earned_total = earnings de l'équipe ($), prestiges = meilleur niveau
+// PR du classement = PR cumulé de tous les joueurs de l'orga
+const teamPR = (s, now = Date.now()) => s.players.reduce((t, p) => t + E.prOf(p, now), 0);
+// Colonnes du classement : trophies = PR cumulé des joueurs, earned_total = earnings de l'équipe ($), prestiges = meilleur niveau
 function save(userId, s) {
   dbRun("UPDATE tycoon SET data=?, trophies=?, earned_total=?, prestiges=?, updated_at=datetime('now') WHERE user_id=?",
-    [JSON.stringify(s), E.prOf(s, Date.now()), s.earnings, Math.round(E.rating(s)), userId]);
+    [JSON.stringify(s), teamPR(s), s.earnings, Math.round(E.rating(s)), userId]);
 }
 
 // Pass saison : change de saison si besoin ; la Hype gagnée depuis le dernier passage donne de l'XP
@@ -243,18 +249,10 @@ async function grantRewards(userId, s, b = {}) {
     if (s.rewards.includes(r.id) || (s.stats.peakPR || 0) < r.pr) continue;
     s.rewards.push(r.id);
     const label = `K13 Tycoon : ${r.pr.toLocaleString('fr-FR')} PR`;
-    if (r.type === 'gems') { s.gems += r.value; out.push({ ...r, text: `+${r.value} 💎` }); }
-    if (r.type === 'points') { addPoints(userId, r.value, 'tycoon', label); out.push({ ...r, text: `+${r.value.toLocaleString('fr-FR')} pts K13 Loyalty` }); }
-    if (r.type === 'cos') { E.grantCosmetic(s, r.value); out.push({ ...r, text: `Skin ${E.COS_BY_ID[r.value]?.name || r.value}` }); }
-    if (r.type === 'promo') {
-      let code = promoCode();
-      const stripe = require('./stripe');
-      if (stripe.isStripeConfigured()) {
-        try { code = (await stripe.createPromoCode(r.value, code, c.promoDays)).code; } catch (e) { console.warn('[Tycoon] code Stripe :', e.message); }
-      }
-      dbRun(`INSERT INTO promo_codes (code,user_id,discount,tier,expires_at) VALUES (?,?,?,?,datetime('now','+${Math.round(c.promoDays)} days'))`, [code, userId, r.value, 'tycoon']);
-      out.push({ ...r, code, text: `Code -${r.value} % : ${code}` });
-      console.log(`[Tycoon] ${r.pr} PR → code -${r.value} % pour le membre ${userId}`);
+    if (r.type === 'coins') {
+      const g = Math.max(1000, Math.round(Number(r.value) * 3600 * E.incomePerSec(s, {}, 0)));
+      E.earn(s, g);
+      out.push({ ...r, text: `${label} : +${E.fmt(g)} 🪙` });
     }
   }
   return out;
@@ -328,14 +326,14 @@ function exchangedToday(userId) {
 // Prix = le plus haut entre un minimum et X heures de revenus au record du joueur, ×4 à chaque rachat du même article :
 // les prix suivent la progression (les pièces gonflent vite) et un -20 % reste rare.
 function peakIps(s, b, h) { return Math.max(s.peakIps || 0, E.incomePerSec(s, modsFor(b, settings(), h.bonus), 0)); }
-function k13Price(c, item, bought, ips) {
-  const base = Math.max(1e6, item.cost_points * item.cost_points * 100);
-  return Math.round(Math.max(base, c.k13Hours * item.cost_points * 3600 * ips) * Math.pow(c.k13Escalate, bought));
+// Prix fixe (le même pour tout le monde, il ne suit pas la progression), multiplié à chaque rachat du même article
+function k13Price(c, item, bought) {
+  return Math.round(Math.max(1e6, item.cost_points * item.cost_points * 100) * Math.pow(c.k13Escalate, bought));
 }
 function k13Shop(userId, s, b, h) {
-  const c = settings(), ips = peakIps(s, b, h);
+  const c = settings();
   const counts = Object.fromEntries(dbAll('SELECT item_id, COUNT(*) AS n FROM shop_orders WHERE user_id=? GROUP BY item_id', [userId]).map(r => [r.item_id, r.n]));
-  return require('./shop').getItems().map(i => ({ id: i.id, name: i.name, description: i.description, type: i.type, emoji: i.emoji, stock: i.stock, bought: counts[i.id] || 0, price: k13Price(c, i, counts[i.id] || 0, ips) }));
+  return require('./shop').getItems().map(i => ({ id: i.id, name: i.name, description: i.description, type: i.type, emoji: i.emoji, stock: i.stock, bought: counts[i.id] || 0, price: k13Price(c, i, counts[i.id] || 0) }));
 }
 // Chaque point gagné sur K13 (défis, série, invitations…) = de la Hype ET des pièces dans le Tycoon
 function creditHype(userId, pts) {
@@ -504,6 +502,16 @@ async function action(userId, a = {}) {
       if (!item) throw new E.GameError('Article introuvable.');
       if (s.gems < item.gems) throw new E.GameError(`Il te faut ${item.gems} 💎.`);
       if (item.kind === 'x2' && s.boostUntil > now) throw new E.GameError('Un boost ×2 est déjà actif.');
+      if (item.kind === 'tickets') {
+        const missing = s.players.reduce((t, p) => t + E.TICKET_MAX - E.tickets(p, now).n, 0);
+        if (!missing) throw new E.GameError('Tous les tickets sont déjà pleins.');
+        const price = item.gems * s.players.length;
+        if (s.gems < price) throw new E.GameError(`Il te faut ${price} 💎.`);
+        s.gems -= price;
+        for (const p of s.players) { p.tickets = E.TICKET_MAX; p.ticketAt = now; }
+        result = { tickets: missing };
+        break;
+      }
       s.gems -= item.gems;
       if (item.kind === 'x2') { s.boostUntil = now + item.hours * 3600e3; result = { boostUntil: s.boostUntil }; }
       else result = { gained: E.warp(s, item.hours * 3600, now, mods) };
@@ -634,7 +642,17 @@ function adminUndo(id, logId) {
 }
 
 // Classement façon tracker : PR, earnings, niveau du joueur
+// Le classement passe au PR cumulé : on recalcule une fois toutes les parties au premier affichage
+let trophiesFixed = false;
+function fixTrophies() {
+  if (trophiesFixed) return; trophiesFixed = true;
+  const now = Date.now();
+  for (const r of dbAll('SELECT user_id, data FROM tycoon')) {
+    try { const s = JSON.parse(r.data); if (Array.isArray(s.players)) dbRun('UPDATE tycoon SET trophies=? WHERE user_id=?', [teamPR(s, now), r.user_id]); } catch {}
+  }
+}
 function leaderboard(userId, limit = 25) {
+  fixTrophies();
   const rows = dbAll(`SELECT t.user_id, t.data, t.trophies AS pr, t.earned_total AS earnings, t.prestiges AS rating, u.username, u.discord_username, u.discord_avatar, u.discord_id
     FROM tycoon t JOIN users u ON u.id=t.user_id ORDER BY t.trophies DESC, t.earned_total DESC LIMIT ?`, [limit]);
   const me = dbGet('SELECT trophies, earned_total FROM tycoon WHERE user_id=?', [userId]);

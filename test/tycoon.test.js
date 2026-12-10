@@ -259,11 +259,12 @@ test('serveur : Hype = bonus (7 jours), cups, PR, vraies récompenses une fois',
   const all = await tycoon.action(uid, { type: 'cupall' });
   assert.equal(all.result.results.length, 7, 'toute l\'équipe joue ses tickets');
   await assert.rejects(() => tycoon.action(uid, { type: 'cupall' }), /Plus de ticket/);
-  // Meilleur PR à 16 000 : récompenses 2 000 PR (40 💎) et 15 000 PR (code -5 %)
-  const s = saved(); s.stats.peakPR = 16000; put(s);
+  // Meilleur PR à 16 000 : paliers 2 000 et 15 000 → des pièces seulement, aucun code promo
+  const s = saved(); s.stats.peakPR = 16000; const c0 = s.coins; put(s);
   const v = await tycoon.state(uid);
-  assert.equal(v.codes.length, 1);
-  assert.equal(v.codes[0].discount, 5);
+  assert.equal(v.codes.length, 0, 'le PR ne donne plus de code promo');
+  assert.ok(v.state.coins > c0, 'des pièces à la place');
+  assert.ok(v.unlocked.every(u => u.type === 'coins' || u.type === 'badge'));
   assert.deepEqual(v.rewards.filter(x => x.done).map(x => x.pr), [2000, 15000]);
   assert.equal((await tycoon.state(uid)).unlocked.length, 0, 'jamais deux fois');
 });
@@ -304,7 +305,7 @@ test('serveur : setup, pass premium, skins, boosts, boutique K13 en pièces', as
   assert.equal(k.result.ok, true);
   assert.ok(k.state.coins < item.price * 10 - item.price + 1, 'payé en pièces');
   assert.equal(db.dbGet('SELECT points FROM users WHERE id=?', [uid]).points, pts0, 'les points ne bougent pas');
-  assert.equal(k.k13.find(i => i.id === item.id).price, item.price * 4, 'rachat ×4');
+  assert.equal(k.k13.find(i => i.id === item.id).price, item.price * 20, 'rachat ×20');
   const s3 = saved(); s3.coins = 10; put(s3);
   await assert.rejects(() => tycoon.action(uid, { type: 'k13buy', item: item.id }), /Il te faut/);
   // Les points gagnés (défis…) deviennent des pièces dans le jeu
@@ -366,10 +367,10 @@ test('serveur : classement façon tracker, sauvegarde conservée, réglages', as
   assert.equal(lb.top[0].team, 2);
   assert.ok(lb.top[0].star);
   assert.ok('pr' in lb.top[0] && 'earnings' in lb.top[0] && 'rating' in lb.top[0]);
-  assert.throws(() => tycoon.saveSettings({ rewards: [{ pr: 999999, type: 'promo', value: 5 }] }), /PR entre/);
-  assert.throws(() => tycoon.saveSettings({ rewards: [{ pr: 12000, type: 'promo', value: 15 }] }), /5, 10 ou 20/);
+  assert.throws(() => tycoon.saveSettings({ rewards: [{ pr: 999999, type: 'coins', value: 5 }] }), /PR entre/);
+  assert.throws(() => tycoon.saveSettings({ rewards: [{ pr: 12000, type: 'coins', value: 0 }] }), /heures/);
   const c = tycoon.saveSettings({ rewards: [{ pr: 12000, type: 'promo', value: 10 }] });
-  assert.equal(c.rewards.length, 1);
+  assert.equal(c.rewards.length, 1); assert.equal(c.rewards[0].type, 'coins', 'toujours des pièces');
   assert.equal(tycoon.stats().players, 1);
 });
 
@@ -453,4 +454,22 @@ test('admin : modifier toute la partie d’un membre, bornes du jeu, annuler', a
   tycoon.adminUndo(uid);
   assert.notEqual(saved().gems, 777);
   assert.equal(saved().players.length, n0);
+});
+
+test('tickets en gemmes (jamais en pièces), prix boutique K13 fixe, classement = PR cumulé', async () => {
+  const E = require('../frontend/public/js/tycoon-engine.js');
+  const s = saved(); s.players.forEach(p => { p.tickets = 0; p.ticketAt = Date.now(); }); s.gems = 0; put(s);
+  await assert.rejects(() => tycoon.action(uid, { type: 'gemshop', item: 'tickets_team' }), /Il te faut/);
+  const s1 = saved(); s1.gems = 1000; put(s1);
+  const r = await tycoon.action(uid, { type: 'gemshop', item: 'tickets_team' });
+  assert.equal(r.state.gems, 1000 - 12 * s1.players.length);
+  assert.ok(r.state.players.every(p => E.tickets(p, Date.now()).n === E.TICKET_MAX));
+  await assert.rejects(() => tycoon.action(uid, { type: 'gemshop', item: 'tickets_team' }), /déjà pleins/);
+  // Prix K13 identique quelle que soit la progression
+  const a = (await tycoon.state(uid)).k13[0].price;
+  const s2 = saved(); s2.rooms.forEach(x => { x.lvl = 200; }); s2.peakIps = 1e30; put(s2);
+  assert.equal((await tycoon.state(uid)).k13[0].price, a);
+  const row = db.dbGet('SELECT trophies FROM tycoon WHERE user_id=?', [uid]);
+  const d = saved();
+  assert.equal(row.trophies, d.players.reduce((t, p) => t + E.prOf(p, Date.now()), 0));
 });
