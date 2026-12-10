@@ -26,8 +26,10 @@ const DEFAULTS = {
   gemShop: {
     x2_4h:   { label: 'Boost ×2 pendant 4 h', gems: 60, kind: 'x2', hours: 4 },
     x2_24h:  { label: 'Boost ×2 pendant 24 h', gems: 200, kind: 'x2', hours: 24 },
-    warp_2h: { label: 'Saut de 2 h de revenus', gems: 50, kind: 'warp', hours: 2 },
-    warp_8h: { label: 'Saut de 8 h de revenus', gems: 150, kind: 'warp', hours: 8 },
+    coins_30m: { label: 'Petit sac de pièces', gems: 15, kind: 'warp', hours: 0.5 },
+    warp_2h: { label: 'Sac de pièces', gems: 50, kind: 'warp', hours: 2 },
+    warp_8h: { label: 'Coffre de pièces', gems: 150, kind: 'warp', hours: 8 },
+    coins_24h: { label: 'Montagne de pièces', gems: 400, kind: 'warp', hours: 24 },
   },
   exchange: { points: 0, gems: 0, dailyGems: 0 }, // plus d'échange : les points n'existent plus pour les joueurs
   gemsForSale: true,

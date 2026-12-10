@@ -673,7 +673,11 @@
         + [['outfit', 'Tenues de l\'équipe'], ['theme', 'Thèmes du local'], ['neon', 'Néons'], ['mascot', 'Mascottes']].map(([k, l]) => `<h4>${KIND_ICO[k]} ${l}</h4><div class="tp-skins">${V.cosmetics.filter(c => c.kind === k).map(skinCard).join('')}</div>`).join('');
     }
     if (shopTab === 'boosts') {
-      return tabs + Object.entries(V.gemShop).map(([id, it]) => `<div class="tp-li"><span class="tp-emo">${I(it.kind === 'x2' ? 'boost' : 'coin')}</span><span class="tp-li-main"><b>${esc(it.label)}</b><small>${it.kind === 'x2' ? 'Toutes tes pièces doublées' : `${it.hours} h de pièces tout de suite`}</small></span><button class="tp-btn gold" data-gemshop="${id}" data-gems="${it.gems}">${it.gems} ${I('gem')}</button></div>`).join('')
+      const ipsNow = E.incomePerSec(V.state, V.mods, now());
+      const coinRow = ([id, it]) => `<div class="tp-li"><span class="tp-emo">${I('coin')}</span><span class="tp-li-main"><b>+${F(Math.max(30, ipsNow * it.hours * 3600))} pièces</b><small>${esc(it.label)} · ${it.hours < 1 ? `${it.hours * 60} min` : `${it.hours} h`} de revenus, tout de suite</small></span><button class="tp-btn gold" data-gemshop="${id}" data-gems="${it.gems}">${it.gems} ${I('gem')}</button></div>`;
+      const all = Object.entries(V.gemShop);
+      return tabs + `<h4>${I('coin')} Acheter des pièces</h4>` + all.filter(([, it]) => it.kind === 'warp').sort((x, y) => x[1].gems - y[1].gems).map(coinRow).join('')
+        + `<h4>${I('boost')} Boosts</h4>` + all.filter(([, it]) => it.kind !== 'warp').map(([id, it]) => `<div class="tp-li"><span class="tp-emo">${I(it.kind === 'x2' ? 'boost' : 'coin')}</span><span class="tp-li-main"><b>${esc(it.label)}</b><small>${it.kind === 'x2' ? 'Toutes tes pièces doublées' : `${it.hours} h de pièces tout de suite`}</small></span><button class="tp-btn gold" data-gemshop="${id}" data-gems="${it.gems}">${it.gems} ${I('gem')}</button></div>`).join('')
         + '<p class="tp-note">Les boosts accélèrent tes pièces, jamais ton PR ni tes tickets.</p>'
         + `<div class="tp-li perk"><span class="tp-emo">👕</span><span class="tp-li-main"><b>Bonus maillot K13 : ×2 pièces à vie</b><small>Et 12 h hors ligne au lieu de 6.</small></span>${V.bonuses.jersey ? '<span class="tp-tag">Actif</span>' : jersey?.live ? `<a class="tp-btn green" href="${esc(jersey.url)}" target="_blank" rel="noopener">Voir</a>` : ''}</div>`;
     }
