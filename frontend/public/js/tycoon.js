@@ -110,21 +110,29 @@
     const portrait = box.width < 720 || box.height > box.width * 1.15;
     const shown = Math.min(E.ROOMS.length, E.openPoles(s) + 1);
     const W = A.W, H = A.H, rooms = [];
-    let gaming, corridor, bw, bh;
+    let gaming, bw, bh;
+    const corridors = [];
     if (!portrait) {
-      const cols = Math.ceil(shown / 2), GW = 440;
-      gaming = { x: 0, y: 0, w: GW, h: 2 * H + CW, door: 'right' };
-      for (let k = 0; k < shown; k++) rooms.push({ x: GW + Math.floor(k / 2) * W, y: k % 2 ? H + CW : 0, door: k % 2 ? 'top' : 'bottom' });
-      corridor = { x: GW, y: H, w: cols * W, h: CW, dir: 'h' };
-      bw = GW + cols * W; bh = 2 * H + CW;
+      // Étages de 12 pôles (6 colonnes × 2 rangées autour d'un couloir) : le local s'agrandit sans devenir une bande infinie
+      const PER = 12, GW = 440, FH = 2 * H + CW, GAP = 60, floors = Math.ceil(shown / PER);
+      gaming = { x: 0, y: 0, w: GW, h: FH, door: 'right' };
+      for (let k = 0; k < shown; k++) {
+        const f = Math.floor(k / PER), w = k % PER, y0 = f * (FH + GAP);
+        rooms.push({ x: GW + Math.floor(w / 2) * W, y: y0 + (w % 2 ? H + CW : 0), door: w % 2 ? 'top' : 'bottom' });
+      }
+      for (let f = 0; f < floors; f++) { const n = Math.min(PER, shown - f * PER); corridors.push({ x: f ? GW - 60 : GW, y: f * (FH + GAP) + H, w: Math.ceil(n / 2) * W + (f ? 60 : 0), h: CW, dir: 'h' }); }
+      // escalier entre les étages
+      for (let f = 1; f < floors; f++) corridors.push({ x: GW - 60, y: (f - 1) * (FH + GAP) + H, w: 60, h: f * (FH + GAP) - (f - 1) * (FH + GAP) + CW, dir: 'v', stairs: true });
+      bw = GW + Math.min(PER / 2, Math.ceil(shown / 2)) * W; bh = floors * FH + (floors - 1) * GAP;
     } else {
       gaming = { x: 0, y: 0, w: PW + W, h: 360, door: 'bottom' };
       for (let k = 0; k < shown; k++) rooms.push({ x: PW, y: 360 + k * H, door: 'left' });
-      corridor = { x: 0, y: 360, w: PW, h: shown * H, dir: 'v' };
+      corridors.push({ x: 0, y: 360, w: PW, h: shown * H, dir: 'v' });
       bw = PW + W; bh = 360 + shown * H;
     }
+    const corridor = corridors[0];
     const M = portrait ? 70 : 170;
-    return { portrait, shown, gaming, rooms, corridor, bw, bh, M, ww: bw + 2 * M, wh: bh + 2 * M };
+    return { portrait, shown, gaming, rooms, corridor, corridors, bw, bh, M, ww: bw + 2 * M, wh: bh + 2 * M };
   }
   function structKey(s) {
     return JSON.stringify([layout?.portrait, s.moves, s.rep, s.cos.eq, assetsV, s.rooms.map(r => [r.lvl > 0, E.furniture(r.lvl), r.gear, r.mgr]), s.players.map(p => [p.name, p.look, E.SETUP.map(x => p.setup[x.id])]), Math.min(6, s.stats.wins || 0), !!E.recruitInfo(s), E.recruitInfo(s)?.cost]);
@@ -162,7 +170,7 @@
     out += `<rect x="-22" y="-22" width="${L.bw + 44}" height="${L.bh + 44}" rx="18" fill="#d9d4ca" stroke="${A.OL}" stroke-width="3"/>`;
     // Couloir + passants
     const c = L.corridor;
-    out += `<rect x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" fill="${th.corridor}"/><rect x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" fill="url(#tg-corr)"/>`;
+    for (const k of L.corridors) out += `<rect x="${k.x}" y="${k.y}" width="${k.w}" height="${k.h}" fill="${th.corridor}"/><rect x="${k.x}" y="${k.y}" width="${k.w}" height="${k.h}" fill="url(${k.stairs ? '#tg-tiles' : '#tg-corr'})"/>`;
     if (E.openPoles(s) >= 2) {
       const len = (c.dir === 'h' ? c.w : c.h) - 60;
       for (let k = 0; k < Math.min(2, E.openPoles(s) - 1); k++) {
