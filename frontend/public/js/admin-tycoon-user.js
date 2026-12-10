@@ -26,7 +26,8 @@ function renderTycoonEditor() {
   const field = (label, html) => `<div class="fg" style="margin:0"><label class="fl">${label}</label>${html}</div>`;
   const grid = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px';
   const teamOpts = sel => s.teams.map((t, i) => `<option value="${i}" ${i === sel ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
-  const passTier = Math.min(D.passTiers, Math.floor((s.pass.xp || 0) / D.passXp));
+  const tierOf = xp => { let t = 0; while (t < D.passTiers && D.passNeeds[t + 1] <= xp) t++; return t; };
+  const passTier = tierOf(s.pass.xp || 0);
   const kinds = [...new Set(D.cosmetics.map(c => c.kind))];
 
   openModal(`
@@ -154,7 +155,8 @@ function readTycoonEditor() {
   s.moves = Math.round(tyNum(v('tyu-moves'))); s.earnings = tyNum(v('tyu-earn'));
   const bh = tyNum(v('tyu-boost')); s.boostUntil = bh > 0 ? Date.now() + bh * 36e5 : 0;
   const tier = Math.max(0, Math.min(D.passTiers, Math.round(tyNum(v('tyu-passTier')))));
-  if (tier !== Math.min(D.passTiers, Math.floor((s.pass.xp || 0) / D.passXp))) s.pass.xp = tier * D.passXp;
+  let t0 = 0; while (t0 < D.passTiers && D.passNeeds[t0 + 1] <= (s.pass.xp || 0)) t0++;
+  if (tier !== t0) s.pass.xp = D.passNeeds[tier];
   s.pass.premium = !!el('tyu-prem')?.checked;
   s.teams.forEach((t, i) => { if (el(`tyu-team-${i}`)) t.name = v(`tyu-team-${i}`).trim() || t.name; });
   s.players.forEach((p, k) => {

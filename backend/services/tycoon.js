@@ -223,7 +223,12 @@ function syncPass(userId, s, hype) {
   if (s.pass.id !== c.pass.id) { s.pass = { id: c.pass.id, xp: 0, premium: false, free: [], prem: [] }; }
   const total = dbGet(`SELECT COALESCE(SUM(delta),0) AS n FROM points_log WHERE user_id=? AND delta>0 AND reason IN (${HYPE_REASONS.map(() => '?').join(',')})`, [userId, ...HYPE_REASONS]).n;
   if (s.hypeSeen === undefined) s.hypeSeen = total;
-  if (total > s.hypeSeen && live) s.pass.xp += Math.round((total - s.hypeSeen) / 2);
+  // Activité K13 → XP du pass : 1 XP pour 10 ⚡, 2 000 XP max par jour
+  if (total > s.hypeSeen && live) {
+    if (s.pass.hday !== today) { s.pass.hday = today; s.pass.hxp = 0; }
+    const add = Math.min(Math.round((total - s.hypeSeen) / 10), Math.max(0, 2000 - (s.pass.hxp || 0)));
+    s.pass.xp += add; s.pass.hxp = (s.pass.hxp || 0) + add;
+  }
   s.hypeSeen = total;
   return live;
 }
@@ -375,7 +380,7 @@ function view(userId, s, b, h, passLive, extra = {}) {
     gemShop: c.gemShop, exchange: { ...c.exchange, today: exchangedToday(userId) },
     packs: c.gemsForSale && process.env.STRIPE_SECRET_KEY ? c.packs : [],
     starter: c.gemsForSale && process.env.STRIPE_SECRET_KEY && !starterTaken(userId, s, c) ? c.starter : null,
-    pass: { ...c.pass, live: passLive, tier: E.passTier(s), xp: s.pass.xp, xpPer: E.PASS_XP, tiers: E.PASS_TIERS, premium: s.pass.premium, claimedFree: s.pass.free, claimedPrem: s.pass.prem, rewards: E.PASS_REWARDS },
+    pass: { ...c.pass, live: passLive, tier: E.passTier(s), xp: s.pass.xp, tierStart: E.passNeed(E.passTier(s)), tierNext: E.passNeed(Math.min(E.PASS_TIERS, E.passTier(s) + 1)), tiers: E.PASS_TIERS, premium: s.pass.premium, claimedFree: s.pass.free, claimedPrem: s.pass.prem, rewards: E.PASS_REWARDS },
     cosmetics: cosmeticsView(s, b),
     rewards: c.rewards.map(r => ({ ...r, done: s.rewards.includes(r.id), cosName: r.type === 'cos' ? E.COS_BY_ID[r.value]?.name : null })),
     codes: dbAll('SELECT code, discount, used, expires_at FROM promo_codes WHERE user_id=? ORDER BY created_at DESC LIMIT 20', [userId]),
@@ -436,14 +441,14 @@ async function action(userId, a = {}) {
     case 'cup': {
       const p = Number(a.p) || 0;
       result = E.playCup(s, now, { p, cup: a.cup || E.defaultCup(s.players[p] || s.players[0], now), hypeBonus: h.bonus, table: c.prTable });
-      if (passLive) s.pass.xp += 60;
+      if (passLive) s.pass.xp += 15;
       break;
     }
     case 'cupall': {
       // Toute l'équipe joue ses tickets, chacun dans sa cup (40 cups max d'un coup)
       const results = [];
       for (const [i, p] of s.players.entries()) {
-        while (results.length < 40 && E.tickets(p, now).n > 0) { results.push(E.playCup(s, now, { p: i, cup: E.defaultCup(p, now), hypeBonus: h.bonus, table: c.prTable })); if (passLive) s.pass.xp += 60; }
+        while (results.length < 40 && E.tickets(p, now).n > 0) { results.push(E.playCup(s, now, { p: i, cup: E.defaultCup(p, now), hypeBonus: h.bonus, table: c.prTable })); if (passLive) s.pass.xp += 15; }
       }
       if (!results.length) throw new E.GameError('Plus de ticket : le prochain arrive bientôt.');
       result = { results };
@@ -451,7 +456,7 @@ async function action(userId, a = {}) {
     }
     case 'mission':
       result = E.claimMission(s, Number(a.id), now, mods);
-      if (passLive) s.pass.xp += 150;
+      if (passLive) s.pass.xp += 100;
       break;
     case 'chest': {
       // Coffre du jour = série du jour K13 (Hype) + pièces + XP du pass ; des gemmes seulement de temps en temps
@@ -575,7 +580,7 @@ function adminDefs() {
   return {
     rooms: E.ROOMS.map(r => ({ id: r.id, name: r.name, emoji: r.emoji })), setup: E.SETUP.map(x => ({ id: x.id, name: x.name, emoji: x.emoji })),
     setupMax: E.SETUP_MAX, trainMax: E.TRAIN.max, ticketMax: E.TICKET_MAX, maxLevel: E.MAX_LEVEL, worlds: E.WORLDS, playerMax: E.PLAYER_MAX, teamMax: E.TEAM_MAX,
-    cosmetics: E.COSMETICS.map(c => ({ id: c.id, kind: c.kind, name: c.name })), passTiers: E.PASS_TIERS, passXp: E.PASS_XP,
+    cosmetics: E.COSMETICS.map(c => ({ id: c.id, kind: c.kind, name: c.name })), passTiers: E.PASS_TIERS, passNeeds: Array.from({ length: E.PASS_TIERS + 1 }, (_, t) => E.passNeed(t)),
   };
 }
 function adminGet(id) {

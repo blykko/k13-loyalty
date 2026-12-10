@@ -165,7 +165,7 @@ test('moteur : missions, skins, pass, migration sans perte', () => {
   assert.throws(() => E.buyCosmetic(s, 'outfit:maillot'), /ne s'achète pas/);
   assert.throws(() => E.buyCosmetic(s, 'outfit:depart'), /ne s'achète pas/, 'skin du pack de départ : pas en boutique');
   E.act(s, { type: 'equip', id: 'outfit:cyber' }, 0);
-  s.pass = { id: 'S1', xp: 3500, premium: false, free: [], prem: [] };
+  s.pass = { id: 'S1', xp: E.passNeed(3), premium: false, free: [], prem: [] };
   E.claimPass(s, 3, 'free', 0);
   assert.ok(s.cos.owned.includes('neon:violet'));
   // Mise à jour du jeu : la partie est complétée, rien n'est perdu
@@ -420,10 +420,10 @@ test('les tickets ne s’achètent pas', () => {
 test('pass : beaucoup de tickets en premium, très peu en gratuit', () => {
   const E = require('../frontend/public/js/tycoon-engine.js');
   const free = E.PASS_REWARDS.filter(r => r.free?.tickets).length, prem = E.PASS_REWARDS.filter(r => r.prem?.tickets).length;
-  assert.ok(free >= 1 && free <= 3); assert.ok(prem > free * 3);
+  assert.ok(free >= 1 && free <= 5); assert.ok(prem > free * 3);
   const t = Date.now(), s = E.create(t);
   const tier = E.PASS_REWARDS.find(r => r.prem?.tickets).tier;
-  s.players[0].tickets = 0; s.pass.xp = tier * E.PASS_XP; s.pass.premium = true;
+  s.players[0].tickets = 0; s.pass.xp = E.passNeed(tier); s.pass.premium = true;
   E.claimPass(s, tier, 'prem', t, {});
   assert.equal(E.tickets(s.players[0], t).n, E.TICKET_MAX);
 });
@@ -529,4 +529,14 @@ test('mercato : carte unique, achat au jeu, revente entre membres en earnings, l
   assert.equal(M.adminSaveCard({ id: nc.id, name: 'TestPro', ovr: 75 }).rarity, 'argent');
   await M.adminRemoveCard(nc.id);
   assert.ok(!M.list(uid).some(x => x.id === nc.id));
+});
+
+test('pass : 100 paliers de plus en plus longs, XP raisonnable', () => {
+  const E = require('../frontend/public/js/tycoon-engine.js');
+  assert.equal(E.PASS_TIERS, 100);
+  assert.ok(E.passNeed(100) > 300000, 'une saison complète');
+  assert.ok(E.passNeed(2) - E.passNeed(1) < E.passNeed(100) - E.passNeed(99), 'les paliers s’allongent');
+  assert.equal(E.passTier({ pass: { xp: E.passNeed(42) } }), 42);
+  assert.equal(E.passTier({ pass: { xp: E.passNeed(42) - 1 } }), 41);
+  assert.ok(E.PASS_REWARDS.at(-1).prem.cos === 'mascot:dragon');
 });

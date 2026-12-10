@@ -634,16 +634,20 @@
   }
 
   // ── Pass saison : 30 paliers (XP : cups, missions, Hype) ──────────────────────
-  const PASS_TIERS = 30, PASS_XP = 1000;
+  // 100 paliers, de plus en plus longs : palier t = 1 500 + 40·t XP (≈ 350 000 XP au total, une saison de ~80 jours)
+  const PASS_TIERS = 100, PASS_XP = 1500;
+  const passNeed = t => PASS_XP * t + 20 * t * (t + 1); // XP cumulée pour atteindre le palier t
+  const PASS_COS_FREE = { 3: 'neon:violet', 20: 'outfit:streamer' };
+  const PASS_COS_PREM = { 1: 'outfit:pro', 15: 'theme:cyber', 30: 'mascot:renard', 50: 'neon:rgb', 70: 'theme:k13', 100: 'mascot:dragon' };
   const PASS_REWARDS = Array.from({ length: PASS_TIERS }, (_, n) => {
     const t = n + 1;
-    const free = t === 15 || t === 30 ? { gems: 25 } : t % 5 === 0 ? { boost: 1 } : t === 3 ? { cos: 'neon:violet' } : t === 12 ? { cos: 'outfit:streamer' } : t === 8 || t === 22 ? { tickets: 2 } : t % 2 ? { warp: 30 } : null;
-    const prem = { 1: { cos: 'outfit:pro' }, 4: { gems: 100 }, 6: { cos: 'mascot:renard' }, 9: { gems: 100 }, 10: { cos: 'theme:cyber' },
-      14: { gems: 150 }, 15: { cos: 'neon:rgb' }, 18: { boost: 4 }, 20: { cos: 'theme:k13' }, 22: { gems: 150 }, 25: { boost: 24 },
-      27: { gems: 200 }, 30: { cos: 'mascot:dragon' } }[t] || (t % 2 ? { warp: 60 } : { tickets: 8 });
+    // Gratuit : des pièces, quelques boosts et gemmes, très peu de tickets
+    const free = PASS_COS_FREE[t] ? { cos: PASS_COS_FREE[t] } : [8, 22, 48, 72, 95].includes(t) ? { tickets: 2 } : t % 25 === 0 ? { gems: 25 } : t % 10 === 0 ? { boost: 1 } : t % 2 ? { warp: 30 } : null;
+    // Premium : skins, gemmes, boosts et beaucoup de tickets
+    const prem = PASS_COS_PREM[t] ? { cos: PASS_COS_PREM[t] } : t === 45 ? { boost: 4 } : t === 90 ? { boost: 24 } : t % 10 === 5 ? { gems: t < 50 ? 100 : 150 } : t % 4 === 0 ? { tickets: 8 } : { warp: 60 };
     return { tier: t, free, prem };
   });
-  function passTier(s) { return Math.min(PASS_TIERS, Math.floor((s.pass.xp || 0) / PASS_XP)); }
+  function passTier(s) { const xp = s.pass.xp || 0; let t = 0; while (t < PASS_TIERS && passNeed(t + 1) <= xp) t++; return t; }
   function claimPass(s, tier, track, now, mods) {
     const r = PASS_REWARDS[tier - 1];
     if (!r) fail('Palier inconnu.');
@@ -694,7 +698,7 @@
     VERSION, migrate, create, clone, settle, act, playCup, cupFor, prOf, tickets, syncTickets, rating, setupCost, setupTierName, trainCost,
     cost, maxBuy, nextMilestone, unlocked, furniture, cycle, payout, ratePerSec, incomePerSec, globalMult, gearMult, working,
     fillMissions, missionProgress, missionLabel, claimMission, warp, earn,
-    COSMETICS, COS_BY_ID, DEFAULT_EQ, buyCosmetic, grantCosmetic, dailyShop, PASS_TIERS, PASS_XP, PASS_REWARDS, passTier, claimPass,
+    COSMETICS, COS_BY_ID, DEFAULT_EQ, buyCosmetic, grantCosmetic, dailyShop, PASS_TIERS, PASS_XP, PASS_REWARDS, passTier, passNeed, claimPass,
     fmt, usd, prFmt,
   };
 }));

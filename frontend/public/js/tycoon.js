@@ -639,9 +639,9 @@
       const claimed = (track === 'prem' ? P.claimedPrem : P.claimedFree).includes(t), ok = t <= P.tier && (track === 'free' || P.premium);
       return `<div class="tp-tier ${track} ${claimed ? 'claimed' : ok ? 'ready' : 'locked'}">${rw(r)}${ok && !claimed ? `<button data-pass="${t}" data-track="${track}">Prendre</button>` : claimed ? '<i>✓</i>' : ''}</div>`;
     };
-    return `<div class="tp-pass-top"><div><b>Palier ${P.tier} / ${P.tiers}</b><small>Fin dans ${days} jour(s) · cup = 60 XP, mission = 150 XP, Hype = bonus</small></div>
+    return `<div class="tp-pass-top"><div><b>Palier ${P.tier} / ${P.tiers}</b><small>Fin dans ${days} jour(s) · cup = 15 XP, mission = 100 XP, coffre = 100 XP, activité K13 = jusqu’à 2 000 XP par jour</small></div>
         ${P.premium ? '<span class="tp-tag gold">⭐ Premium</span>' : `<button class="tp-btn gold" id="tp-passbuy">⭐ Premium · ${N(P.gems)} ${I('gem')}</button>`}</div>
-      <div class="tp-bar big"><i style="width:${P.tier >= P.tiers ? 100 : Math.floor((P.xp - P.tier * P.xpPer) / P.xpPer * 100)}%"></i></div>
+      <div class="tp-bar big"><i style="width:${P.tier >= P.tiers ? 100 : Math.floor((P.xp - P.tierStart) / Math.max(1, P.tierNext - P.tierStart) * 100)}%"></i></div>
       <div class="tp-pass-grid"><div></div><div class="tp-pass-h">Gratuit</div><div class="tp-pass-h prem">⭐ Premium</div>
         ${P.rewards.map(r => `<div class="tp-pass-t${r.tier === P.tier + 1 ? ' next' : ''}">${r.tier}</div>${cell(r.free, r.tier, 'free')}${cell(r.prem, r.tier, 'prem')}`).join('')}</div>
       <p class="tp-legal">Le pass premium est cosmétique et confort : il ne donne ni PR ni récompense réelle.</p>`;
