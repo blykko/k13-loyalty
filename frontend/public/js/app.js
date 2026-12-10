@@ -629,15 +629,18 @@ function renderGift() {
     document.querySelectorAll('.gift-box').forEach(b => { b.disabled = true; b.textContent = '🎁'; });
   }
 }
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function openGift(choice) {
   if (giftOpening) return;
   giftOpening = true;
   const boxes = [...document.querySelectorAll('.gift-box')];
   boxes.forEach(b => { b.disabled = true; });
   boxes[choice].classList.add('shake');
-  const [r] = await Promise.all([api('POST', '/api/user/gift', { choice }), sleep(1100)]);
+  let r;
+  try { [r] = await Promise.all([api('POST', '/api/user/gift', { choice }), sleep(1100)]); }
+  catch { r = { ok: false, message: 'Connexion perdue, réessaie.' }; }
   boxes[choice].classList.remove('shake');
-  if (!r.ok) { giftOpening = false; toast(r.message, 'info'); return loadAll(); }
+  if (!r.ok) { giftOpening = false; boxes.forEach(b => { b.disabled = false; }); toast(r.message, 'info'); return loadAll(); }
   const icon = v => v >= 10000 ? '💎' : v >= 2500 ? '🏆' : v >= 1000 ? '⭐' : '🎁';
   boxes.forEach((b, n) => {
     b.innerHTML = `<span class="gb-ico">${icon(r.values[n])}</span><span class="gb-val">${fmtNum(r.values[n])}</span>`;

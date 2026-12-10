@@ -483,6 +483,7 @@ test('mercato : carte unique, achat au jeu, revente entre membres en earnings, l
   const cards = M.list(uid);
   assert.ok(cards.length >= M.START && cards[0].ovr >= 95, 'beaucoup de joueurs, les K13 en tête');
   assert.ok(cards.filter(x => x.ovr >= 95).every(x => x.club === 'K13'), 'les 95+ restent aux vrais K13');
+  assert.deepEqual(cards.filter(x => x.club === 'K13').map(x => x.name).sort(), ['Firen', 'Freqs', 'Pruzen', 'Zuki']);
   assert.equal(new Set(cards.map(x => x.name.toLowerCase())).size, cards.length, 'pseudos uniques');
   const c = cards.find(x => !x.owner_id && x.ovr < 70);
   // Achat au jeu

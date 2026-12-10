@@ -19,6 +19,7 @@ const T = () => require('./tycoon');
 // Joueurs de départ (l'admin les modifie, en ajoute ou en retire dans l'onglet Tycoon)
 const SEED = [
   ['Pruzen', 'K13', 97, [98, 96, 97, 95, 99]], ['Firen', 'K13', 96, [95, 97, 96, 96, 95]],
+  ['Zuki', 'K13', 95, [97, 94, 95, 93, 96]], ['Freqs', 'K13', 95, [94, 96, 97, 94, 93]],
   ['Vexa', '', 89, [91, 88, 90, 86, 88]], ['Kalyo', '', 87, [85, 90, 88, 86, 84]], ['Snipz', '', 85, [92, 80, 82, 84, 86]],
   ['Ryzon', '', 84, [83, 86, 85, 82, 83]], ['Mélo', '', 82, [80, 84, 83, 82, 80]], ['Tokaz', '', 81, [84, 78, 80, 81, 82]],
   ['Nova', '', 78, [79, 77, 78, 76, 80]], ['Jinx', '', 76, [74, 78, 77, 75, 76]], ['Orka', '', 75, [77, 73, 74, 76, 74]],
@@ -65,6 +66,13 @@ function seed() {
   if (seeded) return; seeded = true;
   if (!dbGet('SELECT COUNT(*) AS n FROM tycoon_cards').n) {
     for (const [name, club, ovr, st] of SEED) dbRun('INSERT INTO tycoon_cards (name, club, ovr, stats) VALUES (?,?,?,?)', [name, club, ovr, JSON.stringify(Object.fromEntries(E.CARD_STATS.map(([k], i) => [k, st[i]])))]);
+  }
+  // Joueurs K13 ajoutés après coup : créés s'ils n'existent pas encore (une carte générée au même pseudo est renommée)
+  for (const [name, club, ovr, st] of SEED.filter(x => x[1] === 'K13')) {
+    const same = dbGet('SELECT id, club FROM tycoon_cards WHERE lower(name)=lower(?)', [name]);
+    if (same && same.club === 'K13') continue;
+    if (same) dbRun('UPDATE tycoon_cards SET name=? WHERE id=?', [inventName(new Set(dbAll('SELECT name FROM tycoon_cards').map(r => r.name.toLowerCase()))), same.id]);
+    dbRun('INSERT INTO tycoon_cards (name, club, ovr, stats) VALUES (?,?,?,?)', [name, club, ovr, JSON.stringify(Object.fromEntries(E.CARD_STATS.map(([k], i) => [k, st[i]])))]);
   }
   const total = dbGet('SELECT COUNT(*) AS n FROM tycoon_cards WHERE active=1').n;
   if (total < START) generate(START - total);
