@@ -356,7 +356,8 @@
   // ── Mercato : cartes de joueurs façon FIFA (note /99 → talent de départ) ──────────
   const CARD_STATS = [['vis', 'VIS', 'Visée'], ['con', 'CON', 'Construction'], ['edt', 'EDT', 'Edit'], ['qi', 'QI', 'Game sense'], ['clt', 'CLT', 'Clutch']];
   const cardRarity = ovr => (ovr >= 90 ? 'legende' : ovr >= 80 ? 'or' : ovr >= 70 ? 'argent' : 'bronze');
-  const cardTalent = ovr => Math.max(4, Math.round((Number(ovr) - 50) / 1.6));
+  // Note /99 → talent de départ : 58 → 4 (comme une recrue), 97 → 14 (un peu mieux que les meilleures recrues, pas plus)
+  const cardTalent = ovr => Math.max(4, Math.min(14, Math.round(4 + (Number(ovr) - 58) / 4)));
   const cardPrice = ovr => Math.max(10, Math.round(25 * Math.pow(1.13, Number(ovr) - 60))); // 62 ≈ $32, 80 ≈ $290, 97 ≈ $2 300
   // Équipe qui a une place libre (celle demandée si possible)
   function freeTeam(s, want) {

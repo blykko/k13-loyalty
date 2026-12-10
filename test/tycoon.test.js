@@ -540,3 +540,10 @@ test('pass : 100 paliers de plus en plus longs, XP raisonnable', () => {
   assert.equal(E.passTier({ pass: { xp: E.passNeed(42) - 1 } }), 41);
   assert.ok(E.PASS_REWARDS.at(-1).prem.cos === 'mascot:dragon');
 });
+
+test('mercato : une carte donne un petit avantage, pas un raccourci', () => {
+  const E = require('../frontend/public/js/tycoon-engine.js');
+  assert.equal(E.cardTalent(58), 4);
+  assert.equal(E.cardTalent(97), 14);
+  assert.ok(E.cardTalent(99) <= 14);
+});

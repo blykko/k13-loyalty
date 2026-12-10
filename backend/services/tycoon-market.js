@@ -76,6 +76,19 @@ function seed() {
   }
   const total = dbGet('SELECT COUNT(*) AS n FROM tycoon_cards WHERE active=1').n;
   if (total < START) generate(START - total);
+  fixTalents();
+}
+// Les joueurs du mercato déjà achetés prennent le talent de leur carte selon la règle actuelle
+function fixTalents() {
+  const t = T();
+  for (const r of dbAll('SELECT id, ovr, owner_id FROM tycoon_cards WHERE owner_id IS NOT NULL')) {
+    try {
+      const s = t.load(r.owner_id, Date.now());
+      let changed = false;
+      for (const p of s.players) if (p.card === r.id && p.talent !== E.cardTalent(r.ovr)) { p.talent = E.cardTalent(r.ovr); changed = true; }
+      if (changed) t.save(r.owner_id, s);
+    } catch (e) { console.warn('[Tycoon] Mercato, talent :', e.message); }
+  }
 }
 // Après chaque achat : s'il reste peu de joueurs libres, une nouvelle vague arrive
 function refill() {
