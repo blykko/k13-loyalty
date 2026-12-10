@@ -6,3 +6,4 @@ ngrok.exe
 *.log
 VERSION
 backups/
+/undefined
