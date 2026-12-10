@@ -167,6 +167,7 @@ const tycoonErr = (res, e) => (e instanceof require('../../frontend/public/js/ty
   ? res.json({ ok: false, message: e.message }) : (console.warn('[Tycoon]', e.message), res.status(500).json({ ok: false, message: 'Erreur du jeu, réessaie.' })));
 router.get('/tycoon', async (req, res) => { try { res.json(await tycoon.state(req.session.userId)); } catch (e) { tycoonErr(res, e); } });
 router.post('/tycoon', async (req, res) => { try { res.json(await tycoon.action(req.session.userId, req.body || {})); } catch (e) { tycoonErr(res, e); } });
+router.get('/tycoon/assets', (req, res) => { const a = require('../services/tycoon').assets(); res.json({ ok: true, v: a.v, assets: a.map }); });
 router.get('/tycoon/leaderboard', (req, res) => res.json(tycoon.leaderboard(req.session.userId)));
 
 // Le casino (pile ou face, roulette, blackjack) est retiré : remplacé par le K13 Tycoon

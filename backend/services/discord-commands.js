@@ -172,11 +172,12 @@ async function handleCommand(i) {
     const v = await require('./tycoon').state(u.id);
     const st = v.state;
     const site = require('./notify').siteUrl();
-    const embed = new EmbedBuilder().setColor(0x21D4C6).setTitle(`🎮 Le joueur pro de ${u.discord_username || u.username}`)
+    const star = st.players[E.bestPlayer(st, v.now)];
+    const embed = new EmbedBuilder().setColor(0x21D4C6).setTitle(`🎮 L'orga K13 de ${u.discord_username || u.username}`)
       .setDescription([
-        `🏆 **${E.prFmt(v.pr)} PR** · ${v.cup.name}`,
-        `💵 Earnings : **${E.usd(st.earnings)}** · ${st.stats.cups} cups · ${st.stats.wins} victoire(s)`,
-        `📈 Niveau du joueur : **${v.rating}** / 100`,
+        `🏆 **${E.prFmt(v.pr)} PR** (${star.name}) · ${v.cup.name}`,
+        `💵 Earnings de l'équipe : **${E.usd(st.earnings)}** · ${st.stats.cups} cups · ${st.stats.wins} victoire(s)`,
+        `👥 ${st.players.length} joueur(s) · meilleur niveau **${v.rating}** / 100 · ${E.openPoles(st)} pôle(s)`,
         `🎟️ ${v.tickets.n} ticket(s) de cup · 🪙 ${E.fmt(st.coins)} pièces`,
         v.hype.bonus > 0 ? `⚡ Bonus Hype : +${Math.round(v.hype.bonus * 100)} %` : null,
         v.chestReady ? '🎁 Ton coffre du jour t\'attend !' : null,

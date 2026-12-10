@@ -29,6 +29,7 @@ async function loadTycoonAdmin() {
     <div class="fg"><label class="fl">Nom</label><input class="fi" id="tya-passName" value="${esc(c.pass.name)}"/></div>
     <div class="toolbar"><input class="fi" style="min-width:0" id="tya-passFrom" value="${esc(c.pass.from)}" title="Début"/><input class="fi" style="min-width:0" id="tya-passTo" value="${esc(c.pass.to)}" title="Fin"/><input class="fi" style="min-width:0" type="number" id="tya-passGems" value="${c.pass.gems}" title="Prix en gemmes"/></div>`;
   renderRewardsAdmin(c.rewards);
+  renderAssetsAdmin(r.slots || [], r.assets || {});
   el('tya-packs').innerHTML = c.packs.map((p, n) => `<div class="toolbar" data-pack="${n}" style="margin-bottom:6px">
     <input class="fi" style="min-width:0" type="number" min="1" value="${p.gems}" data-f="gems" title="Gemmes"/>
     <input class="fi" style="min-width:0" type="number" min="0.5" step="0.01" value="${(p.price / 100).toFixed(2)}" data-f="price" title="Prix (€)"/>
@@ -39,6 +40,34 @@ async function loadTycoonAdmin() {
     <div class="fg"><label class="fl">Logo (URL)</label><input class="fi" id="tya-spLogo" value="${esc(c.sponsor.logo)}" placeholder="https://"/></div>
     <p class="muted" style="font-size:12px">Affiché sur la salle « Bureau sponsors » de chaque joueur.</p>`;
 }
+// Images du jeu : un emplacement = une icône, un fond de salle ou un portrait
+const TYA_EMO = { 'icon:coin': '🪙', 'icon:gem': '💎', 'icon:pr': '🏆', 'icon:usd': '💵', 'icon:ticket': '🎟️', 'icon:hype': '⚡', 'icon:boost': '🚀', 'icon:chest': '🎁', 'icon:team': '👥', 'icon:missions': '🎯', 'icon:pass': '🎫', 'icon:shop': '🛍️', 'icon:rewards': '🏷️', 'icon:top': '📊', 'icon:cup': '🏆', 'icon:logo': '🎮' };
+function renderAssetsAdmin(slots, map) {
+  const groups = [...new Set(slots.map(x => x.group))];
+  el('tya-assets').innerHTML = groups.map(g => `<div class="card-title" style="margin-top:10px;font-size:13px">${esc(g)}</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px">${slots.filter(x => x.group === g).map(x => {
+      const url = map[x.key];
+      const prev = url ? `<img src="${esc(url)}" alt="" style="width:44px;height:44px;object-fit:contain;border-radius:8px;background:#f1f5f9"/>` : `<span style="width:44px;height:44px;display:flex;align-items:center;justify-content:center;font-size:22px;border-radius:8px;background:#f1f5f9">${TYA_EMO[x.key] || '🖼️'}</span>`;
+      return `<div style="display:flex;gap:8px;align-items:center;border:1px solid var(--border,#e2e8f0);border-radius:10px;padding:6px 8px">${prev}
+        <div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600">${esc(x.label)}</div><div class="muted" style="font-size:11px">${url ? 'Image perso' : 'Image de base'}</div></div>
+        <label class="btn-sm" style="cursor:pointer">Fichier<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-asset-file="${esc(x.key)}" hidden/></label>
+        <button class="btn-sm" type="button" data-asset-url="${esc(x.key)}" title="Lien https">🔗</button>
+        ${url ? `<button class="btn-sm danger" type="button" data-asset-del="${esc(x.key)}">Retirer</button>` : ''}</div>`;
+    }).join('')}</div>`).join('');
+}
+async function sendAsset(key, file, url) {
+  const fd = new FormData();
+  fd.append('key', key);
+  if (file) fd.append('file', file); else fd.append('url', url || '');
+  const r = await fetch('/api/admin/tycoon/asset', { method: 'POST', body: fd, credentials: 'same-origin' }).then(x => x.json()).catch(() => ({ ok: false, message: 'Erreur réseau.' }));
+  toast(r.ok ? 'Image enregistrée ✅' : r.message, r.ok ? 'success' : 'error');
+  if (r.ok && tya) renderAssetsAdmin(tya.slots || [], (tya.assets = r.assets));
+}
+document.addEventListener('change', e => {
+  const f = e.target.closest('[data-asset-file]');
+  if (f && f.files[0]) sendAsset(f.dataset.assetFile, f.files[0]);
+});
+
 function renderRewardsAdmin(list) {
   el('tya-rewards').innerHTML = list.map((r, n) => `<div class="toolbar" data-reward="${n}" data-id="${esc(r.id)}" style="margin-bottom:6px">
     <input class="fi" style="min-width:0" type="number" min="1" max="200000" value="${r.pr}" data-f="pr" title="PR"/>
@@ -52,6 +81,8 @@ function readRewards() {
 document.addEventListener('click', async e => {
   const b = e.target.closest('button');
   if (!b || !tya) return;
+  if (b.dataset.assetUrl) { const u = prompt('Lien de l\'image (https://…) :'); if (u) sendAsset(b.dataset.assetUrl, null, u.trim()); return; }
+  if (b.dataset.assetDel) { if (confirm('Revenir à l\'image de base ?')) sendAsset(b.dataset.assetDel, null, ''); return; }
   if (b.id === 'tya-add-reward') { const l = readRewards(); l.push({ pr: 100000, type: 'gems', value: 500 }); renderRewardsAdmin(l); }
   if (b.dataset.delReward !== undefined) { const l = readRewards(); l.splice(Number(b.dataset.delReward), 1); renderRewardsAdmin(l); }
   if (b.id === 'ty-save') {

@@ -1,9 +1,10 @@
 'use strict';
 /**
  * K13 Tycoon côté serveur : la partie de chaque membre est recalculée ici, le navigateur ne fait qu'afficher.
- *  - Tu gères un joueur pro dans les locaux K13 : pièces 🪙 (locaux, setup, entraînement), cash cups → PR et earnings.
- *  - PR : 0 → 200 000, ne compte que les cups des 28 derniers jours (il peut baisser). Les vraies récompenses
- *    (codes promo) se débloquent au PR, une fois par compte (meilleur PR atteint).
+ *  - Tu diriges ton orga : pôles (pièces 🪙, staff, équipements) et une équipe de joueurs (setup, entraînement,
+ *    cash cups → PR et earnings).
+ *  - PR : 0 → 200 000 par joueur, ne compte que les cups des 28 derniers jours (il peut baisser). Les vraies
+ *    récompenses (codes promo) se débloquent au PR du meilleur joueur, une fois par compte.
  *  - Hype ⚡ : points gagnés par l'activité réelle sur K13 ces 7 derniers jours → bonus (jusqu'à +25 %).
  *  - Gemmes 💎 : skins, pass premium, boosts, pack de départ. Jamais d'argent ni de points en sortie.
  *    Les gemmes n'achètent ni tickets ni PR : les vraies récompenses ne s'achètent pas.
@@ -49,23 +50,25 @@ const DEFAULTS = {
   offlineHours: 6, jerseyOfflineHours: 12,
   sponsor: { name: '', url: '', logo: '' },
 };
-const KEY = 'tycoon_settings';
+const KEY = 'tycoon_settings', ASSETS_KEY = 'tycoon_assets';
+let cache = null; // les réglages sont lus à chaque action : gardés en mémoire, vidés à l'enregistrement
 function settings() {
+  if (cache) return cache;
   let saved = {};
   try { saved = JSON.parse(dbGet('SELECT value FROM app_settings WHERE key=?', [KEY])?.value || '{}'); } catch {}
-  if (saved.v !== 4) saved = {}; // réglages d'une ancienne version : on repart des défauts
-  return {
+  if (!(saved.v >= 4)) saved = {}; // réglages d'une ancienne version : on repart des défauts
+  return (cache = {
     ...DEFAULTS, ...saved,
     gemShop: { ...DEFAULTS.gemShop, ...(saved.gemShop || {}) }, exchange: { ...DEFAULTS.exchange, ...(saved.exchange || {}) },
     sponsor: { ...DEFAULTS.sponsor, ...(saved.sponsor || {}) }, pass: { ...DEFAULTS.pass, ...(saved.pass || {}) }, starter: { ...DEFAULTS.starter, ...(saved.starter || {}) },
     packs: Array.isArray(saved.packs) ? saved.packs : DEFAULTS.packs, rewards: Array.isArray(saved.rewards) ? saved.rewards : DEFAULTS.rewards,
-  };
+  });
 }
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 function saveSettings(input) {
   const cur = settings();
   const num = (v, d) => (v === undefined ? d : Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : (() => { throw new Error('Nombre positif attendu'); })());
-  const out = { ...cur, v: 4 };
+  const out = { ...cur, v: 5 };
   for (const k of ['chestMinutes', 'chestGems', 'promoDays', 'offlineHours', 'jerseyOfflineHours']) out[k] = num(input[k], cur[k]);
   if (input.enabled !== undefined) out.enabled = !!input.enabled;
   if (input.gemsForSale !== undefined) out.gemsForSale = !!input.gemsForSale;
@@ -95,7 +98,31 @@ function saveSettings(input) {
     if (out.sponsor.logo && !/^https:\/\//.test(out.sponsor.logo)) throw new Error('Logo du sponsor : https:// attendu');
   }
   dbRun('INSERT INTO app_settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', [KEY, JSON.stringify(out)]);
+  cache = null;
   return settings();
+}
+
+// ── Images du jeu remplaçables par l'admin (icône du PR, fond d'une salle, portrait du staff…) ──
+let assetsCache = null;
+function assets() {
+  if (assetsCache) return assetsCache;
+  let a = {};
+  try { a = JSON.parse(dbGet('SELECT value FROM app_settings WHERE key=?', [ASSETS_KEY])?.value || '{}'); } catch {}
+  const map = {};
+  for (const slot of E.ASSET_SLOTS) if (typeof a.map?.[slot.key] === 'string') map[slot.key] = a.map[slot.key];
+  return (assetsCache = { v: a.v || 0, map });
+}
+// value : chemin /uploads/tycoon/… (envoyé par l'admin), lien https://…, ou '' pour revenir à l'image de base
+function setAsset(key, value) {
+  if (!E.ASSET_SLOTS.some(x => x.key === key)) throw new E.GameError('Emplacement inconnu.');
+  const v = String(value || '').trim();
+  if (v && !/^\/uploads\/tycoon\/[\w.-]+$/.test(v) && !/^https:\/\/[^\s"'<>]{4,490}$/.test(v)) throw new E.GameError('Image : envoie un fichier ou un lien https://');
+  const cur = assets(), map = { ...cur.map };
+  const old = map[key];
+  if (v) map[key] = v; else delete map[key];
+  dbRun('INSERT INTO app_settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', [ASSETS_KEY, JSON.stringify({ v: Date.now(), map })]);
+  assetsCache = null;
+  return { assets: assets(), old: old && old !== v ? old : null };
 }
 
 // ── Bonus du membre (maillot, grinder) : 5 min en cache ─────────────────────────
@@ -143,12 +170,16 @@ function hypeOf(userId, c = settings()) {
 }
 
 // ── Sauvegarde ─────────────────────────────────────────────────────────────────
+const pseudo = userId => {
+  const u = dbGet('SELECT username, discord_username FROM users WHERE id=?', [userId]);
+  return String(u?.discord_username || u?.username || '').replace(/[^\p{L}\p{N} _.\-]/gu, '').trim().slice(0, 16) || undefined;
+};
 function load(userId, now) {
   const row = dbGet('SELECT data FROM tycoon WHERE user_id=?', [userId]);
   let s = null;
   if (row) { try { s = JSON.parse(row.data); } catch {} }
-  if (s && s.v >= 4) return E.migrate(s, now); // les mises à jour complètent la partie, sans jamais la remettre à zéro
-  const fresh = E.create(now);
+  if (s && s.v >= 4) return E.migrate(s, now, s.players ? undefined : pseudo(userId)); // les mises à jour complètent la partie, sans jamais la remettre à zéro
+  const fresh = E.create(now, pseudo(userId));
   if (s) { // ancienne version : nouvelle partie, mais on garde gemmes, skins et pass
     fresh.gems = Number(s.gems) || 0;
     if (s.cos?.owned) { for (const id of s.cos.owned) E.grantCosmetic(fresh, id); for (const [k, v] of Object.entries(s.cos.eq || {})) if (fresh.cos.owned.includes(v)) fresh.cos.eq[k] = v; }
@@ -158,7 +189,7 @@ function load(userId, now) {
   else dbRun('INSERT OR IGNORE INTO tycoon (user_id, data) VALUES (?,?)', [userId, JSON.stringify(fresh)]);
   return fresh;
 }
-// Colonnes du classement : trophies = PR actuel, earned_total = earnings ($), prestiges = niveau du joueur
+// Colonnes du classement : trophies = PR du meilleur joueur, earned_total = earnings de l'équipe ($), prestiges = meilleur niveau
 function save(userId, s) {
   dbRun("UPDATE tycoon SET data=?, trophies=?, earned_total=?, prestiges=?, updated_at=datetime('now') WHERE user_id=?",
     [JSON.stringify(s), E.prOf(s, Date.now()), s.earnings, Math.round(E.rating(s)), userId]);
@@ -188,7 +219,7 @@ async function grantRewards(userId, s, b = {}) {
   try {
     const { unlock, BADGES } = require('./loyalty');
     const got = [];
-    if (s.rooms.filter(r => r.lvl > 0).length >= 5 && unlock(userId, 'tycoon_rooms')) got.push('tycoon_rooms');
+    if (E.openPoles(s) >= 5 && unlock(userId, 'tycoon_rooms')) got.push('tycoon_rooms');
     if ((s.stats.wins || 0) >= 1 && unlock(userId, 'tycoon_season')) got.push('tycoon_season');
     if ((s.stats.peakPR || 0) >= 50000 && unlock(userId, 'tycoon_aa')) got.push('tycoon_aa');
     for (const id of got) { const bd = BADGES.find(x => x.id === id); if (bd) out.push({ id: `badge-${id}`, type: 'badge', text: `Badge ${bd.icon} ${bd.name}` }); }
@@ -262,6 +293,8 @@ function refundPurchase(charge) {
   return { status: 'refunded' };
 }
 
+const QUICK = new Set(['level', 'run', 'runall', 'hire', 'ability', 'setup', 'train', 'equip', 'gear', 'recruit', 'rename']);
+const quickAct = x => ({ type: x.type, i: x.i === undefined ? undefined : Number(x.i), j: x.j === undefined ? undefined : Number(x.j), p: x.p === undefined ? undefined : Number(x.p), k: x.k, id: x.id, name: x.name });
 const rate = new Map();
 function tooFast(userId) {
   const now = Date.now(), r = rate.get(userId) || { at: now, n: 0 };
@@ -296,7 +329,8 @@ function view(userId, s, b, h, passLive, extra = {}) {
   return {
     ok: true, state: s, now, bonuses: b, mods: modsFor(b, c, h.bonus),
     hype: { ...h, sources: hypeSources(userId) },
-    pr, cup: E.cupFor(pr), nextCup: E.CUPS.find(x => x.minPR > pr) || null, rating: E.rating(s), tickets: E.tickets(s, now),
+    pr, cup: E.cupFor(pr), nextCup: E.CUPS.find(x => x.minPR > pr) || null, rating: E.rating(s), tickets: { n: E.teamTickets(s, now) },
+    assetsV: assets().v,
     chestReady: s.chestDay !== T.parisDate(), chestGems: c.chestGems, chestMinutes: c.chestMinutes,
     gemShop: c.gemShop, exchange: { ...c.exchange, today: exchangedToday(userId) },
     packs: c.gemsForSale && process.env.STRIPE_SECRET_KEY ? c.packs : [],
@@ -339,13 +373,34 @@ async function action(userId, a = {}) {
   const passLive = syncPass(userId, s, h);
   let result = {};
   switch (a.type) {
-    case 'level': case 'run': case 'runall': case 'hire': case 'ability': case 'setup': case 'train': case 'equip':
-      result = E.act(s, { type: a.type, i: a.i === undefined ? undefined : Number(a.i), k: a.k, id: a.id }, now);
+    case 'batch': {
+      // Achats rapides envoyés en paquet : appliqués dans l'ordre ; au premier refus on s'arrête et le site se recale
+      const list = Array.isArray(a.actions) ? a.actions.slice(0, 80) : [];
+      let applied = 0, error = null;
+      for (const x of list) {
+        if (!QUICK.has(x?.type)) { error = 'Action inconnue.'; break; }
+        try { E.act(s, quickAct(x), now); applied++; } catch (e) { if (!(e instanceof E.GameError)) throw e; error = e.message; break; }
+      }
+      result = { applied, error };
+      break;
+    }
+    case 'level': case 'run': case 'runall': case 'hire': case 'ability': case 'setup': case 'train': case 'equip': case 'gear': case 'recruit': case 'rename':
+      result = E.act(s, quickAct(a), now);
       break;
     case 'cup':
-      result = E.playCup(s, now, { hypeBonus: h.bonus });
+      result = E.playCup(s, now, { p: Number(a.p) || 0, hypeBonus: h.bonus });
       if (passLive) s.pass.xp += 60;
       break;
+    case 'cupall': {
+      // Toute l'équipe joue ses tickets (25 cups max d'un coup)
+      const results = [];
+      for (const [i, p] of s.players.entries()) {
+        while (results.length < 25 && E.tickets(p, now).n > 0) { results.push(E.playCup(s, now, { p: i, hypeBonus: h.bonus })); if (passLive) s.pass.xp += 60; }
+      }
+      if (!results.length) throw new E.GameError('Plus de ticket : le prochain arrive bientôt.');
+      result = { results };
+      break;
+    }
     case 'mission':
       result = E.claimMission(s, Number(a.id), now, mods);
       if (passLive) s.pass.xp += 150;
@@ -415,7 +470,8 @@ function leaderboard(userId, limit = 25) {
       let d = {}; try { d = JSON.parse(r.data); } catch {}
       return {
         pos: n + 1, me: r.user_id === userId, name: r.discord_username || r.username, pr: r.pr, earnings: r.earnings, rating: r.rating,
-        wins: d.stats?.wins || 0, outfit: d.cos?.eq?.outfit || 'outfit:k13',
+        wins: d.stats?.wins || 0, outfit: d.cos?.eq?.outfit || 'outfit:k13', team: Array.isArray(d.players) ? d.players.length : 1,
+        star: Array.isArray(d.players) ? d.players[E.bestPlayer(d, Date.now())]?.name || null : null,
         avatar: r.discord_id && r.discord_avatar ? `https://cdn.discordapp.com/avatars/${r.discord_id}/${r.discord_avatar}.png?size=64` : null,
       };
     }),
@@ -434,4 +490,4 @@ function stats() {
   };
 }
 
-module.exports = { state, action, leaderboard, settings, saveSettings, stats, creditPurchase, refundPurchase, buyGems, grantRewards, bonusesOf, hypeWeek, HYPE_REASONS, DEFAULTS, _clearCache: () => { modsCache.clear(); rate.clear(); } };
+module.exports = { state, action, leaderboard, settings, saveSettings, assets, setAsset, stats, creditPurchase, refundPurchase, buyGems, grantRewards, bonusesOf, hypeWeek, HYPE_REASONS, DEFAULTS, _clearCache: () => { modsCache.clear(); rate.clear(); cache = null; assetsCache = null; } };

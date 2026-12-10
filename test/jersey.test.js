@@ -79,7 +79,7 @@ test('maillot : mis en avant aux grinders une fois les commandes ouvertes, jamai
 });
 
 test('site et admin : scripts sans erreur de syntaxe', () => {
-  for (const f of ['app.js', 'admin.js', 'admin-community.js', 'admin-server.js', 'admin-tycoon.js', 'tycoon.js', 'tycoon-engine.js']) {
+  for (const f of ['app.js', 'admin.js', 'admin-community.js', 'admin-server.js', 'admin-tycoon.js', 'tycoon.js', 'tycoon-engine.js', 'tycoon-art.js']) {
     execFileSync(process.execPath, ['--check', path.join(__dirname, '../frontend/public/js', f)]);
   }
 });

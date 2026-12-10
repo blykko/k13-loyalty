@@ -7,8 +7,9 @@
   <link rel="icon" href="/img/k13-logo.png"/>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@700;800&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@700;800&family=Lilita+One&family=Nunito:wght@700;800;900&display=swap">
   <link rel="stylesheet" href="/css/app.css"/>
+  <link rel="stylesheet" href="/css/tycoon.css"/>
   <script>try{var d=localStorage.getItem('k13-dark');if(d==='1'||(d===null&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('dark')}catch(e){}</script>
 </head>
 <body>
@@ -196,35 +197,38 @@
   <!-- SHOP -->
   <!-- K13 TYCOON : ton joueur pro dans les locaux K13 -->
   <main class="page" id="page-tycoon">
-    <div class="hq" id="hq">
-      <div class="hq-top">
-        <div class="hq-coins"><span>🪙</span><b id="hq-coins">0</b><small id="hq-ips">0/s</small></div>
-        <div class="hq-stat pr" title="PR des 28 derniers jours (max 200 000)">🏆 <b id="hq-pr">0</b><small>PR</small></div>
-        <div class="hq-stat usd" title="Earnings gagnés en cash cups">💵 <b id="hq-usd">$0</b></div>
-        <button class="hq-stat gem" data-sheet="shop" data-shoptab="gems">💎 <b id="hq-gems">0</b><i>+</i></button>
-        <button class="hq-stat hype" data-sheet="hype" id="hq-hype">⚡ +0 %</button>
-        <button class="hq-stat boost" data-sheet="shop" data-shoptab="boosts" id="hq-boost">🚀 ×2</button>
-        <div class="hq-qty" id="hq-qty"><button data-q="1" class="on">×1</button><button data-q="10">×10</button><button data-q="next">Palier</button><button data-q="max">Max</button></div>
+    <div class="tg" id="tg">
+      <div class="tg-world" id="tg-world"></div>
+      <header class="tg-hud">
+        <div class="tg-res coin"><span class="tg-resi" data-ico="coin"></span><span class="tg-resv"><b id="tg-coins">0</b><small id="tg-ips">0/s</small></span></div>
+        <button class="tg-res gem" data-open="shop" data-tab="gems"><span class="tg-resi" data-ico="gem"></span><span class="tg-resv"><b id="tg-gems">0</b></span><em>+</em></button>
+        <button class="tg-res pr" data-open="team" title="PR de ton meilleur joueur (28 derniers jours, max 200 000)"><span class="tg-resi" data-ico="pr"></span><span class="tg-resv"><b id="tg-pr">0</b><small>PR</small></span></button>
+      </header>
+      <div class="tg-side left">
+        <button class="tg-round chest hidden" id="tg-chest"><span data-ico="chest"></span><small>Coffre</small></button>
+        <button class="tg-round hype" id="tg-hype" data-open="hype"></button>
+        <button class="tg-round boost" id="tg-boost" data-open="shop" data-tab="boosts"></button>
+        <button class="tg-round starter hidden" id="tg-starter" data-open="shop" data-tab="gems"><span>🎁</span><small>1,99 €</small></button>
       </div>
-      <div class="hq-scroll" id="hq-scroll">
-        <div class="hq-stage" id="hq-scene"></div>
-        <div class="hq-rows" id="hq-rows"></div>
+      <div class="tg-side right">
+        <button class="tg-round" data-open="rewards"><span data-ico="rewards"></span><small>Récomp.</small></button>
+        <button class="tg-round" data-open="top"><span data-ico="top"></span><small>Top</small></button>
+        <div class="tg-zoom"><button id="tg-zin" aria-label="Zoomer">＋</button><button id="tg-zfit" aria-label="Tout voir">⤢</button><button id="tg-zout" aria-label="Dézoomer">－</button></div>
       </div>
-      <div class="hq-dock">
-        <button class="hq-chest hidden" id="hq-chest"><span>🎁</span>Coffre</button>
-        <button class="hq-qtycycle" id="hq-qtycycle"><span id="hq-qtyval">×1</span>Achat</button>
-        <button data-sheet="missions"><span>🎯</span>Missions<i class="hq-dot hidden" id="dot-missions"></i></button>
-        <button data-sheet="pass"><span>🎫</span>Pass<i class="hq-dot hidden" id="dot-pass"></i></button>
-        <button data-sheet="shop"><span>🛍️</span>Boutique<i class="hq-new" id="dot-shop">NEW</i></button>
-        <button data-sheet="rewards"><span>🏷️</span>Récompenses</button>
-        <button data-sheet="top"><span>🏆</span>Classement</button>
+      <nav class="tg-dock">
+        <button data-open="team"><span data-ico="team"></span><small>Équipe</small><i class="tg-dot hidden" id="dot-team"></i></button>
+        <button data-open="missions"><span data-ico="missions"></span><small>Missions</small><i class="tg-dot hidden" id="dot-missions"></i></button>
+        <button class="tg-cupbtn" id="tg-cupbtn"><span data-ico="cup"></span><b>CASH CUP</b><em id="tg-cupn">0</em></button>
+        <button data-open="pass"><span data-ico="pass"></span><small>Pass</small><i class="tg-dot hidden" id="dot-pass"></i></button>
+        <button data-open="shop"><span data-ico="shop"></span><small>Boutique</small><i class="tg-new">NEW</i></button>
+      </nav>
+      <div class="tg-tuto hidden" id="tg-tuto"><span id="tg-tuto-txt"></span><i class="tg-hand">👇</i></div>
+      <div class="tg-soft hidden" id="tg-soft"></div>
+      <div class="tg-modal hidden" id="tg-modal">
+        <div class="tg-mback" data-act="close"></div>
+        <div class="tg-card"><div class="tg-mhead"><b id="tg-mtitle"></b><button class="tg-x" id="tg-mclose" aria-label="Fermer">✕</button></div><div class="tg-mbody" id="tg-mbody"></div></div>
       </div>
-      <div class="hq-sheet hidden" id="hq-sheet">
-        <div class="hq-sheet-head"><b id="hq-sheet-title"></b><button class="hq-x" id="hq-sheet-close" aria-label="Fermer">✕</button></div>
-        <div class="hq-sheet-body" id="hq-sheet-body"></div>
-      </div>
-      <div class="hq-cup hidden" id="hq-cup"></div>
-      <div class="hq-toastline hidden" id="hq-offline"></div>
+      <div class="tg-cupres hidden" id="tg-cupres"></div>
     </div>
   </main>
 
@@ -274,6 +278,7 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="/js/app.js"></script>
 <script src="/js/tycoon-engine.js"></script>
+<script src="/js/tycoon-art.js"></script>
 <script src="/js/tycoon.js"></script>
 </body>
 </html>

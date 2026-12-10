@@ -1,396 +1,721 @@
-/* K13 Tycoon : ton joueur pro dans les locaux K13 (3D en étages + interface rapide).
- * Le serveur fait foi : chaque action est appliquée tout de suite à l'écran (même moteur), puis envoyée
- * dans une file ; si le serveur refuse, on recharge la partie. */
+/* K13 Tycoon : ton orga K13 vue de dessus (2D cartoon).
+ * Le serveur fait foi : chaque achat s'applique tout de suite à l'écran (même moteur), puis part au serveur
+ * en paquet. Si le serveur refuse ou si la connexion coupe, on se recale sur sa version, sans jamais bloquer. */
 (function () {
   'use strict';
-  const E = window.TycoonEngine;
+  const E = window.TycoonEngine, A = window.TycoonArt;
   const $ = id => document.getElementById(id);
   const F = n => E.fmt(n);
   const N = n => fmtNum(Math.floor(n));
-  const ROW = () => (window.innerWidth < 600 ? 150 : 176);
-  const MAIN = () => Math.round(ROW() * 1.7);
-  const HEAD = () => (window.innerWidth < 600 ? 64 : 84);
-  let V = null, offset = 0, loop = null, sync = null, qty = '1', jersey = null;
-  let scene = null, sceneTried = false, sheet = null, shopTab = 'skins', rowsKey = '';
-  const queue = []; let sending = false, lastView = null;
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  let V = null, offset = 0, loop = null, sync = null, qty = '1', jersey = null, shopTab = 'skins';
+  let ASSETS = {}, assetsV = -1, mapKey = '', panel = null, layout = null;
+  const cam = { x: 0, y: 0, z: 1, fitted: false };
 
   const now = () => Date.now() + offset;
   const live = () => { const s = E.clone(V.state); E.settle(s, now(), V.mods); return s; };
   const mins = ms => { const m = Math.ceil(ms / 60e3); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}` : `${m} min`; };
+  const RAR = { commun: '#94a3b8', rare: '#3b82f6', 'épique': '#a855f7', 'légendaire': '#f59e0b', exclusif: '#21d4c6' };
+  const KIND_ICO = { outfit: '👕', theme: '🏠', neon: '💡', mascot: '🐾' };
+  const boom = () => { if (typeof confetti === 'function') confetti(); };
+  const EMO = { coin: '🪙', gem: '💎', pr: '🏆', usd: '💵', ticket: '🎟️', hype: '⚡', boost: '🚀', chest: '🎁', team: '👥', missions: '🎯', pass: '🎫', shop: '🛍️', rewards: '🏷️', top: '📊', cup: '🏆', logo: '🎮' };
+  // Icône : image de l'admin si elle existe, sinon l'emoji
+  const I = (k, cls = '') => { const u = ASSETS[`icon:${k}`]; return u ? `<img class="ic ${cls}" src="${esc(u)}" alt="">` : `<span class="ic ${cls}">${EMO[k] || '•'}</span>`; };
+  const SI = it => { const u = ASSETS[`setup:${it.id}`]; return u ? `<img class="ic" src="${esc(u)}" alt="">` : `<span class="ic">${it.emoji}</span>`; };
+  const outfitColors = s => (E.COS_BY_ID[s.cos.eq.outfit] || E.COS_BY_ID['outfit:k13']).colors;
+  const neonColor = s => { const c = (E.COS_BY_ID[s.cos.eq.neon] || {}).colors || ['#22d3ee']; return c.length > 1 ? '#a855f7' : c[0]; };
+  const lookOf = (s, p) => ({ ...p.look, shirt: outfitColors(s)[0], shirt2: outfitColors(s)[1] || '#111827', cap: outfitColors(s)[0], headset: (p.setup.headset || 0) >= 1 ? 1 : 0, neon: neonColor(s) });
+  const staffLook = i => A.worker(i * 17 + 3, { shirt: '#ffffff', shirt2: E.ROOMS[i].color, bg: '#e0f2fe' });
+  const staffPic = (i, size) => (ASSETS[`staff:${E.ROOMS[i].id}`] ? `<img class="tp-pic" src="${esc(ASSETS[`staff:${E.ROOMS[i].id}`])}" width="${size}" height="${size}" alt="">` : A.portrait(staffLook(i), size));
+
+  // ── Serveur : chargement et file d'actions ────────────────────────────────────
+  async function req(method, body, ms = 12000) {
+    const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), ms);
+    try {
+      const res = await fetch('/api/user/tycoon', { method, headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: body ? JSON.stringify(body) : undefined, signal: ctl.signal });
+      return await res.json().catch(() => ({ ok: false, message: 'Réponse invalide du serveur.' }));
+    } catch { return { ok: false, message: 'Connexion perdue : on se recale…' }; } finally { clearTimeout(tm); }
+  }
+  async function load() {
+    const r = await req('GET');
+    if (!r.ok) { toast(r.message || 'Jeu indisponible.', 'error'); return false; }
+    apply(r);
+    if (r.offline) offlineCard(r.offline);
+    await loadAssets();
+    draw(true);
+    return true;
+  }
+  async function loadAssets() {
+    if (!V || V.assetsV === assetsV) return;
+    const r = await api('GET', '/api/user/tycoon/assets');
+    if (r.ok) { ASSETS = r.assets || {}; assetsV = V.assetsV; document.querySelectorAll('#tg [data-ico]').forEach(el => { el.innerHTML = I(el.dataset.ico); }); }
+  }
+  function apply(r) { V = r; offset = r.now - Date.now(); for (const u of r.unlocked || []) celebrate(u); if (typeof updateBalance === 'function' && r.balance !== undefined) updateBalance(r.balance); }
+  function celebrate(u) {
+    if (u.type === 'promo') { toast(`🎉 ${N(u.pr)} PR atteints : code -${u.value} % sur la boutique K13 → ${u.code}`, 'success'); boom(); }
+    else toast(`🎉 ${u.pr ? `${N(u.pr)} PR : ` : ''}${u.text}`, 'success');
+  }
+  let lastSoft = 0;
+  function soft(msg) { if (Date.now() - lastSoft < 1200) return; lastSoft = Date.now(); const o = $('tg-soft'); o.textContent = msg; o.classList.remove('hidden'); clearTimeout(soft.t); soft.t = setTimeout(() => o.classList.add('hidden'), 1800); }
+
+  // Achats rapides : appliqués tout de suite, envoyés en paquet ; jamais de blocage
+  const Q = { list: [], busy: false, t: 0 };
+  function quick(a) {
+    if (!V) return false;
+    try { const s = V.state, t = now(); E.settle(s, t, V.mods); E.act(s, a, t); } catch (e) { soft(e.message); return false; }
+    Q.list.push(a); clearTimeout(Q.t); Q.t = setTimeout(flush, 160);
+    tick(); return true;
+  }
+  async function flush() {
+    if (Q.busy || !Q.list.length) return;
+    Q.busy = true;
+    const batch = Q.list.splice(0, 80);
+    const r = await req('POST', { type: 'batch', actions: batch });
+    Q.busy = false;
+    if (!r.ok) { Q.list.length = 0; await resync(r.message); }
+    else {
+      apply(r);
+      if (r.result?.error) soft(r.result.error);
+      const rest = Q.list.splice(0); // ce qui a été acheté pendant l'envoi : rejoué sur la version du serveur
+      for (const a of rest) { try { E.settle(V.state, now(), V.mods); E.act(V.state, a, now()); Q.list.push(a); } catch {} }
+      draw();
+    }
+    if (Q.list.length) { clearTimeout(Q.t); Q.t = setTimeout(flush, 60); }
+  }
+  async function resync(msg) {
+    const r = await req('GET');
+    if (r.ok) { apply(r); draw(true); }
+    if (msg) soft(msg);
+  }
+  // Actions qui ont besoin de la réponse du serveur (cup, coffre, achats…)
+  async function call(a) {
+    clearTimeout(Q.t);
+    for (let k = 0; k < 60 && (Q.busy || Q.list.length); k++) { if (!Q.busy) await flush(); else await sleep(80); }
+    const r = await req('POST', a);
+    if (!r.ok) { soft(r.message || 'Action impossible.'); return null; }
+    if (r.url) { location.href = r.url; return null; }
+    apply(r); draw();
+    return r;
+  }
+
+  // ── Le plan du local (vue de dessus) ─────────────────────────────────────────────
+  const CW = 86, PW = 56; // couloir (paysage), couloir-ascenseur (portrait)
+  function computeLayout(s) {
+    const box = $('tg').getBoundingClientRect();
+    const portrait = box.width < 720 || box.height > box.width * 1.15;
+    const shown = Math.min(E.ROOMS.length, E.openPoles(s) + 1);
+    const W = A.W, H = A.H, rooms = [];
+    let gaming, corridor, bw, bh;
+    if (!portrait) {
+      const cols = Math.ceil(shown / 2), GW = 440;
+      gaming = { x: 0, y: 0, w: GW, h: 2 * H + CW, door: 'right' };
+      for (let k = 0; k < shown; k++) rooms.push({ x: GW + Math.floor(k / 2) * W, y: k % 2 ? H + CW : 0, door: k % 2 ? 'top' : 'bottom' });
+      corridor = { x: GW, y: H, w: cols * W, h: CW, dir: 'h' };
+      bw = GW + cols * W; bh = 2 * H + CW;
+    } else {
+      gaming = { x: 0, y: 0, w: PW + W, h: 360, door: 'bottom' };
+      for (let k = 0; k < shown; k++) rooms.push({ x: PW, y: 360 + k * H, door: 'left' });
+      corridor = { x: 0, y: 360, w: PW, h: shown * H, dir: 'v' };
+      bw = PW + W; bh = 360 + shown * H;
+    }
+    const M = portrait ? 70 : 170;
+    return { portrait, shown, gaming, rooms, corridor, bw, bh, M, ww: bw + 2 * M, wh: bh + 2 * M };
+  }
+  function structKey(s) {
+    return JSON.stringify([layout?.portrait, s.cos.eq, assetsV, s.rooms.map(r => [r.lvl > 0, E.furniture(r.lvl), r.gear, r.mgr]), s.players.map(p => [p.name, p.look, E.SETUP.map(x => p.setup[x.id])]), Math.min(6, s.stats.wins || 0), !!E.recruitInfo(s), E.recruitInfo(s)?.cost]);
+  }
+  function draw(force) {
+    if (!V) return;
+    const s = live();
+    const L = computeLayout(s);
+    const key = structKey(s) + JSON.stringify([L.portrait, L.shown]);
+    if (force || key !== mapKey || !layout || layout.portrait !== L.portrait) {
+      const refit = !layout || layout.portrait !== L.portrait || !cam.fitted;
+      layout = L; mapKey = key;
+      $('tg-world').innerHTML = mapSVG(s, L);
+      $('tg').style.background = A.theme(s.cos.eq.theme).lawn;
+      if (refit) fit();
+      applyCam();
+    }
+    renderPanel(false);
+    tick();
+  }
+  function mapSVG(s, L) {
+    const th = A.theme(s.cos.eq.theme), neon = neonColor(s), M = L.M;
+    let out = `<svg xmlns="http://www.w3.org/2000/svg" width="${L.ww}" height="${L.wh}" viewBox="0 0 ${L.ww} ${L.wh}" class="tg-svg">${A.DEFS}`;
+    out += `<rect width="${L.ww}" height="${L.wh}" fill="${th.lawn}"/><rect width="${L.ww}" height="${L.wh}" fill="url(#tg-lawn)"/>`;
+    // Arbres autour du bâtiment (toujours aux mêmes places)
+    const trees = [];
+    for (let x = 40; x < L.ww; x += 150) { trees.push([x + ((x * 7) % 40), M * 0.62]); trees.push([x + ((x * 13) % 50), L.wh - M * 0.18]); }
+    if (!L.portrait) for (let y = M + 60; y < L.wh - M; y += 170) { trees.push([M * 0.45, y]); trees.push([L.ww - M * 0.45, y + 40]); }
+    out += trees.map(([x, y], k) => (k % 3 === 1 ? A.bush(x, y) : A.tree(x, y, 0.8 + (k % 4) * 0.08))).join('');
+    out += `<g transform="translate(${M} ${M})">`;
+    out += `<rect x="-22" y="-22" width="${L.bw + 44}" height="${L.bh + 44}" rx="18" fill="#d9d4ca" stroke="${A.OL}" stroke-width="3"/>`;
+    // Couloir + passants
+    const c = L.corridor;
+    out += `<rect x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" fill="${th.corridor}"/><rect x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" fill="url(#tg-corr)"/>`;
+    if (E.openPoles(s) >= 2) {
+      const len = (c.dir === 'h' ? c.w : c.h) - 60;
+      for (let k = 0; k < Math.min(2, E.openPoles(s) - 1); k++) {
+        const p = A.worker(40 + k * 9, {}), sc = c.dir === 'h' ? 0.62 : 0.5, L2 = Math.round((c.dir === 'h' ? len : len - 80) / sc);
+        const sx = c.dir === 'h' ? c.x + 30 : c.x + c.w / 2, sy = c.dir === 'h' ? c.y + c.h - 4 : c.y + 100;
+        const vals = c.dir === 'h' ? `0 0; ${L2} 0; 0 0` : `0 0; 0 ${L2}; 0 0`;
+        out += `<g transform="translate(${sx} ${sy}) scale(${sc})"><g>${A.standing(0, 0, p)}<animateTransform attributeName="transform" type="translate" values="${vals}" dur="${22 + k * 9}s" begin="${-k * 7}s" repeatCount="indefinite"/></g></g>`;
+      }
+    }
+    // Salle de jeu (l'équipe)
+    const g = L.gaming, ri = E.recruitInfo(s);
+    out += `<g transform="translate(${g.x} ${g.y})" class="tg-room gaming">${A.gamingRoom({ w: g.w, h: g.h, th, players: s.players, outfit: outfitColors(s), neon, wins: s.stats.wins || 0, mascotId: s.cos.eq.mascot, door: g.door, img: ASSETS['room:gaming'],
+      recruit: ri ? { ok: false, label: E.openPoles(s) < ri.poles ? `${ri.poles} pôles requis` : `${F(ri.cost)} 🪙` } : null })}</g>`;
+    // Les pôles
+    L.rooms.forEach((r, i) => {
+      const def = E.ROOMS[i], room = s.rooms[i];
+      if (!room.lvl) {
+        out += `<g transform="translate(${r.x} ${r.y})" class="tg-room plot">${A.plot({ i, def, cost: `${F(E.cost(s, i, 1))} 🪙`, ok: false })}</g>`;
+        return;
+      }
+      out += `<g transform="translate(${r.x} ${r.y})" class="tg-room" id="tg-room-${i}">
+        <rect class="tg-tap" data-act="run" data-i="${i}" x="9" y="${A.WALL}" width="${A.W - 18}" height="${A.H - A.WALL - 9}" fill="transparent"/>
+        <g pointer-events="none">${A.pole(i, room, def, { th, furni: E.furniture(room.lvl), neon, door: r.door, img: ASSETS[`room:${def.id}`] })}</g>
+        ${roomUI(i)}</g>`;
+    });
+    out += `<g id="tg-floats" pointer-events="none"></g></g></svg>`;
+    return out;
+  }
+  // Boutons posés sur chaque pôle : niveau (+ flèche si achetable), staff, production
+  function roomUI(i) {
+    const W = A.W, H = A.H;
+    return `<g class="tg-ui">
+      <rect x="9" y="${H - 9}" width="${W - 18}" height="9" fill="#2a2040" opacity=".55"/><rect id="tg-wb-${i}" x="9" y="${H - 9}" width="0" height="9" fill="#ffd23f"/>
+      <g class="tg-hint hidden" id="tg-hint-${i}" pointer-events="none"><g class="tg-bob">${A.rr(W / 2 - 74, 110, 148, 40, 14, '#ffffff')}${A.txt(W / 2, 137, '👆 Touche pour lancer', 15, '#2a2040')}</g></g>
+      <g class="tg-lvl" data-open="pole" data-i="${i}" style="cursor:pointer">${A.rr(14, H - 62, 112, 48, 14, '#ffd23f')}
+        <text id="tg-lv-${i}" x="62" y="${H - 38}" font-size="18" fill="#2a2040" text-anchor="middle" font-family="Lilita One, sans-serif">Niv. 1</text>
+        <text id="tg-rt-${i}" x="62" y="${H - 21}" font-size="12" fill="#6b4f00" text-anchor="middle" font-family="Lilita One, sans-serif"></text>
+        <g class="tg-up" id="tg-up-${i}"><circle cx="112" cy="${H - 62}" r="15" fill="#3ccf4e" stroke="#2a2040" stroke-width="3"/><path d="M104 ${H - 60} L112 ${H - 70} L120 ${H - 60} M112 ${H - 70} L112 ${H - 54}" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none"/></g></g>
+      <g class="tg-mgr" data-open="pole" data-i="${i}" style="cursor:pointer" id="tg-mg-${i}">${A.rr(W - 66, H - 62, 52, 48, 14, '#ffffff')}<text id="tg-mgt-${i}" x="${W - 40}" y="${H - 31}" font-size="22" text-anchor="middle">🧑‍💼</text></g>
+    </g>`;
+  }
+
+  // ── Caméra : glisser pour se déplacer, molette/pincer pour zoomer ───────────────
+  function fit() {
+    if (!layout) return;
+    const box = $('tg').getBoundingClientRect(), top = 74, bottom = 96;
+    const vw = box.width, vh = box.height - top - bottom;
+    if (layout.portrait) { cam.z = Math.min(1.1, Math.max(0.5, (vw - 8) / (layout.bw + 24))); cam.x = (vw - layout.ww * cam.z) / 2; cam.y = top - (layout.M - 10) * cam.z; }
+    else {
+      const side = 90; // boutons ronds à gauche et à droite
+      cam.z = Math.min(1.05, Math.max(0.3, Math.min((vw - 2 * side) / (layout.bw + 40), vh / (layout.bh + 60))));
+      cam.x = (vw - layout.ww * cam.z) / 2; cam.y = top + (vh - layout.wh * cam.z) / 2;
+    }
+    cam.fitted = true;
+  }
+  function clampCam() {
+    if (!layout) return;
+    const box = $('tg').getBoundingClientRect(), z = cam.z, M = layout.M * z, bw = layout.bw * z, bh = layout.bh * z;
+    // Le bâtiment reste toujours en partie visible
+    const mx = Math.min(140, box.width / 3), my = Math.min(160, box.height / 3);
+    cam.x = Math.min(Math.max(cam.x, mx - M - bw), box.width - mx - M);
+    cam.y = Math.min(Math.max(cam.y, my - M - bh), box.height - my - M);
+  }
+  function applyCam() { clampCam(); $('tg-world').style.transform = `translate(${cam.x}px, ${cam.y}px) scale(${cam.z})`; }
+  function zoomAt(f, cx, cy) {
+    const z = Math.min(1.6, Math.max(0.3, cam.z * f));
+    cam.x = cx - (cx - cam.x) * (z / cam.z); cam.y = cy - (cy - cam.y) * (z / cam.z); cam.z = z; applyCam();
+  }
+  const pts = new Map(); let drag = null, moved = false, pinch = null;
+  function onDown(e) {
+    if (e.target.closest('.tg-hud, .tg-modal, .tg-dock, .tg-side')) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 1) { drag = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y }; moved = false; }
+    if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), z: cam.z }; }
+  }
+  function onMove(e) {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && pts.size === 2) {
+      const [a, b] = [...pts.values()], box = $('tg').getBoundingClientRect();
+      zoomAt(pinch.z * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d / cam.z, (a.x + b.x) / 2 - box.left, (a.y + b.y) / 2 - box.top);
+      moved = true; return;
+    }
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!moved && Math.hypot(dx, dy) < 8) return;
+    moved = true; cam.x = drag.cx + dx; cam.y = drag.cy + dy; applyCam();
+  }
+  function onUp(e) { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) { drag = null; setTimeout(() => { moved = false; }, 0); } }
+
+  // ── À chaque image : chiffres, boutons, production ─────────────────────────────
+  const acc = {};
+  let lastTick = 0;
+  function tick() {
+    if (!V || !layout) return;
+    const s = live(), t = now(), mods = V.mods, dt = lastTick ? Math.min(2, (t - lastTick) / 1000) : 0;
+    lastTick = t;
+    $('tg-coins').textContent = F(s.coins);
+    const ips = E.incomePerSec(s, mods, t);
+    $('tg-ips').textContent = `${F(ips)}/s`;
+    $('tg-gems').textContent = N(s.gems);
+    $('tg-pr').textContent = E.prFmt(E.prOf(s, t));
+    const hb = Math.round((V.hype.bonus || 0) * 100);
+    $('tg-hype').innerHTML = `${I('hype')}<b>+${hb} %</b>`;
+    $('tg-boost').innerHTML = `${I('boost')}<b>${s.boostUntil > t ? mins(s.boostUntil - t) : '×2'}</b>`;
+    $('tg-boost').classList.toggle('on', s.boostUntil > t);
+    $('tg-chest').classList.toggle('hidden', !V.chestReady);
+    $('tg-starter').classList.toggle('hidden', !V.starter);
+    const tk = E.teamTickets(s, t);
+    $('tg-cupn').textContent = tk;
+    $('tg-cupbtn').classList.toggle('ready', tk > 0);
+    // Pôles
+    s.rooms.forEach((p, i) => {
+      if (!p.lvl) return;
+      const lv = $(`tg-lv-${i}`); if (!lv) return;
+      lv.textContent = `Niv. ${p.lvl}`;
+      $(`tg-up-${i}`).classList.toggle('on', E.cost(s, i, 1) <= s.coins);
+      const on = E.working(p, t), cyc = E.cycle(s, i) * 1000, rate = E.ratePerSec(s, i, mods, t) * (p.ab > t ? E.ABILITY.x : 1);
+      $(`tg-rt-${i}`).textContent = on ? `${F(rate)}/s` : 'en pause';
+      const wb = $(`tg-wb-${i}`);
+      const frac = !on ? 0 : cyc < 400 ? 1 : ((t % cyc) / cyc);
+      wb.setAttribute('width', String(Math.round((A.W - 18) * frac)));
+      wb.setAttribute('fill', p.ab > t ? '#f97316' : '#ffd23f');
+      $(`tg-hint-${i}`).classList.toggle('hidden', on);
+      $(`tg-room-${i}`)?.classList.toggle('boosted', p.ab > t);
+      const mg = $(`tg-mgt-${i}`);
+      mg.textContent = !p.mgr ? (E.ROOMS[i].mgr <= s.coins ? '🙋' : '🧑‍💼') : p.ab > t ? '⚡' : p.abReady > t ? '💤' : '⚡';
+      $(`tg-mg-${i}`).classList.toggle('on', (!p.mgr && E.ROOMS[i].mgr <= s.coins) || (p.mgr && p.abReady <= t));
+      // Pièces qui sortent du pôle
+      if (on && dt) {
+        acc[i] = (acc[i] || 0) + rate * dt;
+        acc[`t${i}`] = (acc[`t${i}`] || 0) + dt;
+        if (acc[`t${i}`] >= Math.max(1.2, cyc / 1000)) { floatCoin(i, acc[i]); acc[i] = 0; acc[`t${i}`] = 0; }
+      }
+    });
+    // Chantier : prochain pôle
+    const nextI = s.rooms.findIndex(r => !r.lvl);
+    const plotc = $('tg-plotc');
+    if (plotc && nextI >= 0) {
+      const ok = E.cost(s, nextI, 1) <= s.coins;
+      plotc.textContent = `Ouvrir · ${F(E.cost(s, nextI, 1))} 🪙`;
+      plotc.closest('.tg-plotbtn')?.classList.toggle('ok', ok);
+    }
+    // Joueurs
+    s.players.forEach((p, k) => { const el = $(`tg-pprt-${k}`); if (el) el.textContent = `${E.prFmt(E.prOf(p, t))} PR`; });
+    const ri = E.recruitInfo(s);
+    document.querySelector('.tg-recruit')?.classList.toggle('ok', !!ri && E.openPoles(s) >= ri.poles && ri.cost <= s.coins);
+    // Points rouges
+    const canMission = s.missions.some(m => E.missionProgress(s, m) >= m.goal);
+    $('dot-missions').classList.toggle('hidden', !canMission);
+    const P = V.pass;
+    $('dot-pass').classList.toggle('hidden', !(P.live && P.rewards.some(r => r.tier <= P.tier && ((r.free && !P.claimedFree.includes(r.tier)) || (P.premium && r.prem && !P.claimedPrem.includes(r.tier))))));
+    $('dot-team').classList.toggle('hidden', !(ri && E.openPoles(s) >= ri.poles && ri.cost <= s.coins));
+    updatePanel(s, t);
+    tuto(s, t);
+  }
+  let floats = 0;
+  function floatCoin(i, amount) {
+    if (floats > 14 || !layout || !(amount > 0)) return;
+    const r = layout.rooms[i], g = $('tg-floats'); if (!r || !g) return;
+    floats++;
+    const el = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    el.setAttribute('x', String(r.x + A.W / 2 + (Math.random() * 80 - 40)));
+    el.setAttribute('y', String(r.y + 120));
+    el.setAttribute('class', 'tg-float');
+    el.setAttribute('text-anchor', 'middle');
+    el.textContent = `+${F(amount)}`;
+    g.appendChild(el);
+    setTimeout(() => { el.remove(); floats--; }, 1300);
+  }
+
+  // ── Tutoriel : le début guidé ─────────────────────────────────────────────────────
+  function tuto(s, t) {
+    let step = null;
+    const r0 = s.rooms[0];
+    if (!r0.mgr && !E.working(r0, t) && r0.lvl < 15) step = { sel: '#tg-room-0 .tg-tap', text: 'Touche ton studio stream pour lancer le live 👆' };
+    else if (!r0.mgr && r0.lvl < 8 && E.cost(s, 0, 1) <= s.coins) step = { sel: '#tg-room-0 .tg-lvl', text: 'Améliore le studio : plus de viewers, plus de pièces !' };
+    else if (!r0.mgr && E.ROOMS[0].mgr <= s.coins) step = { sel: '#tg-room-0 .tg-mgr', text: 'Recrute Lucas : il lance le live tout seul, même quand tu n\'es pas là' };
+    else if (!(s.stats.cups > 0) && E.teamTickets(s, t) > 0) step = { sel: '#tg-cupbtn', text: 'Ton joueur est prêt : lance sa 1re cash cup !' };
+    else if (!s.rooms[1].lvl && E.cost(s, 1, 1) <= s.coins) step = { sel: '.tg-plotbtn', text: 'Ouvre un nouveau pôle : ton local s\'agrandit' };
+    const box = $('tg-tuto');
+    if (!step || panel || !$('tg-cupres').classList.contains('hidden')) { box.classList.add('hidden'); return; }
+    const el = document.querySelector(step.sel); if (!el) { box.classList.add('hidden'); return; }
+    const b = el.getBoundingClientRect(), root = $('tg').getBoundingClientRect();
+    if (b.width < 2 || b.bottom < root.top || b.top > root.bottom) { box.classList.add('hidden'); return; }
+    box.classList.remove('hidden');
+    $('tg-tuto-txt').textContent = step.text;
+    const x = b.left - root.left + b.width / 2, y = b.top - root.top;
+    const below = y < 200;
+    box.style.left = `${Math.min(Math.max(x, 130), root.width - 130)}px`;
+    box.style.top = `${below ? y + b.height + 10 : y - 10}px`;
+    box.classList.toggle('below', below);
+  }
+
+  // ── Panneaux ─────────────────────────────────────────────────────────────────────
+  function openPanel(kind, arg) { panel = { kind, arg }; $('tg-modal').classList.remove('hidden'); renderPanel(true); $('tg-mbody').scrollTop = 0; }
+  function closePanel() { panel = null; $('tg-modal').classList.add('hidden'); }
+  let panelKey = '';
+  function renderPanel(force) {
+    if (!panel || !V) return;
+    const s = live();
+    // Ne pas reconstruire pendant un appui long (sinon le bouton disparaît sous le doigt)
+    const key = JSON.stringify([panel, panelSig(s)]);
+    if (!force && (key === panelKey || holdI)) return;
+    panelKey = key;
+    const head = $('tg-mtitle'), body = $('tg-mbody'), k = panel.kind;
+    $('tg-modal').dataset.kind = k;
+    const R = {
+      pole: () => { head.innerHTML = `${E.ROOMS[panel.arg].emoji} ${esc(E.ROOMS[panel.arg].name)}`; body.innerHTML = poleHTML(s, panel.arg); },
+      player: () => { head.innerHTML = `${I('team')} ${esc(s.players[panel.arg]?.name || '')}`; body.innerHTML = playerHTML(s, panel.arg); },
+      team: () => { head.innerHTML = `${I('team')} Ton équipe`; body.innerHTML = teamHTML(s); },
+      recruit: () => { head.innerHTML = `${I('team')} Recruter un joueur`; body.innerHTML = recruitHTML(s); },
+      cup: () => { head.innerHTML = `${I('cup')} Cash cups`; body.innerHTML = cupHTML(s); },
+      hype: () => { head.innerHTML = `${I('hype')} Bonus Hype`; body.innerHTML = hypeHTML(); },
+      missions: () => { head.innerHTML = `${I('missions')} Missions`; body.innerHTML = missionsHTML(s); },
+      pass: () => { head.innerHTML = `${I('pass')} ${esc(V.pass.name)}`; body.innerHTML = passHTML(); },
+      shop: () => { head.innerHTML = `${I('shop')} Boutique`; body.innerHTML = shopHTML(s); },
+      rewards: () => { head.innerHTML = `${I('rewards')} Vraies récompenses`; body.innerHTML = rewardsHTML(s); },
+      top: () => { head.innerHTML = `${I('top')} Classement PR`; renderTop(); },
+    }[k];
+    if (R) R();
+    updatePanel(s, now());
+  }
+  // Ce qui, quand ça change, demande de redessiner le panneau
+  function panelSig(s) {
+    const k = panel.kind;
+    if (k === 'pole') { const r = s.rooms[panel.arg]; return [r.lvl > 0, r.mgr, r.gear, r.abReady > now()]; }
+    if (k === 'player') { const p = s.players[panel.arg]; return p ? [p.name, p.setup, p.train, p.stats.cups, E.tickets(p, now()).n] : 0; }
+    if (k === 'team' || k === 'cup') return s.players.map(p => [p.name, p.stats.cups, E.tickets(p, now()).n, p.train, p.setup]);
+    if (k === 'recruit') return [s.players.length];
+    if (k === 'missions') return s.missions.map(m => m.id);
+    if (k === 'shop') return [shopTab, s.cos, V.starter && 1, V.balance];
+    if (k === 'pass') return [s.pass];
+    if (k === 'rewards') return [s.rewards, V.codes.length];
+    if (k === 'hype') return [V.hype.week];
+    return 0;
+  }
+  const qtyBar = () => `<div class="tp-qty">${[['1', '×1'], ['10', '×10'], ['next', 'Palier'], ['max', 'Max']].map(([q, l]) => `<button data-q="${q}" class="${qty === q ? 'on' : ''}">${l}</button>`).join('')}</div>`;
   const qtyOf = (s, i) => {
     const l = s.rooms[i].lvl;
     if (qty === 'max') return Math.max(1, E.maxBuy(s, i));
     if (qty === 'next') return Math.max(1, (E.nextMilestone(l) || l + 1) - l);
     return Math.max(1, Math.min(Number(qty), E.MAX_LEVEL - l));
   };
-  const RAR = { commun: '#94a3b8', rare: '#3b82f6', 'épique': '#a855f7', 'légendaire': '#f59e0b', exclusif: '#21d4c6' };
-  const KIND_ICO = { outfit: '👕', theme: '🏠', neon: '💡', mascot: '🐾' };
-  const boom = () => { if (typeof confetti === 'function') confetti(); };
-
-  // ── Serveur : chargement et file d'actions ────────────────────────────────────
-  async function load() {
-    const r = await api('GET', '/api/user/tycoon');
-    if (!r.ok) { toast(r.message || 'Jeu indisponible.', 'error'); return; }
-    apply(r);
-    if (r.offline) flash(`💤 Pendant ton absence : <b>+${F(r.offline.gained)} 🪙</b>${r.offline.capped ? ` <span>(max ${r.mods.offlineHours} h${r.bonuses.jersey ? '' : ', 12 h avec le maillot'})</span>` : ''}`);
-    renderRows(true); renderSheet();
+  function poleHTML(s, i) {
+    const R = E.ROOMS[i], r = s.rooms[i];
+    if (!r.lvl) return `<p class="tp-note">Ce pôle n'est pas encore ouvert.</p>`;
+    return `<div class="tp-hero" style="--c:${R.color}"><span class="tp-emo">${R.emoji}</span><div class="tp-hero-main"><b id="pp-lvl">Niveau ${r.lvl}</b><small id="pp-mtxt"></small><div class="tp-bar"><i id="pp-mile"></i></div></div><div class="tp-rate"><b id="pp-rate"></b><small>pièces / s</small></div></div>
+      ${qtyBar()}
+      <button class="tp-big" data-level="${i}" id="pp-buy"><span id="pp-buyl"></span><b id="pp-buyc"></b><small id="pp-gain"></small></button>
+      <h4>Staff</h4>
+      <div class="tp-staff">${staffPic(i, 58)}<div class="tp-staff-main"><b>${esc(R.mgrName)}</b><small>${esc(R.mgrRole)}</small><small id="pp-stxt"></small></div><button class="tp-btn" id="pp-staff" data-staff="${i}"></button></div>
+      <h4>Équipements</h4>
+      <div class="tp-gear">${R.gear.map((name, j) => `<div class="tp-gr"><div class="tp-gr-main"><b>${esc(name)}</b><span class="tp-dots" id="pp-gd-${j}"></span><small>+15 % de production par niveau</small></div><button class="tp-btn green" data-gear="${j}" data-i="${i}" id="pp-g-${j}"></button></div>`).join('')}</div>`;
   }
-  function apply(r) { V = r; offset = r.now - Date.now(); for (const u of r.unlocked || []) celebrate(u); }
-  function celebrate(u) {
-    if (u.type === 'promo') { toast(`🎉 ${N(u.pr)} PR atteints : code -${u.value} % sur la boutique K13 → ${u.code}`, 'success'); boom(); }
-    else toast(`🎉 ${u.pr ? `${N(u.pr)} PR : ` : ''}${u.text}`, 'success');
+  function playerHTML(s, k) {
+    const p = s.players[k]; if (!p) return '';
+    const t = now(), pr = E.prOf(p, t), cup = E.cupFor(pr), R = E.ratingOf(p);
+    const hist = [...p.cups].reverse().slice(0, 6);
+    return `<div class="tp-player"><div class="tp-face">${A.portrait({ ...lookOf(s, p), bg: '#ffe9a8' }, 92)}</div>
+        <div class="tp-player-main"><div class="tp-name"><b>${esc(p.name)}</b><button class="tp-ico" data-rename="${k}" title="Renommer">✏️</button></div>
+          <span class="tp-chip">${esc(cup.name)}</span>
+          <div class="tp-rating"><span>Niveau</span><b>${R.toFixed(1).replace('.', ',')}</b><small>/100</small></div><div class="tp-bar"><i style="width:${R}%"></i></div></div></div>
+      <div class="tp-tracker"><div>${I('pr')}<b>${E.prFmt(pr)}</b><small>PR (28 j)</small></div><div>${I('usd')}<b>${E.usd(p.earnings)}</b><small>Earnings</small></div><div><b>${p.stats.cups}</b><small>cups · ${p.stats.wins} top 1</small></div></div>
+      <button class="tp-big gold" data-cup="${k}" id="pl-cup"><span>Jouer une cash cup</span><b id="pl-tk"></b><small id="pl-next"></small></button>
+      <h4>Setup</h4>
+      <div class="tp-setup">${E.SETUP.map(it => { const l = p.setup[it.id] || 0; return `<div class="tp-it">${SI(it)}<b>${l ? esc(E.setupTierName(it, l)) : `Sans ${it.name.toLowerCase()}`}</b><span class="tp-dots small">${Array.from({ length: E.SETUP_MAX }, (_, n) => `<i class="${n < l ? 'on' : ''}"></i>`).join('')}</span>${l < E.SETUP_MAX ? `<button class="tp-btn green" data-setup="${it.id}" data-p="${k}">${F(E.setupCost(it, l))} ${I('coin')}</button>` : '<span class="tp-max">MAX</span>'}</div>`; }).join('')}</div>
+      <div class="tp-train"><span class="tp-emo">🏋️</span><div><b>Entraînement ${p.train}/${E.TRAIN.max}</b><small>Aim, build, stratégie : +0,3 de niveau</small></div>${p.train < E.TRAIN.max ? `<button class="tp-btn green" data-train="${k}">${F(E.trainCost(p.train))} ${I('coin')}</button>` : '<span class="tp-max">MAX</span>'}</div>
+      ${hist.length ? `<h4>Dernières cups</h4><div class="tp-hist">${hist.map(c => `<div><span>${esc((E.CUPS.find(x => x.id === c.cup) || {}).name || c.cup).replace('Cash Cup · ', '')}</span><b>#${N(c.place)}</b><span>+${N(c.pr)} PR</span><span class="usd">${c.prize ? E.usd(c.prize) : '—'}</span></div>`).join('')}</div>` : ''}`;
   }
-  function flash(html) { const o = $('hq-offline'); o.innerHTML = html; o.classList.remove('hidden'); clearTimeout(flash.t); flash.t = setTimeout(() => o.classList.add('hidden'), 6000); }
-  // Action instantanée : appliquée tout de suite à l'écran, envoyée au serveur dans l'ordre
-  function quick(a) {
-    try {
-      const s = V.state, t = now();
-      E.settle(s, t, V.mods);
-      E.act(s, { type: a.type, i: a.i, k: a.k, id: a.id }, t);
-      V.state = s;
-    } catch (e) { toast(e.message, 'error'); return false; }
-    queue.push(a); pump(); tick(); return true;
+  function teamHTML(s) {
+    const t = now(), ri = E.recruitInfo(s);
+    return `<div class="tp-teamtop"><div>${I('pr')}<b>${E.prFmt(E.prOf(s, t))}</b><small>meilleur PR</small></div><div>${I('usd')}<b>${E.usd(s.earnings)}</b><small>earnings de l'équipe</small></div><div><b>${s.stats.cups}</b><small>cups · ${s.stats.wins} top 1</small></div></div>
+      <div class="tp-roster">${s.players.map((p, k) => `<button class="tp-pcard" data-open="player" data-arg="${k}">${A.portrait({ ...lookOf(s, p), bg: '#ffe9a8' }, 56)}<span><b>${esc(p.name)}</b><small>Niveau ${E.ratingOf(p).toFixed(1).replace('.', ',')} · ${E.tickets(p, t).n} ${I('ticket')}</small></span><span class="tp-pr"><b>${E.prFmt(E.prOf(p, t))}</b><small>PR</small></span></button>`).join('')}
+      ${ri ? `<button class="tp-pcard add" data-open="recruit">＋<span><b>Recruter un joueur</b><small>${E.openPoles(s) < ri.poles ? `Ouvre ${ri.poles} pôles` : `${F(ri.cost)} 🪙`}</small></span></button>` : ''}</div>
+      <p class="tp-note">Chaque joueur a son setup, ses tickets, son PR et ses earnings. Le classement prend ton meilleur joueur.</p>`;
   }
-  async function pump() {
-    if (sending) return;
-    sending = true;
-    while (queue.length) {
-      const a = queue.shift();
-      const r = await api('POST', '/api/user/tycoon', a);
-      if (!r.ok) { queue.length = 0; toast(r.message || 'Action refusée.', 'error'); sending = false; return load(); }
-      lastView = r;
+  function recruitHTML(s) {
+    const ri = E.recruitInfo(s);
+    if (!ri) return '<p class="tp-note">Ton équipe est au complet (5 joueurs) 💪</p>';
+    const okPoles = E.openPoles(s) >= ri.poles;
+    return `<div class="tp-recruit"><div class="tp-face">${A.portrait({ ...A.worker(s.players.length * 31 + 5), shirt: outfitColors(s)[0], shirt2: outfitColors(s)[1], bg: '#dcfce7' }, 92)}</div>
+      <p>Un jeune talent veut rejoindre K13. Il arrive avec un niveau de <b>${ri.talent}</b> : à toi de l'équiper et de l'entraîner.</p>
+      <label class="tp-field">Son pseudo<input id="tp-rname" maxlength="16" placeholder="Laisse vide pour un pseudo au hasard"/></label>
+      ${okPoles ? '' : `<p class="tp-warn">Ouvre d'abord ${ri.poles} pôles (tu en as ${E.openPoles(s)}).</p>`}
+      <button class="tp-big" id="tp-recruit" ${okPoles && ri.cost <= s.coins ? '' : 'disabled'}><span>Recruter</span><b>${F(ri.cost)} ${I('coin')}</b></button></div>`;
+  }
+  function cupHTML(s) {
+    const t = now(), n = E.teamTickets(s, t);
+    return `<p class="tp-note">Chaque joueur a ses tickets (1 toutes les 45 min, 5 max). Les places dépendent de son niveau face à la division : le PR et les earnings sont ceux d'un vrai joueur.</p>
+      <button class="tp-big gold" id="tp-cupall" ${n ? '' : 'disabled'}><span>Toute l'équipe joue</span><b>${n} ${I('ticket')}</b></button>
+      <div class="tp-roster">${s.players.map((p, k) => { const tk = E.tickets(p, t), pr = E.prOf(p, t); return `<div class="tp-pcard">${A.portrait({ ...lookOf(s, p), bg: '#ffe9a8' }, 52)}<span><b>${esc(p.name)}</b><small>${esc(E.cupFor(pr).name.replace('Cash Cup · ', ''))} · ${E.prFmt(pr)} PR</small><small>${tk.n}/${E.TICKET_MAX} ${I('ticket')}${tk.next ? ` · prochain dans ${mins(tk.next - t)}` : ''}</small></span><button class="tp-btn gold" data-cup="${k}" ${tk.n ? '' : 'disabled'}>Jouer</button></div>`; }).join('')}</div>
+      ${V.hype.bonus ? `<p class="tp-note">${I('hype')} Bonus Hype : +${Math.round(V.hype.bonus * 100)} % de PR sur tes cups.</p>` : ''}`;
+  }
+  // Mise à jour sur place (sans reconstruire le panneau)
+  function updatePanel(s, t) {
+    if (!panel) return;
+    if (panel.kind === 'pole') {
+      const i = panel.arg, r = s.rooms[i], R = E.ROOMS[i]; if (!r.lvl || !$('pp-buy')) return;
+      const k = qtyOf(s, i), c = E.cost(s, i, k), nb = E.nextMilestone(r.lvl);
+      const prev = [0, ...E.SPEED_AT, ...E.PROFIT_AT].filter(x => x <= r.lvl).pop() || 0;
+      $('pp-lvl').textContent = `Niveau ${r.lvl}`;
+      $('pp-mtxt').textContent = nb ? `${E.SPEED_AT.includes(nb) ? '×2 vitesse' : '×2 production'} au niveau ${nb}` : 'Niveau maximum';
+      $('pp-mile').style.width = `${nb ? Math.floor((r.lvl - prev) / (nb - prev) * 100) : 100}%`;
+      $('pp-rate').textContent = F(E.ratePerSec(s, i, V.mods, t) * (r.ab > t ? E.ABILITY.x : 1));
+      $('pp-buyl').textContent = r.lvl >= E.MAX_LEVEL ? 'Niveau max' : `Améliorer ×${k}`;
+      $('pp-buyc').innerHTML = `${F(c)} ${I('coin')}`;
+      const s2 = E.clone(s); s2.rooms[i].lvl = Math.min(E.MAX_LEVEL, r.lvl + k);
+      $('pp-gain').textContent = `+${F(E.ratePerSec(s2, i, V.mods, t) - E.ratePerSec(s, i, V.mods, t))} /s`;
+      $('pp-buy').disabled = c > s.coins || r.lvl >= E.MAX_LEVEL;
+      const st = $('pp-staff');
+      if (!r.mgr) { st.innerHTML = `Recruter · ${F(R.mgr)} ${I('coin')}`; st.disabled = R.mgr > s.coins; st.className = 'tp-btn green'; $('pp-stxt').textContent = 'Lance le pôle tout seul, même hors ligne'; }
+      else if (r.ab > t) { st.textContent = `⚡ ×3 · ${mins(r.ab - t)}`; st.disabled = true; st.className = 'tp-btn'; $('pp-stxt').textContent = 'Coup de boost en cours'; }
+      else if (r.abReady > t) { st.textContent = `Prêt dans ${mins(r.abReady - t)}`; st.disabled = true; st.className = 'tp-btn'; $('pp-stxt').textContent = 'Coup de boost ×3 en recharge'; }
+      else { st.textContent = '⚡ Boost ×3 (5 min)'; st.disabled = false; st.className = 'tp-btn gold'; $('pp-stxt').textContent = 'Production ×3 pendant 5 min'; }
+      r.gear.forEach((g, j) => {
+        $(`pp-gd-${j}`).innerHTML = Array.from({ length: E.GEAR_MAX }, (_, n) => `<i class="${n < g ? 'on' : ''}"></i>`).join('');
+        const b = $(`pp-g-${j}`);
+        if (g >= E.GEAR_MAX) { b.textContent = 'MAX'; b.disabled = true; } else { const gc = E.gearCost(i, j, g); b.innerHTML = `${F(gc)} ${I('coin')}`; b.disabled = gc > s.coins; }
+      });
+    } else if (panel.kind === 'player') {
+      const p = s.players[panel.arg]; if (!p || !$('pl-cup')) return;
+      const tk = E.tickets(p, t);
+      $('pl-tk').innerHTML = `${tk.n}/${E.TICKET_MAX} ${I('ticket')}`;
+      $('pl-next').textContent = tk.next ? `Prochain ticket dans ${mins(tk.next - t)}` : 'Tickets au max';
+      $('pl-cup').disabled = tk.n < 1;
+      document.querySelectorAll('#tg-mbody [data-setup]').forEach(b => { const it = E.SETUP.find(x => x.id === b.dataset.setup); b.disabled = E.setupCost(it, p.setup[it.id]) > s.coins; });
+      const tr = document.querySelector('#tg-mbody [data-train]'); if (tr) tr.disabled = E.trainCost(p.train) > s.coins;
+    } else if (panel.kind === 'recruit') {
+      const ri = E.recruitInfo(s), b = $('tp-recruit'); if (b && ri) b.disabled = !(E.openPoles(s) >= ri.poles && ri.cost <= s.coins);
+    } else if (panel.kind === 'missions') {
+      s.missions.forEach(m => {
+        const p = E.missionProgress(s, m), done = p >= m.goal;
+        const f = document.querySelector(`[data-mfill="${m.id}"]`), tx = document.querySelector(`[data-mtxt="${m.id}"]`), bt = document.querySelector(`[data-claim="${m.id}"]`);
+        if (f) f.style.width = `${Math.min(100, Math.floor(p / m.goal * 100))}%`;
+        if (tx) tx.textContent = m.kind === 'earn' ? `${F(p)} / ${F(m.goal)} 🪙` : `${N(p)} / ${N(m.goal)}`;
+        if (bt) { bt.disabled = !done; bt.classList.toggle('ready', done); }
+      });
     }
-    sending = false;
-    if (lastView) { const keep = V.state; apply(lastView); lastView = null; if (!keep) renderRows(); }
-    renderSheet();
-  }
-  // Action qui a besoin de la réponse du serveur (cup, coffre, achats…)
-  async function call(a) {
-    while (sending) await new Promise(r => setTimeout(r, 40));
-    const r = await api('POST', '/api/user/tycoon', a);
-    if (!r.ok) { toast(r.message || 'Action impossible.', 'error'); return null; }
-    if (r.url) { location.href = r.url; return null; }
-    apply(r);
-    if (typeof updateBalance === 'function') updateBalance(r.balance);
-    renderRows(); renderSheet();
-    return r;
-  }
-
-  // ── Les étages ────────────────────────────────────────────────────────────────
-  function renderRows(force) {
-    if (!V) return;
-    const s = live();
-    const shown = Math.min(E.ROOMS.length, s.rooms.filter(r => r.lvl > 0).length + 1);
-    const key = `${shown}|${!!V.starter}|${window.innerWidth < 600}`;
-    if (!force && key === rowsKey) return;
-    rowsKey = key;
-    const rows = [`<div class="hq-head" style="height:${HEAD()}px"></div>`];
-    rows.push(`<div class="hq-row main" style="height:${MAIN()}px">
-      <div class="hq-player">
-        <div class="hq-player-name">🎮 Ton joueur pro</div>
-        <div class="hq-rating"><span>Niveau</span><b id="hq-rating">0</b><small>/100</small></div>
-        <div class="hq-bar"><i id="hq-rating-bar"></i></div>
-        <div class="hq-player-stats"><span id="hq-cupname"></span><span id="hq-record"></span></div>
-        <div class="hq-player-btns"><button class="hq-btn" data-sheet="setup">🛠️ Setup</button><button class="hq-btn" data-train="1" id="hq-train"></button></div>
-      </div>
-      <div class="hq-cupbox">
-        <button class="hq-cta" id="hq-play"><span>🏆 Jouer la cash cup</span><small id="hq-tickets"></small></button>
-        <small class="hq-next" id="hq-nextcup"></small>
-        ${V.starter ? `<button class="hq-starter" data-pack="starter">🎁 <b>Pack de départ</b><small>${V.starter.gems} 💎 + tenue Rookie · ${(V.starter.price / 100).toFixed(2).replace('.', ',')} €</small></button>` : ''}
-        ${V.pass.live && !V.pass.premium ? '<button class="hq-passcta" data-sheet="pass">⭐ Pass saison premium</button>' : ''}
-      </div>
-    </div>`);
-    for (let i = 0; i < shown; i++) {
-      const R = E.ROOMS[i], p = s.rooms[i];
-      if (!p.lvl) {
-        rows.push(`<div class="hq-row locked" style="height:${ROW()}px" data-i="${i}">
-          <div class="hq-lock"><b>${R.emoji} ${R.name}</b><small>Nouveau local à ouvrir</small></div>
-          <div class="hq-ctrl"><button class="hq-buy open" data-level="${i}" data-k="1" id="hq-buy-${i}"></button></div></div>`);
-        continue;
-      }
-      rows.push(`<div class="hq-row" style="height:${ROW()}px" data-i="${i}">
-        <button class="hq-tap" data-run="${i}" aria-label="Lancer ${R.name}"></button>
-        <div class="hq-info"><b>${R.emoji} ${R.name}</b><span id="hq-lvl-${i}"></span><span class="hq-rate" id="hq-rate-${i}"></span></div>
-        <div class="hq-work" id="hq-work-${i}"></div>
-        <div class="hq-ctrl">
-          <button class="hq-mgr" data-mgr="${i}" id="hq-mgr-${i}"></button>
-          <button class="hq-buy" data-level="${i}" id="hq-buy-${i}"></button>
-        </div>
-      </div>`);
-    }
-    $('hq-rows').innerHTML = rows.join('');
-    scene?.setLayout({ rowPx: ROW(), headPx: HEAD(), mainPx: MAIN() });
-    tick();
-  }
-
-  // ── À chaque image : chiffres et boutons ─────────────────────────────────────────
-  function tick() {
-    if (!V) return;
-    const s = live(), t = now(), mods = V.mods;
-    scene?.update(s, { now, mods });
-    $('hq-coins').textContent = F(s.coins);
-    const ips = E.incomePerSec(s, mods, t), ipsM = E.incomePerSec(s, mods, t, true);
-    $('hq-ips').textContent = `${F(ips)}/s${ipsM < ips ? ` · ${F(ipsM)}/s auto` : ''}`;
-    const pr = E.prOf(s, t);
-    $('hq-pr').textContent = E.prFmt(pr);
-    $('hq-usd').textContent = E.usd(s.earnings);
-    $('hq-gems').textContent = N(s.gems);
-    $('hq-hype').textContent = `⚡ +${Math.round((V.hype.bonus || 0) * 100)} %`;
-    $('hq-boost').innerHTML = s.boostUntil > t ? `🚀 ×2 · ${mins(s.boostUntil - t)}` : '🚀 Boost ×2';
-    $('hq-boost').classList.toggle('on', s.boostUntil > t);
-    $('hq-chest').classList.toggle('hidden', !V.chestReady);
-    // Chambre du joueur
-    const R = E.rating(s), cup = E.cupFor(pr), tk = E.tickets(s, t);
-    if ($('hq-rating')) {
-      $('hq-rating').textContent = R.toFixed(1).replace('.', ',');
-      $('hq-rating-bar').style.width = `${R}%`;
-      $('hq-cupname').textContent = cup.name;
-      $('hq-record').textContent = `${s.stats.cups} cups · ${s.stats.wins} top 1${s.stats.best ? ` · meilleur #${s.stats.best}` : ''}`;
-      const tc = E.trainCost(s.train || 0), tr = $('hq-train');
-      tr.innerHTML = s.train >= E.TRAIN.max ? '🏋️ Entraînement max' : `🏋️ Entraînement ${s.train || 0} → ${(s.train || 0) + 1} · ${F(tc)}`;
-      tr.disabled = s.train >= E.TRAIN.max || tc > s.coins;
-      $('hq-play').disabled = tk.n < 1;
-      $('hq-tickets').textContent = `🎟️ ${tk.n}/${E.TICKET_MAX} ticket${tk.n > 1 ? 's' : ''}`;
-      const nx = E.CUPS.find(c => c.minPR > pr);
-      $('hq-nextcup').textContent = `${tk.next ? `Prochain ticket dans ${mins(tk.next - t)}` : 'Tickets au max'}${nx ? ` · ${nx.name.replace('Cash Cup · ', '')} à ${E.prFmt(nx.minPR)} PR` : ''}`;
-    }
-    // Étages
-    let manual = false;
-    s.rooms.forEach((p, i) => {
-      const buy = $(`hq-buy-${i}`); if (!buy) return;
-      if (!p.lvl) { const c = E.cost(s, i, 1); buy.innerHTML = `<span>Ouvrir</span><b>${F(c)} 🪙</b>`; buy.disabled = c > s.coins || !E.unlocked(s, i); return; }
-      const k = qtyOf(s, i), c = E.cost(s, i, k), nb = E.nextMilestone(p.lvl);
-      buy.innerHTML = `<span>⬆ Niv. ${p.lvl} → ${p.lvl + k}</span><b>${F(c)} 🪙</b><i style="width:${nb ? Math.floor((p.lvl - ([0, ...E.SPEED_AT, ...E.PROFIT_AT].filter(x => x <= p.lvl).pop() || 0)) / (nb - ([0, ...E.SPEED_AT, ...E.PROFIT_AT].filter(x => x <= p.lvl).pop() || 0)) * 100) : 100}%"></i>`;
-      buy.disabled = c > s.coins || p.lvl >= E.MAX_LEVEL;
-      $(`hq-lvl-${i}`).textContent = `Niv. ${p.lvl}${nb ? ` · ×2 au niv. ${nb}` : ''}`;
-      $(`hq-rate-${i}`).textContent = `${F(E.ratePerSec(s, i, mods, t) * (p.ab > t ? E.ABILITY.x : 1))} 🪙/s`;
-      const on = E.working(p, t), w = $(`hq-work-${i}`);
-      if (!p.mgr) manual = true;
-      w.innerHTML = p.mgr ? (p.ab > t ? `⚡ ×3 · ${mins(p.ab - t)}` : '') : on ? `<i style="width:${Math.max(0, (p.shift - t) / E.SHIFT_MS * 100)}%"></i><span>⏱ ${Math.ceil((p.shift - t) / 1000)} s</span>` : '<span class="wake">👆 Touche pour lancer</span>';
-      w.className = `hq-work${p.mgr ? ' auto' : on ? ' on' : ' off'}`;
-      const mg = $(`hq-mgr-${i}`);
-      if (!p.mgr) { mg.innerHTML = `<span>🧑‍💼</span><small>Manager<br>${F(E.ROOMS[i].mgr)}</small>`; mg.disabled = E.ROOMS[i].mgr > s.coins; mg.dataset.mode = 'hire'; }
-      else if (p.ab > t) { mg.innerHTML = '<span>⚡</span><small>Boost<br>actif</small>'; mg.disabled = true; mg.dataset.mode = ''; }
-      else if (p.abReady > t) { mg.innerHTML = `<span>⚡</span><small>Boost<br>${mins(p.abReady - t)}</small>`; mg.disabled = true; mg.dataset.mode = ''; }
-      else { mg.innerHTML = '<span>⚡</span><small>Boost<br>×3</small>'; mg.disabled = false; mg.dataset.mode = 'ability'; }
-    });
-    // Points rouges
-    let canMission = false;
-    s.missions.forEach(m => {
-      const p = E.missionProgress(s, m), done = p >= m.goal; if (done) canMission = true;
-      const f = document.querySelector(`[data-mfill="${m.id}"]`), tx = document.querySelector(`[data-mtxt="${m.id}"]`), bt = document.querySelector(`[data-claim="${m.id}"]`);
-      if (f) f.style.width = `${Math.min(100, Math.floor(p / m.goal * 100))}%`;
-      if (tx) tx.textContent = m.kind === 'earn' ? `${F(p)} / ${F(m.goal)} 🪙` : `${N(p)} / ${N(m.goal)}`;
-      if (bt) { bt.disabled = !done; bt.classList.toggle('ready', done); }
-    });
-    $('dot-missions').classList.toggle('hidden', !canMission);
-    const P = V.pass;
-    $('dot-pass').classList.toggle('hidden', !(P.live && P.rewards.some(r => r.tier <= P.tier && ((r.free && !P.claimedFree.includes(r.tier)) || (P.premium && r.prem && !P.claimedPrem.includes(r.tier))))));
-    if (sheet?.name === 'setup') for (const it of E.SETUP) {
-      const b = document.querySelector(`[data-setup="${it.id}"]`); if (!b) continue;
-      const l = s.setup[it.id] || 0; b.disabled = l >= E.SETUP_MAX || E.setupCost(it, l) > s.coins;
-    }
-    document.querySelectorAll('#hq-sheet [data-gems]').forEach(b => { b.disabled = Number(b.dataset.gems) > s.gems; });
-  }
-
-  // ── La cash cup : petite animation puis résultat ─────────────────────────────────
-  async function playCup() {
-    const box = $('hq-cup'), s = live(), cup = E.cupFor(E.prOf(s, now()));
-    box.innerHTML = `<div class="hq-cup-card"><small>${esc(cup.name)} · ${N(cup.players)} joueurs</small><div class="hq-cup-place" id="hq-cup-place">#${N(cup.players)}</div><div class="hq-cup-sub">Ton joueur est en game…</div></div>`;
-    box.classList.remove('hidden');
-    const t0 = performance.now();
-    let target = null;
-    const anim = () => {
-      const k = Math.min(1, (performance.now() - t0) / 1800);
-      const shown = target ? Math.round(cup.players - (cup.players - target) * (1 - Math.pow(1 - k, 3))) : Math.round(cup.players * (1 - k * 0.6 * Math.random()));
-      const el = $('hq-cup-place'); if (el) el.textContent = `#${N(Math.max(1, shown))}`;
-      if (k < 1 || !target) requestAnimationFrame(anim); else showResult();
-    };
-    requestAnimationFrame(anim);
-    const r = await call({ type: 'cup' });
-    if (!r) { box.classList.add('hidden'); return; }
-    const res = r.result;
-    target = res.place;
-    function showResult() {
-      const top = res.place === 1 ? '👑 VICTOIRE !' : res.place <= 10 ? '🔥 Top 10 !' : res.place <= 100 ? '💪 Top 100' : res.place <= 1000 ? 'Pas mal' : 'Ça arrive…';
-      box.innerHTML = `<div class="hq-cup-card${res.place <= 10 ? ' win' : ''}"><small>${esc(res.cupName)}</small>
-        <div class="hq-cup-place">#${N(res.place)}</div><div class="hq-cup-sub">${top}</div>
-        <div class="hq-cup-gains"><div><b>+${N(res.pr)}</b><small>PR</small></div><div><b>${res.prize ? E.usd(res.prize) : '$0'}</b><small>earnings</small></div><div><b>+${F(res.coins)}</b><small>🪙</small></div></div>
-        <div class="hq-cup-total">Ton PR : <b>${E.prFmt(res.prTotal)}</b>${V.hype.bonus ? ` · ⚡ bonus Hype +${Math.round(V.hype.bonus * 100)} %` : ''}</div>
-        <div class="hq-row2"><button class="hq-btn" id="hq-cup-ok">OK</button>${r.tickets.n > 0 ? `<button class="hq-cta small" id="hq-cup-again">Rejouer (🎟️ ${r.tickets.n})</button>` : ''}</div></div>`;
-      if (res.place <= 10) boom();
-    }
-  }
-
-  // ── Panneaux ─────────────────────────────────────────────────────────────────────
-  function openSheet(name) { sheet = { name }; $('hq-sheet').classList.remove('hidden'); if (name === 'top') renderTop(); else renderSheet(); }
-  function closeSheet() { sheet = null; $('hq-sheet').classList.add('hidden'); }
-  function renderSheet() {
-    if (!sheet || !V) return;
-    const s = live(), body = $('hq-sheet-body'), title = $('hq-sheet-title');
-    const R = {
-      setup: () => { title.textContent = '🛠️ Le setup de ton joueur'; body.innerHTML = setupHTML(s); },
-      hype: () => { title.textContent = '⚡ Bonus Hype'; body.innerHTML = hypeHTML(); },
-      missions: () => { title.textContent = '🎯 Missions'; body.innerHTML = missionsHTML(s); },
-      pass: () => { title.textContent = `🎫 ${V.pass.name}`; body.innerHTML = passHTML(); },
-      shop: () => { title.textContent = '🛍️ Boutique'; body.innerHTML = shopHTML(s); },
-      rewards: () => { title.textContent = '🏷️ Vraies récompenses'; body.innerHTML = rewardsHTML(s); },
-    }[sheet.name];
-    if (R) R();
-    tick();
-  }
-  function setupHTML(s) {
-    return `<p class="hq-note">Chaque objet monte le niveau de ton joueur (et donc ses places en cup). Le niveau dépend aussi de l'entraînement et de l'expérience en cups.</p>
-      <div class="hq-list">${E.SETUP.map(it => {
-        const l = s.setup[it.id] || 0, c = E.setupCost(it, l);
-        return `<div class="hq-li"><span class="hq-li-ico">${it.emoji}</span><span class="hq-li-main"><b>${l ? esc(E.setupTierName(it, l)) : `Pas de ${it.name.toLowerCase()}`}</b><small>${it.name} · niveau ${l}/${E.SETUP_MAX}${l < E.SETUP_MAX ? ` → ${esc(E.setupTierName(it, l + 1))}` : ''}</small></span>
-          ${l < E.SETUP_MAX ? `<button class="hq-mini" data-setup="${it.id}">${F(c)} 🪙</button>` : '<span class="hq-eq">MAX</span>'}</div>`;
-      }).join('')}</div>`;
+    document.querySelectorAll('#tg-mbody [data-gems]').forEach(b => { b.disabled = Number(b.dataset.gems) > s.gems; });
   }
   function hypeHTML() {
     const h = V.hype;
     const src = h.sources.map(x => `<li><span>${esc(x.label)}</span><b>+${N(x.n)} ⚡</b></li>`).join('') || '<li><span>Rien cette semaine pour l\'instant</span></li>';
-    return `<div class="hq-hypebig">+${Math.round(h.bonus * 100)} %<small>sur ton PR et tes pièces</small></div>
-      <div class="hq-bar big"><i style="width:${Math.min(100, h.week / h.full * 100)}%"></i></div>
-      <p class="hq-note">${N(h.week)} / ${N(h.full)} Hype sur les 7 derniers jours (bonus max +${Math.round(h.max * 100)} %). La Hype, ce sont les points gagnés sur K13 : défis Discord et Twitch, série du jour, invitations, grind, pronos. Ce n'est pas obligatoire, c'est un bonus.</p>
-      <ul class="hq-src">${src}</ul>
-      <button class="hq-btn wide" data-page="challenges">⚡ Faire des défis</button>`;
+    return `<div class="tp-hypebig">+${Math.round(h.bonus * 100)} %<small>sur le PR de tes joueurs et tes pièces</small></div>
+      <div class="tp-bar big"><i style="width:${Math.min(100, h.week / h.full * 100)}%"></i></div>
+      <p class="tp-note">${N(h.week)} / ${N(h.full)} Hype sur les 7 derniers jours (bonus max +${Math.round(h.max * 100)} %). La Hype, ce sont les points gagnés sur K13 : défis Discord et Twitch, série du jour, invitations, grind, pronos. Ce n'est pas obligatoire, c'est un bonus.</p>
+      <ul class="tp-src">${src}</ul>
+      <button class="tp-big" data-page="challenges"><span>⚡ Faire des défis</span></button>`;
   }
   function missionsHTML(s) {
     const all = typeof STATE !== 'undefined' ? STATE.challenges || [] : [];
     const real = all.filter(c => !c.completed).sort((a, b) => b.points - a.points).slice(0, 4);
     const ico = c => (typeof PLATFORMS !== 'undefined' && PLATFORMS[c.platform]?.icon) || '🎯';
-    return `<h4>Dans le jeu</h4>${s.missions.map(m => `<div class="hq-mission"><div><b>${esc(E.missionLabel(m))}</b><div class="hq-bar"><i data-mfill="${m.id}"></i></div><small data-mtxt="${m.id}"></small></div>
-        <button class="hq-mini" data-claim="${m.id}" disabled>${m.warp} min 🪙${m.gems ? ` + ${m.gems} 💎` : ''}</button></div>`).join('')}
+    return `<h4>Dans le jeu</h4>${s.missions.map(m => `<div class="tp-mission"><div><b>${esc(E.missionLabel(m, s))}</b><div class="tp-bar"><i data-mfill="${m.id}"></i></div><small data-mtxt="${m.id}"></small></div>
+        <button class="tp-btn green" data-claim="${m.id}" disabled>${m.warp} min ${I('coin')}${m.gems ? ` + ${m.gems} ${I('gem')}` : ''}</button></div>`).join('')}
       <h4>Sur K13 (bonus ⚡ Hype + points)</h4>
-      ${real.length ? real.map(c => `<div class="hq-mission real"><div><b>${esc(ico(c))} ${esc(c.name || 'Défi')}</b><small>${esc(c.description || '')}</small></div><span class="hq-mini static">+${N(c.points || 0)}</span></div>`).join('') : '<p class="hq-note">Tous tes défis du moment sont faits 💪</p>'}
-      <button class="hq-btn wide" data-page="challenges">Voir tous les défis →</button>`;
+      ${real.length ? real.map(c => `<div class="tp-mission real"><div><b>${esc(ico(c))} ${esc(c.name || 'Défi')}</b><small>${esc(c.description || '')}</small></div><span class="tp-tag">+${N(c.points || 0)}</span></div>`).join('') : '<p class="tp-note">Tous tes défis du moment sont faits 💪</p>'}
+      <button class="tp-big" data-page="challenges"><span>Voir tous les défis →</span></button>`;
   }
   function passHTML() {
     const P = V.pass;
-    if (!P.live) return '<p class="hq-note">Pas de saison en cours, la prochaine arrive bientôt.</p>';
+    if (!P.live) return '<p class="tp-note">Pas de saison en cours, la prochaine arrive bientôt.</p>';
     const days = Math.max(0, Math.ceil((new Date(`${P.to}T23:59:59`) - new Date()) / 86400e3));
     const rw = r => (!r ? '—' : r.gems ? `💎 ${r.gems}` : r.cos ? `${KIND_ICO[E.COS_BY_ID[r.cos]?.kind] || '✨'} ${esc(E.COS_BY_ID[r.cos]?.name || '')}` : r.warp ? `⏩ ${r.warp} min` : r.boost ? `🚀 ×2 ${r.boost} h` : '—');
     const cell = (r, t, track) => {
-      if (!r) return '<div class="hq-tier empty"></div>';
+      if (!r) return '<div class="tp-tier empty"></div>';
       const claimed = (track === 'prem' ? P.claimedPrem : P.claimedFree).includes(t), ok = t <= P.tier && (track === 'free' || P.premium);
-      return `<div class="hq-tier ${track} ${claimed ? 'claimed' : ok ? 'ready' : 'locked'}">${rw(r)}${ok && !claimed ? `<button data-pass="${t}" data-track="${track}">Prendre</button>` : claimed ? '<i>✓</i>' : ''}</div>`;
+      return `<div class="tp-tier ${track} ${claimed ? 'claimed' : ok ? 'ready' : 'locked'}">${rw(r)}${ok && !claimed ? `<button data-pass="${t}" data-track="${track}">Prendre</button>` : claimed ? '<i>✓</i>' : ''}</div>`;
     };
-    return `<div class="hq-pass-top"><div><b>Palier ${P.tier} / ${P.tiers}</b><small>Fin dans ${days} jour(s) · cup = 60 XP, mission = 150 XP, Hype = bonus</small></div>
-        ${P.premium ? '<span class="hq-prem-on">⭐ Premium</span>' : `<button class="hq-btn gold" id="hq-passbuy">⭐ Premium · ${N(P.gems)} 💎</button>`}</div>
-      <div class="hq-bar big"><i style="width:${P.tier >= P.tiers ? 100 : Math.floor((P.xp - P.tier * P.xpPer) / P.xpPer * 100)}%"></i></div>
-      <div class="hq-pass-grid"><div></div><div class="hq-pass-h">Gratuit</div><div class="hq-pass-h prem">⭐ Premium</div>
-        ${P.rewards.map(r => `<div class="hq-pass-t${r.tier === P.tier + 1 ? ' next' : ''}">${r.tier}</div>${cell(r.free, r.tier, 'free')}${cell(r.prem, r.tier, 'prem')}`).join('')}</div>
-      <p class="hq-legal">Le pass premium est cosmétique et confort : il ne donne ni PR ni récompense réelle.</p>`;
+    return `<div class="tp-pass-top"><div><b>Palier ${P.tier} / ${P.tiers}</b><small>Fin dans ${days} jour(s) · cup = 60 XP, mission = 150 XP, Hype = bonus</small></div>
+        ${P.premium ? '<span class="tp-tag gold">⭐ Premium</span>' : `<button class="tp-btn gold" id="tp-passbuy">⭐ Premium · ${N(P.gems)} ${I('gem')}</button>`}</div>
+      <div class="tp-bar big"><i style="width:${P.tier >= P.tiers ? 100 : Math.floor((P.xp - P.tier * P.xpPer) / P.xpPer * 100)}%"></i></div>
+      <div class="tp-pass-grid"><div></div><div class="tp-pass-h">Gratuit</div><div class="tp-pass-h prem">⭐ Premium</div>
+        ${P.rewards.map(r => `<div class="tp-pass-t${r.tier === P.tier + 1 ? ' next' : ''}">${r.tier}</div>${cell(r.free, r.tier, 'free')}${cell(r.prem, r.tier, 'prem')}`).join('')}</div>
+      <p class="tp-legal">Le pass premium est cosmétique et confort : il ne donne ni PR ni récompense réelle.</p>`;
   }
   function skinCard(c) {
-    const sw = c.colors.length ? c.colors.map(x => `<i style="background:${x}"></i>`).join('') : '<i style="background:transparent;border:1px dashed #64748b"></i>';
+    const sw = c.colors.length ? c.colors.map(x => `<i style="background:${x}"></i>`).join('') : '<i style="background:transparent;border:2px dashed #94a3b8"></i>';
     let act = '';
-    if (c.equipped) act = '<span class="hq-eq">Équipé</span>';
-    else if (c.owned) act = `<button class="hq-mini" data-equip="${c.id}">Équiper</button>`;
-    else if (c.src === 'shop') act = `<button class="hq-mini" data-skin="${c.id}" data-gems="${c.gems}">${N(c.gems)} 💎</button>`;
-    else act = `<span class="hq-src-tag">${{ pass: '🎫 Pass', pr: '🏆 PR', jersey: c.secret ? '👕 Bientôt' : '👕 Maillot', starter: '🎁 Pack de départ' }[c.src] || ''}</span>`;
-    return `<div class="hq-skin${c.equipped ? ' on' : ''}" style="--rar:${RAR[c.rarity] || '#94a3b8'}"><div class="hq-sw">${sw}</div><b>${esc(c.name)}</b><small>${esc(c.rarity)}</small>${act}</div>`;
+    if (c.equipped) act = '<span class="tp-tag">Équipé</span>';
+    else if (c.owned) act = `<button class="tp-btn" data-equip="${c.id}">Équiper</button>`;
+    else if (c.src === 'shop') act = `<button class="tp-btn gold" data-skin="${c.id}" data-gems="${c.gems}">${N(c.gems)} ${I('gem')}</button>`;
+    else act = `<span class="tp-tag">${{ pass: '🎫 Pass', pr: '🏆 PR', jersey: c.secret ? '👕 Bientôt' : '👕 Maillot', starter: '🎁 Pack de départ' }[c.src] || ''}</span>`;
+    return `<div class="tp-skin${c.equipped ? ' on' : ''}" style="--rar:${RAR[c.rarity] || '#94a3b8'}"><div class="tp-sw">${sw}</div><b>${esc(c.name)}</b><small>${esc(c.rarity)}</small>${act}</div>`;
   }
   function shopHTML(s) {
-    const tabs = `<div class="hq-tabs">${[['skins', '✨ Skins'], ['boosts', '🚀 Boosts'], ['gems', '💎 Gemmes']].map(([k, l]) => `<button data-shoptab="${k}" class="${shopTab === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+    const tabs = `<div class="tp-tabs">${[['skins', '✨ Skins'], ['boosts', '🚀 Boosts'], ['gems', '💎 Gemmes']].map(([k, l]) => `<button data-shoptab="${k}" class="${shopTab === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
     if (shopTab === 'skins') {
-      return tabs + `<h4>⭐ À la une aujourd'hui</h4><div class="hq-skins">${V.cosmetics.filter(c => c.featured).map(skinCard).join('')}</div>`
-        + [['outfit', 'Tenues'], ['theme', 'Thèmes des locaux'], ['neon', 'Néons'], ['mascot', 'Mascottes']].map(([k, l]) => `<h4>${KIND_ICO[k]} ${l}</h4><div class="hq-skins">${V.cosmetics.filter(c => c.kind === k).map(skinCard).join('')}</div>`).join('');
+      return tabs + `<h4>⭐ À la une aujourd'hui</h4><div class="tp-skins">${V.cosmetics.filter(c => c.featured).map(skinCard).join('')}</div>`
+        + [['outfit', 'Tenues de l\'équipe'], ['theme', 'Thèmes du local'], ['neon', 'Néons'], ['mascot', 'Mascottes']].map(([k, l]) => `<h4>${KIND_ICO[k]} ${l}</h4><div class="tp-skins">${V.cosmetics.filter(c => c.kind === k).map(skinCard).join('')}</div>`).join('');
     }
     if (shopTab === 'boosts') {
-      return tabs + Object.entries(V.gemShop).map(([id, it]) => `<div class="hq-li"><span class="hq-li-ico">${it.kind === 'x2' ? '🚀' : '⏩'}</span><span class="hq-li-main"><b>${esc(it.label)}</b><small>${it.kind === 'x2' ? 'Toutes tes pièces doublées' : `${it.hours} h de pièces tout de suite`}</small></span><button class="hq-mini" data-gemshop="${id}" data-gems="${it.gems}">${it.gems} 💎</button></div>`).join('')
-        + '<p class="hq-note">Les boosts accélèrent tes pièces, jamais ton PR ni tes tickets.</p>'
-        + `<div class="hq-li perk"><span class="hq-li-ico">👕</span><span class="hq-li-main"><b>Bonus maillot K13 : ×2 pièces à vie</b><small>Et 12 h hors ligne au lieu de 6.</small></span>${V.bonuses.jersey ? '<span class="hq-eq">Actif</span>' : jersey?.live ? `<a class="hq-mini" href="${esc(jersey.url)}" target="_blank" rel="noopener">Voir</a>` : ''}</div>`;
+      return tabs + Object.entries(V.gemShop).map(([id, it]) => `<div class="tp-li"><span class="tp-emo">${it.kind === 'x2' ? '🚀' : '⏩'}</span><span class="tp-li-main"><b>${esc(it.label)}</b><small>${it.kind === 'x2' ? 'Toutes tes pièces doublées' : `${it.hours} h de pièces tout de suite`}</small></span><button class="tp-btn gold" data-gemshop="${id}" data-gems="${it.gems}">${it.gems} ${I('gem')}</button></div>`).join('')
+        + '<p class="tp-note">Les boosts accélèrent tes pièces, jamais ton PR ni tes tickets.</p>'
+        + `<div class="tp-li perk"><span class="tp-emo">👕</span><span class="tp-li-main"><b>Bonus maillot K13 : ×2 pièces à vie</b><small>Et 12 h hors ligne au lieu de 6.</small></span>${V.bonuses.jersey ? '<span class="tp-tag">Actif</span>' : jersey?.live ? `<a class="tp-btn green" href="${esc(jersey.url)}" target="_blank" rel="noopener">Voir</a>` : ''}</div>`;
     }
     const ex = V.exchange;
-    return tabs + `<div class="hq-gembal">💎 ${N(s.gems)} gemmes</div>
-      ${V.starter ? `<button class="hq-starter wide" data-pack="starter">🎁 <b>Pack de départ</b><small>${V.starter.gems} 💎 + tenue Rookie exclusive · ${(V.starter.price / 100).toFixed(2).replace('.', ',')} € · une seule fois</small></button>` : ''}
-      ${V.packs.length ? `<div class="hq-packs">${V.packs.map(p => `<button class="hq-pack" data-pack="${p.id}"><span>💎 ${N(p.gems)}</span>${p.tag ? `<em>${esc(p.tag)}</em>` : ''}<b>${(p.price / 100).toFixed(2).replace('.', ',')} €</b></button>`).join('')}</div>` : ''}
-      <div class="hq-li"><span class="hq-li-ico">🔁</span><span class="hq-li-main"><b>${N(ex.points)} points → ${ex.gems} 💎</b><small>${ex.today}/${ex.dailyGems} 💎 aujourd'hui · tu as ${N(V.balance)} pts</small></span><button class="hq-mini" data-exchange="1" ${V.balance >= ex.points && ex.today + ex.gems <= ex.dailyGems ? '' : 'disabled'}>Échanger</button></div>
-      <p class="hq-note">Gratuit aussi : coffre du jour, missions, pass, paliers de PR.</p>
-      <p class="hq-legal">Paiement sécurisé par Stripe. Les gemmes servent uniquement dans le jeu (skins, pass, boosts de pièces) : ni remboursables, ni échangeables contre de l'argent ou des points, et elles ne donnent pas de PR. Mineur ? Demande l'accord d'un parent.</p>`;
+    return tabs + `<div class="tp-gembal">${I('gem')} ${N(s.gems)} gemmes</div>
+      ${V.starter ? `<button class="tp-starter" data-pack="starter"><span class="tp-emo">🎁</span><span><b>Pack de départ</b><small>${V.starter.gems} 💎 + tenue Rookie exclusive · une seule fois</small></span><b class="tp-price">${(V.starter.price / 100).toFixed(2).replace('.', ',')} €</b></button>` : ''}
+      ${V.packs.length ? `<div class="tp-packs">${V.packs.map(p => `<button class="tp-pack" data-pack="${p.id}">${p.tag ? `<em>${esc(p.tag)}</em>` : ''}<span class="tp-gemico">${I('gem')}</span><b>${N(p.gems)}</b><span class="tp-price">${(p.price / 100).toFixed(2).replace('.', ',')} €</span></button>`).join('')}</div>` : ''}
+      <div class="tp-li"><span class="tp-emo">🔁</span><span class="tp-li-main"><b>${N(ex.points)} points → ${ex.gems} 💎</b><small>${ex.today}/${ex.dailyGems} 💎 aujourd'hui · tu as ${N(V.balance)} pts</small></span><button class="tp-btn" data-exchange="1" ${V.balance >= ex.points && ex.today + ex.gems <= ex.dailyGems ? '' : 'disabled'}>Échanger</button></div>
+      <p class="tp-note">Gratuit aussi : coffre du jour, missions, pass, paliers de PR.</p>
+      <p class="tp-legal">Paiement sécurisé par Stripe. Les gemmes servent uniquement dans le jeu (skins, pass, boosts de pièces) : ni remboursables, ni échangeables contre de l'argent ou des points, et elles ne donnent pas de PR. Mineur ? Demande l'accord d'un parent.</p>`;
   }
   function rewardsHTML(s) {
     const best = s.stats.peakPR || 0;
-    const codes = V.codes.map(c => `<div class="hq-code${c.used ? ' used' : ''}"><b>${esc(c.code)}</b> -${c.discount} %${c.used ? ' · utilisé' : ` · jusqu'au ${new Date(c.expires_at.replace(' ', 'T') + 'Z').toLocaleDateString('fr-FR')} <button class="hq-mini" data-copy="${esc(c.code)}">Copier</button>`}</div>`).join('');
+    const codes = V.codes.map(c => `<div class="tp-code${c.used ? ' used' : ''}"><b>${esc(c.code)}</b> -${c.discount} %${c.used ? ' · utilisé' : ` · jusqu'au ${new Date(c.expires_at.replace(' ', 'T') + 'Z').toLocaleDateString('fr-FR')} <button class="tp-btn" data-copy="${esc(c.code)}">Copier</button>`}</div>`).join('');
     const text = r => (r.type === 'promo' ? `🏷️ Code <b>-${r.value} %</b> boutique K13` : r.type === 'gems' ? `💎 ${r.value} gemmes` : r.type === 'cos' ? `✨ Skin ${esc(r.cosName)}` : `${N(r.value)} pts`);
-    return `<p class="hq-note">Débloquées avec le meilleur PR de ton joueur, une fois chacune. Ton meilleur PR : <b>${E.prFmt(best)}</b>.</p>
-      <div class="hq-ladder">${V.rewards.map(r => `<div class="hq-rung${r.done ? ' done' : ''}"><span class="hq-rung-lvl">${E.prFmt(r.pr)}</span><span>${text(r)}<div class="hq-bar"><i style="width:${Math.min(100, best / r.pr * 100)}%"></i></div></span><span>${r.done ? '✅' : '🔒'}</span></div>`).join('')}</div>
-      ${codes ? `<h4>Mes codes</h4>${codes}<p class="hq-note">À saisir au paiement sur la boutique K13 (« Ajouter un code promo »).</p>` : ''}`;
+    return `<p class="tp-note">Débloquées avec le meilleur PR atteint par un de tes joueurs, une fois chacune. Record : <b>${E.prFmt(best)} PR</b>.</p>
+      <div class="tp-ladder">${V.rewards.map(r => `<div class="tp-rung${r.done ? ' done' : ''}"><span class="tp-rung-lvl">${E.prFmt(r.pr)}</span><span>${text(r)}<div class="tp-bar"><i style="width:${Math.min(100, best / r.pr * 100)}%"></i></div></span><span>${r.done ? '✅' : '🔒'}</span></div>`).join('')}</div>
+      ${codes ? `<h4>Mes codes</h4>${codes}<p class="tp-note">À saisir au paiement sur la boutique K13 (« Ajouter un code promo »).</p>` : ''}`;
   }
   async function renderTop() {
-    $('hq-sheet-title').textContent = '🏆 Classement PR';
+    $('tg-mbody').innerHTML = '<p class="tp-note">Chargement…</p>';
     const r = await api('GET', '/api/user/tycoon/leaderboard');
-    if (!r.ok || sheet?.name !== 'top') return;
-    $('hq-sheet-body').innerHTML = `<div class="hq-tracker-h"><span>#</span><span>Joueur</span><span>PR</span><span>Earnings</span></div><div class="hq-list">${r.top.map(x => `<div class="hq-li tracker${x.me ? ' me' : ''}"><span class="hq-pos">${['🥇', '🥈', '🥉'][x.pos - 1] || x.pos}</span>
-      <span class="hq-li-main">${x.avatar ? `<img class="hq-av" src="${esc(x.avatar)}" alt=""/>` : ''}<span><b>${esc(x.name)}</b><small>Niveau ${x.rating} · ${x.wins} top 1</small></span></span><b>${E.prFmt(x.pr)}</b><b class="usd">${E.usd(x.earnings)}</b></div>`).join('')}</div>
-      ${r.rank && r.rank > r.top.length ? `<p class="hq-note">Ta place : ${r.rank}e</p>` : ''}`;
+    if (!r.ok || panel?.kind !== 'top') return;
+    $('tg-mbody').innerHTML = `<div class="tp-tracker-h"><span>#</span><span>Orga</span><span>PR</span><span>Earnings</span></div><div class="tp-list">${r.top.map(x => `<div class="tp-li tracker${x.me ? ' me' : ''}"><span class="tp-pos">${['🥇', '🥈', '🥉'][x.pos - 1] || x.pos}</span>
+      <span class="tp-li-main">${x.avatar ? `<img class="tp-av" src="${esc(x.avatar)}" alt=""/>` : ''}<span><b>${esc(x.name)}</b><small>${x.star ? `${esc(x.star)} · ` : ''}niveau ${x.rating} · ${x.team || 1} joueur(s)</small></span></span><b>${E.prFmt(x.pr)}</b><b class="usd">${E.usd(x.earnings)}</b></div>`).join('')}</div>
+      ${r.rank && r.rank > r.top.length ? `<p class="tp-note">Ta place : ${r.rank}e</p>` : ''}`;
+  }
+
+  // ── La cash cup : petite animation puis résultat ─────────────────────────────────
+  async function playCup(k) {
+    const box = $('tg-cupres'), s = live(), p = s.players[k], cup = E.cupFor(E.prOf(p, now()));
+    closePanel();
+    box.innerHTML = `<div class="tp-cupcard"><small>${esc(p.name)} · ${esc(cup.name)} · ${N(cup.players)} joueurs</small><div class="tp-cupplace" id="tg-cupplace">#${N(cup.players)}</div><div class="tp-cupsub">En game…</div></div>`;
+    box.classList.remove('hidden');
+    const t0 = performance.now();
+    let target = null, res = null, r = null;
+    const anim = () => {
+      const q = Math.min(1, (performance.now() - t0) / 1700);
+      const shown = target ? Math.round(cup.players - (cup.players - target) * (1 - Math.pow(1 - q, 3))) : Math.round(cup.players * (1 - q * 0.6 * Math.random()));
+      const el = $('tg-cupplace'); if (el) el.textContent = `#${N(Math.max(1, shown))}`;
+      if (q < 1 || !target) requestAnimationFrame(anim); else show();
+    };
+    requestAnimationFrame(anim);
+    r = await call({ type: 'cup', p: k });
+    if (!r) { box.classList.add('hidden'); return; }
+    res = r.result; target = res.place;
+    function show() {
+      const top = res.place === 1 ? '👑 VICTOIRE !' : res.place <= 10 ? '🔥 Top 10 !' : res.place <= 100 ? '💪 Top 100' : res.place <= 1000 ? 'Pas mal !' : 'On fera mieux';
+      const tk = E.tickets(r.state.players[k], r.now).n;
+      box.innerHTML = `<div class="tp-cupcard${res.place <= 10 ? ' win' : ''}"><small>${esc(res.name)} · ${esc(res.cupName)}</small>
+        <div class="tp-cupplace">#${N(res.place)}</div><div class="tp-cupsub">${top}</div>
+        <div class="tp-cupgains"><div>${I('pr')}<b>+${N(res.pr)}</b><small>PR</small></div><div>${I('usd')}<b>${res.prize ? E.usd(res.prize) : '$0'}</b><small>earnings</small></div><div>${I('coin')}<b>+${F(res.coins)}</b><small>pièces</small></div></div>
+        <div class="tp-cuptotal">PR de ${esc(res.name)} : <b>${E.prFmt(res.prTotal)}</b>${V.hype.bonus ? ` · ⚡ +${Math.round(V.hype.bonus * 100)} %` : ''}</div>
+        <div class="tp-row2"><button class="tp-btn" data-cupok="1">OK</button>${tk > 0 ? `<button class="tp-btn gold" data-cup="${k}">Rejouer (${tk} 🎟️)</button>` : ''}</div></div>`;
+      if (res.place <= 10) boom();
+    }
+  }
+  async function playAll() {
+    const box = $('tg-cupres');
+    closePanel();
+    box.innerHTML = '<div class="tp-cupcard"><div class="tp-cupsub">Toute l\'équipe est en game…</div><div class="tp-spin"></div></div>';
+    box.classList.remove('hidden');
+    const r = await call({ type: 'cupall' });
+    if (!r) { box.classList.add('hidden'); return; }
+    const list = r.result.results;
+    const pr = list.reduce((t, x) => t + x.pr, 0), usd = list.reduce((t, x) => t + x.prize, 0), coins = list.reduce((t, x) => t + x.coins, 0);
+    const best = list.reduce((b, x) => (x.place < b.place ? x : b), list[0]);
+    box.innerHTML = `<div class="tp-cupcard${best.place <= 10 ? ' win' : ''}"><small>${list.length} cash cups jouées</small><div class="tp-cupsub">Meilleure place : <b>#${N(best.place)}</b> (${esc(best.name)})</div>
+      <div class="tp-cupgains"><div>${I('pr')}<b>+${N(pr)}</b><small>PR</small></div><div>${I('usd')}<b>${E.usd(usd)}</b><small>earnings</small></div><div>${I('coin')}<b>+${F(coins)}</b><small>pièces</small></div></div>
+      <div class="tp-hist small">${list.slice(0, 12).map(x => `<div><span>${esc(x.name)}</span><b>#${N(x.place)}</b><span>+${N(x.pr)} PR</span><span class="usd">${x.prize ? E.usd(x.prize) : '—'}</span></div>`).join('')}</div>
+      <div class="tp-row2"><button class="tp-btn" data-cupok="1">OK</button></div></div>`;
+    if (best.place <= 10) boom();
+  }
+  function offlineCard(o) {
+    const box = $('tg-cupres');
+    box.innerHTML = `<div class="tp-cupcard"><small>Pendant ton absence</small><div class="tp-cupsub">Ton staff a bossé 💼</div><div class="tp-cupplace coin">+${F(o.gained)} ${I('coin')}</div>
+      ${o.capped ? `<p class="tp-note">Max ${V.mods.offlineHours} h hors ligne${V.bonuses.jersey ? '' : ' (12 h avec le maillot K13)'}.</p>` : ''}
+      <div class="tp-row2"><button class="tp-btn green" data-cupok="1">Super !</button><button class="tp-btn gold" data-open="shop" data-tab="boosts">🚀 Boost ×2</button></div></div>`;
+    box.classList.remove('hidden');
   }
 
   // ── Événements ───────────────────────────────────────────────────────────────────
   let holdT = null, holdI = null;
   function stopHold() { clearTimeout(holdT); clearInterval(holdI); holdT = holdI = null; }
   document.addEventListener('pointerdown', e => {
-    const b = e.target.closest('#page-tycoon [data-level]');
+    const b = e.target.closest('#tg [data-level]');
     if (!b || b.disabled || !V) return;
     e.preventDefault();
-    const fire = () => { const i = Number(b.dataset.level), s = V.state; const k = s.rooms[i].lvl ? (qty === 'max' || qty === 'next' ? qty : Number(qty)) : 1; if (!quick({ type: 'level', i, k })) stopHold(); };
+    const fire = () => { const i = Number(b.dataset.level); if (!quick({ type: 'level', i, k: qty === 'max' || qty === 'next' ? qty : Number(qty) })) stopHold(); };
     fire();
     holdT = setTimeout(() => { holdI = setInterval(() => { if (b.disabled) return stopHold(); fire(); }, 110); }, 380); // appui long = achat en rafale
   });
-  ['pointerup', 'pointercancel', 'pointerleave', 'blur'].forEach(ev => document.addEventListener(ev, stopHold, true));
+  ['pointerup', 'pointercancel', 'blur'].forEach(ev => document.addEventListener(ev, stopHold, true));
   document.addEventListener('click', e => {
-    const page = $('page-tycoon');
-    if (!page || !page.contains(e.target) || !V) return;
-    const t = e.target.closest('button, a');
+    const root = $('tg');
+    if (!root || !root.contains(e.target) || !V) return;
+    if (moved) return; // c'était un glisser sur le plan
+    const t = e.target.closest('button, a, [data-act], [data-open], [data-player]');
     if (!t || t.dataset.level !== undefined) return;
-    if (t.dataset.page) { closeSheet(); return; }
-    if (t.dataset.sheet) { if (t.dataset.shoptab) shopTab = t.dataset.shoptab; return sheet?.name === t.dataset.sheet && !t.dataset.shoptab ? closeSheet() : openSheet(t.dataset.sheet); }
-    if (t.id === 'hq-sheet-close') return closeSheet();
-    if (t.dataset.shoptab) { shopTab = t.dataset.shoptab; return renderSheet(); }
-    if (t.id === 'hq-qtycycle') { const order = ['1', '10', 'next', 'max']; qty = order[(order.indexOf(qty) + 1) % order.length]; $('hq-qtyval').textContent = { 1: '×1', 10: '×10', next: 'Palier', max: 'Max' }[qty]; document.querySelectorAll('#hq-qty button').forEach(b => b.classList.toggle('on', b.dataset.q === qty)); return tick(); }
-    if (t.dataset.q) { qty = t.dataset.q; document.querySelectorAll('#hq-qty button').forEach(b => b.classList.toggle('on', b === t)); return tick(); }
-    if (t.dataset.run) { const i = Number(t.dataset.run); if (!V.state.rooms[i].mgr) quick({ type: 'run', i }); return; }
-    if (t.dataset.mgr && t.dataset.mode) return quick({ type: t.dataset.mode, i: Number(t.dataset.mgr) });
-    if (t.dataset.train) return quick({ type: 'train' });
-    if (t.dataset.setup) { const it = E.SETUP.find(x => x.id === t.dataset.setup); if (quick({ type: 'setup', id: it.id })) { toast(`${it.emoji} ${E.setupTierName(it, V.state.setup[it.id])} !`, 'success'); renderSheet(); } return; }
-    if (t.id === 'hq-play') return playCup();
-    if (t.id === 'hq-cup-ok') return $('hq-cup').classList.add('hidden');
-    if (t.id === 'hq-cup-again') return playCup();
-    if (t.dataset.claim) return call({ type: 'mission', id: Number(t.dataset.claim) }).then(r => r && toast(`🎯 +${F(r.result.gained)} 🪙${r.result.gems ? ` · +${r.result.gems} 💎` : ''}`, 'success'));
-    if (t.id === 'hq-chest') return call({ type: 'chest' }).then(r => { if (r) { toast(`🎁 +${F(r.result.gained)} 🪙 · +${r.result.gems} 💎${r.result.daily ? ` · +${N(r.result.daily.points)} pts (série ${r.result.daily.streak} 🔥)` : ''}`, 'success'); boom(); } });
-    if (t.dataset.gemshop) return call({ type: 'gemshop', item: t.dataset.gemshop }).then(r => r && toast(r.result.boostUntil ? '🚀 Boost ×2 activé !' : `⏩ +${F(r.result.gained)} 🪙`, 'success'));
-    if (t.dataset.skin) return call({ type: 'skin', id: t.dataset.skin }).then(r => r && toast('✨ Skin débloqué !', 'success'));
-    if (t.dataset.equip) return call({ type: 'equip', id: t.dataset.equip });
-    if (t.dataset.pass) return call({ type: 'pass', tier: Number(t.dataset.pass), track: t.dataset.track });
-    if (t.id === 'hq-passbuy') { if (confirm(`Prendre le pass premium pour ${N(V.pass.gems)} 💎 ?`)) call({ type: 'passbuy' }).then(r => r && boom()); return; }
-    if (t.dataset.exchange) { if (confirm(`Échanger ${N(V.exchange.points)} points contre ${V.exchange.gems} 💎 ?`)) call({ type: 'exchange' }); return; }
-    if (t.dataset.pack) return call({ type: 'buygems', pack: t.dataset.pack });
-    if (t.dataset.copy) { navigator.clipboard?.writeText(t.dataset.copy).then(() => toast('Code copié ✅', 'success')); }
+    const d = t.dataset;
+    if (d.page) { closePanel(); return; }
+    if (t.id === 'tg-mclose' || d.act === 'close') return closePanel();
+    if (d.open) { if (d.tab) shopTab = d.tab; $('tg-cupres').classList.add('hidden'); return openPanel(d.open, d.i !== undefined ? Number(d.i) : d.arg !== undefined ? Number(d.arg) : undefined); }
+    if (d.player !== undefined) return openPanel('player', Number(d.player));
+    if (d.act === 'run') { const i = Number(d.i); if (V.state.rooms[i].mgr) return openPanel('pole', i); quick({ type: 'run', i }); return; }
+    if (d.act === 'open') { const i = Number(d.i); if (quick({ type: 'level', i, k: 1 })) { toast(`🎉 ${E.ROOMS[i].name} ouvert : ton local s'agrandit !`, 'success'); draw(); } return; }
+    if (d.q) { qty = d.q; document.querySelectorAll('#tg .tp-qty button').forEach(b => b.classList.toggle('on', b.dataset.q === qty)); return tick(); }
+    if (d.staff !== undefined) { const i = Number(d.staff); quick({ type: V.state.rooms[i].mgr ? 'ability' : 'hire', i }); return; }
+    if (d.gear !== undefined) { quick({ type: 'gear', i: Number(d.i), j: Number(d.gear) }); return; }
+    if (d.setup) { const it = E.SETUP.find(x => x.id === d.setup); if (quick({ type: 'setup', p: Number(d.p), id: it.id })) { soft(`${it.emoji} ${E.setupTierName(it, V.state.players[Number(d.p)].setup[it.id])} !`); renderPanel(true); } return; }
+    if (d.train !== undefined) { if (quick({ type: 'train', p: Number(d.train) })) renderPanel(true); return; }
+    if (d.rename !== undefined) { const k = Number(d.rename), n = prompt('Nouveau pseudo (2 à 16 caractères) :', V.state.players[k].name); if (n && quick({ type: 'rename', p: k, name: n })) { renderPanel(true); draw(); } return; }
+    if (t.id === 'tp-recruit') { const n = $('tp-rname')?.value || ''; if (quick({ type: 'recruit', name: n })) { boom(); toast(`👋 ${V.state.players.at(-1).name} rejoint ton équipe !`, 'success'); openPanel('player', V.state.players.length - 1); draw(); } return; }
+    if (d.cup !== undefined) return playCup(Number(d.cup));
+    if (t.id === 'tp-cupall') return playAll();
+    if (t.id === 'tg-cupbtn') return openPanel('cup');
+    if (d.cupok) { $('tg-cupres').classList.add('hidden'); return; }
+    if (d.shoptab) { shopTab = d.shoptab; return renderPanel(true); }
+    if (d.claim) return call({ type: 'mission', id: Number(d.claim) }).then(r => { if (r) { soft(`🎯 +${F(r.result.gained)} 🪙${r.result.gems ? ` · +${r.result.gems} 💎` : ''}`); renderPanel(true); } });
+    if (t.id === 'tg-chest') return call({ type: 'chest' }).then(r => { if (r) { toast(`🎁 +${F(r.result.gained)} 🪙 · +${r.result.gems} 💎${r.result.daily ? ` · +${N(r.result.daily.points)} pts (série ${r.result.daily.streak} 🔥)` : ''}`, 'success'); boom(); } });
+    if (d.gemshop) return call({ type: 'gemshop', item: d.gemshop }).then(r => r && toast(r.result.boostUntil ? '🚀 Boost ×2 activé !' : `⏩ +${F(r.result.gained)} 🪙`, 'success'));
+    if (d.skin) return call({ type: 'skin', id: d.skin }).then(r => { if (r) { toast('✨ Skin débloqué !', 'success'); renderPanel(true); } });
+    if (d.equip) return call({ type: 'equip', id: d.equip }).then(r => r && renderPanel(true));
+    if (d.pass) return call({ type: 'pass', tier: Number(d.pass), track: d.track }).then(r => r && renderPanel(true));
+    if (t.id === 'tp-passbuy') { if (confirm(`Prendre le pass premium pour ${N(V.pass.gems)} 💎 ?`)) call({ type: 'passbuy' }).then(r => { if (r) { boom(); renderPanel(true); } }); return; }
+    if (d.exchange) { if (confirm(`Échanger ${N(V.exchange.points)} points contre ${V.exchange.gems} 💎 ?`)) call({ type: 'exchange' }).then(r => r && renderPanel(true)); return; }
+    if (d.pack) return call({ type: 'buygems', pack: d.pack });
+    if (d.copy) { navigator.clipboard?.writeText(d.copy).then(() => toast('Code copié ✅', 'success')); return; }
+    if (t.id === 'tg-zin') return zoomAt(1.2, root.clientWidth / 2, root.clientHeight / 2);
+    if (t.id === 'tg-zout') return zoomAt(1 / 1.2, root.clientWidth / 2, root.clientHeight / 2);
+    if (t.id === 'tg-zfit') { fit(); return applyCam(); }
   });
-
-  async function mountScene() {
-    if (sceneTried) return;
-    sceneTried = true;
-    try {
-      const mod = await import('/js/tycoon-3d.js');
-      scene = mod.createScene($('hq-scene'));
-      scene.setLayout({ rowPx: ROW(), headPx: HEAD(), mainPx: MAIN() });
-      $('hq-scroll').addEventListener('scroll', () => scene.setScroll($('hq-scroll').scrollTop), { passive: true });
-    } catch (e) { console.warn('[Tycoon] 3D indisponible :', e); $('hq').classList.add('no3d'); }
+  document.addEventListener('pointerdown', onDown);
+  document.addEventListener('pointermove', onMove);
+  document.addEventListener('pointerup', onUp);
+  document.addEventListener('pointercancel', onUp);
+  let wheelT = 0;
+  function onWheel(e) {
+    if (!layout || e.target.closest('.tg-modal')) return;
+    e.preventDefault();
+    const box = $('tg').getBoundingClientRect();
+    if (e.ctrlKey || (!e.shiftKey && Math.abs(e.deltaY) > 0 && Math.abs(e.deltaX) < 1 && e.deltaMode === 0 && Math.abs(e.deltaY) >= 50)) zoomAt(e.deltaY < 0 ? 1.1 : 1 / 1.1, e.clientX - box.left, e.clientY - box.top);
+    else { cam.x -= e.deltaX; cam.y -= e.deltaY; applyCam(); }
+    clearTimeout(wheelT);
   }
-  window.addEventListener('resize', () => { if (V) { rowsKey = ''; renderRows(); } });
+  window.addEventListener('resize', () => { if (V && $('page-tycoon')?.classList.contains('active')) { cam.fitted = false; draw(true); } });
 
   window.Tycoon = {
     async open() {
       api('GET', '/api/user/jersey').then(j => { if (j.ok) jersey = j; });
-      await mountScene();
-      await load();
+      const root = $('tg');
+      if (!root.dataset.wheel) {
+        root.addEventListener('wheel', onWheel, { passive: false });
+        // Le cadre du jeu ne défile jamais (un focus ou un scrollIntoView pourrait le décaler)
+        root.addEventListener('scroll', () => { if (root.scrollTop || root.scrollLeft) { root.scrollTop = 0; root.scrollLeft = 0; } });
+        root.dataset.wheel = '1';
+      }
+      document.querySelectorAll('#tg [data-ico]').forEach(el => { el.innerHTML = I(el.dataset.ico); });
+      cam.fitted = false;
+      if (!(await load())) return;
       clearInterval(loop); clearInterval(sync);
-      loop = setInterval(() => { tick(); renderRows(); }, 150);
-      sync = setInterval(() => { if (!sending && !queue.length) api('GET', '/api/user/tycoon').then(r => { if (r.ok && !sending && !queue.length) { apply(r); if (sheet && sheet.name !== 'top') renderSheet(); } }); }, 45000);
+      loop = setInterval(() => { tick(); if (V) { const s = live(); const L = computeLayout(s); if (structKey(s) + JSON.stringify([L.portrait, L.shown]) !== mapKey) draw(); else renderPanel(false); } }, 250);
+      sync = setInterval(async () => {
+        if (Q.busy || Q.list.length || holdI) return;
+        const r = await req('GET');
+        if (r.ok && !Q.busy && !Q.list.length) { apply(r); await loadAssets(); draw(); }
+      }, 45000);
     },
-    close() { clearInterval(loop); clearInterval(sync); loop = sync = null; closeSheet(); },
+    close() { clearInterval(loop); clearInterval(sync); loop = sync = null; closePanel(); },
   };
 }());

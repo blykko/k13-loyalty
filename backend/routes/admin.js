@@ -3,6 +3,7 @@ const express = require('express');
 const bcrypt  = require('bcryptjs');
 const path    = require('path');
 const fs      = require('fs');
+const crypto  = require('crypto');
 const fetch   = require('node-fetch');
 const { dbGet, dbAll, dbRun, dbBackup } = require('../models/db');
 const discord = require('../services/discord');
@@ -660,7 +661,32 @@ router.post('/server/restart', (req, res) => {
 router.use('/community', require('./admin-community'));
 
 // ── K13 Tycoon ─────────────────────────────────────────────────────────────────
-router.get('/tycoon', (req, res) => { const t = require('../services/tycoon'); res.json({ ok: true, settings: t.settings(), stats: t.stats(), stripe: !!process.env.STRIPE_SECRET_KEY }); });
+router.get('/tycoon', (req, res) => {
+  const t = require('../services/tycoon'), E = require('../../frontend/public/js/tycoon-engine');
+  res.json({ ok: true, settings: t.settings(), stats: t.stats(), stripe: !!process.env.STRIPE_SECRET_KEY, assets: t.assets().map, slots: E.ASSET_SLOTS });
+});
+// Images du jeu : fichier (PNG, JPG, WebP, GIF, 3 Mo max) ou lien https ; vide = image de base
+const assetUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 3 * 1024 * 1024, files: 1 } });
+const IMG_MAGIC = [['png', b => b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4E && b[3] === 0x47], ['jpg', b => b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF],
+  ['gif', b => b.slice(0, 4).toString('latin1') === 'GIF8'], ['webp', b => b.slice(0, 4).toString('latin1') === 'RIFF' && b.slice(8, 12).toString('latin1') === 'WEBP']];
+router.post('/tycoon/asset', assetUpload.single('file'), (req, res) => {
+  const t = require('../services/tycoon');
+  try {
+    let value = req.body?.url || '';
+    if (req.file) {
+      const ext = IMG_MAGIC.find(([, ok]) => ok(req.file.buffer))?.[0];
+      if (!ext) throw new Error('Image PNG, JPG, WebP ou GIF attendue.');
+      const dir = path.join(PUBLIC, 'uploads', 'tycoon');
+      fs.mkdirSync(dir, { recursive: true });
+      const name = `${String(req.body.key || '').replace(/[^a-z0-9]/gi, '-').slice(0, 30)}-${crypto.randomBytes(6).toString('hex')}.${ext}`;
+      fs.writeFileSync(path.join(dir, name), req.file.buffer);
+      value = `/uploads/tycoon/${name}`;
+    }
+    const r = t.setAsset(String(req.body?.key || ''), value);
+    if (r.old?.startsWith('/uploads/tycoon/')) fs.unlink(path.join(PUBLIC, 'uploads', 'tycoon', path.basename(r.old)), () => {});
+    res.json({ ok: true, assets: r.assets.map });
+  } catch (e) { res.status(400).json({ ok: false, message: e.message }); }
+});
 router.post('/tycoon', (req, res) => {
   try { res.json({ ok: true, settings: require('../services/tycoon').saveSettings(req.body || {}) }); }
   catch (e) { res.status(400).json({ ok: false, message: e.message }); }
