@@ -357,7 +357,7 @@
   const CARD_STATS = [['vis', 'VIS', 'Visée'], ['con', 'CON', 'Construction'], ['edt', 'EDT', 'Edit'], ['qi', 'QI', 'Game sense'], ['clt', 'CLT', 'Clutch']];
   const cardRarity = ovr => (ovr >= 90 ? 'legende' : ovr >= 80 ? 'or' : ovr >= 70 ? 'argent' : 'bronze');
   const cardTalent = ovr => Math.max(4, Math.round((Number(ovr) - 50) / 1.6));
-  const cardPrice = ovr => Math.round(50 * Math.pow(1.12, Math.max(0, Number(ovr) - 50)));
+  const cardPrice = ovr => Math.max(10, Math.round(25 * Math.pow(1.13, Number(ovr) - 60))); // 62 ≈ $32, 80 ≈ $290, 97 ≈ $2 300
   // Équipe qui a une place libre (celle demandée si possible)
   function freeTeam(s, want) {
     const ok = t => s.teams[t] && s.players.filter(p => (p.team || 0) === t).length < PLAYER_MAX;
