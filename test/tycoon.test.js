@@ -649,3 +649,11 @@ test('pays : parties séparées, pièces à part, retour avec gain hors ligne ; 
   assert.ok(fb.top.some(x => x.me && x.fans === 777));
   await tycoon.action(uid, { type: 'land', id: 'fr' });
 });
+
+test('stats : compte qui joue sans pause signalé', () => {
+  const A = require('../backend/services/tycoon-analytics');
+  const now = Date.now();
+  for (let k = 0; k < 300; k++) db.dbRun('INSERT INTO tycoon_events (user_id, name, data, session, at) VALUES (?,?,?,?,?)', [uid, 'beat', null, 'BOT', now - (300 - k) * 60e3]);
+  const r = A.analytics(7);
+  assert.ok(r.suspects.some(x => x.id === uid && x.longest >= 240));
+});

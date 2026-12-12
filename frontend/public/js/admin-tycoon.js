@@ -202,6 +202,7 @@ async function loadAnalytics() {
       <div><div class="section-title">Fenêtres les plus ouvertes</div>${hbars(r.panels)}</div>
       <div><div class="section-title">Offres : ${O.shown} vues, ${O.clicked} clics (${O.shown ? Math.round(O.clicked / O.shown * 100) : 0} %) · mega ${O.megaBought}/${O.megaShown} achetées · éclair ${O.flashBought}</div>${hbars(r.offerShow)}</div>
       <div><div class="section-title">Ventes par prix</div>${hbars(S.byPrice, S.count)}</div>
+      <div><div class="section-title">⚠️ Comptes à surveiller (24 h)</div>${(r.suspects || []).map(x => `<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;margin:3px 0"><span>${esc(x.name)}</span><span class="muted">${Math.round(x.minutes / 60)} h actives · ${Math.round(x.longest / 60 * 10) / 10} h sans pause</span><button class="btn-sm" type="button" onclick="openTycoonEditor(${x.id})">Voir</button></div>`).join('') || '<p class="muted">Personne ne joue anormalement longtemps.</p>'}<p class="muted" style="font-size:11px">Plus de 12 h actives sur 24 h, ou plus de 4 h d'affilée sans pause : souvent un script ou un agent IA qui joue à la place du joueur.</p></div>
       <div><div class="section-title">Plus gros payeurs</div>${S.top.map(x => `<div style="display:flex;justify-content:space-between;font-size:13px;margin:3px 0"><span>${esc(x.name)}</span><b>${eur(x.cents)}</b></div>`).join('') || '<p class="muted">Aucun achat.</p>'}</div>
     </div>`;
 }

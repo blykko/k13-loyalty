@@ -107,8 +107,20 @@ function analytics(days = 14) {
   for (const e of ev.filter(x => x.name === 'session')) { try { const d = JSON.parse(e.data); lastScreen.set(e.user_id, d.touch ? 'phone' : 'desktop'); } catch {} }
   for (const v of lastScreen.values()) screens[v]++;
 
+  // ── Comptes à surveiller (agent IA / script qui joue sans arrêt) ──
+  // minutes actives sur 24 h (1 « beat » par minute d'onglet visible) et plus longue période sans pause de plus de 3 min
+  const beats = new Map();
+  for (const e of ev) if (e.name === 'beat' && e.at >= now - DAY) { if (!beats.has(e.user_id)) beats.set(e.user_id, []); beats.get(e.user_id).push(e.at); }
+  const suspects = [...beats.entries()].map(([id, ts]) => {
+    ts.sort((a, b) => a - b);
+    let run = 0, best = 0;
+    for (let k = 1; k < ts.length; k++) { if (ts[k] - ts[k - 1] <= 3 * 60e3) { run += ts[k] - ts[k - 1]; best = Math.max(best, run); } else run = 0; }
+    const p = players.find(x => x.id === id);
+    return { id, name: p?.name || `#${id}`, minutes: ts.length, longest: Math.round(best / 60e3), cups: p?.cups || 0 };
+  }).filter(x => x.minutes >= 12 * 60 || x.longest >= 4 * 60).sort((a, b) => b.minutes - a.minutes);
+
   return {
-    since: ev.length ? ev[0].at : null, days,
+    since: ev.length ? ev[0].at : null, days, suspects,
     totals: {
       players: players.length, active24h: players.filter(p => p.seen > now - DAY).length, active7d: players.filter(p => p.seen > now - 7 * DAY).length,
       newToday: perDay.at(-1).new, sessionsMedianMin: median(lengths), sessions: sessList.length, quickQuit,

@@ -1185,6 +1185,5 @@
     // Amène un élément du plan au centre de l'écran (tests, tuto)
     reveal(sel) { const el = document.querySelector(sel); if (!el) return false; const b = el.getBoundingClientRect(), root = $('tg').getBoundingClientRect(); cam.y += (root.top + root.height / 2) - (b.top + b.height / 2); if (!layout?.portrait) cam.x += (root.left + root.width / 2) - (b.left + b.width / 2); applyCam(); return true; },
     hidePanel: () => closePanel(),
-    _debug: () => ({ tuto: V?.state?.tuto, q: Q.list.length, busy: Q.busy }),
   };
 }());
