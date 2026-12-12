@@ -294,7 +294,7 @@
     const owned = s.rooms.filter(r => r.lvl > 0);
     // Bonus « tous les pôles » : sur les 8 premiers pôles (les suivants sont sans fin)
     const minL = s.rooms.slice(0, 8).every(r => r.lvl > 0) ? Math.min(...s.rooms.slice(0, 8).map(r => r.lvl)) : 0;
-    let m = Math.pow(3, countAt(minL, ALL_AT)) * (1 + REP_X * (s.rep || 0)) * (worldPerk(s).coins || 1);
+    let m = Math.pow(3, countAt(minL, ALL_AT)) * repMult(s.rep) * (worldPerk(s).coins || 1);
     // Une équipe forte attire plus de monde : le meilleur joueur compte en plein, les autres un peu
     const rs = s.players.map(ratingOf).sort((a, b) => b - a);
     m *= 1 + (rs[0] || 0) / 100 + rs.slice(1).reduce((a, b) => a + b, 0) / 500;
@@ -320,9 +320,12 @@
   // Étoiles de réputation gagnées en déménageant maintenant (selon les pièces gagnées depuis le dernier déménagement)
   // +10 % de pièces par étoile ; étoiles = 5 × (nombre de zéros au-delà de 1 000 milliards) : chaque déménagement rapporte un peu plus
   const REP_X = 0.1;
+  // Étoiles : rendement décroissant (racine) pour que les déménagements ne s'emballent pas
+  // 1 ★ = ×1,3 · 4 ★ = ×1,6 · 10 ★ = ×1,95 · 36 ★ = ×2,8 · 100 ★ = ×4
+  const repMult = rep => 1 + 0.3 * Math.sqrt(Math.max(0, rep || 0));
   // Déménager : il faut gagner 10 000× plus de pièces qu'au déménagement précédent (1e12, 1e16, 1e20…)
-  const moveNeed = s => 1e12 * Math.pow(1e4, s.moves || 0);
-  const repGain = s => { const e = s.runEarned || 0, need = moveNeed(s); return e < need ? 0 : Math.floor(5 * Math.log10(e / need)) + 1; };
+  const moveNeed = s => 1e13 * Math.pow(1e4, s.moves || 0);
+  const repGain = s => { const e = s.runEarned || 0, need = moveNeed(s); return e < need ? 0 : Math.floor(2 * Math.log10(e / need)) + 1; };
   // Le temps passe : chaque pôle produit pendant qu'il travaille (hors ligne : plafond)
   function settle(s, now, mods = {}) {
     const cap = (mods.offlineHours || 6) * 3600e3;
@@ -712,7 +715,7 @@
 
   return {
     ROOMS, SETUP, SETUP_MAX, TRAIN, CUPS, PR_TABLE, PR_CUPS, cupName, cupsFor, prDropNext, defaultCup, PR_MAX, PR_DAYS, TICKET_MS, TICKET_MAX, SPEED_AT, PROFIT_AT, FURNI_AT, MAX_LEVEL, SHIFT_MS, ABILITY, GameError,
-    GEAR_MAX, GEAR_X, gearCost, SETUP_HOURS, repGain, moveNeed, WORLDS, worldName, WORLD_PERKS, worldPerk, REP_X, PLAYER_MAX, TEAM_MAX, TEAMS_NEW, newTeamInfo, teamPlayers, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, TUTO_DONE, ASSET_SLOTS, CARD_STATS, cardRarity, cardTalent, cardPrice, freeTeam, addCardPlayer, removePlayer, newPlayer,
+    GEAR_MAX, GEAR_X, gearCost, SETUP_HOURS, repGain, moveNeed, WORLDS, worldName, WORLD_PERKS, worldPerk, REP_X, repMult, PLAYER_MAX, TEAM_MAX, TEAMS_NEW, newTeamInfo, teamPlayers, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, TUTO_DONE, ASSET_SLOTS, CARD_STATS, cardRarity, cardTalent, cardPrice, freeTeam, addCardPlayer, removePlayer, newPlayer,
     VERSION, migrate, create, clone, settle, act, playCup, cupFor, prOf, tickets, syncTickets, rating, setupCost, setupTierName, trainCost,
     cost, maxBuy, nextMilestone, unlocked, furniture, cycle, payout, ratePerSec, incomePerSec, globalMult, gearMult, working,
     fillMissions, missionProgress, missionLabel, claimMission, warp, earn,

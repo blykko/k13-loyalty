@@ -148,15 +148,16 @@ test('moteur : setup payé en pièces sans cadenas (prix qui suit les revenus), 
   // Déménager : le local repart de zéro contre des étoiles (+10 % de pièces chacune), l'équipe reste
   assert.throws(() => E.act(s, { type: 'move' }, 0), /Pas encore assez/);
   s.runEarned = 1e14; s.rooms[3].lvl = 50;
-  assert.equal(E.repGain(s), 11);
+  assert.equal(E.repGain(s), 3, '1e14 pour un 1er déménagement (seuil 1e13) = 3 étoiles');
   const m0 = E.globalMult(s);
   const r = E.act(s, { type: 'move' }, 0);
-  assert.equal(r.stars, 11);
+  assert.equal(r.stars, 3);
   assert.equal(s.coins, 0); assert.equal(s.rooms[3].lvl, 0); assert.equal(s.rooms[0].lvl, 1);
   assert.equal(p.setup.pc, 0, 'setup remis à zéro'); assert.equal(p.train, 0, 'entraînement remis à zéro');
-  s.runEarned = 1e14; assert.equal(E.repGain(s), 0, 'le déménagement suivant demande 10 000× plus');
-  s.runEarned = 1e16; assert.equal(E.repGain(s), 1);
-  assert.equal(s.rep, 11, '11 étoiles (+10 % de pièces chacune)'); void m0;
+  s.runEarned = 1e16; assert.equal(E.repGain(s), 0, 'le déménagement suivant demande 10 000× plus');
+  s.runEarned = 1e17; assert.equal(E.repGain(s), 1);
+  assert.equal(s.rep, 3); void m0;
+  assert.ok(Math.abs(E.repMult(100) - 4) < 1e-9, '100 étoiles = ×4 (rendement décroissant)');
 });
 
 test('moteur : missions, skins, pass, migration sans perte', () => {
