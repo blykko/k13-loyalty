@@ -137,13 +137,13 @@ test('moteur : setup payé en pièces sans cadenas (prix qui suit les revenus), 
   E.act(s, { type: 'train', p: 0 }, 0);
   E.act(s, { type: 'train', p: 0 }, 0);
   assert.equal(p.setup.pc, 2, 'aucun cadenas : on paie et c\'est tout');
-  // Plus l'orga gagne, plus le setup coûte (en heures de revenus)
+  // Prix fixes : la richesse ne change rien, chaque joueur suivant coûte ×8
   const it = E.SETUP.find(x => x.id === 'pc');
   const c0 = E.setupCost(it, 5, s);
   s.rooms[0].lvl = 600; s.rooms[0].mgr = true;
-  const c1 = E.setupCost(it, 5, s);
-  assert.ok(c1 > c0 * 100, `prix qui suit les revenus (${c0} → ${c1})`);
-  assert.ok(Math.abs(c1 / (E.incomePerSec(s, {}, 0) * 3600) - E.SETUP_HOURS[5] * 1.5) < 0.01, 'niveau 6 du PC = 6 h × 1,5 de revenus');
+  assert.equal(E.setupCost(it, 5, s), c0, 'prix fixe, quelle que soit la richesse');
+  assert.equal(E.setupCost(it, 5, s, 2), c0 * 64, 'joueur 3 = ×64');
+  assert.equal(E.trainCost(10, s, 1), E.trainCost(10, s, 0) * 8);
   s.rooms[0].lvl = 1;
   // Déménager : le local repart de zéro contre des étoiles (+10 % de pièces chacune), l'équipe reste
   assert.throws(() => E.act(s, { type: 'move' }, 0), /Pas encore assez/);
@@ -153,8 +153,10 @@ test('moteur : setup payé en pièces sans cadenas (prix qui suit les revenus), 
   const r = E.act(s, { type: 'move' }, 0);
   assert.equal(r.stars, 11);
   assert.equal(s.coins, 0); assert.equal(s.rooms[3].lvl, 0); assert.equal(s.rooms[0].lvl, 1);
-  assert.equal(p.setup.pc, 2, 'le setup est gardé');
-  assert.ok(Math.abs(E.globalMult(s) / m0 - 2.1) < 0.01, '11 étoiles = ×2,1');
+  assert.equal(p.setup.pc, 0, 'setup remis à zéro'); assert.equal(p.train, 0, 'entraînement remis à zéro');
+  s.runEarned = 1e14; assert.equal(E.repGain(s), 0, 'le déménagement suivant demande 10 000× plus');
+  s.runEarned = 1e16; assert.equal(E.repGain(s), 1);
+  assert.equal(s.rep, 11, '11 étoiles (+10 % de pièces chacune)'); void m0;
 });
 
 test('moteur : missions, skins, pass, migration sans perte', () => {
@@ -471,7 +473,7 @@ test('tickets en gemmes (jamais en pièces), prix boutique K13 fixe, classement 
   assert.equal((await tycoon.state(uid)).k13[0].price, a);
   const row = db.dbGet('SELECT trophies FROM tycoon WHERE user_id=?', [uid]);
   const d = saved();
-  assert.equal(row.trophies, d.players.reduce((t, p) => t + E.prOf(p, Date.now()), 0));
+  assert.equal(row.trophies, d.players.map(p => E.prOf(p, Date.now())).sort((a, b) => b - a).slice(0, 5).reduce((t, x) => t + x, 0));
 });
 
 test('mercato : carte unique, achat au jeu, revente entre membres en earnings, libération', async () => {

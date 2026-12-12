@@ -46,6 +46,13 @@ window.addEventListener('DOMContentLoaded', async () => {
 
   const me = await api('GET', '/auth/me');
   hide('boot');
+  if (me.env === 'dev' && !document.getElementById('dev-flag')) {
+    const f = document.createElement('div');
+    f.id = 'dev-flag';
+    f.textContent = '🧪 VERSION DE TEST · rien ici ne compte pour la vraie partie';
+    f.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:100000;background:#f59e0b;color:#111;font:800 12px system-ui,sans-serif;text-align:center;padding:3px;pointer-events:none';
+    document.body.appendChild(f);
+  }
   if (me.ok && me.user) {
     show('app');
     // Admin sur le compte d'un membre : bandeau pour revenir

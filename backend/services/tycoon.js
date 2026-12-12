@@ -208,8 +208,9 @@ function load(userId, now) {
   else dbRun('INSERT OR IGNORE INTO tycoon (user_id, data) VALUES (?,?)', [userId, JSON.stringify(fresh)]);
   return fresh;
 }
-// PR du classement = PR cumulé de tous les joueurs de l'orga
-const teamPR = (s, now = Date.now()) => s.players.reduce((t, p) => t + E.prOf(p, now), 0);
+// PR du classement = PR cumulé des 5 meilleurs joueurs de l'orga (empiler les joueurs ne suffit pas)
+const TOP_PLAYERS = 5;
+const teamPR = (s, now = Date.now()) => s.players.map(p => E.prOf(p, now)).sort((a, b) => b - a).slice(0, TOP_PLAYERS).reduce((t, x) => t + x, 0);
 // Colonnes du classement : trophies = PR cumulé des joueurs, earned_total = earnings de l'équipe ($), prestiges = meilleur niveau
 function save(userId, s) {
   dbRun("UPDATE tycoon SET data=?, trophies=?, earned_total=?, prestiges=?, updated_at=datetime('now') WHERE user_id=?",

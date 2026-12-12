@@ -512,9 +512,9 @@
       <div class="tp-cuprow">${cupSelect(s, k)}</div>
       <button class="tp-big gold" data-cup="${k}" id="pl-cup"><span>Jouer la cup</span><b id="pl-tk"></b><small id="pl-next"></small></button>
       <p class="tp-note">PR = ses ${E.PR_CUPS} dernières cups (1 cup ≈ 2 jours Fortnite).${E.prDropNext(p) ? ` À la prochaine cup, une vieille cup de <b>${N(E.prDropNext(p))} PR</b> s'efface.` : ''}</p>
-      <h4>Setup</h4>
-      <div class="tp-setup">${E.SETUP.map(it => { const l = p.setup[it.id] || 0; return `<div class="tp-it">${SI(it)}<b>${l ? esc(E.setupTierName(it, l)) : `Sans ${it.name.toLowerCase()}`}</b><span class="tp-dots small">${Array.from({ length: E.SETUP_MAX }, (_, n) => `<i class="${n < l ? 'on' : ''}"></i>`).join('')}</span>${l >= E.SETUP_MAX ? '<span class="tp-max">MAX</span>' : `<button class="tp-btn green" data-setup="${it.id}" data-p="${k}">${F(E.setupCost(it, l, s))} ${I('coin')}</button>`}</div>`; }).join('')}</div>
-      <div class="tp-train">${I('train')}<div><b>Entraînement ${p.train}/${E.TRAIN.max}</b><small>Aim, build, stratégie : +0,3 de niveau</small></div>${p.train >= E.TRAIN.max ? '<span class="tp-max">MAX</span>' : `<button class="tp-btn green" data-train="${k}">${F(E.trainCost(p.train, s))} ${I('coin')}</button>`}</div>
+      <h4>Setup</h4>${k ? `<p class="tp-note">Prix fixes. Joueur n°${k + 1} : son équipement coûte ×${N(Math.pow(8, k))} par rapport au 1er joueur.</p>` : ''}
+      <div class="tp-setup">${E.SETUP.map(it => { const l = p.setup[it.id] || 0; return `<div class="tp-it">${SI(it)}<b>${l ? esc(E.setupTierName(it, l)) : `Sans ${it.name.toLowerCase()}`}</b><span class="tp-dots small">${Array.from({ length: E.SETUP_MAX }, (_, n) => `<i class="${n < l ? 'on' : ''}"></i>`).join('')}</span>${l >= E.SETUP_MAX ? '<span class="tp-max">MAX</span>' : `<button class="tp-btn green" data-setup="${it.id}" data-p="${k}">${F(E.setupCost(it, l, s, k))} ${I('coin')}</button>`}</div>`; }).join('')}</div>
+      <div class="tp-train">${I('train')}<div><b>Entraînement ${p.train}/${E.TRAIN.max}</b><small>Aim, build, stratégie : +0,3 de niveau</small></div>${p.train >= E.TRAIN.max ? '<span class="tp-max">MAX</span>' : `<button class="tp-btn green" data-train="${k}">${F(E.trainCost(p.train, s, k))} ${I('coin')}</button>`}</div>
       ${hist.length ? `<h4>Dernières cups</h4><div class="tp-hist">${hist.map(c => `<div><span>${esc(E.cupName(c.cup))}</span><b>#${N(c.place)}</b><span>+${N(c.pr)} PR</span><span class="usd">${c.prize ? E.usd(c.prize) : '—'}</span></div>`).join('')}</div>` : ''}`;
   }
   function teamHTML(s) {
@@ -529,7 +529,7 @@
       ${nt ? `<div class="tp-newteam"><div><b>Créer une nouvelle équipe</b><small>Une 2e salle de jeu, 5 nouveaux joueurs à monter${E.openPoles(s) < nt.poles ? ` · il faut ${nt.poles} pôles ouverts (tu en as ${E.openPoles(s)})` : ''}</small></div>
         <div class="tp-renamebox"><input id="tp-newteam" maxlength="16" placeholder="Nom de l'équipe"/><button class="tp-btn gold" id="tp-newteambtn" ${E.openPoles(s) >= nt.poles && nt.cost <= s.coins ? '' : 'disabled'}>${F(nt.cost)} ${I('coin')}</button></div></div>` : ''}
       <button class="tp-big" data-open="market"><span>${I('market')} Mercato : acheter des joueurs</span><b>${E.usd(s.earnings || 0)}</b></button>
-      <p class="tp-note">Chaque joueur a son setup, ses tickets, son PR et ses earnings. Le classement additionne le PR de tous tes joueurs.</p>`;
+      <p class="tp-note">Chaque joueur a son setup, ses tickets, son PR et ses earnings. Le classement additionne le PR de tes 5 meilleurs joueurs.</p>`;
   }
   function recruitHTML(s) {
     const team = panel && panel.arg !== undefined && !Number.isNaN(panel.arg) ? panel.arg : undefined;
@@ -585,8 +585,8 @@
       $('pl-tk').innerHTML = `${tk.n}/${E.TICKET_MAX} ${I('ticket')}`;
       $('pl-next').textContent = tk.next ? `Prochain ticket dans ${mins(tk.next - t)}` : 'Tickets au max';
       $('pl-cup').disabled = tk.n < 1;
-      document.querySelectorAll('#tg-mbody [data-setup]').forEach(b => { const it = E.SETUP.find(x => x.id === b.dataset.setup); const c = E.setupCost(it, p.setup[it.id], s); b.disabled = c > s.coins; setHTML2(b, `${F(c)} ${I('coin')}`); });
-      const tr = document.querySelector('#tg-mbody [data-train]'); if (tr) { const c = E.trainCost(p.train, s); tr.disabled = c > s.coins; setHTML2(tr, `${F(c)} ${I('coin')}`); }
+      document.querySelectorAll('#tg-mbody [data-setup]').forEach(b => { const it = E.SETUP.find(x => x.id === b.dataset.setup); const c = E.setupCost(it, p.setup[it.id], s, panel.arg); b.disabled = c > s.coins; setHTML2(b, `${F(c)} ${I('coin')}`); });
+      const tr = document.querySelector('#tg-mbody [data-train]'); if (tr) { const c = E.trainCost(p.train, s, panel.arg); tr.disabled = c > s.coins; setHTML2(tr, `${F(c)} ${I('coin')}`); }
     } else if (panel.kind === 'recruit') {
       const b = $('tp-recruit'), ri = b && E.recruitInfo(s, Number(b.dataset.team)); if (b && ri) b.disabled = !(E.openPoles(s) >= ri.poles && ri.cost <= s.coins);
     } else if (panel.kind === 'missions' || panel.kind === 'defis') {
@@ -628,9 +628,9 @@
       <div class="tp-worlds"><span>📍 ${esc(E.worldName(s))}</span><b>→</b><span class="next">📍 ${esc(E.worldName({ moves: (s.moves || 0) + 1 }))}</span></div>
       <div class="tp-perk">${I('star')}<span><b>Bonus de ${esc(E.worldName({ moves: (s.moves || 0) + 1 }))}</b><small>${esc(E.worldPerk({ moves: (s.moves || 0) + 1 }).text)}</small></span></div>
       <div class="tp-worldprev">${A.landmark ? `<svg viewBox="-95 -240 190 250" width="110" height="140">${A.landmark((s.moves || 0) + 1, 0, 0)}</svg>` : ''}<small>Nouveau décor, nouveau monument, nouveau bonus</small></div>
-      <p class="tp-note">Ton local devient trop petit : déménage dans une nouvelle ville, avec un plus grand local. Tes pôles, leur staff, leurs équipements et tes pièces repartent de zéro, mais chaque étoile donne <b>+${Math.round(E.REP_X * 100)} % de pièces pour toujours</b>. Tu iras beaucoup plus vite.</p>
+      <p class="tp-note">Ton local devient trop petit : déménage dans une nouvelle ville, avec un plus grand local. Tes pôles, leur staff, leurs équipements, tes pièces et le setup et l'entraînement de tes joueurs repartent de zéro (ils gardent leur PR), mais chaque étoile donne <b>+${Math.round(E.REP_X * 100)} % de pièces pour toujours</b>. Tu iras beaucoup plus vite.</p>
       <div class="tp-tracker"><div>${I('star')}<b>${s.rep || 0} → ${(s.rep || 0) + g}</b><small>étoiles</small></div><div><b>×${(1 + E.REP_X * (s.rep || 0)).toFixed(1).replace('.', ',')} → ×${(1 + E.REP_X * ((s.rep || 0) + g)).toFixed(1).replace('.', ',')}</b><small>pièces</small></div><div>${I('team')}<b>Gardée</b><small>équipe, setup, PR</small></div></div>
-      <p class="tp-note">Plus tu gagnes de pièces avant de déménager, plus tu reçois d'étoiles.</p>
+      <p class="tp-note">Plus tu gagnes de pièces avant de déménager, plus tu reçois d'étoiles. ${g < 1 ? `Il faut avoir gagné ${F(E.moveNeed(s))} pièces dans cette ville (tu en es à ${F(s.runEarned || 0)}).` : `Le prochain déménagement demandera ${F(E.moveNeed({ moves: (s.moves || 0) + 1 }))} pièces.`}</p>
       <button class="tp-big gold" id="tp-move" ${g >= 1 ? '' : 'disabled'}><span>Déménager</span><b>+${g} ★</b></button>`;
   }
   function passHTML() {
@@ -760,7 +760,7 @@
     $('tg-mbody').innerHTML = '<p class="tp-note">Chargement…</p>';
     const r = await api('GET', '/api/user/tycoon/leaderboard');
     if (!r.ok || panel?.kind !== 'top') return;
-    $('tg-mbody').innerHTML = `<div class="tp-tracker-h"><span>#</span><span>Orga</span><span>PR cumulé</span><span>Earnings</span></div><div class="tp-list">${r.top.map(x => `<div class="tp-li tracker${x.me ? ' me' : ''}"><span class="tp-pos">${['🥇', '🥈', '🥉'][x.pos - 1] || x.pos}</span>
+    $('tg-mbody').innerHTML = `<div class="tp-tracker-h"><span>#</span><span>Orga</span><span>PR (top 5)</span><span>Earnings</span></div><div class="tp-list">${r.top.map(x => `<div class="tp-li tracker${x.me ? ' me' : ''}"><span class="tp-pos">${['🥇', '🥈', '🥉'][x.pos - 1] || x.pos}</span>
       <span class="tp-li-main">${x.avatar ? `<img class="tp-av" src="${esc(x.avatar)}" alt=""/>` : ''}<span><b>${esc(x.name)}</b><small>${x.star ? `${esc(x.star)} · ` : ''}niveau ${x.rating} · ${x.team || 1} joueur(s)</small></span></span><b>${E.prFmt(x.pr)}</b><b class="usd">${E.usd(x.earnings)}</b></div>`).join('')}</div>
       ${r.rank && r.rank > r.top.length ? `<p class="tp-note">Ta place : ${r.rank}e</p>` : ''}`;
   }

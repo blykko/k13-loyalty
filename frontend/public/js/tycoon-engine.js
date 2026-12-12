@@ -93,10 +93,13 @@
   // Les pièces montent très vite : sans ça, on maxait le setup en un jour (et le PR avec).
   const SETUP_HOURS = [0, 0.3, 0.75, 1.5, 3, 6, 10, 18, 30, 48];
   const baseIps = s => (s ? incomePerSec(s, {}, 0) : 0);
-  const setupCost = (item, lvl, s) => Math.round((1 - (worldPerk(s).setupDisc || 0)) * Math.max(item.base * Math.pow(SETUP_GROWTH, lvl), SETUP_HOURS[lvl] * (0.5 + item.base / 2000) * 3600 * baseIps(s)));
+  // Prix fixes (ne suivent pas la richesse) ; chaque joueur en plus coûte ×8 plus cher à équiper que le précédent
+  const PLAYER_PRICE_X = 8;
+  const playerX = pIdx => Math.pow(PLAYER_PRICE_X, Math.max(0, Number(pIdx) || 0));
+  const setupCost = (item, lvl, s, pIdx = 0) => Math.round((1 - (worldPerk(s).setupDisc || 0)) * item.base * Math.pow(SETUP_GROWTH, lvl) * playerX(pIdx));
   const setupTierName = (item, lvl) => item.tiers[Math.min(item.tiers.length - 1, Math.floor(lvl / (SETUP_MAX / item.tiers.length + 0.01)))];
   const TRAIN = { base: 40, r: 1.38, max: 100 };
-  const trainCost = (lvl, s) => Math.round((1 - (worldPerk(s).trainDisc || 0)) * Math.max(TRAIN.base * Math.pow(TRAIN.r, lvl), 0.05 * Math.pow(1.04, lvl) * 3600 * baseIps(s)));
+  const trainCost = (lvl, s, pIdx = 0) => Math.round((1 - (worldPerk(s).trainDisc || 0)) * TRAIN.base * Math.pow(TRAIN.r, lvl) * playerX(pIdx));
 
   // ── L'équipe : jusqu'à 5 joueurs ─────────────────────────────────────────────────
   // Plusieurs équipes (5 max) de 5 joueurs max chacune
@@ -314,7 +317,9 @@
   // Étoiles de réputation gagnées en déménageant maintenant (selon les pièces gagnées depuis le dernier déménagement)
   // +10 % de pièces par étoile ; étoiles = 5 × (nombre de zéros au-delà de 1 000 milliards) : chaque déménagement rapporte un peu plus
   const REP_X = 0.1;
-  const repGain = s => { const e = s.runEarned || 0; return e < 1e12 ? 0 : Math.floor(5 * Math.log10(e / 1e12)) + 1; };
+  // Déménager : il faut gagner 10 000× plus de pièces qu'au déménagement précédent (1e12, 1e16, 1e20…)
+  const moveNeed = s => 1e12 * Math.pow(1e4, s.moves || 0);
+  const repGain = s => { const e = s.runEarned || 0, need = moveNeed(s); return e < need ? 0 : Math.floor(5 * Math.log10(e / need)) + 1; };
   // Le temps passe : chaque pôle produit pendant qu'il travaille (hors ligne : plafond)
   function settle(s, now, mods = {}) {
     const cap = (mods.offlineHours || 6) * 3600e3;
@@ -436,20 +441,20 @@
         return { gear: j, lvl: p.gear[j] };
       }
       case 'setup': {
-        const pl = s.players[playerIdx(s, a.p)];
+        const pi = playerIdx(s, a.p), pl = s.players[pi];
         const item = SETUP.find(x => x.id === a.id);
         if (!item) fail('Objet inconnu.');
         const lvl = pl.setup[item.id] || 0;
         if (lvl >= SETUP_MAX) fail('Déjà au top !');
-        const c = setupCost(item, lvl, s);
+        const c = setupCost(item, lvl, s, pi);
         if (c > s.coins) fail('Pas assez de pièces.');
         s.coins -= c; pl.setup[item.id] = lvl + 1;
         return { item: item.id, lvl: lvl + 1, name: setupTierName(item, lvl + 1) };
       }
       case 'train': {
-        const pl = s.players[playerIdx(s, a.p)];
+        const pi = playerIdx(s, a.p), pl = s.players[pi];
         if ((pl.train || 0) >= TRAIN.max) fail('Entraînement au maximum !');
-        const c = trainCost(pl.train || 0, s);
+        const c = trainCost(pl.train || 0, s, pi);
         if (c > s.coins) fail('Pas assez de pièces.');
         s.coins -= c; pl.train = (pl.train || 0) + 1;
         return { train: pl.train };
@@ -499,11 +504,13 @@
       }
       case 'move': {
         // Déménager : le local repart de zéro (pôles, staff, équipements, pièces) contre des étoiles de réputation
-        // qui boostent les pièces pour toujours. L'équipe (joueurs, setup, PR, earnings) est gardée.
+        // qui boostent les pièces pour toujours. Les joueurs restent (PR, cups, earnings) mais leur setup et
+        // leur entraînement repartent de zéro : ils doivent être rééquipés dans la nouvelle ville.
         const g = repGain(s);
         if (g < 1) fail('Pas encore assez de réputation pour déménager.');
         s.rep = (s.rep || 0) + g; s.moves = (s.moves || 0) + 1; s.runEarned = 0; s.coins = 0;
         s.rooms = ROOMS.map(post); s.rooms[0].lvl = 1;
+        for (const p of s.players) { p.train = 0; for (const it of SETUP) p.setup[it.id] = 0; }
         s.missions = []; fillMissions(s);
         return { stars: g, rep: s.rep };
       }
@@ -527,7 +534,7 @@
     if (kind === 'top') return { id: seq, kind: 'top', lim: s.stats.best && s.stats.best <= 100 ? 10 : 100, goal: 1, since: s.last, warp, gems };
     if (kind === 'setup') {
       const pi = seq % s.players.length, pl = s.players[pi];
-      const item = [...SETUP].sort((a, b) => setupCost(a, pl.setup[a.id], s) - setupCost(b, pl.setup[b.id], s)).find(x => pl.setup[x.id] < SETUP_MAX);
+      const item = [...SETUP].sort((a, b) => setupCost(a, pl.setup[a.id], s, pi) - setupCost(b, pl.setup[b.id], s, pi)).find(x => pl.setup[x.id] < SETUP_MAX);
       if (item) return { id: seq, kind, p: pi, item: item.id, goal: pl.setup[item.id] + 1, warp, gems };
     }
     if (kind === 'gear') {
@@ -695,7 +702,7 @@
 
   return {
     ROOMS, SETUP, SETUP_MAX, TRAIN, CUPS, PR_TABLE, PR_CUPS, cupName, cupsFor, prDropNext, defaultCup, PR_MAX, PR_DAYS, TICKET_MS, TICKET_MAX, SPEED_AT, PROFIT_AT, FURNI_AT, MAX_LEVEL, SHIFT_MS, ABILITY, GameError,
-    GEAR_MAX, GEAR_X, gearCost, SETUP_HOURS, repGain, WORLDS, worldName, WORLD_PERKS, worldPerk, REP_X, PLAYER_MAX, TEAM_MAX, TEAMS_NEW, newTeamInfo, teamPlayers, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, ASSET_SLOTS, CARD_STATS, cardRarity, cardTalent, cardPrice, freeTeam, addCardPlayer, removePlayer, newPlayer,
+    GEAR_MAX, GEAR_X, gearCost, SETUP_HOURS, repGain, moveNeed, WORLDS, worldName, WORLD_PERKS, worldPerk, REP_X, PLAYER_MAX, TEAM_MAX, TEAMS_NEW, newTeamInfo, teamPlayers, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, ASSET_SLOTS, CARD_STATS, cardRarity, cardTalent, cardPrice, freeTeam, addCardPlayer, removePlayer, newPlayer,
     VERSION, migrate, create, clone, settle, act, playCup, cupFor, prOf, tickets, syncTickets, rating, setupCost, setupTierName, trainCost,
     cost, maxBuy, nextMilestone, unlocked, furniture, cycle, payout, ratePerSec, incomePerSec, globalMult, gearMult, working,
     fillMissions, missionProgress, missionLabel, claimMission, warp, earn,
