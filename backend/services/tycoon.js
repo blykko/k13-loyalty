@@ -355,8 +355,8 @@ function refundPurchase(charge) {
   return { status: 'refunded' };
 }
 
-const QUICK = new Set(['level', 'run', 'runall', 'hire', 'ability', 'setup', 'train', 'equip', 'gear', 'recruit', 'rename', 'cuppref', 'newteam', 'teamname']);
-const quickAct = x => ({ type: x.type, i: x.i === undefined ? undefined : Number(x.i), j: x.j === undefined ? undefined : Number(x.j), p: x.p === undefined ? undefined : Number(x.p), k: x.k, id: x.id, name: x.name, cup: x.cup, team: x.team === undefined || x.team === null ? undefined : Number(x.team) });
+const QUICK = new Set(['tuto', 'level', 'run', 'runall', 'hire', 'ability', 'setup', 'train', 'equip', 'gear', 'recruit', 'rename', 'cuppref', 'newteam', 'teamname']);
+const quickAct = x => ({ type: x.type, i: x.i === undefined ? undefined : Number(x.i), j: x.j === undefined ? undefined : Number(x.j), p: x.p === undefined ? undefined : Number(x.p), k: x.k, id: x.id, name: x.name, step: x.step, cup: x.cup, team: x.team === undefined || x.team === null ? undefined : Number(x.team) });
 const rate = new Map();
 function tooFast(userId) {
   const now = Date.now(), r = rate.get(userId) || { at: now, n: 0 };

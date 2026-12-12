@@ -104,6 +104,7 @@
   // ── L'équipe : jusqu'à 5 joueurs ─────────────────────────────────────────────────
   // Plusieurs équipes (5 max) de 5 joueurs max chacune
   const PLAYER_MAX = 5, TEAM_MAX = 5;
+  const TUTO_DONE = 99;
   const TEAMS_NEW = [{ cost: 0, poles: 0 }, { cost: 5e7, poles: 5 }, { cost: 5e12, poles: 10 }, { cost: 5e17, poles: 16 }, { cost: 5e22, poles: 22 }];
   // Recruter le joueur n : coût en pièces et nombre de pôles ouverts nécessaires ; talent de départ
   const RECRUIT = [
@@ -278,6 +279,8 @@
     for (const k of Object.keys(DEFAULT_EQ)) if (!s.cos.eq[k]) s.cos.eq[k] = DEFAULT_EQ[k];
     for (const id of Object.values(DEFAULT_EQ)) if (!s.cos.owned.includes(id)) s.cos.owned.push(id);
     if (!Array.isArray(s.teams) || !s.teams.length) s.teams = [{ name: 'K13 Esport' }];
+    // Tuto : ceux qui ont déjà joué une cup ne le revoient pas
+    if (s.tuto === undefined) s.tuto = (s.stats && s.stats.cups > 0) ? TUTO_DONE : 0;
     for (const p of s.players) if (!(p.team >= 0 && p.team < s.teams.length)) p.team = 0;
     s.missions = (s.missions || []).filter(m => m && m.kind); fillMissions(s);
     s.v = VERSION;
@@ -487,6 +490,13 @@
         if (n.length < 2) fail('Nom : 2 à 16 caractères.');
         s.teams[t].name = n;
         return { name: n };
+      }
+      case 'tuto': {
+        // Étape du tuto (ou TUTO_DONE pour le passer / le finir ; 0 pour le revoir)
+        const st = Math.round(Number(a.step));
+        if (!(st >= 0 && st <= TUTO_DONE)) fail('Étape inconnue.');
+        s.tuto = st;
+        return { tuto: s.tuto };
       }
       case 'cuppref': {
         // Cup préférée d'un joueur (jouée par « Toute l'équipe »)
@@ -702,7 +712,7 @@
 
   return {
     ROOMS, SETUP, SETUP_MAX, TRAIN, CUPS, PR_TABLE, PR_CUPS, cupName, cupsFor, prDropNext, defaultCup, PR_MAX, PR_DAYS, TICKET_MS, TICKET_MAX, SPEED_AT, PROFIT_AT, FURNI_AT, MAX_LEVEL, SHIFT_MS, ABILITY, GameError,
-    GEAR_MAX, GEAR_X, gearCost, SETUP_HOURS, repGain, moveNeed, WORLDS, worldName, WORLD_PERKS, worldPerk, REP_X, PLAYER_MAX, TEAM_MAX, TEAMS_NEW, newTeamInfo, teamPlayers, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, ASSET_SLOTS, CARD_STATS, cardRarity, cardTalent, cardPrice, freeTeam, addCardPlayer, removePlayer, newPlayer,
+    GEAR_MAX, GEAR_X, gearCost, SETUP_HOURS, repGain, moveNeed, WORLDS, worldName, WORLD_PERKS, worldPerk, REP_X, PLAYER_MAX, TEAM_MAX, TEAMS_NEW, newTeamInfo, teamPlayers, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, TUTO_DONE, ASSET_SLOTS, CARD_STATS, cardRarity, cardTalent, cardPrice, freeTeam, addCardPlayer, removePlayer, newPlayer,
     VERSION, migrate, create, clone, settle, act, playCup, cupFor, prOf, tickets, syncTickets, rating, setupCost, setupTierName, trainCost,
     cost, maxBuy, nextMilestone, unlocked, furniture, cycle, payout, ratePerSec, incomePerSec, globalMult, gearMult, working,
     fillMissions, missionProgress, missionLabel, claimMission, warp, earn,

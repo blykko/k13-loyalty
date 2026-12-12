@@ -23,6 +23,21 @@
   const I = (k, cls = '') => { const u = ASSETS[`icon:${k}`]; return u ? `<img class="ic ${cls}" src="${esc(u)}" alt="">` : `<span class="ic ${cls}">${A.icon(k) || '•'}</span>`; };
   const SI = it => { const u = ASSETS[`setup:${it.id}`]; return u ? `<img class="ic" src="${esc(u)}" alt="">` : `<span class="ic">${A.icon(it.id)}</span>`; };
   const eur = c => `${(c / 100).toFixed(2).replace('.', ',')} €`;
+  // ── Suivi d'usage (page de stats de l'admin) : envoi groupé, rien de bloquant ──
+  const SID = Math.random().toString(36).slice(2, 10);
+  const evq = [];
+  function track(name, data) { evq.push({ name, data, at: Date.now(), session: SID }); if (evq.length >= 15) flushEvents(); }
+  function flushEvents(beacon) {
+    if (!evq.length) return;
+    const body = JSON.stringify({ events: evq.splice(0, 40) });
+    try {
+      if (beacon && navigator.sendBeacon) navigator.sendBeacon('/api/user/tycoon/events', new Blob([body], { type: 'application/json' }));
+      else fetch('/api/user/tycoon/events', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body, keepalive: true }).catch(() => {});
+    } catch {}
+  }
+  setInterval(() => { if (V && document.visibilityState === 'visible' && $('page-tycoon')?.classList.contains('active')) track('beat'); flushEvents(); }, 60e3);
+  window.addEventListener('pagehide', () => flushEvents(true));
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushEvents(true); });
   const left = ms => { const m = Math.max(0, Math.round(ms / 60e3)); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}` : `${m} min`; };
   // Contenu de l'offre éclair en lignes lisibles
   const flashPerks = f => [`${N(f.gems)} gemmes`, f.tickets && 'Tickets pleins pour toute l\'équipe', f.boost && `Boost ×2 pendant ${f.boost} h`, f.warp && `${f.warp} h de revenus en pièces`, f.cosName && `Skin « ${f.cosName} »`].filter(Boolean);
@@ -46,6 +61,7 @@
     apply(r);
     if (r.offline) offlineCard(r.offline);
     if (r.delivered) showDelivered(r.delivered);
+    track('session', { w: innerWidth, h: innerHeight, touch: matchMedia('(pointer:coarse)').matches ? 1 : 0, tuto: r.state.tuto, cups: r.state.stats.cups, poles: E.openPoles(r.state) });
     if (r.hypeGift) setTimeout(() => toast(`⚡ Tes défis K13 t'ont rapporté +${F(r.hypeGift.coins)} pièces (+${N(r.hypeGift.hype)} Hype)`, 'success'), 600);
     await loadAssets();
     draw(true);
@@ -233,7 +249,8 @@
     if (!layout) return;
     const box = $('tg').getBoundingClientRect(), top = 74, bottom = 96;
     const vw = box.width, vh = box.height - top - bottom;
-    if (layout.portrait) { cam.z = Math.min(1.1, Math.max(0.5, (vw - 8) / (layout.bw + 24))); cam.x = (vw - layout.ww * cam.z) / 2; cam.y = top - (layout.M - 10) * cam.z; }
+    // Téléphone : largeur fixe (le local tient entre les deux colonnes de boutons), on ne fait que défiler verticalement
+    if (layout.portrait) { const g = phoneGutter(vw); cam.z = Math.min(1.1, Math.max(0.42, (vw - 2 * g) / layout.bw)); cam.x = (vw - layout.ww * cam.z) / 2; cam.y = top - (layout.M - 6) * cam.z; }
     else {
       const side = 90; // boutons ronds à gauche et à droite
       cam.z = Math.min(1.05, Math.max(0.3, Math.min((vw - 2 * side) / (layout.bw + 40), vh / (layout.bh + 60))));
@@ -241,9 +258,18 @@
     }
     cam.fitted = true;
   }
+  // Marge de chaque côté sur téléphone pour les colonnes de boutons
+  const phoneGutter = vw => (vw < 380 ? 46 : 52);
   function clampCam() {
     if (!layout) return;
     const box = $('tg').getBoundingClientRect(), z = cam.z, M = layout.M * z, bw = layout.bw * z, bh = layout.bh * z;
+    if (layout.portrait) {
+      // Fenêtre fixe : x bloqué au centre, y borné au local (impossible de partir dans le vide)
+      cam.x = (box.width - layout.ww * z) / 2;
+      const top = 66, bottom = 96, hi = top - M, lo = Math.min(hi, box.height - bottom - M - bh);
+      cam.y = Math.min(hi, Math.max(lo, cam.y));
+      return;
+    }
     // Le bâtiment reste toujours en partie visible
     const mx = Math.min(140, box.width / 3), my = Math.min(160, box.height / 3);
     cam.x = Math.min(Math.max(cam.x, mx - M - bw), box.width - mx - M);
@@ -264,7 +290,7 @@
   function onMove(e) {
     if (!pts.has(e.pointerId)) return;
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pinch && pts.size === 2) {
+    if (pinch && pts.size === 2 && !layout?.portrait) {
       const [a, b] = [...pts.values()], box = $('tg').getBoundingClientRect();
       zoomAt(pinch.z * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d / cam.z, (a.x + b.x) / 2 - box.left, (a.y + b.y) / 2 - box.top);
       moved = true; return;
@@ -272,7 +298,7 @@
     if (!drag) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (!moved && Math.hypot(dx, dy) < 8) return;
-    moved = true; cam.x = drag.cx + dx; cam.y = drag.cy + dy; applyCam();
+    moved = true; if (!layout?.portrait) cam.x = drag.cx + dx; cam.y = drag.cy + dy; applyCam();
   }
   function onUp(e) { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) { drag = null; setTimeout(() => { moved = false; }, 0); } }
 
@@ -369,31 +395,65 @@
     setTimeout(() => { el.remove(); floats--; }, 1300);
   }
 
-  // ── Tutoriel : le début guidé ─────────────────────────────────────────────────────
+  // ── Tuto de démarrage : une étape à la fois, une carte toujours lisible (haut ou bas selon l'écran) ──
+  // kind « info » : bouton Suivant ; kind « do » : passe tout seul quand le joueur a fait l'action
+  const TUTO = [
+    { kind: 'info', title: 'Bienvenue dans ton QG 👋', text: 'Tu diriges une orga esport. Ton local fait gagner des pièces, et tes joueurs jouent des cups pour gagner du PR et grimper au classement.' },
+    { kind: 'do', sel: '#tg-room-0 .tg-tap', title: 'Lance ton premier live', text: 'Touche ton studio stream : le live démarre et rapporte des pièces.', done: s => s.rooms[0].mgr || s.rooms[0].lvl > 1 || E.working(s.rooms[0], now()) },
+    { kind: 'do', sel: '#tg-room-0 .tg-lvl', title: 'Améliore le studio', text: 'Touche « Niv. 1 » pour ouvrir le studio.', inPanel: { kind: 'pole', sel: '#pp-buy', text: 'Touche « Améliorer » : plus de viewers, plus de pièces à chaque live. Monte-le au niveau 3.' }, wait: s => (E.cost(s, 0, 1) > s.coins ? `Attends d'avoir ${F(E.cost(s, 0, 1))} pièces (relance le live en attendant).` : ''), done: s => s.rooms[0].lvl >= 3 || s.rooms[0].mgr },
+    { kind: 'do', sel: '#tg-room-0 .tg-mgr', title: 'Recrute un manager', text: 'Touche le bouton du staff : un manager relance le live tout seul, même quand tu n\'es pas là.', inPanel: { kind: 'pole', sel: '#pp-staff', text: 'Recrute-le ici. Ton QG tournera même quand tu dors.' }, wait: s => (E.ROOMS[0].mgr > s.coins ? `Il coûte ${F(E.ROOMS[0].mgr)} pièces : améliore et relance le studio en attendant.` : ''), done: s => s.rooms[0].mgr },
+    { kind: 'info', sel: '.tg-hud', title: 'Tes ressources', text: 'En haut : tes pièces (et ce qu\'elles rapportent par seconde), tes gemmes 💎 et le PR de ton meilleur joueur.' },
+    { kind: 'do', sel: '#tg-cupbtn', title: 'Ta première cup', text: 'Ton joueur a des tickets 🎟️ (1 toutes les 15 min). Touche « Cash cup » pour lancer sa première cup.', inPanel: { kind: 'cup', sel: '#tp-cupall', text: 'Touche ce bouton : tes joueurs jouent une cup chacun et gagnent du PR et des earnings.' }, done: s => s.stats.cups > 0 },
+    { kind: 'info', sel: '.tg-room.gaming .tg-player', title: 'Ton joueur', text: 'Touche-le pour acheter son setup (souris, écran, PC…) et l\'entraîner. Plus il est fort, mieux il se classe en cup.' },
+    { kind: 'do', sel: '.tg-plotbtn', title: 'Agrandis ton local', text: 'Ouvre un 2e pôle : chaque pôle rapporte des pièces en plus.', wait: s => (E.cost(s, 1, 1) > s.coins ? `Il faut ${F(E.cost(s, 1, 1))} pièces : ton studio les gagne tout seul.` : ''), done: s => s.rooms[1].lvl > 0 },
+    { kind: 'info', sel: '.tg-dock', title: 'Le menu', text: 'Équipe (recruter, mercato), Défis K13 (ta Hype), Pass de saison et Boutique. Les boutons sur les côtés : coffre du jour, classement, offres…' },
+    { kind: 'info', title: 'À toi de jouer 🚀', text: 'Fais tourner ton QG, monte tes joueurs et vise le haut du classement. Tu peux revoir ce tuto depuis « Équipe ».' },
+  ];
+  let tutoScrolled = -1;
+  function tutoStep(n) { if (quick({ type: 'tuto', step: n })) { track('tuto', { step: n }); tutoScrolled = -1; } }
   function tuto(s, t) {
-    let step = null;
-    const r0 = s.rooms[0];
-    if (!r0.mgr && !E.working(r0, t) && r0.lvl < 15) step = { sel: '#tg-room-0 .tg-tap', text: 'Touche ton studio stream pour lancer le live 👆' };
-    else if (!r0.mgr && r0.lvl < 8 && E.cost(s, 0, 1) <= s.coins) step = { sel: '#tg-room-0 .tg-lvl', text: 'Améliore le studio : plus de viewers, plus de pièces !' };
-    else if (!r0.mgr && E.ROOMS[0].mgr <= s.coins) step = { sel: '#tg-room-0 .tg-mgr', text: 'Recrute Lucas : il lance le live tout seul, même quand tu n\'es pas là' };
-    else if (!(s.stats.cups > 0) && E.teamTickets(s, t) > 0) step = { sel: '#tg-cupbtn', text: 'Ton joueur est prêt : lance sa 1re cash cup !' };
-    else if (!s.rooms[1].lvl && E.cost(s, 1, 1) <= s.coins) step = { sel: '.tg-plotbtn', text: 'Ouvre un nouveau pôle : ton local s\'agrandit' };
-    const box = $('tg-tuto');
-    if (!step || panel || !$('tg-cupres').classList.contains('hidden')) { box.classList.add('hidden'); return; }
-    const el = document.querySelector(step.sel); if (!el) { box.classList.add('hidden'); return; }
-    const b = el.getBoundingClientRect(), root = $('tg').getBoundingClientRect();
-    if (b.width < 2 || b.bottom < root.top || b.top > root.bottom) { box.classList.add('hidden'); return; }
-    box.classList.remove('hidden');
-    $('tg-tuto-txt').textContent = step.text;
-    const x = b.left - root.left + b.width / 2, y = b.top - root.top;
-    const below = y < 200;
-    box.style.left = `${Math.min(Math.max(x, 130), root.width - 130)}px`;
-    box.style.top = `${below ? y + b.height + 10 : y - 10}px`;
-    box.classList.toggle('below', below);
+    const card = $('tg-tcard'), spot = $('tg-spot');
+    const st = s.tuto === undefined ? 0 : s.tuto;
+    const hide = () => { card.classList.add('hidden'); spot.classList.add('hidden'); };
+    const d0 = TUTO[st];
+    // Dans une fenêtre : le tuto ne continue que si l'étape s'y passe (ex. bouton Améliorer du studio)
+    const inP = panel && d0?.inPanel && panel.kind === d0.inPanel.kind;
+    if (st >= E.TUTO_DONE || (panel && !inP) || !$('tg-cupres').classList.contains('hidden') || !$('tg-offer').classList.contains('hidden')) return hide();
+    const d = inP ? { ...d0, ...d0.inPanel } : d0;
+    if (!d) return tutoStep(E.TUTO_DONE);
+    if (d.done && d.done(s, t)) { if (inP) closePanel(); return tutoStep(st + 1); }
+    const root = $('tg').getBoundingClientRect();
+    const el = d.sel ? document.querySelector(d.sel) : null;
+    // Amène la cible à l'écran une fois par étape (téléphone : défilement vertical)
+    if (el && tutoScrolled !== st) {
+      tutoScrolled = st;
+      const b = el.getBoundingClientRect();
+      if (b.top < root.top + 80 || b.bottom > root.bottom - 120) { cam.y += (root.top + root.height / 2) - (b.top + b.height / 2); applyCam(); }
+    }
+    let r = el ? el.getBoundingClientRect() : null;
+    if (r && (r.width < 2 || r.bottom < root.top || r.top > root.bottom)) r = null;
+    if (r) {
+      const pad = 8;
+      Object.assign(spot.style, { left: `${r.left - root.left - pad}px`, top: `${r.top - root.top - pad}px`, width: `${r.width + 2 * pad}px`, height: `${r.height + 2 * pad}px` });
+      spot.classList.remove('hidden', 'full');
+    } else { spot.classList.remove('hidden'); spot.classList.add('full'); }
+    const wait = d.wait ? d.wait(s) : '';
+    const key = `${st}|${wait}|${inP ? 1 : 0}`;
+    if (card.dataset.key !== key) {
+      card.dataset.key = key;
+      card.innerHTML = `<div class="tg-tdots">${TUTO.map((_, k) => `<i class="${k < st ? 'on' : k === st ? 'cur' : ''}"></i>`).join('')}</div>
+        <b>${esc(d.title)}</b><p>${esc(d.text)}</p>${wait ? `<p class="tg-twait">⏳ ${esc(wait)}</p>` : ''}
+        <div class="tg-tbtns"><button type="button" class="tg-tskip" data-tuto="skip">${st === TUTO.length - 1 ? '' : 'Passer le tuto'}</button>${d.kind === 'info' ? `<button type="button" class="tp-btn gold" data-tuto="next">${st === TUTO.length - 1 ? 'C\'est parti !' : 'Suivant'}</button>` : '<span class="tg-tdo">👆 À toi !</span>'}</div>`;
+    }
+    card.classList.remove('hidden');
+    // La carte va là où elle ne cache pas la cible : en bas si la cible est en haut, et inversement
+    const atTop = r && (r.top + r.height / 2 - root.top) > root.height * (inP ? 0.62 : 0.5);
+    card.classList.toggle('top', !!atTop); card.classList.toggle('mid', !r);
   }
 
   // ── Panneaux ─────────────────────────────────────────────────────────────────────
-  function openPanel(kind, arg) { unmountDefis(); panel = { kind, arg }; $('tg-modal').classList.remove('hidden'); renderPanel(true); $('tg-mbody').scrollTop = 0; if (kind === 'defis' && typeof loadAll === 'function') loadAll().catch(() => {}); }
+  function openPanel(kind, arg) { track('panel', { kind }); openPanel_(kind, arg); }
+  function openPanel_(kind, arg) { unmountDefis(); panel = { kind, arg }; $('tg-modal').classList.remove('hidden'); renderPanel(true); $('tg-mbody').scrollTop = 0; if (kind === 'defis' && typeof loadAll === 'function') loadAll().catch(() => {}); }
   function closePanel() { unmountDefis(); panel = null; $('tg-modal').classList.add('hidden'); }
   // (ancienne version : les blocs du site étaient déplacés dans le jeu ; maintenant les défis sont dessinés comme le jeu)
   const mountDefis = () => {}, unmountDefis = () => {};
@@ -529,7 +589,8 @@
       ${nt ? `<div class="tp-newteam"><div><b>Créer une nouvelle équipe</b><small>Une 2e salle de jeu, 5 nouveaux joueurs à monter${E.openPoles(s) < nt.poles ? ` · il faut ${nt.poles} pôles ouverts (tu en as ${E.openPoles(s)})` : ''}</small></div>
         <div class="tp-renamebox"><input id="tp-newteam" maxlength="16" placeholder="Nom de l'équipe"/><button class="tp-btn gold" id="tp-newteambtn" ${E.openPoles(s) >= nt.poles && nt.cost <= s.coins ? '' : 'disabled'}>${F(nt.cost)} ${I('coin')}</button></div></div>` : ''}
       <button class="tp-big" data-open="market"><span>${I('market')} Mercato : acheter des joueurs</span><b>${E.usd(s.earnings || 0)}</b></button>
-      <p class="tp-note">Chaque joueur a son setup, ses tickets, son PR et ses earnings. Le classement additionne le PR de tes 5 meilleurs joueurs.</p>`;
+      <p class="tp-note">Chaque joueur a son setup, ses tickets, son PR et ses earnings. Le classement additionne le PR de tes 5 meilleurs joueurs.</p>
+      <button class="tp-btn" data-tutoreplay="1">📘 Revoir le tuto</button>`;
   }
   function recruitHTML(s) {
     const team = panel && panel.arg !== undefined && !Number.isNaN(panel.arg) ? panel.arg : undefined;
@@ -901,8 +962,10 @@
       call({ type: 'move' }).then(r => { if (r) { closePanel(); toast(`🚚 Bienvenue à ${E.worldName(r.state)} ! +${r.result.stars} ★ · ${E.worldPerk(r.state).text}`, 'success'); boom(); cam.fitted = false; draw(true); } });
       return;
     }
-    if (d.offer) { closeOffer(); const o = offers(live(), now()).find(x => x.id === d.offer); if (!o) return; if (o.pack) return buyPack(o.pack); if (o.gemshop) { shopTab = 'boosts'; return openPanel('shop'); } if (o.open) { shopTab = o.tab || shopTab; return openPanel(o.open); } return; }
+    if (d.offer) { track('offer_click', { id: d.offer }); closeOffer(); const o = offers(live(), now()).find(x => x.id === d.offer); if (!o) return; if (o.pack) return buyPack(o.pack); if (o.gemshop) { shopTab = 'boosts'; return openPanel('shop'); } if (o.open) { shopTab = o.tab || shopTab; return openPanel(o.open); } return; }
     if (d.later) return closeOffer();
+    if (d.tuto) { const st = V.state.tuto || 0; tutoStep(d.tuto === 'skip' || st >= TUTO.length - 1 ? E.TUTO_DONE : st + 1); return; }
+    if (d.tutoreplay) { closePanel(); tutoStep(0); return; }
     if (t.id === 'tg-offerbtn') { const o = offers(live(), now())[0]; if (o) showOffer(o); return; }
     if (d.copy) { navigator.clipboard?.writeText(d.copy).then(() => toast('Code copié ✅', 'success')); return; }
     if (t.id === 'tg-zin') return zoomAt(1.2, root.clientWidth / 2, root.clientHeight / 2);
@@ -951,6 +1014,7 @@
     if (pick) showOffer(pick);
   }
   function showOffer(o) {
+    track('offer_show', { id: o.id });
     ls.set('k13t-offer', Date.now()); ls.set(`k13t-offer-${o.id}`, Date.now());
     const box = $('tg-offer');
     box.innerHTML = `<div class="tp-offer${o.flash ? ' flash' : ''}"><div class="tp-offer-rib">${o.flash ? `OFFRE ÉCLAIR · ENCORE <span data-flashleft="${o.endsAt}">${left(o.endsAt - Date.now())}</span>` : 'OFFRE SPÉCIALE'}</div><div class="tp-offer-ico">${I(o.icon, 'big')}</div><b class="tp-offer-t">${esc(o.title)}</b>
@@ -970,6 +1034,7 @@
   function closeOffer() { $('tg-offer')?.classList.add('hidden'); }
   // Paiement Stripe : nouvel onglet (ouvert tout de suite pour ne pas être bloqué par le navigateur)
   async function buyPack(pack) {
+    track('buy_click', { pack });
     const w = window.open('about:blank', '_blank');
     const r = await req('POST', { type: 'buygems', pack });
     if (r.ok && r.url) {
@@ -991,6 +1056,7 @@
     if (!layout || e.target.closest('.tg-modal')) return;
     e.preventDefault();
     const box = $('tg').getBoundingClientRect();
+    if (layout.portrait) { cam.y -= e.deltaY; applyCam(); return; }
     if (e.ctrlKey || (!e.shiftKey && Math.abs(e.deltaY) > 0 && Math.abs(e.deltaX) < 1 && e.deltaMode === 0 && Math.abs(e.deltaY) >= 50)) zoomAt(e.deltaY < 0 ? 1.1 : 1 / 1.1, e.clientX - box.left, e.clientY - box.top);
     else { cam.x -= e.deltaX; cam.y -= e.deltaY; applyCam(); }
     clearTimeout(wheelT);
@@ -1020,5 +1086,8 @@
     },
     close() { clearInterval(loop); clearInterval(sync); loop = sync = null; closePanel(); closeOffer(); },
     panel(kind, tab) { if (V) { if (tab) shopTab = tab; openPanel(kind); } else pendingPanel = [kind, tab]; },
+    resync: () => resync(),
+    hidePanel: () => closePanel(),
+    _debug: () => ({ tuto: V?.state?.tuto, q: Q.list.length, busy: Q.busy }),
   };
 }());

@@ -170,6 +170,19 @@ router.post('/tycoon', async (req, res) => { try {
   // Admin sur le compte d'un membre : pas de paiement réel à sa place
   if (req.session.adminAs && req.body?.type === 'buygems') return res.json({ ok: false, message: 'Paiement désactivé : tu es sur le compte d\'un membre.' }); res.json(await tycoon.action(req.session.userId, req.body || {})); } catch (e) { tycoonErr(res, e); } });
 router.get('/tycoon/assets', (req, res) => { const a = require('../services/tycoon').assets(); res.json({ ok: true, v: a.v, assets: a.map }); });
+// Suivi d'usage du jeu (anonymisé côté stats : seulement l'id du membre, jamais de contenu)
+const EVENT_NAMES = new Set(['session', 'beat', 'tuto', 'panel', 'offer_show', 'offer_click', 'buy_click', 'cup', 'move', 'error']);
+router.post('/tycoon/events', (req, res) => {
+  const list = Array.isArray(req.body?.events) ? req.body.events.slice(0, 40) : [];
+  const now = Date.now(), uid = req.session.userId;
+  for (const e of list) {
+    if (!e || !EVENT_NAMES.has(e.name)) continue;
+    const at = Math.min(now, Math.max(now - 3600e3, Number(e.at) || now));
+    const data = e.data && typeof e.data === 'object' ? JSON.stringify(e.data).slice(0, 300) : null;
+    try { dbRun('INSERT INTO tycoon_events (user_id, name, data, session, at) VALUES (?,?,?,?,?)', [uid, e.name, data, String(e.session || '').slice(0, 20), at]); } catch {}
+  }
+  res.json({ ok: true });
+});
 // Mercato : cartes de joueurs, achat / vente entre membres en earnings
 router.get('/tycoon/market', (req, res) => res.json({ ok: true, cards: require('../services/tycoon-market').list(req.session.userId) }));
 router.post('/tycoon/market', async (req, res) => {

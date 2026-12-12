@@ -191,6 +191,13 @@ function initDb() {
         trophies INTEGER NOT NULL DEFAULT 0, earned_total REAL NOT NULL DEFAULT 0, prestiges INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT NOT NULL DEFAULT (datetime('now'))
       );
+      -- Suivi du Tycoon (sessions, tuto, panneaux, offres) pour la page de stats de l'admin
+      CREATE TABLE IF NOT EXISTS tycoon_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, name TEXT NOT NULL, data TEXT,
+        session TEXT, at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS ix_tycoon_events_at ON tycoon_events(at);
+      CREATE INDEX IF NOT EXISTS ix_tycoon_events_user ON tycoon_events(user_id, at);
       -- Mercato du Tycoon : chaque carte existe en un seul exemplaire (owner_id NULL = libre au mercato du jeu)
       CREATE TABLE IF NOT EXISTS tycoon_cards (
         id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, club TEXT NOT NULL DEFAULT '', ovr INTEGER NOT NULL,
