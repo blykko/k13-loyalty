@@ -33,6 +33,10 @@ const ERRORS = {
   discord_login_failed: 'Erreur de connexion Discord, réessaie.',
   discord_state_mismatch: 'Session expirée pendant la connexion, réessaie.',
   session_save_failed: 'Impossible d\'ouvrir la session, réessaie.',
+  google_not_configured: 'Connexion Google pas encore disponible.',
+  google_auth_failed: 'Connexion Google annulée.',
+  google_state_mismatch: 'Session expirée pendant la connexion Google, réessaie.',
+  google_login_failed: 'La connexion Google a échoué, réessaie dans quelques minutes.',
 };
 
 // ── Démarrage ──────────────────────────────────────────────────────────────────

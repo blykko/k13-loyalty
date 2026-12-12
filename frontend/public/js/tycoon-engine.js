@@ -115,23 +115,30 @@
   // ── Pays : chaque pays est une partie à part (local, pièces de sa couleur, équipes, joueurs, déménagements, fans) ──
   // Ce qui est commun au compte : gemmes, skins, pass, boost acheté, tuto, offres.
   const COUNTRIES = [
-    { id: 'fr', name: 'France', flag: '🇫🇷', coin: 'pièces', color: '#ffd23f', hue: 0, unlock: 0 },
-    { id: 'us', name: 'États-Unis', flag: '🇺🇸', coin: 'dollars', color: '#4ade80', hue: 85, unlock: 1 },
-    { id: 'kr', name: 'Corée du Sud', flag: '🇰🇷', coin: 'wons', color: '#60a5fa', hue: 170, unlock: 1 },
-    { id: 'jp', name: 'Japon', flag: '🇯🇵', coin: 'yens', color: '#f87171', hue: -45, unlock: 1 },
-    { id: 'br', name: 'Brésil', flag: '🇧🇷', coin: 'reais', color: '#a3e635', hue: 40, unlock: 1 },
+    { id: 'fr', in: 'en France', name: 'France', flag: '🇫🇷', coin: 'pièces', color: '#ffd23f', hue: 0, unlock: 0 },
+    { id: 'us', in: 'aux États-Unis', name: 'États-Unis', flag: '🇺🇸', coin: 'dollars', color: '#4ade80', hue: 85, unlock: 1 },
+    { id: 'kr', in: 'en Corée du Sud', name: 'Corée du Sud', flag: '🇰🇷', coin: 'wons', color: '#60a5fa', hue: 170, unlock: 1 },
+    { id: 'jp', in: 'au Japon', name: 'Japon', flag: '🇯🇵', coin: 'yens', color: '#f87171', hue: -45, unlock: 1 },
+    { id: 'br', in: 'au Brésil', name: 'Brésil', flag: '🇧🇷', coin: 'reais', color: '#a3e635', hue: 40, unlock: 1 },
   ];
-  // Un pays s'ouvre quand on a fait le tour du précédent : LAND_MOVES déménagements dans le pays d'avant
-  // (le moment où le départ devient long et répétitif)
-  const LAND_MOVES = 3;
-  const LAND_KEYS = ['coins', 'earnedTotal', 'runEarned', 'earnings', 'rooms', 'players', 'teams', 'stats', 'last', 'missions', 'missionSeq', 'missionsDone', 'rep', 'moves', 'peakIps', 'fans', 'lastPlay', 'fanDecayAt', 'rewards'];
+  // Un pays s'ouvre quand on a bien avancé dans les précédents : record de pièces gagnées dans UNE ville
+  // (sans déménager) dans chaque pays d'avant. Les étoiles font monter ce record : il faut vraiment progresser.
+  const LAND_NEED = {
+    us: { fr: 1e15 },                                  // aa en France
+    kr: { fr: 1e27, us: 1e21 },                        // ae en France, ac aux États-Unis
+    jp: { fr: 1e33, us: 1e27, kr: 1e21 },
+    br: { fr: 1e39, us: 1e33, kr: 1e27, jp: 1e21 },
+  };
+  const LAND_MOVES = 0;
+  const LAND_KEYS = ['coins', 'earnedTotal', 'runEarned', 'peakRun', 'earnings', 'rooms', 'players', 'teams', 'stats', 'last', 'missions', 'missionSeq', 'missionsDone', 'rep', 'moves', 'peakIps', 'fans', 'lastPlay', 'fanDecayAt', 'rewards'];
   const landOf = s => COUNTRIES.find(c => c.id === (s.land || 'fr')) || COUNTRIES[0];
-  // Record de pièces gagnées dans un pays (sert à débloquer les suivants)
-  const bestEarned = s => Math.max(s.earnedTotal || 0, ...Object.values(s.lands || {}).map(l => l.earnedTotal || 0));
+  const landRec = (s, id) => ((s.land || 'fr') === id ? Math.max(s.peakRun || 0, s.runEarned || 0) : (l => (l ? Math.max(l.peakRun || 0, l.runEarned || 0) : 0))((s.lands || {})[id]));
   const landMoves = (s, id) => ((s.land || 'fr') === id ? s.moves || 0 : ((s.lands || {})[id] || {}).moves || 0);
-  // Ce qu'il faut pour ouvrir un pays : { prev (pays d'avant), have, need }
-  const landNeed = (s, id) => { const k = COUNTRIES.findIndex(x => x.id === id); if (k <= 0) return null; const prev = COUNTRIES[k - 1]; return { prev, have: landMoves(s, prev.id), need: LAND_MOVES }; };
-  const landUnlocked = (s, id) => { const c = COUNTRIES.find(x => x.id === id); if (!c) return false; if (!c.unlock || (s.lands || {})[id] || (s.land || 'fr') === id) return true; const n = landNeed(s, id); return n.have >= n.need; };
+  // Ce qu'il faut pour ouvrir un pays : [{ land, name, have, need }]
+  const landNeed = (s, id) => Object.entries(LAND_NEED[id] || {}).map(([k, need]) => ({ land: k, name: (COUNTRIES.find(c => c.id === k) || {}).name, in: (COUNTRIES.find(c => c.id === k) || {}).in, have: landRec(s, k), need }));
+  const landUnlocked = (s, id) => { const c = COUNTRIES.find(x => x.id === id); if (!c) return false; if (!LAND_NEED[id] || (s.lands || {})[id] || (s.land || 'fr') === id) return true; return landNeed(s, id).every(n => n.have >= n.need); };
+  // Record de pièces gagnées dans un pays (affichage)
+  const bestEarned = s => Math.max(s.earnedTotal || 0, ...Object.values(s.lands || {}).map(l => l.earnedTotal || 0));
   // Tous les joueurs du compte, tous pays confondus (classement PR, mercato)
   const allPlayers = s => [...s.players, ...Object.values(s.lands || {}).flatMap(l => l.players || [])];
   function switchLand(s, id, now, name) {
@@ -139,7 +146,7 @@
     if (id === cur) fail('Tu es déjà dans ce pays.');
     const c = COUNTRIES.find(x => x.id === id);
     if (!c) fail('Pays inconnu.');
-    if (!landUnlocked(s, id)) { const n = landNeed(s, id); fail(`Pour ouvrir ${c.name}, fais ${n.need} déménagements en ${n.prev.name} (${n.have}/${n.need}).`); }
+    if (!landUnlocked(s, id)) { const n = landNeed(s, id).filter(x => x.have < x.need); fail(`Pour ouvrir ${c.name}, gagne ${n.map(x => `${fmt(x.need)} pièces dans une seule ville ${x.in}`).join(' et ')}.`); }
     s.lands = s.lands || {};
     const pack = {};
     for (const k of LAND_KEYS) pack[k] = s[k];
@@ -329,6 +336,7 @@
     }
     for (const k of Object.keys(d.stats)) if (s.stats[k] === undefined) s.stats[k] = d.stats[k];
     if (s.runEarned === 0 && s.earnedTotal > 0 && !s.moves) s.runEarned = s.earnedTotal;
+    s.peakRun = Math.max(s.peakRun || 0, s.runEarned || 0);
     // v5 → v6 : le PR = les 90 dernières cups (plus les 28 derniers jours), tickets plus fréquents
     for (const p of s.players) { if (p.cups.length > PR_CUPS) p.cups = p.cups.slice(-PR_CUPS); }
     for (const k of Object.keys(DEFAULT_EQ)) if (!s.cos.eq[k]) s.cos.eq[k] = DEFAULT_EQ[k];
@@ -370,7 +378,7 @@
 
   function earn(s, amount) {
     if (!(amount > 0) || !Number.isFinite(amount)) return;
-    s.coins += amount; s.earnedTotal += amount; s.runEarned = (s.runEarned || 0) + amount;
+    s.coins += amount; s.earnedTotal += amount; s.runEarned = (s.runEarned || 0) + amount; if (s.runEarned > (s.peakRun || 0)) s.peakRun = s.runEarned;
   }
   // Étoiles de réputation gagnées en déménageant maintenant (selon les pièces gagnées depuis le dernier déménagement)
   // +10 % de pièces par étoile ; étoiles = 5 × (nombre de zéros au-delà de 1 000 milliards) : chaque déménagement rapporte un peu plus
@@ -559,6 +567,7 @@
         s.teams[t].name = n;
         return { name: n };
       }
+      case 'seen': { s.patchSeen = String(a.id || '').slice(0, 24); return { seen: s.patchSeen }; }
       case 'tuto': {
         // Étape du tuto (ou TUTO_DONE pour le passer / le finir ; 0 pour le revoir)
         const st = Math.round(Number(a.step));
@@ -780,7 +789,7 @@
 
   return {
     ROOMS, SETUP, SETUP_MAX, TRAIN, CUPS, PR_TABLE, PR_CUPS, cupName, cupsFor, prDropNext, defaultCup, PR_MAX, PR_DAYS, TICKET_MS, TICKET_MAX, SPEED_AT, PROFIT_AT, FURNI_AT, MAX_LEVEL, SHIFT_MS, ABILITY, GameError,
-    GEAR_MAX, GEAR_X, gearCost, SETUP_HOURS, repGain, moveNeed, WORLDS, worldName, WORLD_PERKS, worldPerk, REP_X, repMult, PLAYER_MAX, TEAM_MAX, TEAMS_NEW, newTeamInfo, teamPlayers, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, TUTO_DONE, COUNTRIES, CITIES, LAND_MOVES, landNeed, landMoves, LAND_KEYS, landOf, landUnlocked, bestEarned, allPlayers, switchLand, decayFans, ASSET_SLOTS, CARD_STATS, cardRarity, cardTalent, cardPrice, freeTeam, addCardPlayer, removePlayer, newPlayer,
+    GEAR_MAX, GEAR_X, gearCost, SETUP_HOURS, repGain, moveNeed, WORLDS, worldName, WORLD_PERKS, worldPerk, REP_X, repMult, PLAYER_MAX, TEAM_MAX, TEAMS_NEW, newTeamInfo, teamPlayers, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, TUTO_DONE, COUNTRIES, CITIES, LAND_MOVES, LAND_NEED, landNeed, landRec, landMoves, LAND_KEYS, landOf, landUnlocked, bestEarned, allPlayers, switchLand, decayFans, ASSET_SLOTS, CARD_STATS, cardRarity, cardTalent, cardPrice, freeTeam, addCardPlayer, removePlayer, newPlayer,
     VERSION, migrate, create, clone, settle, act, playCup, cupFor, prOf, tickets, syncTickets, rating, setupCost, setupTierName, trainCost,
     cost, maxBuy, nextMilestone, unlocked, furniture, cycle, payout, ratePerSec, incomePerSec, globalMult, gearMult, working,
     fillMissions, missionProgress, missionLabel, claimMission, warp, earn,

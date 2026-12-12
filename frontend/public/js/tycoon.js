@@ -127,7 +127,7 @@
   // ── Patch notes : affichées une fois à chaque mise à jour ──────────────────────────
   const PATCHNOTES = [
     { id: '2026-12-12', title: 'Grosse mise à jour', items: [
-      ['🌍', 'Pays', 'Après 3 déménagements, ouvre un QG aux États-Unis, puis en Corée, au Japon et au Brésil. Chaque pays a ses villes, son décor, sa monnaie et ses fans.'],
+      ['🌍', 'Pays', 'Quand ton orga gagne 1aa pièces dans une seule ville, ouvre un QG aux États-Unis, puis en Corée, au Japon et au Brésil. Chaque pays a ses villes, son décor, sa monnaie et ses fans.'],
       ['✨', 'Bonus volants', 'Des bonus traversent l\'écran de temps en temps : touche-les avant qu\'ils partent !'],
       ['💰', 'Jackpots', 'Des offres limitées apparaissent quand ton orga passe un cap. Elles ne durent que 10 minutes.'],
       ['❤️', 'Earnings et fans', 'Visibles en haut de l\'écran. Les fans ont leur classement par pays.'],
@@ -150,9 +150,12 @@
   }
   function showPatch(force) {
     const last = PATCHNOTES[0];
-    if (!last || (!force && ls.get('k13t-patch') === last.id)) return false;
-    if (!force && (V?.state?.tuto || 0) < E.TUTO_DONE) { ls.set('k13t-patch', last.id); return false; } // nouveau joueur : le tuto suffit
-    ls.set('k13t-patch', last.id);
+    // Vu une fois par compte (enregistré dans la partie), pas à chaque connexion
+    let seenHere = ''; try { seenHere = localStorage.getItem('k13t-patch') || ''; } catch { /* */ }
+    const mark = () => { try { localStorage.setItem('k13t-patch', last.id); } catch { /* */ } if (V?.state?.patchSeen !== last.id) quick({ type: 'seen', id: last.id }); };
+    if (!last || (!force && (V?.state?.patchSeen === last.id || seenHere === last.id))) { if (last && seenHere === last.id && V?.state?.patchSeen !== last.id) mark(); return false; }
+    if (!force && (V?.state?.tuto || 0) < E.TUTO_DONE) { mark(); return false; } // nouveau joueur : le tuto suffit
+    mark();
     track('patch', { id: last.id });
     const box = $('tg-offer');
     box.innerHTML = `<div class="tp-offer patch"><div class="tp-offer-rib">NOUVEAUTÉS</div><b class="tp-offer-t">${esc(last.title)}</b>
@@ -340,7 +343,7 @@
   function fit() {
     if (!layout) return;
     const box = $('tg').getBoundingClientRect(), top = 74, bottom = 96;
-    if (layout.portrait) { const g = phoneGutter(box.width); cam.z = Math.min(1.1, Math.max(0.42, (box.width - 2 * g) / layout.bw)); cam.x = (box.width - layout.ww * cam.z) / 2; cam.y = phoneTop() - (layout.M - 4) * cam.z; cam.fitted = true; return; }
+    if (layout.portrait) { const g = phoneGutter(box.width); cam.z = Math.min(0.9, Math.max(0.42, 0.84 * (box.width - 2 * g) / layout.bw)); cam.x = (box.width - layout.ww * cam.z) / 2; cam.y = phoneTop() - (layout.M - 4) * cam.z; cam.fitted = true; return; }
     const vw = box.width, vh = box.height - top - bottom;
     // Téléphone : largeur fixe (le local tient entre les deux colonnes de boutons), on ne fait que défiler verticalement
     if (layout.portrait) { const g = phoneGutter(vw); cam.z = Math.min(1.1, Math.max(0.42, (vw - 2 * g) / layout.bw)); cam.x = (vw - layout.ww * cam.z) / 2; cam.y = top - (layout.M - 6) * cam.z; }
@@ -373,10 +376,10 @@
     $('tg').classList.toggle('portrait', !!L.portrait);
     if (!L.portrait) { st.classList.add('hidden'); stripKey = ''; return; }
     st.classList.remove('hidden');
-    const ri = E.recruitInfo(s), key = JSON.stringify([s.players.map(p => [p.name, p.look, p.team]), s.cos.eq, ri && [ri.team, ri.cost, ri.poles]]);
+    const ri = E.recruitInfo(s), key = JSON.stringify([s.players.map(p => [p.name, p.look, p.team, p.setup]), s.cos.eq, ri && [ri.team, ri.cost, ri.poles]]);
     if (key === stripKey) return;
     stripKey = key;
-    st.innerHTML = s.players.map((p, k) => `<button class="tg-sp tg-player" data-player="${k}">${A.portrait({ ...lookOf(s, p), bg: '#ffe9a8' }, 40)}<b>${esc(p.name)}</b><small id="tg-spr-${k}">PR</small><i class="tg-sptk" id="tg-stk-${k}"></i></button>`).join('')
+    st.innerHTML = s.players.map((p, k) => `<button class="tg-sp tg-player" data-player="${k}"><b>${esc(p.name)}</b>${A.deskPlayer(p, outfitColors(s), neonColor(s), 58)}<small id="tg-spr-${k}">PR</small><i class="tg-sptk" id="tg-stk-${k}"></i></button>`).join('')
       + (ri ? `<button class="tg-sp add" data-open="recruit" data-arg="${ri.team}"><span class="tg-spplus">＋</span><b>Recruter</b><small>${E.openPoles(s) < ri.poles ? `${ri.poles} pôles` : `${F(ri.cost)}`}</small></button>` : '');
   }
   // Marge de chaque côté sur téléphone pour les colonnes de boutons
@@ -981,11 +984,11 @@
   function landsHTML(s) {
     return `<p class="tp-note">Chaque pays est un QG à part, avec ses villes, son décor, sa monnaie, ses équipes, ses joueurs et ses fans. Tes gemmes, tes skins et ton pass servent partout. Le pays que tu quittes continue de gagner hors ligne.</p>
       <div class="tp-lands">${(V.lands || []).map(l => {
-        const pct = l.need ? Math.min(100, l.need.have / l.need.need * 100) : 100;
+        const need = l.need || [];
         return `<div class="tp-land${l.active ? ' on' : ''}${l.unlocked ? '' : ' locked'}" style="--c:${l.color}">
           <span class="tp-landflag">${A.flag(l.id, 46)}</span>
           <span class="tp-landmain"><b>${esc(l.name)}</b><small><i class="tp-coinc"></i>${esc(l.coin)} · ${esc((E.CITIES[l.id] || [])[0] || '')} → ${esc((E.CITIES[l.id] || []).slice(-1)[0] || '')}${l.started ? ` · ${fansFmt(l.fans)} fans · ${l.moves} déménagement(s)` : ''}</small>
-            ${l.unlocked || !l.need ? '' : `<small>Fais ${l.need.need} déménagements en ${esc(l.need.prev)} (${Math.min(l.need.have, l.need.need)}/${l.need.need})</small><div class="tp-bar"><i style="width:${pct}%"></i></div>`}</span>
+            ${l.unlocked ? '' : `<small>Record de pièces dans une seule ville (sans déménager) :</small>${need.map(n => `<small class="tp-needl">${A.flag(n.land, 16)} ${F(Math.min(n.have, n.need))} / ${F(n.need)}</small><div class="tp-bar"><i style="width:${Math.min(100, Math.log10(Math.max(1, n.have)) / Math.log10(n.need) * 100)}%"></i></div>`).join('')}`}</span>
           ${l.active ? '<span class="tp-chip">Tu y es</span>' : l.unlocked ? `<button class="tp-btn gold" data-land="${l.id}">${l.started ? 'Y aller' : 'Ouvrir'}</button>` : `<span class="tp-chip">${I('lock')}</span>`}
         </div>`;
       }).join('')}</div>

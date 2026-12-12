@@ -615,3 +615,16 @@ button.tp-gbox:hover{transform:translateY(-3px)}
 .tp-offer.patch{max-height:calc(100dvh - 40px);overflow-y:auto}
 .tg-update{position:absolute;left:50%;bottom:104px;transform:translateX(-50%);z-index:9;border:3px solid var(--ol);border-radius:999px;background:#22c55e;color:#fff;font:inherit;font-size:14px;padding:8px 16px;box-shadow:0 4px 0 rgba(0,0,0,.25);cursor:pointer;animation:tgPulse 1.6s ease-in-out infinite;white-space:nowrap}
 .tp-patch li::before{display:none!important}.tp-patch li{padding-left:10px!important}
+/* Téléphone : tout un peu plus petit (sauf les boutons des côtés) */
+@media (max-width:720px){
+  .tg-hud{zoom:.86}
+  .tg-dock{zoom:.84}
+  .tg-mhead,.tg-mbody{zoom:.86}
+  .tg-offer>*{zoom:.9}
+  .tg-strip{padding:4px 6px 5px;gap:5px}
+  .tg-sp{flex:0 0 calc((100% - 20px) / 5);min-width:58px;padding:2px 1px 2px;gap:0;border-radius:10px}
+  .tg-sp svg{margin:-2px 0 -4px}
+  .tg-sp b{font-size:10.5px}.tg-sp small{font-size:9.5px}
+  .tg-spplus{height:44px}
+}
+.tp-needl{display:flex;align-items:center;gap:5px;margin-top:3px}

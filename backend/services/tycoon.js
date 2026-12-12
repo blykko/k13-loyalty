@@ -442,7 +442,7 @@ function refundPurchase(charge) {
   return { status: 'refunded' };
 }
 
-const QUICK = new Set(['tuto', 'level', 'run', 'runall', 'hire', 'ability', 'setup', 'train', 'equip', 'gear', 'recruit', 'rename', 'cuppref', 'newteam', 'teamname']);
+const QUICK = new Set(['seen', 'tuto', 'level', 'run', 'runall', 'hire', 'ability', 'setup', 'train', 'equip', 'gear', 'recruit', 'rename', 'cuppref', 'newteam', 'teamname']);
 const quickAct = x => ({ type: x.type, i: x.i === undefined ? undefined : Number(x.i), j: x.j === undefined ? undefined : Number(x.j), p: x.p === undefined ? undefined : Number(x.p), k: x.k, id: x.id, name: x.name, step: x.step, cup: x.cup, team: x.team === undefined || x.team === null ? undefined : Number(x.team) });
 const rate = new Map();
 function tooFast(userId) {
@@ -513,7 +513,7 @@ function view(userId, s, b, h, passLive, extra = {}) {
     gemShop: c.gemShop, exchange: { ...c.exchange, today: exchangedToday(userId) },
     packs: c.gemsForSale && process.env.STRIPE_SECRET_KEY ? c.packs : [],
     starter: c.gemsForSale && process.env.STRIPE_SECRET_KEY && !starterTaken(userId, s, c) ? c.starter : null,
-    lands: E.COUNTRIES.map(x => { const act = (s.land || 'fr') === x.id, l = act ? s : (s.lands || {})[x.id]; return { ...x, active: act, unlocked: E.landUnlocked(s, x.id), started: !!l, need: (n => n && { prev: n.prev.name, have: n.have, need: n.need })(E.landNeed(s, x.id)), fans: l ? Math.round(l.fans || 0) : 0, earned: l ? l.earnedTotal || 0 : 0, moves: l ? l.moves || 0 : 0 }; }),
+    lands: E.COUNTRIES.map(x => { const act = (s.land || 'fr') === x.id, l = act ? s : (s.lands || {})[x.id]; return { ...x, active: act, unlocked: E.landUnlocked(s, x.id), started: !!l, need: E.landNeed(s, x.id), fans: l ? Math.round(l.fans || 0) : 0, earned: l ? l.earnedTotal || 0 : 0, moves: l ? l.moves || 0 : 0 }; }),
     bestEarned: E.bestEarned(s),
     mega: megaOffer(userId, s, now),
     flash: process.env.STRIPE_SECRET_KEY ? flashOffer(userId, s) : null,
@@ -572,7 +572,7 @@ async function action(userId, a = {}) {
       result = { applied, error };
       break;
     }
-    case 'level': case 'run': case 'runall': case 'hire': case 'ability': case 'setup': case 'train': case 'equip': case 'gear': case 'recruit': case 'rename': case 'cuppref': case 'newteam': case 'teamname':
+    case 'seen': case 'level': case 'run': case 'runall': case 'hire': case 'ability': case 'setup': case 'train': case 'equip': case 'gear': case 'recruit': case 'rename': case 'cuppref': case 'newteam': case 'teamname':
       result = E.act(s, quickAct(a), now);
       break;
     case 'move':

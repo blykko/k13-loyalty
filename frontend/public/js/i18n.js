@@ -55,7 +55,7 @@
     ['{0} de gemmes offertes', '{0} free gems'],
     ['soit ×{0} tes pièces', "that's ×{0} your coins"],
     ['Pour ouvrir {0}, fais {1} déménagements en {2} ({3}/{4}).', 'To open {0}, make {1} moves in {2} ({3}/{4}).'],
-    ['Fais {0} déménagements en {1} ({2}/{3})', 'Make {0} moves in {1} ({2}/{3})'],
+    ['Pour ouvrir {0}, gagne {1}.', 'To open {0}, earn {1}.'],
     ["{0} n'a plus de ticket : le prochain arrive bientôt.", '{0} is out of tickets: the next one arrives soon.'],
     ['Il faut {0} PR pour jouer la {1}.', 'You need {0} PR to play the {1}.'],
     ['Ouvre {0} pôles pour recruter un nouveau joueur.', 'Open {0} rooms to recruit a new player.'],
@@ -174,7 +174,8 @@
     'Chargement…': 'Loading…', 'Chargement du mercato…': 'Loading the market…', 'Envoi…': 'Sending…',
     // ── Patch notes, bonus volants, offres
     'NOUVEAUTÉS': "WHAT'S NEW", 'Grosse mise à jour': 'Big update', "C'est parti !": "Let's go!",
-    'Après 3 déménagements, ouvre un QG aux États-Unis, puis en Corée, au Japon et au Brésil. Chaque pays a ses villes, son décor, sa monnaie et ses fans.': 'After 3 moves, open an HQ in the United States, then Korea, Japan and Brazil. Each country has its own cities, scenery, currency and fans.',
+    'Quand ton orga gagne 1aa pièces dans une seule ville, ouvre un QG aux États-Unis, puis en Corée, au Japon et au Brésil. Chaque pays a ses villes, son décor, sa monnaie et ses fans.': 'When your org earns 1aa coins in a single city, open an HQ in the United States, then Korea, Japan and Brazil. Each country has its own cities, scenery, currency and fans.',
+    'Record de pièces dans une seule ville (sans déménager) :': 'Coin record in a single city (without moving):',
     'Bonus volants': 'Flying bonuses', "Des bonus traversent l'écran de temps en temps : touche-les avant qu'ils partent !": 'Bonuses fly across the screen from time to time: tap them before they leave!',
     'Jackpots': 'Jackpots', 'Des offres limitées apparaissent quand ton orga passe un cap. Elles ne durent que 10 minutes.': 'Limited offers pop up when your org hits a milestone. They only last 10 minutes.',
     'Earnings et fans': 'Earnings and fans', "Visibles en haut de l'écran. Les fans ont leur classement par pays.": 'Shown at the top of the screen. Fans have their own leaderboard per country.',
@@ -299,7 +300,7 @@
   };
   // Morceaux restants (dans des phrases composées)
   const FRAG = {
-    'déménagement(s)': 'move(s)', 'déménagements en': 'moves in', ' fans · ': ' fans · ', 'pièces / s': 'coins / s', 'pièces': 'coins', 'gemmes': 'gems', 'joueurs': 'players', 'joueur': 'player', 'Recruter': 'Recruit', 'Améliorer': 'Upgrade',
+    'déménagement(s)': 'move(s)', 'pièces dans une seule ville en': 'coins in a single city in', 'pièces dans une seule ville aux': 'coins in a single city in the', 'pièces dans une seule ville au': 'coins in a single city in', ' et ': ' and ', 'déménagements en': 'moves in', ' fans · ': ' fans · ', 'pièces / s': 'coins / s', 'pièces': 'coins', 'gemmes': 'gems', 'joueurs': 'players', 'joueur': 'player', 'Recruter': 'Recruit', 'Améliorer': 'Upgrade',
     'Fais ': 'Make ', 'Lier ': 'Link ', 'Ajouter mon': 'Add my', 'tickets / joueur': 'tickets / player', ' · prochain dans ': ' · next in ', 'Prochain ticket dans': 'Next ticket in', 'Prêt dans': 'Ready in', 'Il manque': 'Missing', 'Il faut': 'You need', 'Il coûte': 'It costs', 'Ouvrir ·': 'Open ·', 'Recruter ·': 'Recruit ·',
     'pôles ouverts (tu en as': 'open rooms (you have', 'pôles requis': 'rooms needed', 'pôles': 'rooms', 'pôle': 'room', 'niveau': 'level', 'Niv.': 'Lv.', 'en vente': 'for sale', 'en stock': 'in stock', 'jours': 'days', 'jour': 'day',
     'Équipe': 'Team', 'Ville de départ': 'Starting city', 'Tu as': 'You have', 'au prix des gemmes': 'at gem prices', 'Vaut': 'Worth', 'soit ×': "that's ×", 'tes coins': 'your coins', 'Gagne': 'Earn', 'Ouvre': 'Open', 'Monte': 'Upgrade',

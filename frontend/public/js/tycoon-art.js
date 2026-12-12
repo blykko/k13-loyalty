@@ -454,5 +454,18 @@
   };
   const icon = (k, cls = '') => (ICONS[k] ? ICONS[k].replace('class="tg-svgi"', `class="tg-svgi ${cls}"`) : '');
 
-  window.TycoonArt = { ICONS, icon, worldLook, landmark, flag, landDeco, cactus, mascot, THEMES_LIST: THEMES, W, H, WALL, OL, THEMES, theme, mix, esc, SKINS, HAIRS, DEFS, portrait, worker, pole, gamingRoom, plot, tree, bush, standing, rr, txt, shadow };
+  // Un joueur à son bureau, seul (bande des joueurs sur téléphone)
+  function deskPlayer(p, outfit, neon, size = 64) {
+    const L = id => (p.setup || {})[id] || 0;
+    const look = { skin: p.look.skin, hair: p.look.hair, hairColor: p.look.hairColor, shirt: outfit[0], shirt2: outfit[1] || '#111827', cap: outfit[0], headset: L('headset') >= 6 ? 2 : L('headset') >= 1 ? 1 : 0, neon };
+    const ct = L('chair') >= 8 ? 4 : L('chair') >= 5 ? 3 : L('chair') >= 2 ? 2 : L('chair') >= 1 ? 1 : 0;
+    const ns = L('screen') >= 8 ? 3 : L('screen') >= 4 ? 2 : 1;
+    let s = chairBack(0, 0, ct, outfit[1] || '#111827', outfit[0]) + seated(0, 0, look) + desk(0, 0, 112, L('pc') >= 8 ? '#2f2b45' : '#f4d7a8', L('pc') >= 8 ? '#1f1b2e' : '#d9a96a');
+    if (ns >= 2) s += monitorBack(-46, -2, 34, 22, neon);
+    if (ns >= 3) s += monitorBack(46, -2, 34, 22, neon);
+    s += monitorBack(0, -2, 46 + L('screen') * 1.5, 28, L('led') >= 4 ? neon : '#38bdf8') + hands(0, 0, SKINS[look.skin % SKINS.length], 36);
+    if (L('pc') >= 1) s += pcTower(70, 36, L('pc') >= 4 ? neon : '', L('pc') >= 7 ? '#0f172a' : '#374151');
+    return `<svg viewBox="-66 -96 156 146" width="${size}" height="${Math.round(size * 0.94)}" aria-hidden="true">${s}</svg>`;
+  }
+  window.TycoonArt = { deskPlayer, ICONS, icon, worldLook, landmark, flag, landDeco, cactus, mascot, THEMES_LIST: THEMES, W, H, WALL, OL, THEMES, theme, mix, esc, SKINS, HAIRS, DEFS, portrait, worker, pole, gamingRoom, plot, tree, bush, standing, rr, txt, shadow };
 }());
