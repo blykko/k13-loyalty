@@ -207,7 +207,8 @@ router.get('/me', (req, res) => {
     const u = dbGet('SELECT id,username,points,rank,discord_id,discord_username,discord_avatar,google_avatar,twitch_login,twitch_id,epic_username FROM users WHERE id=?', [req.session.userId]);
     return res.json({ ok: true, user: u, env: process.env.APP_ENV || 'prod', isAdmin: !!req.session.isAdmin, adminAs: req.session.isAdmin && req.session.adminAs ? { id: req.session.adminAs.userId, name: req.session.adminAs.name } : null });
   }
-  if (req.session?.isAdmin) return res.json({ ok: true, isAdmin: true });
+  // Connecté seulement à l'admin : l'écran de connexion du jeu doit quand même proposer Google
+  if (req.session?.isAdmin) return res.json({ ok: true, isAdmin: true, env: process.env.APP_ENV || 'prod', google: require('../services/google').configured() });
   res.json({ ok: false, env: process.env.APP_ENV || 'prod', google: require('../services/google').configured() });
 });
 
