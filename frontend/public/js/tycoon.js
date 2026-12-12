@@ -464,8 +464,27 @@
   function openPanel(kind, arg) { track('panel', { kind }); openPanel_(kind, arg); }
   function openPanel_(kind, arg) { unmountDefis(); panel = { kind, arg }; $('tg-modal').classList.remove('hidden'); renderPanel(true); $('tg-mbody').scrollTop = 0; if (kind === 'defis' && typeof loadAll === 'function') loadAll().catch(() => {}); }
   function closePanel() { unmountDefis(); panel = null; $('tg-modal').classList.add('hidden'); }
-  // (ancienne version : les blocs du site étaient déplacés dans le jeu ; maintenant les défis sont dessinés comme le jeu)
-  const mountDefis = () => {}, unmountDefis = () => {};
+  // Compte : les blocs de l'ancienne page (comptes liés, parrainage, réglages) sont prêtés à la fenêtre du jeu
+  // puis remis à leur place à la fermeture (ils gardent leurs boutons et leur logique)
+  const borrowed = [];
+  function mountAccount(body) {
+    unmountDefis();
+    const pick = el => { if (!el) return null; const ph = document.createComment('k13-acc'); el.parentNode.insertBefore(ph, el); borrowed.push([el, ph]); return el; };
+    const me = (typeof STATE !== 'undefined' && STATE.user) || {};
+    body.innerHTML = `<div class="tp-acc-head"><span class="nav-avatar" id="tp-acc-av"><span>${esc((me.discord_username || me.username || '?')[0] || '?')}</span></span><div><b>${esc(me.discord_username || me.username || '')}</b><small>Membre K13</small></div><button class="tp-btn" data-acc="logout">Se déconnecter</button></div>
+      <h4>Comptes liés</h4><div class="tp-acc-slot" id="tp-acc-links"></div>
+      <h4>Parrainage</h4><div class="tp-acc-slot" id="tp-acc-ref"></div>
+      <h4>Réglages</h4><div class="tp-acc-slot" id="tp-acc-settings"></div>
+      <p class="tp-note"><a href="/leaderboard" target="_blank">Classement du site</a></p>`;
+    const av = document.querySelector('#tg-avatar img'); if (av) $('tp-acc-av').innerHTML = `<img src="${av.src}" alt=""/>`;
+    for (const id of ['accounts-row', 'epic-form', 'socials-form']) { const n = pick(document.getElementById(id)); if (n) $('tp-acc-links').appendChild(n); }
+    const ref = pick(document.getElementById('ref-link')?.closest('.card')); if (ref) $('tp-acc-ref').appendChild(ref);
+    const st = pick(document.querySelector('#page-profile .settings')); if (st) $('tp-acc-settings').appendChild(st);
+    if (typeof loadAll === 'function') loadAll().catch(() => {});
+    if (typeof loadProfile === 'function') loadProfile().catch?.(() => {});
+  }
+  const mountDefis = () => {};
+  function unmountDefis() { while (borrowed.length) { const [el, ph] = borrowed.pop(); ph.parentNode?.insertBefore(el, ph); ph.remove(); } }
   let defCat = 'all', giftBusy = false, giftShow = null;
   const ST = () => (typeof STATE !== 'undefined' ? STATE : {});
   const defSig = () => JSON.stringify([(ST().challenges || []).map(c => [c.id, c.completed, c.pending, c.screenshotPending, c.progress?.current]), ST().gift?.available, defCat, giftShow && 1]);
@@ -530,6 +549,7 @@
       top: () => { head.innerHTML = `${I('top')} Classement PR`; renderTop(); },
       market: () => { head.innerHTML = `${I('market')} Mercato`; renderMarket(); },
       lands: () => { head.innerHTML = `🌍 Tes pays`; body.innerHTML = landsHTML(s); },
+      account: () => { head.innerHTML = `${I('team')} Mon compte`; mountAccount(body); },
     }[k];
     if (R) R();
     updatePanel(s, now());
@@ -548,7 +568,7 @@
     if (k === 'pass') return [s.pass];
     if (k === 'rewards') return [s.rewards, V.codes.length];
     if (k === 'hype') return [V.hype.week];
-    if (k === 'market') return 0;
+    if (k === 'market' || k === 'account') return 0;
     if (k === 'lands') return [s.land, Math.floor(Math.log10(Math.max(1, E.bestEarned(s)))), (V.lands || []).map(l => l.unlocked)]; // rechargé à l'ouverture et après chaque achat / vente
     return 0;
   }
@@ -961,6 +981,7 @@
       call({ type: 'land', id: d.land }).then(r => { if (!r) return; closePanel(); cam.fitted = false; draw(true); const l = E.landOf(r.state); boom(); toast(r.result.fresh ? `${l.flag} Nouveau QG en ${l.name} ! Ici, tout repart de zéro avec des ${l.coin}.` : `${l.flag} Retour en ${l.name}`, 'success'); });
       return;
     }
+    if (d.acc === 'logout') { if (typeof logout === 'function') logout(); return; }
     if (d.toptab) { topTab = d.toptab; return renderTop(); }
     if (d.topland) { topLand = d.topland; return renderFans(); }
     if (d.mktab) { mkTab = d.mktab; mkShow = 24; return renderMarket(false); }

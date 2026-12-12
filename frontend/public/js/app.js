@@ -135,6 +135,7 @@ function renderAll() {
   const letter = (u.discord_username || u.username || '?').charAt(0).toUpperCase();
   setAvatar('hero-avatar', avatarUrl, letter);
   setAvatar('nav-avatar', avatarUrl, letter);
+  if (document.getElementById('tg-avatar')) setAvatar('tg-avatar', avatarUrl, letter);
 
   el('hero-name').textContent = u.discord_username || u.username;
   el('hero-rank').textContent = RANKS[u.rank] || u.rank;
@@ -731,6 +732,8 @@ function showPage(id, push = true) {
   if (id === 'games') id = 'tycoon'; // l'ancien casino est remplacé par le K13 Tycoon
   // Défis et boutique sont dans le jeu : on ouvre le QG sur le bon panneau
   if (id === 'challenges' || id === 'shop') { const panel = id === 'challenges' ? 'defis' : 'shop'; showPage('tycoon', false); window.Tycoon?.panel(panel, id === 'shop' ? 'k13' : undefined); if (push) history.pushState({}, '', location.pathname); return; }
+  // Le site, c'est le jeu : l'ancien « Compte » s'ouvre en fenêtre dans le jeu
+  if (id === 'dashboard' || id === 'profile') { showPage('tycoon', false); window.Tycoon?.panel('account'); if (push) history.pushState({}, '', location.pathname); return; }
   if (!el('page-' + id)) id = 'tycoon';
   document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === 'page-' + id));
   document.querySelectorAll('.nav-link[data-page]').forEach(b => b.classList.toggle('active', b.dataset.page === id));

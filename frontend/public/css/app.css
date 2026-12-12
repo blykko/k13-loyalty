@@ -489,3 +489,8 @@ button.nav-avatar{border:none;padding:0}
 
 .hype-banner{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:linear-gradient(90deg,#422006,#0f172a);color:#fde68a;border:1px solid #a16207;border-radius:var(--r-lg);padding:10px 14px;margin-bottom:14px;font-size:13px}
 .hype-banner span{flex:1;color:#fef3c7}
+
+/* Le site, c'est le jeu : plus de barre de navigation, le QG prend tout l'écran */
+#app.game-only .nav{display:none!important}
+#app.game-only #page-tycoon{padding:0!important;max-width:none;margin:0}
+#app.game-only .tg{height:100dvh!important;min-height:0!important;border-radius:0!important}
