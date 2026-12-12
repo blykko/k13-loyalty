@@ -119,12 +119,21 @@ async function open(userId, now) {
 }
 const fail = m => { throw new E.GameError(m); };
 // Le pays (partie) où se trouve le joueur d'une carte : le pays actif ou un pays en pause
+// sale : le joueur est en vente (il a quitté sa place et attend sur le banc du mercato)
 function whereCard(s, cardId) {
   for (const box of [s, ...Object.values(s.lands || {})]) {
+    const k = (box.forSale || []).findIndex(p => p.card === cardId);
+    if (k >= 0) return { box, idx: -1, sale: k };
     const idx = (box.players || []).findIndex(p => p.card === cardId);
     if (idx >= 0) return { box, idx };
   }
   return { box: s, idx: -1 };
+}
+// Sort le joueur de l'orga du vendeur (de sa place ou du banc des ventes)
+function takeOut(w) {
+  if (w.sale !== undefined) return w.box.forSale.splice(w.sale, 1)[0];
+  if (w.idx >= 0) return E.removePlayer(w.box, w.idx);
+  return null;
 }
 
 async function act(userId, a = {}) {
@@ -139,17 +148,15 @@ async function act(userId, a = {}) {
     if (c.owner_id && !price) fail(`${c.name} n'est pas à vendre.`);
     const s = await open(userId, now);
     const team = E.freeTeam(s, a.team);
-    if (team < 0) fail('Toutes tes équipes sont pleines : crée une équipe ou libère un joueur.');
+    if (team < 0) fail('Aucune place libre : débloque une place dans « Équipe » (avec des pièces), puis achète ton joueur.');
     if ((s.earnings || 0) < price) fail(`Il te faut ${E.usd(price)} d'earnings.`);
     // Le vendeur : on retire le joueur de son orga (il part avec ses cups et son entraînement) et on le paie
     let moved = null;
     if (c.owner_id) {
       const seller = await open(c.owner_id, now);
-      const { box, idx } = whereCard(seller, c.id);
-      if (idx >= 0) {
-        if (box.players.length <= 1) fail(`${c.name} est le dernier joueur de son orga : il ne peut pas partir.`);
-        moved = E.removePlayer(box, idx);
-      }
+      const w = whereCard(seller, c.id), box = w.box;
+      if (w.idx >= 0 && box.players.length <= 1) fail(`${c.name} est le dernier joueur de son orga : il ne peut pas partir.`);
+      moved = takeOut(w);
       // Le vendeur est payé dans le pays où jouait le joueur
       box.earnings = (box.earnings || 0) + Math.floor(price * (1 - TAX));
       t.save(c.owner_id, seller);
@@ -167,20 +174,36 @@ async function act(userId, a = {}) {
   if (c.owner_id !== userId) fail('Ce joueur n\'est pas dans ton orga.');
 
   if (a.type === 'list') {
+    const s = await open(userId, now), w = whereCard(s, c.id);
     if (a.price === null || a.price === undefined || a.price === '' || Number(a.price) === 0) {
+      // Retiré de la vente : il reprend une place libre de son pays
+      if (w.sale !== undefined) {
+        const box = w.box, team = E.freeTeam(box);
+        if (team < 0) fail(`Pas de place libre pour ${c.name} : débloque une place dans « Équipe » d'abord.`);
+        const p = box.forSale.splice(w.sale, 1)[0];
+        p.team = team; p.id = box.players.length; box.players.push(p);
+        t.save(userId, s);
+      }
       dbRun('UPDATE tycoon_cards SET list_price=NULL WHERE id=?', [c.id]);
-      return { message: `${c.name} n'est plus à vendre.` };
+      return { message: `${c.name} n'est plus à vendre : il reprend sa place.` };
     }
     const price = Math.round(Number(a.price));
     if (!(price >= c.price * LIST_MIN && price <= c.price * LIST_MAX)) fail(`Prix entre ${E.usd(Math.ceil(c.price * LIST_MIN))} et ${E.usd(Math.floor(c.price * LIST_MAX))}.`);
+    // Mis en vente : il quitte sa place (la chaise se libère) et attend un acheteur
+    if (w.idx >= 0) {
+      if (w.box.players.length <= 1) fail(`${c.name} est ton dernier joueur : garde-le, ou achète d'abord un autre joueur.`);
+      const p = E.removePlayer(w.box, w.idx);
+      w.box.forSale = [...(w.box.forSale || []), p];
+      t.save(userId, s);
+    }
     dbRun('UPDATE tycoon_cards SET list_price=? WHERE id=?', [price, c.id]);
-    return { message: `${c.name} est en vente à ${E.usd(price)}.` };
+    return { message: `${c.name} est en vente à ${E.usd(price)} : sa place est libre.` };
   }
 
   if (a.type === 'release') {
     const s = await open(userId, now);
-    const { box, idx } = whereCard(s, c.id);
-    if (idx >= 0) E.removePlayer(box, idx);
+    const w = whereCard(s, c.id), box = w.box;
+    takeOut(w);
     const back = Math.floor(c.price * RELEASE);
     box.earnings = (box.earnings || 0) + back;
     t.save(userId, s);
@@ -232,6 +255,11 @@ async function adminRemoveCard(id) {
   if (c.owner_id) {
     const t = T(), s = t.load(c.owner_id, Date.now());
     for (const p of E.allPlayers(s)) if (p.card === c.id) delete p.card;
+    // Joueur qui était en vente : il revient dans son équipe
+    for (const box of [s, ...Object.values(s.lands || {})]) {
+      const k = (box.forSale || []).findIndex(p => p.card === c.id);
+      if (k >= 0) { const [p] = box.forSale.splice(k, 1); delete p.card; p.team = Math.max(0, E.freeTeam(box)); p.id = box.players.length; box.players.push(p); }
+    }
     t.save(c.owner_id, s);
   }
   dbRun('DELETE FROM tycoon_cards WHERE id=?', [c.id]);

@@ -59,9 +59,14 @@ test('moteur : équipe (recrutement, setup et entraînement par joueur)', () => 
   // Recrutement : il faut des pôles ouverts
   assert.throws(() => E.act(s, { type: 'recruit' }, 0), /Ouvre 3 pôles/);
   s.rooms[1].lvl = 1; s.rooms[2].lvl = 1;
-  const r = E.act(s, { type: 'recruit', name: 'Pruzen<script>' }, 0);
-  assert.equal(r.name, 'Pruzenscript');
-  assert.equal(s.players.length, 2);
+  // Débloquer une place ne crée pas de joueur : la place attend un joueur du mercato
+  assert.equal(E.freeTeam(s), -1, 'pas de place libre au départ');
+  const r = E.act(s, { type: 'recruit' }, 0);
+  assert.equal(r.seat, true); assert.equal(s.players.length, 1); assert.equal(E.freeSeats(s), 1);
+  assert.equal(E.freeTeam(s), 0);
+  E.addCardPlayer(s, { id: 900, name: 'Pruzen', ovr: 70 }, 0, 0);
+  assert.equal(s.players.length, 2); assert.equal(E.freeSeats(s), 0);
+  delete s.players[1].card; // joueur maison : renommable
   assert.equal(s.players[1].setup.pc, 0, 'chaque joueur a son setup');
   assert.throws(() => E.act(s, { type: 'setup', p: 9, id: 'pc' }, 0), /Joueur inconnu/);
   E.act(s, { type: 'rename', p: 1, name: 'Kazuo' }, 0);
@@ -287,7 +292,9 @@ test('serveur : setup, pass premium, skins, boosts, boutique K13 en pièces', as
   const bx = await tycoon.action(uid, { type: 'batch', actions: [{ type: 'cup' }] });
   assert.equal(bx.result.applied, 0, 'pas de cup dans un paquet');
   const rec = await tycoon.action(uid, { type: 'batch', actions: [{ type: 'level', i: 1, k: 1 }, { type: 'level', i: 2, k: 1 }, { type: 'recruit' }] });
-  assert.equal(rec.state.players.length, 2);
+  assert.equal(rec.state.players.length, 1, 'une place, pas un joueur');
+  assert.equal(rec.state.teams[0].seats, 2);
+  { const sv = saved(); sv.players.push({ ...JSON.parse(JSON.stringify(sv.players[0])), id: 1, name: 'Deux' }); put(sv); }
   const b = await tycoon.action(uid, { type: 'passbuy' });
   assert.equal(b.state.pass.premium, true);
   const p = await tycoon.action(uid, { type: 'pass', tier: 1, track: 'prem' });
@@ -399,7 +406,8 @@ test('équipes : créer une 2e équipe et y recruter, pseudos uniques', () => {
   const n = E.newTeamInfo(s); assert.ok(n && n.cost > 0);
   E.act(s, { type: 'newteam', name: 'Académie' }, Date.now());
   assert.equal(s.teams.length, 2);
-  E.act(s, { type: 'recruit', team: 1, name: s.players[0].name }, Date.now());
+  assert.equal(E.freeTeam(s, 1), 1, 'une nouvelle équipe arrive avec une place');
+  E.addCardPlayer(s, { id: 901, name: s.players[0].name, ovr: 60 }, 1, Date.now());
   const p = s.players.at(-1);
   assert.equal(p.team, 1);
   assert.notEqual(p.name, s.players[0].name);
@@ -491,7 +499,9 @@ test('mercato : carte unique, achat au jeu, revente entre membres en earnings, l
   assert.equal(new Set(cards.map(x => x.name.toLowerCase())).size, cards.length, 'pseudos uniques');
   const c = cards.find(x => !x.owner_id && x.ovr < 70);
   // Achat au jeu
-  const s = saved(); s.earnings = 0; s.players = s.players.slice(0, 1); put(s);
+  const s = saved(); s.earnings = 1e9; s.players = s.players.slice(0, 1); s.teams = s.teams.slice(0, 1); s.teams[0].seats = 1; put(s);
+  await assert.rejects(() => M.act(uid, { type: 'buy', card: c.id }), /Aucune place libre/, 'il faut d\'abord débloquer une place');
+  const s0 = saved(); s0.earnings = 0; s0.teams[0].seats = 5; put(s0);
   await assert.rejects(() => M.act(uid, { type: 'buy', card: c.id }), /Il te faut/);
   const s1 = saved(); s1.earnings = c.price + 100; put(s1);
   await M.act(uid, { type: 'buy', card: c.id });
@@ -508,9 +518,16 @@ test('mercato : carte unique, achat au jeu, revente entre membres en earnings, l
   await assert.rejects(() => M.act(uid2, { type: 'list', card: c.id, price: 1000 }), /pas dans ton orga/);
   await assert.rejects(() => M.act(uid, { type: 'list', card: c.id, price: 1 }), /Prix entre/);
   await M.act(uid, { type: 'list', card: c.id, price: c.price * 2 });
+  me = saved();
+  assert.ok(!me.players.some(x => x.card === c.id) && me.forSale.some(x => x.card === c.id), 'en vente : il quitte sa place');
+  await M.act(uid, { type: 'list', card: c.id, price: null });
+  me = saved();
+  assert.ok(me.players.some(x => x.card === c.id) && !me.forSale.length, 'retiré de la vente : il reprend sa place');
+  await M.act(uid, { type: 'list', card: c.id, price: c.price * 2 });
+  const o2 = JSON.parse(db.dbGet('SELECT data FROM tycoon WHERE user_id=?', [uid2]).data); o2.teams[0].seats = 5; db.dbRun('UPDATE tycoon SET data=? WHERE user_id=?', [JSON.stringify(o2), uid2]);
   await M.act(uid2, { type: 'buy', card: c.id });
   me = saved();
-  assert.ok(!me.players.some(x => x.card === c.id), 'le joueur a quitté le vendeur');
+  assert.ok(!me.players.some(x => x.card === c.id) && !me.forSale.some(x => x.card === c.id), 'le joueur a quitté le vendeur');
   assert.equal(me.earnings, 100 + Math.floor(c.price * 2 * (1 - M.TAX)), 'vendeur payé, moins 5 %');
   const buyer = JSON.parse(db.dbGet('SELECT data FROM tycoon WHERE user_id=?', [uid2]).data);
   const moved = buyer.players.find(x => x.card === c.id);

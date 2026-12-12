@@ -130,7 +130,7 @@
     br: { fr: 1e39, us: 1e33, kr: 1e27, jp: 1e21 },
   };
   const LAND_MOVES = 0;
-  const LAND_KEYS = ['coins', 'earnedTotal', 'runEarned', 'peakRun', 'earnings', 'rooms', 'players', 'teams', 'stats', 'last', 'missions', 'missionSeq', 'missionsDone', 'rep', 'moves', 'peakIps', 'fans', 'lastPlay', 'fanDecayAt', 'rewards'];
+  const LAND_KEYS = ['coins', 'earnedTotal', 'runEarned', 'peakRun', 'earnings', 'rooms', 'players', 'forSale', 'teams', 'stats', 'last', 'missions', 'missionSeq', 'missionsDone', 'rep', 'moves', 'peakIps', 'fans', 'lastPlay', 'fanDecayAt', 'rewards'];
   const landOf = s => COUNTRIES.find(c => c.id === (s.land || 'fr')) || COUNTRIES[0];
   const landRec = (s, id) => ((s.land || 'fr') === id ? Math.max(s.peakRun || 0, s.runEarned || 0) : (l => (l ? Math.max(l.peakRun || 0, l.runEarned || 0) : 0))((s.lands || {})[id]));
   const landMoves = (s, id) => ((s.land || 'fr') === id ? s.moves || 0 : ((s.lands || {})[id] || {}).moves || 0);
@@ -189,10 +189,16 @@
   }
   const teamPlayers = (s, t) => s.players.filter(p => (p.team || 0) === t);
   // Recruter dans l'équipe t (par défaut : la première qui a de la place)
+  // Places : on débloque une place (chaise) avec des pièces, puis on la remplit avec un joueur du mercato
+  const seatsOf = (s, t) => Math.max(((s.teams || [])[t] || {}).seats || 0, teamPlayers(s, t).length);
+  const totalSeats = s => (s.teams || []).reduce((n, _, t) => n + seatsOf(s, t), 0);
+  const freeSeats = s => (s.teams || []).reduce((n, _, t) => n + Math.max(0, seatsOf(s, t) - teamPlayers(s, t).length), 0);
+  // Prochaine place à débloquer dans l'équipe t (par défaut : la première qui peut grandir)
   const recruitInfo = (s, t) => {
-    if (t === undefined) t = (s.teams || [0]).findIndex((_, k) => teamPlayers(s, k).length < PLAYER_MAX);
-    if (t < 0 || t >= (s.teams || [0]).length || teamPlayers(s, t).length >= PLAYER_MAX || s.players.length >= RECRUIT.length) return null;
-    return { ...RECRUIT[s.players.length], team: t };
+    if (t === undefined) t = (s.teams || [0]).findIndex((_, k) => seatsOf(s, k) < PLAYER_MAX);
+    const n = totalSeats(s);
+    if (t < 0 || t >= (s.teams || [0]).length || seatsOf(s, t) >= PLAYER_MAX || n >= RECRUIT.length) return null;
+    return { ...RECRUIT[n], team: t };
   };
   const newTeamInfo = s => ((s.teams || []).length >= TEAM_MAX ? null : TEAMS_NEW[(s.teams || []).length]);
   // Pseudo unique dans l'orga (« Pruzen » deux fois → « Pruzen 2 »)
@@ -342,9 +348,11 @@
     for (const k of Object.keys(DEFAULT_EQ)) if (!s.cos.eq[k]) s.cos.eq[k] = DEFAULT_EQ[k];
     for (const id of Object.values(DEFAULT_EQ)) if (!s.cos.owned.includes(id)) s.cos.owned.push(id);
     if (!Array.isArray(s.teams) || !s.teams.length) s.teams = [{ name: 'K13 Esport' }];
+    if (!Array.isArray(s.forSale)) s.forSale = [];
     // Tuto : ceux qui ont déjà joué une cup ne le revoient pas
     if (s.tuto === undefined) s.tuto = (s.stats && s.stats.cups > 0) ? TUTO_DONE : 0;
     for (const p of s.players) if (!(p.team >= 0 && p.team < s.teams.length)) p.team = 0;
+    s.teams.forEach((t, k) => { if (!(t.seats >= 0)) t.seats = Math.max(k ? 0 : 1, teamPlayers(s, k).length); });
     s.missions = (s.missions || []).filter(m => m && m.kind); fillMissions(s);
     s.v = VERSION;
     return s;
@@ -445,7 +453,7 @@
   const cardPrice = ovr => Math.max(10, Math.round(25 * Math.pow(1.13, Number(ovr) - 60))); // 62 ≈ $32, 80 ≈ $290, 97 ≈ $2 300
   // Équipe qui a une place libre (celle demandée si possible)
   function freeTeam(s, want) {
-    const ok = t => s.teams[t] && s.players.filter(p => (p.team || 0) === t).length < PLAYER_MAX;
+    const ok = t => s.teams[t] && teamPlayers(s, t).length < seatsOf(s, t);
     if (want !== undefined && want !== null && ok(Number(want))) return Number(want);
     return s.teams.findIndex((_, t) => ok(t));
   }
@@ -539,16 +547,14 @@
         return { train: pl.train };
       }
       case 'recruit': {
+        // Débloque une place : elle reste vide jusqu'à ce qu'on achète un joueur au mercato
         const r = recruitInfo(s, a.team === undefined || a.team === null ? undefined : Number(a.team));
-        if (!r) fail('Cette équipe est au complet (5 joueurs) : crée une nouvelle équipe.');
-        if (openPoles(s) < r.poles) fail(`Ouvre ${r.poles} pôles pour recruter un nouveau joueur.`);
+        if (!r) fail('Cette équipe est au complet (5 places) : crée une nouvelle équipe.');
+        if (openPoles(s) < r.poles) fail(`Ouvre ${r.poles} pôles pour débloquer une nouvelle place.`);
         if (r.cost > s.coins) fail('Pas assez de pièces.');
         s.coins -= r.cost;
-        const used = new Set(s.players.map(p => p.name));
-        const name = uniqueName(s, cleanName(a.name) || NAMES.map((_, k) => NAMES[(hash(now) + k) % NAMES.length]).find(n => !used.has(n)) || `Joueur ${s.players.length + 1}`);
-        const np = newPlayer(s.players.length, now, name); np.team = r.team;
-        s.players.push(np);
-        return { recruited: s.players.length - 1, name, team: r.team };
+        s.teams[r.team].seats = seatsOf(s, r.team) + 1;
+        return { seat: true, team: r.team };
       }
       case 'newteam': {
         const t = newTeamInfo(s);
@@ -557,7 +563,7 @@
         if (t.cost > s.coins) fail('Pas assez de pièces.');
         s.coins -= t.cost;
         const name = cleanName(a.name) || `K13 ${['Fortnite', 'Académie', 'Brawl Stars', 'Rocket League', 'Valorant'][s.teams.length] || `Équipe ${s.teams.length + 1}`}`;
-        s.teams.push({ name });
+        s.teams.push({ name, seats: 1 });
         return { team: s.teams.length - 1, name };
       }
       case 'teamname': {
@@ -789,7 +795,7 @@
 
   return {
     ROOMS, SETUP, SETUP_MAX, TRAIN, CUPS, PR_TABLE, PR_CUPS, cupName, cupsFor, prDropNext, defaultCup, PR_MAX, PR_DAYS, TICKET_MS, TICKET_MAX, SPEED_AT, PROFIT_AT, FURNI_AT, MAX_LEVEL, SHIFT_MS, ABILITY, GameError,
-    GEAR_MAX, GEAR_X, gearCost, SETUP_HOURS, repGain, moveNeed, WORLDS, worldName, WORLD_PERKS, worldPerk, REP_X, repMult, PLAYER_MAX, TEAM_MAX, TEAMS_NEW, newTeamInfo, teamPlayers, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, TUTO_DONE, COUNTRIES, CITIES, LAND_MOVES, LAND_NEED, landNeed, landRec, landMoves, LAND_KEYS, landOf, landUnlocked, bestEarned, allPlayers, switchLand, decayFans, ASSET_SLOTS, CARD_STATS, cardRarity, cardTalent, cardPrice, freeTeam, addCardPlayer, removePlayer, newPlayer,
+    GEAR_MAX, GEAR_X, gearCost, SETUP_HOURS, repGain, moveNeed, WORLDS, worldName, WORLD_PERKS, worldPerk, REP_X, repMult, PLAYER_MAX, TEAM_MAX, TEAMS_NEW, newTeamInfo, teamPlayers, seatsOf, totalSeats, freeSeats, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, TUTO_DONE, COUNTRIES, CITIES, LAND_MOVES, LAND_NEED, landNeed, landRec, landMoves, LAND_KEYS, landOf, landUnlocked, bestEarned, allPlayers, switchLand, decayFans, ASSET_SLOTS, CARD_STATS, cardRarity, cardTalent, cardPrice, freeTeam, addCardPlayer, removePlayer, newPlayer,
     VERSION, migrate, create, clone, settle, act, playCup, cupFor, prOf, tickets, syncTickets, rating, setupCost, setupTierName, trainCost,
     cost, maxBuy, nextMilestone, unlocked, furniture, cycle, payout, ratePerSec, incomePerSec, globalMult, gearMult, working,
     fillMissions, missionProgress, missionLabel, claimMission, warp, earn,

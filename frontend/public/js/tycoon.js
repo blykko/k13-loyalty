@@ -166,14 +166,14 @@
   }
 
   // ── Bonus volants : ils traversent l'écran quelques secondes, il faut les toucher avant qu'ils partent ──
-  const BONUS_GAP = 150e3;
+  const BONUS_GAP = 120e3;
   let bonusNext = 0, bonusEl = null;
   function bonusTick() {
     if (!V || bonusEl || document.visibilityState !== 'visible' || !$('page-tycoon')?.classList.contains('active')) return;
     const s = V.state;
     if ((s.tuto || 0) < E.TUTO_DONE) return;
     if (['tg-modal', 'tg-offer', 'tg-cupres'].some(id => !$(id).classList.contains('hidden'))) return;
-    if (!bonusNext) bonusNext = Math.max(Date.now() + 30e3 + Math.random() * 60e3, (s.bonusAt || 0) + BONUS_GAP);
+    if (!bonusNext) bonusNext = Math.max(Date.now() + 20e3 + Math.random() * 25e3, (s.bonusAt || 0) + BONUS_GAP);
     if (Date.now() >= bonusNext) spawnBonus();
   }
   function spawnBonus() {
@@ -187,7 +187,7 @@
     $('tg').appendChild(el);
     bonusEl = el;
     track('bonus', { a: 'show' });
-    const done = () => { if (!bonusEl) return; el.remove(); bonusEl = null; bonusNext = Date.now() + BONUS_GAP + Math.random() * 150e3; };
+    const done = () => { if (!bonusEl) return; el.remove(); bonusEl = null; bonusNext = Date.now() + BONUS_GAP + Math.random() * 60e3; };
     el.addEventListener('animationend', e => { if (e.target === el && !el.classList.contains('got')) done(); });
     el.addEventListener('click', async e => {
       e.stopPropagation();
@@ -215,7 +215,7 @@
     let gaming, bw, bh;
     const corridors = [], gamings = [];
     const teams = s.teams || [{ name: 'K13 Esport' }], rT = E.recruitInfo(s)?.team;
-    const slotsOf = t => E.teamPlayers(s, t).length + (rT === t ? 1 : 0);
+    const slotsOf = t => E.teamPlayers(s, t).length + (rT === t || E.seatsOf(s, t) > E.teamPlayers(s, t).length ? 1 : 0);
     if (!portrait) {
       // Étages de 12 pôles (6 colonnes × 2 rangées autour d'un couloir) : le local s'agrandit sans devenir une bande infinie
       const PER = 12, FH = 2 * H + CW, GAP = 60;
@@ -234,9 +234,11 @@
     } else {
       // Téléphone : les joueurs sont dans la bande du haut (#tg-strip), la carte ne montre que les pôles
       const y = 0;
-      for (let k = 0; k < shown; k++) rooms.push({ x: PW, y: y + k * H, door: 'left' });
-      corridors.push({ x: 0, y, w: PW, h: shown * H, dir: 'v' });
-      bw = PW + W; bh = y + shown * H;
+      // Couloir au milieu, une salle de chaque côté
+      const rows = Math.ceil(shown / 2);
+      for (let k = 0; k < shown; k++) rooms.push(k % 2 ? { x: W + PW, y: y + Math.floor(k / 2) * H, door: 'left' } : { x: 0, y: y + Math.floor(k / 2) * H, door: 'right' });
+      corridors.push({ x: W, y, w: PW, h: rows * H, dir: 'v' });
+      bw = 2 * W + PW; bh = y + rows * H;
     }
     const corridor = corridors[0];
     const M = portrait ? 70 : 170;
@@ -245,7 +247,7 @@
     return { portrait, shown, gaming, gamings, rooms, corridor, corridors, bw, bh, M, T, ww: bw + 2 * M, wh: bh + 2 * M + T };
   }
   function structKey(s) {
-    return JSON.stringify([layout?.portrait, s.land, s.moves, s.rep, s.cos.eq, assetsV, s.rooms.map(r => [r.lvl > 0, E.furniture(r.lvl), r.gear, r.mgr]), s.players.map(p => [p.name, p.team, p.look, E.SETUP.map(x => p.setup[x.id])]), (s.teams || []).map(t => t.name), Math.min(6, s.stats.wins || 0), !!E.recruitInfo(s), E.recruitInfo(s)?.cost]);
+    return JSON.stringify([layout?.portrait, s.land, s.moves, s.rep, s.cos.eq, assetsV, s.rooms.map(r => [r.lvl > 0, E.furniture(r.lvl), r.gear, r.mgr]), s.players.map(p => [p.name, p.team, p.look, E.SETUP.map(x => p.setup[x.id])]), (s.teams || []).map(t => [t.name, t.seats]), Math.min(6, s.stats.wins || 0), !!E.recruitInfo(s), E.recruitInfo(s)?.cost]);
   }
   function draw(force) {
     if (!V) return;
@@ -308,7 +310,7 @@
     for (const g of L.gamings) {
       const ids = s.players.map((p, k) => (p.team || 0) === g.team ? k : -1).filter(k => k >= 0);
       out += `<g transform="translate(${g.x} ${g.y})" class="tg-room gaming">${A.gamingRoom({ w: g.w, h: g.h, th, players: ids.map(k => s.players[k]), ids, team: g.team, teamName: (s.teams || [])[g.team]?.name, outfit: outfitColors(s), neon, wins: g.team ? 0 : s.stats.wins || 0, mascotId: g.team ? null : s.cos.eq.mascot, door: g.door, img: ASSETS['room:gaming'],
-        recruit: ri && ri.team === g.team ? { ok: false, label: E.openPoles(s) < ri.poles ? `${ri.poles} pôles requis` : `${F(ri.cost)} 🪙` } : null })}</g>`;
+        recruit: E.seatsOf(s, g.team) > E.teamPlayers(s, g.team).length ? { free: true, title: 'Place libre', label: 'Acheter au mercato' } : ri && ri.team === g.team ? { ok: false, title: '+ Place', label: E.openPoles(s) < ri.poles ? `${ri.poles} pôles requis` : `${F(ri.cost)} 🪙` } : null })}</g>`;
     }
     // Les pôles
     L.rooms.forEach((r, i) => {
@@ -343,7 +345,7 @@
   function fit() {
     if (!layout) return;
     const box = $('tg').getBoundingClientRect(), top = 74, bottom = 96;
-    if (layout.portrait) { const g = phoneGutter(box.width); cam.z = Math.min(0.9, Math.max(0.42, 0.84 * (box.width - 2 * g) / layout.bw)); cam.x = (box.width - layout.ww * cam.z) / 2; cam.y = phoneTop() - (layout.M - 4) * cam.z; cam.fitted = true; return; }
+    if (layout.portrait) { const g = phoneGutter(box.width); cam.z = Math.min(0.9, Math.max(0.3, (box.width - 2 * g) / layout.bw)); cam.x = (box.width - layout.ww * cam.z) / 2; cam.y = phoneTop() - (layout.M - 4) * cam.z; cam.fitted = true; return; }
     const vw = box.width, vh = box.height - top - bottom;
     // Téléphone : largeur fixe (le local tient entre les deux colonnes de boutons), on ne fait que défiler verticalement
     if (layout.portrait) { const g = phoneGutter(vw); cam.z = Math.min(1.1, Math.max(0.42, (vw - 2 * g) / layout.bw)); cam.x = (vw - layout.ww * cam.z) / 2; cam.y = top - (layout.M - 6) * cam.z; }
@@ -370,17 +372,23 @@
     document.querySelectorAll('.tg-side').forEach(e => { e.style.top = `${Math.round(below + 8)}px`; });
   }
   // Bande des joueurs (téléphone) : 5 joueurs en petit, alignés en haut
-  let stripKey = '';
+  let stripKey = '', stripTeam = 0;
   function renderStrip(s, L) {
     const st = $('tg-strip');
     $('tg').classList.toggle('portrait', !!L.portrait);
     if (!L.portrait) { st.classList.add('hidden'); stripKey = ''; return; }
     st.classList.remove('hidden');
-    const ri = E.recruitInfo(s), key = JSON.stringify([s.players.map(p => [p.name, p.look, p.team, p.setup]), s.cos.eq, ri && [ri.team, ri.cost, ri.poles]]);
+    const nt = (s.teams || []).length;
+    if (!(stripTeam < nt)) stripTeam = 0;
+    const tm = stripTeam, ri = E.recruitInfo(s, tm), key = JSON.stringify([tm, s.players.map(p => [p.name, p.look, p.team, p.setup]), s.cos.eq, ri && [ri.team, ri.cost, ri.poles], (s.teams || []).map(t => [t.name, t.seats])]);
     if (key === stripKey) return;
     stripKey = key;
-    st.innerHTML = s.players.map((p, k) => `<button class="tg-sp tg-player" data-player="${k}"><b>${esc(p.name)}</b>${A.deskPlayer(p, outfitColors(s), neonColor(s), 58)}<small id="tg-spr-${k}">PR</small><i class="tg-sptk" id="tg-stk-${k}"></i></button>`).join('')
-      + (ri ? `<button class="tg-sp add" data-open="recruit" data-arg="${ri.team}"><span class="tg-spplus">＋</span><b>Recruter</b><small>${E.openPoles(s) < ri.poles ? `${ri.poles} pôles` : `${F(ri.cost)}`}</small></button>` : '');
+    const free = Math.max(0, E.seatsOf(s, tm) - E.teamPlayers(s, tm).length);
+    const nav = nt > 1 ? `<div class="tg-stripnav"><button data-striptm="-1" aria-label="Équipe précédente">◀</button><b>${esc(s.teams[tm].name)} · ${tm + 1}/${nt}</b><button data-striptm="1" aria-label="Équipe suivante">▶</button></div>` : '';
+    st.classList.toggle('teams', nt > 1);
+    st.innerHTML = nav + '<div class="tg-striprow">' + s.players.map((p, k) => ((p.team || 0) !== tm ? '' : `<button class="tg-sp tg-player" data-player="${k}"><b>${esc(p.name)}</b>${A.deskPlayer(p, outfitColors(s), neonColor(s), 58)}<small id="tg-spr-${k}">PR</small><i class="tg-sptk" id="tg-stk-${k}"></i></button>`)).join('')
+      + Array.from({ length: free }, () => `<button class="tg-sp free" data-open="market"><span class="tg-spplus">🪑</span><b>Place libre</b><small>Mercato</small></button>`).join('')
+      + (ri ? `<button class="tg-sp add" data-open="recruit" data-arg="${ri.team}"><span class="tg-spplus">＋</span><b>Place</b><small>${E.openPoles(s) < ri.poles ? `${ri.poles} pôles` : `${F(ri.cost)}`}</small></button>` : '') + '</div>';
   }
   // Marge de chaque côté sur téléphone pour les colonnes de boutons
   const phoneGutter = vw => (vw < 380 ? 46 : 52);
@@ -590,7 +598,17 @@
   // ── Panneaux ─────────────────────────────────────────────────────────────────────
   function openPanel(kind, arg) { track('panel', { kind }); openPanel_(kind, arg); }
   function openPanel_(kind, arg) { unmountDefis(); panel = { kind, arg }; $('tg-modal').classList.remove('hidden'); renderPanel(true); $('tg-mbody').scrollTop = 0; if (kind === 'defis' && typeof loadAll === 'function') loadAll().catch(() => {}); }
-  function closePanel() { unmountDefis(); panel = null; $('tg-modal').classList.add('hidden'); }
+  // En sortant d'une fenêtre : une offre limitée toutes les 15 à 20 min environ (le serveur décide)
+  let offerAskAt = 0;
+  function closePanel() {
+    const was = !!panel;
+    unmountDefis(); panel = null; $('tg-modal').classList.add('hidden');
+    if (!was || !V || (V.state.tuto || 0) < E.TUTO_DONE) return;
+    const last = Math.max(V.state.mega?.at || 0, offerAskAt);
+    if (Date.now() - last < (15 + Math.random() * 5) * 60e3 || !$('tg-offer').classList.contains('hidden') || Q.busy || Q.list.length) return;
+    offerAskAt = Date.now();
+    req('POST', { type: 'offer' }).then(r => { if (r?.ok && !Q.busy && !Q.list.length) { apply(r); draw(); } }).catch(() => {});
+  }
   // Compte : les blocs de l'ancienne page (comptes liés, parrainage, réglages) sont prêtés à la fenêtre du jeu
   // puis remis à leur place à la fermeture (ils gardent leurs boutons et leur logique)
   const borrowed = [];
@@ -666,7 +684,7 @@
       pole: () => { head.innerHTML = `${E.ROOMS[panel.arg].emoji} ${esc(E.ROOMS[panel.arg].name)}`; body.innerHTML = poleHTML(s, panel.arg); },
       player: () => { head.innerHTML = `${I('team')} ${esc(s.players[panel.arg]?.name || '')}`; body.innerHTML = playerHTML(s, panel.arg); },
       team: () => { head.innerHTML = `${I('team')} Ton équipe`; body.innerHTML = teamHTML(s); },
-      recruit: () => { head.innerHTML = `${I('team')} Recruter un joueur`; body.innerHTML = recruitHTML(s); },
+      recruit: () => { head.innerHTML = `${I('team')} Débloquer une place`; body.innerHTML = recruitHTML(s); },
       cup: () => { head.innerHTML = `${I('cup')} Cash cups`; body.innerHTML = cupHTML(s); },
       hype: () => { head.innerHTML = `${I('hype')} Bonus Hype`; body.innerHTML = hypeHTML(); },
       missions: () => { head.innerHTML = `${I('defis')} Défis`; body.innerHTML = missionsHTML(s); mountDefis(); },
@@ -689,7 +707,7 @@
     if (k === 'pole') { const r = s.rooms[panel.arg]; return [r.lvl > 0, r.mgr, r.gear, r.abReady > now()]; }
     if (k === 'player') { const p = s.players[panel.arg]; return p ? [p.name, p.setup, p.train, p.stats.cups, E.tickets(p, now()).n] : 0; }
     if (k === 'cup') return s.players.map(p => [p.name, p.stats.cups, E.tickets(p, now()).n, p.train, p.setup]);
-    if (k === 'recruit') return [s.players.length, panel.arg];
+    if (k === 'recruit') return [E.totalSeats(s), panel.arg];
     if (k === 'team') return [s.players.map(p => [p.name, p.team, p.stats.cups, p.train]), (s.teams || []).map(t => t.name), E.newTeamInfo(s) && E.openPoles(s)];
     if (k === 'missions' || k === 'defis') return [s.missions.map(m => m.id), defSig()];
     if (k === 'shop') return [shopTab, s.cos, V.starter && 1, V.k13.map(i => i.bought)];
@@ -745,7 +763,8 @@
         <div class="tp-teamhead"><b>${esc(tm.name)}</b><small>${ids.length}/${E.PLAYER_MAX} joueurs</small><button class="tp-ico" data-teamrename="${ti}" title="Renommer l'équipe">✏️</button></div>
         <div class="tp-renamebox hidden" id="tp-tbox-${ti}"><input id="tp-tname-${ti}" maxlength="16" value="${esc(tm.name)}"/><button class="tp-btn green" data-teamnameok="${ti}">OK</button></div>
         <div class="tp-roster">${ids.map(k => { const p = s.players[k]; return `<button class="tp-pcard" data-open="player" data-arg="${k}">${A.portrait({ ...lookOf(s, p), bg: '#ffe9a8' }, 56)}<span><b>${esc(p.name)}${p.card ? ' <i class="tp-cardtag">MERCATO</i>' : ''}</b><small>Niveau ${E.ratingOf(p).toFixed(1).replace('.', ',')} · ${E.tickets(p, t).n} ${I('ticket')}</small></span><span class="tp-pr"><b>${E.prFmt(E.prOf(p, t))}</b><small>PR</small></span></button>`; }).join('')}
-        ${ri ? `<button class="tp-pcard add" data-open="recruit" data-arg="${ti}">＋<span><b>Recruter dans ${esc(tm.name)}</b><small>${E.openPoles(s) < ri.poles ? `Ouvre ${ri.poles} pôles` : `${F(ri.cost)} 🪙`}</small></span></button>` : ''}</div></div>`; }).join('')}
+        ${Array.from({ length: Math.max(0, E.seatsOf(s, ti) - ids.length) }, () => `<button class="tp-pcard add free" data-open="market">🪑<span><b>Place libre</b><small>Achète un joueur au mercato pour la remplir</small></span></button>`).join('')}
+        ${ri ? `<button class="tp-pcard add" data-open="recruit" data-arg="${ti}">＋<span><b>Débloquer une place dans ${esc(tm.name)}</b><small>${E.openPoles(s) < ri.poles ? `Ouvre ${ri.poles} pôles` : `${F(ri.cost)} 🪙`}</small></span></button>` : ''}</div></div>`; }).join('')}
       ${nt ? `<div class="tp-newteam"><div><b>Créer une nouvelle équipe</b><small>Une 2e salle de jeu, 5 nouveaux joueurs à monter${E.openPoles(s) < nt.poles ? ` · il faut ${nt.poles} pôles ouverts (tu en as ${E.openPoles(s)})` : ''}</small></div>
         <div class="tp-renamebox"><input id="tp-newteam" maxlength="16" placeholder="Nom de l'équipe"/><button class="tp-btn gold" id="tp-newteambtn" ${E.openPoles(s) >= nt.poles && nt.cost <= s.coins ? '' : 'disabled'}>${F(nt.cost)} ${I('coin')}</button></div></div>` : ''}
       <button class="tp-big" data-open="market"><span>${I('market')} Mercato : acheter des joueurs</span><b>${E.usd(s.earnings || 0)}</b></button>
@@ -755,13 +774,12 @@
   function recruitHTML(s) {
     const team = panel && panel.arg !== undefined && !Number.isNaN(panel.arg) ? panel.arg : undefined;
     const ri = E.recruitInfo(s, team);
-    if (!ri) return '<p class="tp-note">Cette équipe est au complet (5 joueurs) : crée une nouvelle équipe dans « Équipe » 💪</p>';
+    if (!ri) return '<p class="tp-note">Cette équipe a déjà ses 5 places : crée une nouvelle équipe dans « Équipe » 💪</p>';
     const okPoles = E.openPoles(s) >= ri.poles;
-    return `<div class="tp-recruit"><div class="tp-face">${A.portrait({ ...A.worker(s.players.length * 31 + 5), shirt: outfitColors(s)[0], shirt2: outfitColors(s)[1], bg: '#dcfce7' }, 92)}</div>
-      <p>Un jeune talent veut rejoindre <b>${esc((s.teams || [])[ri.team]?.name || 'K13')}</b>. Il arrive avec un niveau de <b>${ri.talent}</b> : à toi de l'équiper et de l'entraîner.</p>
-      <label class="tp-field">Son pseudo<input id="tp-rname" maxlength="16" placeholder="Laisse vide pour un pseudo au hasard"/></label>
+    return `<div class="tp-recruit"><div class="tp-face tp-seat">🪑</div>
+      <p>Débloque une place de plus dans <b>${esc((s.teams || [])[ri.team]?.name || 'K13')}</b>. La place reste vide : tu la remplis en achetant un joueur au <b>mercato</b> (en earnings).</p>
       ${okPoles ? '' : `<p class="tp-warn">Ouvre d'abord ${ri.poles} pôles (tu en as ${E.openPoles(s)}).</p>`}
-      <button class="tp-big" id="tp-recruit" data-team="${ri.team}" ${okPoles && ri.cost <= s.coins ? '' : 'disabled'}><span>Recruter</span><b>${F(ri.cost)} ${I('coin')}</b></button></div>`;
+      <button class="tp-big" id="tp-recruit" data-team="${ri.team}" ${okPoles && ri.cost <= s.coins ? '' : 'disabled'}><span>Débloquer la place</span><b>${F(ri.cost)} ${I('coin')}</b></button></div>`;
   }
   const cupSelect = (s, k) => { const p = s.players[k], pr = E.prOf(p, now()), cur = E.defaultCup(p, now());
     return `<select class="tp-sel" data-cupsel="${k}">${E.CUPS.map(c => `<option value="${c.id}" ${c.id === cur ? 'selected' : ''} ${pr >= c.minPR ? '' : 'disabled'}>${esc(c.name)} · PR ×${String(c.mult).replace('.', ',')}${pr >= c.minPR ? '' : ` (${E.prFmt(c.minPR)} PR)`}</option>`).join('')}</select>`; };
@@ -960,6 +978,7 @@
       .filter(c => mkRar === 'all' || c.rarity === mkRar)
       .sort((x, y) => (mkSort === 'cheap' ? priceOf(x) - priceOf(y) : mkSort === 'pricey' ? priceOf(y) - priceOf(x) : y.ovr - x.ovr));
     body.innerHTML = `<div class="tp-mkhead">${I('usd')}<b>${E.usd(s.earnings || 0)}</b><small>earnings de ton orga</small></div>
+      ${E.freeSeats(V.state) ? `<p class="tp-seatnote ok">🪑 ${E.freeSeats(V.state)} place(s) libre(s) : achète un joueur pour la remplir.</p>` : `<p class="tp-seatnote">🪑 Aucune place libre. Débloque une place avec des pièces dans « Équipe », ou mets un joueur en vente (sa chaise se libère).</p>`}
       <p class="tp-note">Chaque joueur existe en un seul exemplaire. Libre : tu l'achètes au jeu. Chez un membre : seulement s'il le met en vente (il touche le prix moins 5 %). Le joueur part avec ses cups et son PR. Tout se paie en earnings, jamais en gemmes.</p>
       <div class="tp-tabs">${tabs.map(([k, l]) => `<button data-mktab="${k}" class="${mkTab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
       <div class="tp-mkfilters"><select class="tp-sel" data-mkrar>${[['all', 'Toutes les raretés'], ['legende', 'Légendes'], ['or', 'Or'], ['argent', 'Argent'], ['bronze', 'Bronze']].map(([k, l]) => `<option value="${k}" ${mkRar === k ? 'selected' : ''}>${l} (${k === 'all' ? mkCards.length : mkCards.filter(c => c.rarity === k).length})</option>`).join('')}</select>
@@ -1095,6 +1114,7 @@
     if (d.open) { if (d.tab) { if (d.open === 'top') topTab = d.tab; else shopTab = d.tab; } closeOffer(); $('tg-cupres').classList.add('hidden'); return openPanel(d.open, d.i !== undefined ? Number(d.i) : d.arg !== undefined ? Number(d.arg) : undefined); }
     if (d.player !== undefined) return openPanel('player', Number(d.player));
     if (d.setlang) return window.setLang?.(d.setlang);
+    if (d.striptm) { const n = (V.state.teams || []).length; stripTeam = (stripTeam + Number(d.striptm) + n) % n; renderStrip(live(), layout); placeChrome(); return; }
     if (d.patch) { closePanel(); return showPatch(true); }
     if (d.act === 'run') { const i = Number(d.i); if (V.state.rooms[i].mgr) return openPanel('pole', i); quick({ type: 'run', i }); return; }
     if (d.act === 'open') { const i = Number(d.i); if (quick({ type: 'level', i, k: 1 })) { toast(`🎉 ${E.ROOMS[i].name} ouvert : ton local s'agrandit !`, 'success'); draw(); } return; }
@@ -1135,7 +1155,7 @@
     if (d.teamrename !== undefined) { $(`tp-tbox-${d.teamrename}`)?.classList.toggle('hidden'); return; }
     if (d.teamnameok !== undefined) { const ti = Number(d.teamnameok); if (quick({ type: 'teamname', team: ti, name: $(`tp-tname-${ti}`).value })) { renderPanel(true); draw(); } return; }
     if (t.id === 'tp-newteambtn') { if (quick({ type: 'newteam', name: $('tp-newteam')?.value || '' })) { boom(); toast(`🎉 Nouvelle équipe : ${V.state.teams.at(-1).name} ! Une nouvelle salle de jeu s'ouvre`, 'success'); renderPanel(true); draw(); } return; }
-    if (t.id === 'tp-recruit') { const n = $('tp-rname')?.value || ''; if (quick({ type: 'recruit', name: n, team: Number(t.dataset.team) })) { boom(); toast(`👋 ${V.state.players.at(-1).name} rejoint ton équipe !`, 'success'); openPanel('player', V.state.players.length - 1); draw(); } return; }
+    if (t.id === 'tp-recruit') { if (quick({ type: 'recruit', team: Number(t.dataset.team) })) { boom(); toast('🪑 Place débloquée ! Choisis ton joueur au mercato.', 'success'); openPanel('market'); draw(); } return; }
     if (d.cup !== undefined) return playCup(Number(d.cup));
     if (t.id === 'tp-cupall') return playAll();
     if (t.id === 'tg-cupbtn') return openPanel('cup');

@@ -306,8 +306,8 @@ function flashOffer(userId, s, now = Date.now()) {
 }
 // ── Offres « mega » : une vraie bonne affaire, 10 minutes seulement, à un moment clé ──
 // (plus de tickets, déménagement, première visite du jour). 3 par jour au plus, 3 h d'écart minimum.
-const BONUS = { gap: 150e3, perDay: 40 };
-const MEGA_MIN = 10, MEGA_GAP_H = 0.75, MEGA_PER_DAY = 6;
+const BONUS = { gap: 120e3, perDay: 150 };
+const MEGA_MIN = 10, MEGA_GAP_H = 0.25, MEGA_PER_DAY = 30;
 const MEGA = {
   // Jackpot : des pièces d'un coup, calculées sur ce que tu as (tu as des B → on t'offre des T)
   jackpot: { name: 'Jackpot de pièces', price: 199, gems: 150, jackpot: true, why: 'Un coup d\'accélérateur énorme, maintenant.' },
@@ -343,7 +343,6 @@ function playMega(userId, s, now = Date.now()) {
     const m = maybeMega(userId, s, 'jackpot', now);
     if (m) return m;
   }
-  if (Math.random() < 0.06) return maybeMega(userId, s, Math.random() < 0.6 ? 'jackpot' : 'rush', now);
   return null;
 }
 function maybeMega(userId, s, reason, now = Date.now()) {
@@ -601,6 +600,12 @@ async function action(userId, a = {}) {
       result = { results };
       break;
     }
+    case 'offer': {
+      // En sortant d'une fenêtre : une offre limitée toutes les 15-20 min environ
+      const m = maybeMega(userId, s, ['jackpot', 'jackpot', 'rush', 'tickets'][Math.floor(Math.random() * 4)], now);
+      result = { offer: !!m };
+      break;
+    }
     case 'bonus': {
       // Bonus volant : il traverse l'écran quelques secondes, il faut le toucher avant qu'il parte
       const day = T.parisDate();
@@ -699,7 +704,7 @@ async function action(userId, a = {}) {
   // Moments clés → offre mega de 10 min
   if ((a.type === 'cup' || a.type === 'cupall') && E.teamTickets(s, now) === 0) maybeMega(userId, s, 'tickets', now);
   if (a.type === 'move') maybeMega(userId, s, 'move', now);
-  else if (a.type !== 'bonus') playMega(userId, s, now);
+  else if (a.type !== 'bonus' && a.type !== 'offer') playMega(userId, s, now);
   const unlocked = await grantRewards(userId, s, b);
   s.peakIps = peakIps(s, b, h);
   save(userId, s);

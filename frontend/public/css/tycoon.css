@@ -628,3 +628,13 @@ button.tp-gbox:hover{transform:translateY(-3px)}
   .tg-spplus{height:44px}
 }
 .tp-needl{display:flex;align-items:center;gap:5px;margin-top:3px}
+.tp-seat{font-size:64px;display:flex;align-items:center;justify-content:center}
+.tg-sp.free{background:#fff3c4;border-style:dashed}
+.tp-pcard.free{background:#fff8dc}
+.tp-seatnote{background:#fee2e2;border:2.5px solid var(--ol);border-radius:12px;padding:8px 10px;font-weight:800;font-size:13px;color:#2a2040;margin:0 0 8px}.tp-seatnote.ok{background:#dcfce7}
+.tg-strip{flex-direction:column;overflow:visible}
+.tg-striprow{display:flex;gap:5px;overflow-x:auto;scrollbar-width:none}
+.tg-striprow::-webkit-scrollbar{display:none}
+.tg-stripnav{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px}
+.tg-stripnav b{flex:1;text-align:center;color:#fff;font:13px 'Lilita One',sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tg-stripnav button{width:34px;height:24px;border-radius:9px;border:2.5px solid var(--ol);background:#ffd23f;color:#2a2040;font-size:12px;cursor:pointer;line-height:1}

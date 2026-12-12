@@ -382,8 +382,8 @@
     if (recruit) {
       const [x, y] = pos[players.length];
       const SC = SC0;
-      items.push({ y, s: `<g class="tg-recruit" data-open="recruit" data-arg="${o.team || 0}" style="cursor:pointer" transform="translate(${x} ${y}) scale(${SC}) translate(${-x} ${-y})">${desk(x, y, 112, '#e9e3f5', '#cfc6e6')}${chairBack(x, y, 1)}
-        <g class="tg-bob">${rr(x - 62, y - 70, 124, 46, 14, recruit.ok ? '#3ccf4e' : '#8b84a6')}${txt(x, y - 50, '+ Recruter', 17, '#fff')}${txt(x, y - 32, recruit.label, 12, '#fff')}</g></g>` });
+      items.push({ y, s: `<g class="tg-recruit${recruit.free ? ' free' : ''}" data-open="${recruit.free ? 'market' : 'recruit'}" data-arg="${o.team || 0}" style="cursor:pointer" transform="translate(${x} ${y}) scale(${SC}) translate(${-x} ${-y})">${desk(x, y, 112, '#e9e3f5', '#cfc6e6')}${chairBack(x, y, 1)}
+        <g class="tg-bob">${rr(x - 62, y - 70, 124, 46, 14, recruit.free ? '#f59e0b' : recruit.ok ? '#3ccf4e' : '#8b84a6')}${txt(x, y - 50, recruit.title || '+ Place', 17, '#fff')}${txt(x, y - 32, recruit.label, 12, '#fff')}</g></g>` });
     }
     items.sort((a, b) => a.y - b.y);
     const pet = mascotId && mascotId !== 'mascot:none' ? `<g transform="translate(0 0) scale(1)">${mascot(mascotId, 50, h - 26, 1.5)}</g>` : '';
