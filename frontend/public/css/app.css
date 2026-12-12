@@ -495,3 +495,23 @@ button.nav-avatar{border:none;padding:0}
 #app.game-only #page-tycoon{padding:0!important;max-width:none;margin:0}
 #app.game-only .tg{height:100dvh!important;min-height:0!important;border-radius:0!important}
 .btn-google{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:10px;padding:13px 18px;border-radius:12px;background:#fff;color:#1f2937;font-weight:700;text-decoration:none;border:1px solid #d1d5db}.btn-google:hover{background:#f9fafb}.btn-google.hidden{display:none}
+
+/* ── Écran de connexion : c'est déjà le jeu ───────────────────────────────────── */
+.tg-login{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:20px;background:linear-gradient(180deg,#6ec7ff 0%,#a9e4ff 45%,#8ed36b 45%,#7cc35a 100%);overflow:hidden;font-family:'Nunito',sans-serif}
+.tg-login.hidden{display:none}
+.tgl-sky i{position:absolute;width:140px;height:44px;border-radius:999px;background:#fff;opacity:.85;animation:tglCloud 40s linear infinite}
+.tgl-sky i:nth-child(1){top:8%;left:-160px}.tgl-sky i:nth-child(2){top:20%;left:-160px;animation-delay:-14s;transform:scale(.7)}.tgl-sky i:nth-child(3){top:32%;left:-160px;animation-delay:-28s;transform:scale(1.2)}
+@keyframes tglCloud{to{left:110%}}
+.tgl-card{position:relative;width:min(380px,100%);background:#fff8e6;border:4px solid #2a2040;border-radius:28px;padding:26px 22px 20px;text-align:center;box-shadow:0 10px 0 rgba(0,0,0,.25)}
+.tgl-logo{width:72px;height:72px;border-radius:18px;border:3px solid #2a2040;margin-top:-62px;background:#111}
+.tgl-title{font-family:'Lilita One',sans-serif;font-weight:400;font-size:44px;line-height:1;margin:10px 0 6px;color:#2a2040}
+.tgl-title span{color:#f59e0b;-webkit-text-stroke:2px #2a2040}
+.tgl-sub{color:#4a4363;font-weight:700;margin:0 0 18px}
+.tgl-btn{display:flex;align-items:center;justify-content:center;gap:10px;height:54px;border-radius:16px;border:3px solid #2a2040;font:22px 'Lilita One',sans-serif;text-decoration:none;margin-bottom:10px;box-shadow:inset 0 -5px 0 rgba(0,0,0,.2),0 4px 0 rgba(0,0,0,.25)}
+.tgl-btn.discord{background:#5865f2;color:#fff}.tgl-btn.google{background:#fff;color:#2a2040}
+.tgl-btn.hidden{display:none}
+.tgl-btn:active{transform:translateY(3px);box-shadow:inset 0 -2px 0 rgba(0,0,0,.2)}
+.tgl-lang{display:flex;justify-content:center;gap:8px;margin-top:6px}
+.tgl-lang button{border:2.5px solid #2a2040;border-radius:999px;background:#fff;padding:4px 12px;font:14px 'Lilita One',sans-serif;cursor:pointer}
+.tgl-lang button.on{background:#ffd23f}
+#app .nav{display:none!important}

@@ -48,7 +48,15 @@
     ROOMS.push({ id: round ? `${id}${round + 1}` : id, name: name + ROMAN[round % ROMAN.length], emoji, art, cost, r: 1.068, rev: 2.2e-6 * cost * time, time, mgr: cost * 2, mgrName, mgrRole, color: XCOLORS[k % XCOLORS.length], gear });
   }
   // Mondes : chaque déménagement t'emmène dans une nouvelle ville (décor différent)
-  const WORLDS = ['Sète', 'Montpellier', 'Lyon', 'Paris', 'Londres', 'Berlin', 'Los Angeles', 'Séoul', 'Tokyo', 'Dubaï', 'Rio', 'New York'];
+  // Chaque pays a ses propres villes (on déménage de ville en ville dans le même pays)
+  const CITIES = {
+    fr: ['Sète', 'Montpellier', 'Marseille', 'Lyon', 'Bordeaux', 'Toulouse', 'Nantes', 'Lille', 'Nice', 'Strasbourg', 'Rennes', 'Paris'],
+    us: ['Austin', 'Miami', 'Las Vegas', 'Chicago', 'Atlanta', 'Seattle', 'Dallas', 'San Francisco', 'Boston', 'Los Angeles', 'Washington', 'New York'],
+    kr: ['Busan', 'Incheon', 'Daegu', 'Gwangju', 'Daejeon', 'Ulsan', 'Suwon', 'Jeju', 'Seongnam', 'Goyang', 'Gangnam', 'Séoul'],
+    jp: ['Fukuoka', 'Sapporo', 'Sendai', 'Hiroshima', 'Kobe', 'Nagoya', 'Kyoto', 'Yokohama', 'Osaka', 'Akihabara', 'Shibuya', 'Tokyo'],
+    br: ['Recife', 'Salvador', 'Fortaleza', 'Manaus', 'Belém', 'Curitiba', 'Porto Alegre', 'Belo Horizonte', 'Brasília', 'Florianópolis', 'Rio', 'São Paulo'],
+  };
+  const WORLDS = CITIES.fr;
   // Chaque monde a son bonus (de la nouveauté à chaque déménagement)
   const WORLD_PERKS = [
     { text: 'Ville de départ' },
@@ -65,7 +73,7 @@
     { text: 'Toutes les pièces : ×2', coins: 2 },
   ];
   const worldPerk = s => (s && s.moves ? WORLD_PERKS[s.moves % WORLD_PERKS.length] : WORLD_PERKS[0]);
-  const worldName = s => { const n = s.moves || 0; return WORLDS[n % WORLDS.length] + (n >= WORLDS.length ? ` ${Math.floor(n / WORLDS.length) + 1}` : ''); };
+  const worldName = (s, moves) => { const n = moves === undefined ? (s.moves || 0) : moves, W = CITIES[(s && s.land) || 'fr'] || WORLDS; return W[n % W.length] + (n >= W.length ? ` ${Math.floor(n / W.length) + 1}` : ''); };
   const SPEED_AT = [25, 50, 75, 100];
   const PROFIT_AT = Array.from({ length: 36 }, (_, k) => 125 + k * 25);
   const ALL_AT = [25, 50, 100, 200, 300];
@@ -108,16 +116,22 @@
   // Ce qui est commun au compte : gemmes, skins, pass, boost acheté, tuto, offres.
   const COUNTRIES = [
     { id: 'fr', name: 'France', flag: '🇫🇷', coin: 'pièces', color: '#ffd23f', hue: 0, unlock: 0 },
-    { id: 'us', name: 'États-Unis', flag: '🇺🇸', coin: 'dollars', color: '#4ade80', hue: 85, unlock: 1e15 },
-    { id: 'kr', name: 'Corée du Sud', flag: '🇰🇷', coin: 'wons', color: '#60a5fa', hue: 170, unlock: 1e18 },
-    { id: 'jp', name: 'Japon', flag: '🇯🇵', coin: 'yens', color: '#f87171', hue: -45, unlock: 1e21 },
-    { id: 'br', name: 'Brésil', flag: '🇧🇷', coin: 'reais', color: '#a3e635', hue: 40, unlock: 1e24 },
+    { id: 'us', name: 'États-Unis', flag: '🇺🇸', coin: 'dollars', color: '#4ade80', hue: 85, unlock: 1 },
+    { id: 'kr', name: 'Corée du Sud', flag: '🇰🇷', coin: 'wons', color: '#60a5fa', hue: 170, unlock: 1 },
+    { id: 'jp', name: 'Japon', flag: '🇯🇵', coin: 'yens', color: '#f87171', hue: -45, unlock: 1 },
+    { id: 'br', name: 'Brésil', flag: '🇧🇷', coin: 'reais', color: '#a3e635', hue: 40, unlock: 1 },
   ];
+  // Un pays s'ouvre quand on a fait le tour du précédent : LAND_MOVES déménagements dans le pays d'avant
+  // (le moment où le départ devient long et répétitif)
+  const LAND_MOVES = 3;
   const LAND_KEYS = ['coins', 'earnedTotal', 'runEarned', 'earnings', 'rooms', 'players', 'teams', 'stats', 'last', 'missions', 'missionSeq', 'missionsDone', 'rep', 'moves', 'peakIps', 'fans', 'lastPlay', 'fanDecayAt', 'rewards'];
   const landOf = s => COUNTRIES.find(c => c.id === (s.land || 'fr')) || COUNTRIES[0];
   // Record de pièces gagnées dans un pays (sert à débloquer les suivants)
   const bestEarned = s => Math.max(s.earnedTotal || 0, ...Object.values(s.lands || {}).map(l => l.earnedTotal || 0));
-  const landUnlocked = (s, id) => { const c = COUNTRIES.find(x => x.id === id); return !!c && (c.unlock <= bestEarned(s) || !!(s.lands || {})[id] || (s.land || 'fr') === id); };
+  const landMoves = (s, id) => ((s.land || 'fr') === id ? s.moves || 0 : ((s.lands || {})[id] || {}).moves || 0);
+  // Ce qu'il faut pour ouvrir un pays : { prev (pays d'avant), have, need }
+  const landNeed = (s, id) => { const k = COUNTRIES.findIndex(x => x.id === id); if (k <= 0) return null; const prev = COUNTRIES[k - 1]; return { prev, have: landMoves(s, prev.id), need: LAND_MOVES }; };
+  const landUnlocked = (s, id) => { const c = COUNTRIES.find(x => x.id === id); if (!c) return false; if (!c.unlock || (s.lands || {})[id] || (s.land || 'fr') === id) return true; const n = landNeed(s, id); return n.have >= n.need; };
   // Tous les joueurs du compte, tous pays confondus (classement PR, mercato)
   const allPlayers = s => [...s.players, ...Object.values(s.lands || {}).flatMap(l => l.players || [])];
   function switchLand(s, id, now, name) {
@@ -125,7 +139,7 @@
     if (id === cur) fail('Tu es déjà dans ce pays.');
     const c = COUNTRIES.find(x => x.id === id);
     if (!c) fail('Pays inconnu.');
-    if (!landUnlocked(s, id)) fail(`Pour ouvrir ${c.name}, gagne ${c.unlock.toExponential(0).replace('e+', 'e')} pièces dans un de tes pays.`);
+    if (!landUnlocked(s, id)) { const n = landNeed(s, id); fail(`Pour ouvrir ${c.name}, fais ${n.need} déménagements en ${n.prev.name} (${n.have}/${n.need}).`); }
     s.lands = s.lands || {};
     const pack = {};
     for (const k of LAND_KEYS) pack[k] = s[k];
@@ -766,7 +780,7 @@
 
   return {
     ROOMS, SETUP, SETUP_MAX, TRAIN, CUPS, PR_TABLE, PR_CUPS, cupName, cupsFor, prDropNext, defaultCup, PR_MAX, PR_DAYS, TICKET_MS, TICKET_MAX, SPEED_AT, PROFIT_AT, FURNI_AT, MAX_LEVEL, SHIFT_MS, ABILITY, GameError,
-    GEAR_MAX, GEAR_X, gearCost, SETUP_HOURS, repGain, moveNeed, WORLDS, worldName, WORLD_PERKS, worldPerk, REP_X, repMult, PLAYER_MAX, TEAM_MAX, TEAMS_NEW, newTeamInfo, teamPlayers, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, TUTO_DONE, COUNTRIES, LAND_KEYS, landOf, landUnlocked, bestEarned, allPlayers, switchLand, decayFans, ASSET_SLOTS, CARD_STATS, cardRarity, cardTalent, cardPrice, freeTeam, addCardPlayer, removePlayer, newPlayer,
+    GEAR_MAX, GEAR_X, gearCost, SETUP_HOURS, repGain, moveNeed, WORLDS, worldName, WORLD_PERKS, worldPerk, REP_X, repMult, PLAYER_MAX, TEAM_MAX, TEAMS_NEW, newTeamInfo, teamPlayers, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, TUTO_DONE, COUNTRIES, CITIES, LAND_MOVES, landNeed, landMoves, LAND_KEYS, landOf, landUnlocked, bestEarned, allPlayers, switchLand, decayFans, ASSET_SLOTS, CARD_STATS, cardRarity, cardTalent, cardPrice, freeTeam, addCardPlayer, removePlayer, newPlayer,
     VERSION, migrate, create, clone, settle, act, playCup, cupFor, prOf, tickets, syncTickets, rating, setupCost, setupTierName, trainCost,
     cost, maxBuy, nextMilestone, unlocked, furniture, cycle, payout, ratePerSec, incomePerSec, globalMult, gearMult, working,
     fillMissions, missionProgress, missionLabel, claimMission, warp, earn,

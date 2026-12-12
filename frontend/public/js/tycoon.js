@@ -40,7 +40,7 @@
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushEvents(true); });
   const left = ms => { const m = Math.max(0, Math.round(ms / 60e3)); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}` : `${m} min`; };
   // Contenu de l'offre éclair en lignes lisibles
-  const flashPerks = f => [`${N(f.gems)} gemmes`, f.tickets && 'Tickets pleins pour toute l\'équipe', f.boost && `Boost ×2 pendant ${f.boost} h`, f.warp && `${f.warp} h de revenus en pièces`, f.cosName && `Skin « ${f.cosName} »`].filter(Boolean);
+  const flashPerks = f => [f.coins && `${F(f.coins)} pièces d'un coup`, `${N(f.gems)} gemmes`, f.tickets && 'Tickets pleins pour toute l\'équipe', f.boost && `Boost ×2 pendant ${f.boost} h`, f.warp && `${f.warp} h de revenus en pièces`, f.cosName && `Skin « ${f.cosName} »`].filter(Boolean);
   const outfitColors = s => (E.COS_BY_ID[s.cos.eq.outfit] || E.COS_BY_ID['outfit:k13']).colors;
   const neonColor = s => { const c = (E.COS_BY_ID[s.cos.eq.neon] || {}).colors || ['#22d3ee']; return c.length > 1 ? '#a855f7' : c[0]; };
   const lookOf = (s, p) => ({ ...p.look, shirt: outfitColors(s)[0], shirt2: outfitColors(s)[1] || '#111827', cap: outfitColors(s)[0], headset: (p.setup.headset || 0) >= 1 ? 1 : 0, neon: neonColor(s) });
@@ -67,6 +67,7 @@
     draw(true);
     if (pendingPanel) { const [k, tab] = pendingPanel; pendingPanel = null; if (tab) shopTab = tab; openPanel(k); }
     clearTimeout(offerT); offerT = setTimeout(() => offer('load'), 40e3);
+    setTimeout(() => { if (!r.delivered && $('tg-offer').classList.contains('hidden') && $('tg-modal').classList.contains('hidden')) showPatch(); }, 1500);
     return true;
   }
   async function loadAssets() {
@@ -74,7 +75,7 @@
     const r = await api('GET', '/api/user/tycoon/assets');
     if (r.ok) { ASSETS = r.assets || {}; assetsV = V.assetsV; document.querySelectorAll('#tg [data-ico]').forEach(el => { el.innerHTML = I(el.dataset.ico); }); }
   }
-  function apply(r) { if (r.mega && r.mega.id !== megaShown && r.mega.endsAt > Date.now()) setTimeout(() => { if (V?.mega?.id === r.mega.id && $('tg-cupres').classList.contains('hidden')) showMega(r.mega); else megaPending = r.mega; }, 900); V = r; offset = r.now - Date.now(); for (const u of r.unlocked || []) celebrate(u); if (typeof updateBalance === 'function' && r.balance !== undefined) updateBalance(r.balance); }
+  function apply(r) { patchCheck(r); if (r.mega && r.mega.id !== megaShown && r.mega.endsAt > Date.now()) setTimeout(() => { if (V?.mega?.id === r.mega.id && $('tg-cupres').classList.contains('hidden')) showMega(r.mega); else megaPending = r.mega; }, 900); V = r; offset = r.now - Date.now(); for (const u of r.unlocked || []) celebrate(u); if (typeof updateBalance === 'function' && r.balance !== undefined) updateBalance(r.balance); }
   function celebrate(u) {
     if (u.type === 'promo') { toast(`🎉 ${N(u.pr)} PR atteints : code -${u.value} % sur la boutique K13 → ${u.code}`, 'success'); boom(); }
     else toast(`🎉 ${u.pr ? `${N(u.pr)} PR : ` : ''}${u.text}`, 'success');
@@ -123,6 +124,84 @@
     return r;
   }
 
+  // ── Patch notes : affichées une fois à chaque mise à jour ──────────────────────────
+  const PATCHNOTES = [
+    { id: '2026-12-12', title: 'Grosse mise à jour', items: [
+      ['🌍', 'Pays', 'Après 3 déménagements, ouvre un QG aux États-Unis, puis en Corée, au Japon et au Brésil. Chaque pays a ses villes, son décor, sa monnaie et ses fans.'],
+      ['✨', 'Bonus volants', 'Des bonus traversent l\'écran de temps en temps : touche-les avant qu\'ils partent !'],
+      ['💰', 'Jackpots', 'Des offres limitées apparaissent quand ton orga passe un cap. Elles ne durent que 10 minutes.'],
+      ['❤️', 'Earnings et fans', 'Visibles en haut de l\'écran. Les fans ont leur classement par pays.'],
+      ['📱', 'Téléphone', 'Tes joueurs sont alignés en haut, tes pôles juste en dessous.'],
+      ['🇬🇧', 'English', 'Le jeu existe en anglais : bouton de langue dans « Mon compte ».'],
+    ] },
+  ];
+  let version = null;
+  function patchCheck(r) {
+    if (!r?.version) return;
+    if (version && r.version !== version && !$('tg-update')) {
+      // Le site a été mis à jour pendant que tu jouais : on propose de recharger
+      const b = document.createElement('button');
+      b.id = 'tg-update'; b.className = 'tg-update';
+      b.innerHTML = '🎉 <b>Mise à jour dispo</b> · Toucher pour recharger';
+      b.onclick = () => location.reload();
+      $('tg').appendChild(b);
+    }
+    version = version || r.version;
+  }
+  function showPatch(force) {
+    const last = PATCHNOTES[0];
+    if (!last || (!force && ls.get('k13t-patch') === last.id)) return false;
+    if (!force && (V?.state?.tuto || 0) < E.TUTO_DONE) { ls.set('k13t-patch', last.id); return false; } // nouveau joueur : le tuto suffit
+    ls.set('k13t-patch', last.id);
+    track('patch', { id: last.id });
+    const box = $('tg-offer');
+    box.innerHTML = `<div class="tp-offer patch"><div class="tp-offer-rib">NOUVEAUTÉS</div><b class="tp-offer-t">${esc(last.title)}</b>
+      <ul class="tp-patch">${last.items.map(([ic, t, d]) => `<li><span>${ic}</span><span><b>${esc(t)}</b><small>${esc(d)}</small></span></li>`).join('')}</ul>
+      <button class="tp-big gold" data-later="1"><span>C'est parti !</span></button></div>`;
+    box.classList.remove('hidden');
+    return true;
+  }
+
+  // ── Bonus volants : ils traversent l'écran quelques secondes, il faut les toucher avant qu'ils partent ──
+  const BONUS_GAP = 150e3;
+  let bonusNext = 0, bonusEl = null;
+  function bonusTick() {
+    if (!V || bonusEl || document.visibilityState !== 'visible' || !$('page-tycoon')?.classList.contains('active')) return;
+    const s = V.state;
+    if ((s.tuto || 0) < E.TUTO_DONE) return;
+    if (['tg-modal', 'tg-offer', 'tg-cupres'].some(id => !$(id).classList.contains('hidden'))) return;
+    if (!bonusNext) bonusNext = Math.max(Date.now() + 30e3 + Math.random() * 60e3, (s.bonusAt || 0) + BONUS_GAP);
+    if (Date.now() >= bonusNext) spawnBonus();
+  }
+  function spawnBonus() {
+    const box = $('tg').getBoundingClientRect(), span = Math.max(60, box.height - 330);
+    const el = document.createElement('button');
+    el.className = `tg-flyer ${Math.random() < 0.5 ? 'ltr' : 'rtl'}`;
+    el.setAttribute('aria-label', 'Bonus');
+    el.innerHTML = `<span class="tg-flyi">${I('chest')}</span><b>BONUS</b>`;
+    el.style.setProperty('--y0', `${Math.round(150 + Math.random() * span)}px`);
+    el.style.setProperty('--y1', `${Math.round(150 + Math.random() * span)}px`);
+    $('tg').appendChild(el);
+    bonusEl = el;
+    track('bonus', { a: 'show' });
+    const done = () => { if (!bonusEl) return; el.remove(); bonusEl = null; bonusNext = Date.now() + BONUS_GAP + Math.random() * 150e3; };
+    el.addEventListener('animationend', e => { if (e.target === el && !el.classList.contains('got')) done(); });
+    el.addEventListener('click', async e => {
+      e.stopPropagation();
+      if (el.classList.contains('got')) return;
+      el.style.transform = getComputedStyle(el).transform;
+      el.style.marginTop = getComputedStyle(el).marginTop;
+      el.classList.add('got');
+      track('bonus', { a: 'tap' });
+      setTimeout(done, 500);
+      const r = await call({ type: 'bonus' });
+      if (!r) return;
+      const x = r.result || {};
+      boom();
+      toast(x.kind === 'gems' ? `💎 Bonus : +${x.gems} gemmes !` : x.kind === 'boost' ? `🚀 Bonus : boost ×2 pendant ${x.minutes} min !` : x.kind === 'fans' ? `❤️ Bonus : +${N(x.fans)} fans !` : `🪙 Bonus : +${F(x.coins)} pièces (${x.minutes} min de revenus) !`, 'success');
+    });
+  }
+
   // ── Le plan du local (vue de dessus) ─────────────────────────────────────────────
   const CW = 86, PW = 56; // couloir (paysage), couloir-ascenseur (portrait)
   function computeLayout(s) {
@@ -150,19 +229,20 @@
       for (let f = 1; f < floors; f++) corridors.push({ x: GW - 60, y: (f - 1) * (FH + GAP) + H, w: 60, h: f * (FH + GAP) - (f - 1) * (FH + GAP) + CW, dir: 'v', stairs: true });
       bw = GW + Math.min(PER / 2, Math.ceil(shown / 2)) * W; bh = floors * FH + (floors - 1) * GAP;
     } else {
-      let y = 0;
-      teams.forEach((_, t) => { const gh = 360 + (Math.ceil(Math.max(1, slotsOf(t)) / 2) - 1) * 250; gamings.push({ x: 0, y, w: PW + W, h: gh, door: 'bottom', team: t }); y += gh; });
-      gaming = gamings[0];
+      // Téléphone : les joueurs sont dans la bande du haut (#tg-strip), la carte ne montre que les pôles
+      const y = 0;
       for (let k = 0; k < shown; k++) rooms.push({ x: PW, y: y + k * H, door: 'left' });
       corridors.push({ x: 0, y, w: PW, h: shown * H, dir: 'v' });
       bw = PW + W; bh = y + shown * H;
     }
     const corridor = corridors[0];
     const M = portrait ? 70 : 170;
-    return { portrait, shown, gaming, gamings, rooms, corridor, corridors, bw, bh, M, ww: bw + 2 * M, wh: bh + 2 * M + (portrait ? 0 : 0) };
+    // Téléphone : un bandeau en haut du plan avec la ville, son monument et le décor du pays
+    const T = portrait ? 120 : 0;
+    return { portrait, shown, gaming, gamings, rooms, corridor, corridors, bw, bh, M, T, ww: bw + 2 * M, wh: bh + 2 * M + T };
   }
   function structKey(s) {
-    return JSON.stringify([layout?.portrait, s.moves, s.rep, s.cos.eq, assetsV, s.rooms.map(r => [r.lvl > 0, E.furniture(r.lvl), r.gear, r.mgr]), s.players.map(p => [p.name, p.team, p.look, E.SETUP.map(x => p.setup[x.id])]), (s.teams || []).map(t => t.name), Math.min(6, s.stats.wins || 0), !!E.recruitInfo(s), E.recruitInfo(s)?.cost]);
+    return JSON.stringify([layout?.portrait, s.land, s.moves, s.rep, s.cos.eq, assetsV, s.rooms.map(r => [r.lvl > 0, E.furniture(r.lvl), r.gear, r.mgr]), s.players.map(p => [p.name, p.team, p.look, E.SETUP.map(x => p.setup[x.id])]), (s.teams || []).map(t => t.name), Math.min(6, s.stats.wins || 0), !!E.recruitInfo(s), E.recruitInfo(s)?.cost]);
   }
   function draw(force) {
     if (!V) return;
@@ -172,8 +252,10 @@
     if (force || key !== mapKey || !layout || layout.portrait !== L.portrait) {
       const refit = !layout || layout.portrait !== L.portrait || !cam.fitted || layout.shown !== L.shown; // le local grandit : on recadre pour voir le nouveau pôle
       layout = L; mapKey = key;
+      renderStrip(s, L);
+      placeChrome();
       $('tg-world').innerHTML = mapSVG(s, L);
-      $('tg').style.background = A.worldLook(s.moves).lawn;
+      $('tg').style.background = A.worldLook(s.moves, s.land).lawn;
       if (refit) fit();
       applyCam();
     }
@@ -181,20 +263,30 @@
     tick();
   }
   function mapSVG(s, L) {
-    const th = A.theme(s.cos.eq.theme), neon = neonColor(s), M = L.M;
+    const th = A.theme(s.cos.eq.theme, s.land || 'fr'), neon = neonColor(s), M = L.M;
     let out = `<svg xmlns="http://www.w3.org/2000/svg" width="${L.ww}" height="${L.wh}" viewBox="0 0 ${L.ww} ${L.wh}" class="tg-svg">${A.DEFS}`;
-    const wl = A.worldLook(s.moves);
+    const wl = A.worldLook(s.moves, s.land);
     out += `<rect width="${L.ww}" height="${L.wh}" fill="${wl.lawn}"/><rect width="${L.ww}" height="${L.wh}" fill="url(#tg-lawn)"/>`;
     if (wl.sea) out += `<rect x="0" y="${L.wh - 70}" width="${L.ww}" height="70" fill="#5ec8e8"/><path d="M0 ${L.wh - 70} ${Array.from({ length: Math.ceil(L.ww / 60) }, (_, k) => `q15 -10 30 0 q15 10 30 0`).join(' ')}" fill="none" stroke="#fff" stroke-width="4" opacity=".7"/>`;
     // Arbres autour du bâtiment (toujours aux mêmes places)
     const trees = [];
     for (let x = 40; x < L.ww; x += 150) { trees.push([x + ((x * 7) % 40), M * 0.62]); trees.push([x + ((x * 13) % 50), L.wh - M * 0.18]); }
     if (!L.portrait) for (let y = M + 60; y < L.wh - M; y += 170) { trees.push([M * 0.45, y]); trees.push([L.ww - M * 0.45, y + 40]); }
-    out += trees.filter(([, y]) => !wl.sea || y < L.wh - 80).map(([x, y], k) => (k % 3 === 1 && !wl.palm ? A.bush(x, y) : A.tree(x, y, 0.8 + (k % 4) * 0.08, wl.tree, wl.palm && k % 2 === 0))).join('');
+    out += trees.filter(([, y]) => !wl.sea || y < L.wh - 80).map(([x, y], k) => (wl.deco && k % 4 === 2 ? A.landDeco(wl.deco, x, y, k) : wl.cactus && k % 2 ? A.cactus(x, y, 0.9) : k % 3 === 1 && !wl.palm ? A.bush(x, y) : A.tree(x, y, 0.8 + (k % 4) * 0.08, wl.tree, wl.palm && k % 2 === 0))).join('');
     // Panneau de la ville + son monument
-    out += `<g transform="translate(${M - 10} ${M - 78})">${A.rr(0, 0, 260, 46, 12, '#2a2040')}${A.txt(130, 31, `📍 ${E.worldName(s)}${s.rep ? `  ★ ${s.rep}` : ''}`, 21, '#fff')}</g>`;
-    out += A.landmark(s.moves, L.portrait ? L.ww - 70 : L.ww - M * 0.5, L.portrait ? M + 150 : M + L.bh * 0.55);
-    out += `<g transform="translate(${M} ${M})">`;
+    const sign = `${A.rr(0, 0, 290, 46, 12, '#2a2040')}<g transform="translate(12 10)">${A.flag(s.land || 'fr', 39).replace('<svg ', '<svg x="0" y="0" ')}</g>${A.txt(165, 31, `${E.worldName(s)}${s.rep ? `  ★ ${s.rep}` : ''}`, 21, '#fff')}`;
+    if (L.portrait) {
+      const by = M + L.T - 8;
+      out += `<rect x="${M - 22}" y="${M - 10}" width="${L.bw + 44}" height="${L.T}" rx="18" fill="${A.mix(wl.lawn, '#000000', 0.08)}" opacity=".6"/>`;
+      if (wl.deco) out += A.landDeco(wl.deco, M + 34, by, s.moves || 0) + A.landDeco(wl.deco, M + 110, by + 4, (s.moves || 0) + 1);
+      else out += A.tree(M + 40, by, 0.8, wl.tree, wl.palm) + A.bush(M + 110, by);
+      out += `<g transform="translate(${M + L.bw - 60} ${by}) scale(.62)">${A.landmark(s.moves, 0, 0, s.land)}</g>`;
+      out += `<g transform="translate(${(L.ww - 290) / 2} ${M + 2})">${sign}</g>`;
+    } else {
+      out += `<g transform="translate(${M - 10} ${M + L.bh + 30})">${sign}</g>`;
+      out += A.landmark(s.moves, L.ww - M * 0.5, M + L.bh * 0.55, s.land);
+    }
+    out += `<g transform="translate(${M} ${M + L.T})">`;
     out += `<rect x="-22" y="-22" width="${L.bw + 44}" height="${L.bh + 44}" rx="18" fill="#d9d4ca" stroke="${A.OL}" stroke-width="3"/>`;
     // Couloir + passants
     const c = L.corridor;
@@ -248,7 +340,7 @@
   function fit() {
     if (!layout) return;
     const box = $('tg').getBoundingClientRect(), top = 74, bottom = 96;
-    if (layout.portrait) { const g = phoneGutter(box.width); cam.z = Math.min(1.1, Math.max(0.42, (box.width - 2 * g) / layout.bw)); cam.x = (box.width - layout.ww * cam.z) / 2; cam.y = 64 - (layout.M - 4) * cam.z; cam.fitted = true; return; }
+    if (layout.portrait) { const g = phoneGutter(box.width); cam.z = Math.min(1.1, Math.max(0.42, (box.width - 2 * g) / layout.bw)); cam.x = (box.width - layout.ww * cam.z) / 2; cam.y = phoneTop() - (layout.M - 4) * cam.z; cam.fitted = true; return; }
     const vw = box.width, vh = box.height - top - bottom;
     // Téléphone : largeur fixe (le local tient entre les deux colonnes de boutons), on ne fait que défiler verticalement
     if (layout.portrait) { const g = phoneGutter(vw); cam.z = Math.min(1.1, Math.max(0.42, (vw - 2 * g) / layout.bw)); cam.x = (vw - layout.ww * cam.z) / 2; cam.y = top - (layout.M - 6) * cam.z; }
@@ -259,6 +351,34 @@
     }
     cam.fitted = true;
   }
+  // Haut de la zone de carte sur téléphone : sous la barre du haut et la bande des joueurs
+  function phoneTop() {
+    const box = $('tg').getBoundingClientRect(), st = $('tg-strip'), hud = document.querySelector('.tg-hud');
+    const el = st && !st.classList.contains('hidden') ? st : hud;
+    return el ? Math.round(el.getBoundingClientRect().bottom - box.top + 6) : 64;
+  }
+  // Place la bande des joueurs sous la barre du haut, et les colonnes de boutons dessous
+  function placeChrome() {
+    const hud = document.querySelector('.tg-hud'), st = $('tg-strip'), box = $('tg').getBoundingClientRect();
+    if (!hud) return;
+    const hb = hud.getBoundingClientRect().bottom - box.top;
+    st.style.top = `${Math.round(hb)}px`;
+    const below = !st.classList.contains('hidden') ? st.getBoundingClientRect().bottom - box.top : hb;
+    document.querySelectorAll('.tg-side').forEach(e => { e.style.top = `${Math.round(below + 8)}px`; });
+  }
+  // Bande des joueurs (téléphone) : 5 joueurs en petit, alignés en haut
+  let stripKey = '';
+  function renderStrip(s, L) {
+    const st = $('tg-strip');
+    $('tg').classList.toggle('portrait', !!L.portrait);
+    if (!L.portrait) { st.classList.add('hidden'); stripKey = ''; return; }
+    st.classList.remove('hidden');
+    const ri = E.recruitInfo(s), key = JSON.stringify([s.players.map(p => [p.name, p.look, p.team]), s.cos.eq, ri && [ri.team, ri.cost, ri.poles]]);
+    if (key === stripKey) return;
+    stripKey = key;
+    st.innerHTML = s.players.map((p, k) => `<button class="tg-sp tg-player" data-player="${k}">${A.portrait({ ...lookOf(s, p), bg: '#ffe9a8' }, 40)}<b>${esc(p.name)}</b><small id="tg-spr-${k}">PR</small><i class="tg-sptk" id="tg-stk-${k}"></i></button>`).join('')
+      + (ri ? `<button class="tg-sp add" data-open="recruit" data-arg="${ri.team}"><span class="tg-spplus">＋</span><b>Recruter</b><small>${E.openPoles(s) < ri.poles ? `${ri.poles} pôles` : `${F(ri.cost)}`}</small></button>` : '');
+  }
   // Marge de chaque côté sur téléphone pour les colonnes de boutons
   const phoneGutter = vw => (vw < 380 ? 46 : 52);
   function clampCam() {
@@ -267,7 +387,7 @@
     if (layout.portrait) {
       // Fenêtre fixe : x bloqué au centre, y borné au local (impossible de partir dans le vide)
       cam.x = (box.width - layout.ww * z) / 2;
-      const top = 64, bottom = 86, hi = top - M, lo = Math.min(hi, box.height - bottom - M - bh);
+      const top = phoneTop(), bottom = 86, hi = top - M, lo = Math.min(hi, box.height - bottom - M - bh - layout.T * z);
       cam.y = Math.min(hi, Math.max(lo, cam.y));
       return;
     }
@@ -289,7 +409,7 @@
   }
   const pts = new Map(); let drag = null, moved = false, pinch = null;
   function onDown(e) {
-    if (e.target.closest('.tg-hud, .tg-modal, .tg-dock, .tg-side')) return;
+    if (e.target.closest('.tg-hud, .tg-modal, .tg-dock, .tg-side, .tg-strip, .tg-flyer')) return;
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pts.size === 1) { drag = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y }; moved = false; }
     if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), z: cam.z }; }
@@ -322,8 +442,12 @@
     fitText($('tg-coins'));
     $('tg-gems').textContent = N(s.gems);
     const land = E.landOf(s);
-    if ($('tg-flag').textContent !== land.flag) { $('tg-flag').textContent = land.flag; $('tg').style.setProperty('--land', land.color); $('tg').style.setProperty('--hue', `${land.hue || 0}deg`); $('tg-landflag').textContent = land.flag; }
+    if ($('tg-flag').dataset.land !== land.id) { $('tg-flag').dataset.land = land.id; $('tg-flag').innerHTML = A.flag(land.id, 18); $('tg').style.setProperty('--land', land.color); $('tg').style.setProperty('--hue', `${land.hue || 0}deg`); $('tg-landflag').innerHTML = A.flag(land.id, 30); }
+    $('tg-usd').textContent = E.usd(s.earnings);
+    $('tg-fans').textContent = fansFmt(s.fans);
+    $('dot-lands').classList.toggle('hidden', !(V.lands || []).some(l => l.unlocked && !l.started));
     $('tg-pr').textContent = E.prFmt(E.prOf(s, t));
+    if (layout.portrait) s.players.forEach((p, k) => { const e = $(`tg-spr-${k}`); if (e) e.textContent = `${E.prFmt(E.prOf(p, t))} PR`; const tk = $(`tg-stk-${k}`); if (tk) { const n = E.tickets(p, t).n; tk.textContent = n || ''; tk.classList.toggle('hidden', !n); } });
     const hb = Math.round((V.hype.bonus || 0) * 100);
     setHTML('tg-hype', `${I('hype')}<b>+${hb}%</b>`);
     setHTML('tg-boost', `${I('boost')}<b>${s.boostUntil > t ? mins(s.boostUntil - t) : '×2'}</b>`);
@@ -413,7 +537,7 @@
     { kind: 'do', sel: '#tg-room-0 .tg-mgr', title: 'Recrute un manager', text: 'Touche le bouton du staff : un manager relance le live tout seul, même quand tu n\'es pas là.', inPanel: { kind: 'pole', sel: '#pp-staff', text: 'Recrute-le ici. Ton QG tournera même quand tu dors.' }, wait: s => (E.ROOMS[0].mgr > s.coins ? `Il coûte ${F(E.ROOMS[0].mgr)} pièces : améliore et relance le studio en attendant.` : ''), done: s => s.rooms[0].mgr },
     { kind: 'info', sel: '.tg-hud', title: 'Tes ressources', text: 'En haut : tes pièces (et ce qu\'elles rapportent par seconde), tes gemmes 💎 et le PR de ton meilleur joueur.' },
     { kind: 'do', sel: '#tg-cupbtn', title: 'Ta première cup', text: 'Ton joueur a des tickets 🎟️ (1 toutes les 15 min). Touche « Cash cup » pour lancer sa première cup.', inPanel: { kind: 'cup', sel: '#tp-cupall', text: 'Touche ce bouton : tes joueurs jouent une cup chacun et gagnent du PR et des earnings.' }, done: s => s.stats.cups > 0 },
-    { kind: 'info', sel: '.tg-room.gaming .tg-player', title: 'Ton joueur', text: 'Touche-le pour acheter son setup (souris, écran, PC…) et l\'entraîner. Plus il est fort, mieux il se classe en cup.' },
+    { kind: 'info', sel: '.tg-player', title: 'Ton joueur', text: 'Touche-le pour acheter son setup (souris, écran, PC…) et l\'entraîner. Plus il est fort, mieux il se classe en cup.' },
     { kind: 'do', sel: '.tg-plotbtn', title: 'Agrandis ton local', text: 'Ouvre un 2e pôle : chaque pôle rapporte des pièces en plus.', wait: s => (E.cost(s, 1, 1) > s.coins ? `Il faut ${F(E.cost(s, 1, 1))} pièces : ton studio les gagne tout seul.` : ''), done: s => s.rooms[1].lvl > 0 },
     { kind: 'info', sel: '.tg-dock', title: 'Le menu', text: 'Équipe (recruter, mercato), Défis K13 (ta Hype), Pass de saison et Boutique. Les boutons sur les côtés : coffre du jour, classement, offres…' },
     { kind: 'info', title: 'À toi de jouer 🚀', text: 'Fais tourner ton QG, monte tes joueurs et vise le haut du classement. Tu peux revoir ce tuto depuis « Équipe ».' },
@@ -472,6 +596,8 @@
     const pick = el => { if (!el) return null; const ph = document.createComment('k13-acc'); el.parentNode.insertBefore(ph, el); borrowed.push([el, ph]); return el; };
     const me = (typeof STATE !== 'undefined' && STATE.user) || {};
     body.innerHTML = `<div class="tp-acc-head"><span class="nav-avatar" id="tp-acc-av"><span>${esc((me.discord_username || me.username || '?')[0] || '?')}</span></span><div><b>${esc(me.discord_username || me.username || '')}</b><small>Membre K13</small></div><button class="tp-btn" data-acc="logout">Se déconnecter</button></div>
+      <h4>Langue</h4><div class="tp-tabs tp-lang"><button data-setlang="fr" class="${window.K13_LANG !== 'en' ? 'on' : ''}">Français</button><button data-setlang="en" class="${window.K13_LANG === 'en' ? 'on' : ''}">English</button></div>
+      <p class="tp-note"><button class="tp-btn" data-patch="1">📰 Voir les nouveautés</button></p>
       <h4>Comptes liés</h4><div class="tp-acc-slot" id="tp-acc-links"></div>
       <h4>Parrainage</h4><div class="tp-acc-slot" id="tp-acc-ref"></div>
       <h4>Réglages</h4><div class="tp-acc-slot" id="tp-acc-settings"></div>
@@ -611,7 +737,7 @@
   function teamHTML(s) {
     const t = now(), nt = E.newTeamInfo(s);
     const teams = s.teams || [{ name: 'K13 Esport' }];
-    return `<div class="tp-teamtop"><div><b>${E.landOf(s).flag} ${fansFmt(s.fans)}</b><small>fans</small></div><div>${I('pr')}<b>${E.prFmt(E.prOf(s, t))}</b><small>meilleur PR</small></div><div>${I('usd')}<b>${E.usd(s.earnings)}</b><small>earnings de l'orga</small></div><div><b>${s.stats.cups}</b><small>cups · ${s.stats.wins} top 1</small></div></div>
+    return `<div class="tp-teamtop"><div><b>${A.flag(s.land || 'fr', 20)} ${fansFmt(s.fans)}</b><small>fans</small></div><div>${I('pr')}<b>${E.prFmt(E.prOf(s, t))}</b><small>meilleur PR</small></div><div>${I('usd')}<b>${E.usd(s.earnings)}</b><small>earnings de l'orga</small></div><div><b>${s.stats.cups}</b><small>cups · ${s.stats.wins} top 1</small></div></div>
       ${teams.map((tm, ti) => { const ids = s.players.map((p, k) => (p.team || 0) === ti ? k : -1).filter(k => k >= 0); const ri = E.recruitInfo(s, ti); return `<div class="tp-teambox">
         <div class="tp-teamhead"><b>${esc(tm.name)}</b><small>${ids.length}/${E.PLAYER_MAX} joueurs</small><button class="tp-ico" data-teamrename="${ti}" title="Renommer l'équipe">✏️</button></div>
         <div class="tp-renamebox hidden" id="tp-tbox-${ti}"><input id="tp-tname-${ti}" maxlength="16" value="${esc(tm.name)}"/><button class="tp-btn green" data-teamnameok="${ti}">OK</button></div>
@@ -717,8 +843,8 @@
   function moveHTML(s) {
     const g = E.repGain(s);
     return `<div class="tp-movehero">${I('move', 'big')}<div><b>+${g} ★</b><small>étoiles de réputation</small></div></div>
-      <div class="tp-worlds"><span>📍 ${esc(E.worldName(s))}</span><b>→</b><span class="next">📍 ${esc(E.worldName({ moves: (s.moves || 0) + 1 }))}</span></div>
-      <div class="tp-perk">${I('star')}<span><b>Bonus de ${esc(E.worldName({ moves: (s.moves || 0) + 1 }))}</b><small>${esc(E.worldPerk({ moves: (s.moves || 0) + 1 }).text)}</small></span></div>
+      <div class="tp-worlds"><span>📍 ${esc(E.worldName(s))}</span><b>→</b><span class="next">📍 ${esc(E.worldName(s, (s.moves || 0) + 1))}</span></div>
+      <div class="tp-perk">${I('star')}<span><b>Bonus de ${esc(E.worldName(s, (s.moves || 0) + 1))}</b><small>${esc(E.worldPerk({ moves: (s.moves || 0) + 1 }).text)}</small></span></div>
       <div class="tp-worldprev">${A.landmark ? `<svg viewBox="-95 -240 190 250" width="110" height="140">${A.landmark((s.moves || 0) + 1, 0, 0)}</svg>` : ''}<small>Nouveau décor, nouveau monument, nouveau bonus</small></div>
       <p class="tp-note">Ton local devient trop petit : déménage dans une nouvelle ville, avec un plus grand local. Tes pôles, leur staff, leurs équipements, tes pièces et le setup et l'entraînement de tes joueurs repartent de zéro (ils gardent leur PR), mais tes étoiles multiplient tes pièces pour toujours (chaque nouvelle étoile compte un peu moins que la précédente).</p>
       <div class="tp-tracker"><div>${I('star')}<b>${s.rep || 0} → ${(s.rep || 0) + g}</b><small>étoiles</small></div><div><b>×${E.repMult(s.rep).toFixed(2).replace('.', ',')} → ×${E.repMult((s.rep || 0) + g).toFixed(2).replace('.', ',')}</b><small>pièces</small></div><div>${I('team')}<b>Gardés</b><small>joueurs et PR</small></div></div>
@@ -853,14 +979,13 @@
   // ── Pays : un QG par pays (sa monnaie, ses équipes, ses joueurs, ses fans) ──
   const fansFmt = n => N(Math.round(n || 0));
   function landsHTML(s) {
-    const best = E.bestEarned(s);
-    return `<p class="tp-note">Chaque pays est un QG à part : sa monnaie, son local, ses équipes, ses joueurs, ses déménagements et ses fans. Tes gemmes, tes skins et ton pass servent partout. Quand tu changes de pays, l'autre continue de gagner (hors ligne).</p>
+    return `<p class="tp-note">Chaque pays est un QG à part, avec ses villes, son décor, sa monnaie, ses équipes, ses joueurs et ses fans. Tes gemmes, tes skins et ton pass servent partout. Le pays que tu quittes continue de gagner hors ligne.</p>
       <div class="tp-lands">${(V.lands || []).map(l => {
-        const pct = l.unlock ? Math.min(100, Math.log10(Math.max(1, best)) / Math.log10(l.unlock) * 100) : 100;
+        const pct = l.need ? Math.min(100, l.need.have / l.need.need * 100) : 100;
         return `<div class="tp-land${l.active ? ' on' : ''}${l.unlocked ? '' : ' locked'}" style="--c:${l.color}">
-          <span class="tp-landflag">${l.flag}</span>
-          <span class="tp-landmain"><b>${esc(l.name)}</b><small><i class="tp-coinc"></i>${esc(l.coin)}${l.started ? ` · ${fansFmt(l.fans)} fans · ${l.moves} déménagement(s)` : ''}</small>
-            ${l.unlocked ? '' : `<small>Gagne ${F(l.unlock)} pièces dans un de tes pays (record : ${F(best)})</small><div class="tp-bar"><i style="width:${pct}%"></i></div>`}</span>
+          <span class="tp-landflag">${A.flag(l.id, 46)}</span>
+          <span class="tp-landmain"><b>${esc(l.name)}</b><small><i class="tp-coinc"></i>${esc(l.coin)} · ${esc((E.CITIES[l.id] || [])[0] || '')} → ${esc((E.CITIES[l.id] || []).slice(-1)[0] || '')}${l.started ? ` · ${fansFmt(l.fans)} fans · ${l.moves} déménagement(s)` : ''}</small>
+            ${l.unlocked || !l.need ? '' : `<small>Fais ${l.need.need} déménagements en ${esc(l.need.prev)} (${Math.min(l.need.have, l.need.need)}/${l.need.need})</small><div class="tp-bar"><i style="width:${pct}%"></i></div>`}</span>
           ${l.active ? '<span class="tp-chip">Tu y es</span>' : l.unlocked ? `<button class="tp-btn gold" data-land="${l.id}">${l.started ? 'Y aller' : 'Ouvrir'}</button>` : `<span class="tp-chip">${I('lock')}</span>`}
         </div>`;
       }).join('')}</div>
@@ -883,7 +1008,7 @@
     $('tg-mbody').innerHTML = `${topTabs()}<p class="tp-note">Chargement…</p>`;
     const r = await api('GET', `/api/user/tycoon/fans?country=${land}`);
     if (!r.ok || panel?.kind !== 'top') return;
-    $('tg-mbody').innerHTML = `${topTabs()}<div class="tp-tabs small">${E.COUNTRIES.map(c => `<button data-topland="${c.id}" class="${c.id === land ? 'on' : ''}">${c.flag}</button>`).join('')}</div>
+    $('tg-mbody').innerHTML = `${topTabs()}<div class="tp-tabs small">${E.COUNTRIES.map(c => `<button data-topland="${c.id}" class="${c.id === land ? 'on' : ''}">${A.flag(c.id, 26)}</button>`).join('')}</div>
       <div class="tp-tracker-h"><span>#</span><span>Orga</span><span>Fans</span><span></span></div><div class="tp-list">${r.top.map(x => `<div class="tp-li tracker${x.me ? ' me' : ''}"><span class="tp-pos">${['🥇', '🥈', '🥉'][x.pos - 1] || x.pos}</span>
       <span class="tp-li-main">${x.avatar ? `<img class="tp-av" src="${esc(x.avatar)}" alt=""/>` : ''}<span><b>${esc(x.name)}</b></span></span><b>${fansFmt(x.fans)}</b><span></span></div>`).join('') || '<p class="tp-note">Personne n\'a encore de fans dans ce pays.</p>'}</div>
       ${r.rank && r.rank > r.top.length ? `<p class="tp-note">Ta place : ${r.rank}e</p>` : ''}
@@ -964,8 +1089,10 @@
     const d = t.dataset;
     if (d.page) { closePanel(); return; }
     if (t.id === 'tg-mclose' || d.act === 'close') return closePanel();
-    if (d.open) { if (d.tab) shopTab = d.tab; closeOffer(); $('tg-cupres').classList.add('hidden'); return openPanel(d.open, d.i !== undefined ? Number(d.i) : d.arg !== undefined ? Number(d.arg) : undefined); }
+    if (d.open) { if (d.tab) { if (d.open === 'top') topTab = d.tab; else shopTab = d.tab; } closeOffer(); $('tg-cupres').classList.add('hidden'); return openPanel(d.open, d.i !== undefined ? Number(d.i) : d.arg !== undefined ? Number(d.arg) : undefined); }
     if (d.player !== undefined) return openPanel('player', Number(d.player));
+    if (d.setlang) return window.setLang?.(d.setlang);
+    if (d.patch) { closePanel(); return showPatch(true); }
     if (d.act === 'run') { const i = Number(d.i); if (V.state.rooms[i].mgr) return openPanel('pole', i); quick({ type: 'run', i }); return; }
     if (d.act === 'open') { const i = Number(d.i); if (quick({ type: 'level', i, k: 1 })) { toast(`🎉 ${E.ROOMS[i].name} ouvert : ton local s'agrandit !`, 'success'); draw(); } return; }
     if (d.q) { qty = d.q; document.querySelectorAll('#tg .tp-qty button').forEach(b => b.classList.toggle('on', b.dataset.q === qty)); return tick(); }
@@ -978,7 +1105,7 @@
     if (d.defcat) { defCat = d.defcat; return renderPanel(true); }
     if (d.land) {
       t.disabled = true;
-      call({ type: 'land', id: d.land }).then(r => { if (!r) return; closePanel(); cam.fitted = false; draw(true); const l = E.landOf(r.state); boom(); toast(r.result.fresh ? `${l.flag} Nouveau QG en ${l.name} ! Ici, tout repart de zéro avec des ${l.coin}.` : `${l.flag} Retour en ${l.name}`, 'success'); });
+      call({ type: 'land', id: d.land }).then(r => { if (!r) return; closePanel(); cam.fitted = false; draw(true); const l = E.landOf(r.state); boom(); toast(r.result.fresh ? `🌍 Nouveau QG en ${l.name} ! Nouvelles villes, nouveau décor, et tout repart de zéro avec des ${l.coin}.` : `🌍 Retour en ${l.name}`, 'success'); });
       return;
     }
     if (d.acc === 'logout') { if (typeof logout === 'function') logout(); return; }
@@ -1095,9 +1222,10 @@
     megaShown = m.id;
     track('offer_show', { id: 'mega', reason: m.reason });
     const box = $('tg-offer');
-    box.innerHTML = `<div class="tp-offer mega"><div class="tp-offer-rib">OFFRE LIMITÉE · <span id="tp-megaleft"></span></div>
+    const have = V?.state?.coins || 0;
+    box.innerHTML = `<div class="tp-offer mega${m.coins ? ' jackpot' : ''}"><div class="tp-offer-rib">⚡ OPPORTUNITÉ · <span id="tp-megaleft"></span></div>
       ${m.value > m.price * 1.5 ? `<div class="tp-megatag">×${(m.value / m.price).toFixed(1).replace('.0', '').replace('.', ',')} de valeur</div>` : ''}
-      <div class="tp-offer-ico">${I('chest', 'big')}</div><b class="tp-offer-t">${esc(m.name)}</b><small class="tp-megawhy">${esc(m.why)}</small>
+      ${m.coins ? `<div class="tp-megacoins"><small>Tu as ${F(have)}</small><b>+${F(m.coins)}</b><span>${have > 0 ? `soit ×${N(Math.max(2, Math.round(m.coins / have)))} tes pièces` : 'pièces d\'un coup'}</span></div>` : `<div class="tp-offer-ico">${I('chest', 'big')}</div>`}<b class="tp-offer-t">${esc(m.name)}</b><small class="tp-megawhy">${esc(m.why)}</small>
       <ul>${flashPerks(m).map(x => `<li>${esc(x)}</li>`).join('')}</ul>
       <div class="tp-megaprice"><small>Vaut ${eur(m.value)} au prix des gemmes</small><b>${eur(m.price)}</b></div>
       <button class="tp-big gold" data-offer="${m.id}"><span>J'en profite</span><b>${eur(m.price)}</b></button>
@@ -1172,7 +1300,7 @@
       cam.fitted = false;
       if (!(await load())) return;
       clearInterval(loop); clearInterval(sync);
-      loop = setInterval(() => { tick(); if (V) { const s = live(); const L = computeLayout(s); if (structKey(s) + JSON.stringify([L.portrait, L.shown]) !== mapKey) draw(); else renderPanel(false); } }, 250);
+      loop = setInterval(() => { bonusTick(); tick(); if (V) { const s = live(); const L = computeLayout(s); if (structKey(s) + JSON.stringify([L.portrait, L.shown]) !== mapKey) draw(); else renderPanel(false); } }, 250);
       sync = setInterval(async () => {
         if (Q.busy || Q.list.length || holdI) return;
         const r = await req('GET');
@@ -1185,5 +1313,7 @@
     // Amène un élément du plan au centre de l'écran (tests, tuto)
     reveal(sel) { const el = document.querySelector(sel); if (!el) return false; const b = el.getBoundingClientRect(), root = $('tg').getBoundingClientRect(); cam.y += (root.top + root.height / 2) - (b.top + b.height / 2); if (!layout?.portrait) cam.x += (root.left + root.width / 2) - (b.left + b.width / 2); applyCam(); return true; },
     hidePanel: () => closePanel(),
+    patch: () => showPatch(true),
+    bonus: () => spawnBonus(),
   };
 }());

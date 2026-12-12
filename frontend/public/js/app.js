@@ -47,6 +47,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   const me = await api('GET', '/auth/me');
   hide('boot');
   if (me.google) document.getElementById('btn-google')?.classList.remove('hidden');
+  document.querySelectorAll('.tgl-lang [data-lang]').forEach(b => { b.classList.toggle('on', b.dataset.lang === (window.K13_LANG || 'fr')); b.onclick = () => window.setLang?.(b.dataset.lang); });
   if (me.env === 'dev' && !document.getElementById('dev-flag')) {
     const f = document.createElement('div');
     f.id = 'dev-flag';

@@ -20,7 +20,14 @@
     'theme:or': { wall: '#fff0c7', wallTop: '#fff8e3', side: '#d4a64a', mixTo: '#fffaf0', tint: 0.7, corridor: '#f6e3b1', lawn: '#97d877', lawn2: '#84c564', dark: false },
     'theme:k13': { wall: '#0f4a45', wallTop: '#17635c', side: '#082e2a', mixTo: '#06231f', tint: 0.6, corridor: '#0c3a36', lawn: '#4fae7c', lawn2: '#449b6d', dark: true },
   };
-  const theme = id => THEMES[id] || THEMES['theme:base'];
+  // Décor intérieur par défaut de chaque pays (si le joueur n'a pas acheté de thème)
+  Object.assign(THEMES, {
+    'land:us': { wall: '#e6ecf5', wallTop: '#f4f7fb', side: '#9aa8bd', mixTo: '#ffffff', tint: 0.7, corridor: '#d5dce8', lawn: '#e9c58b', lawn2: '#dcb577', dark: false },
+    'land:kr': { wall: '#2a2552', wallTop: '#3a3470', side: '#18143a', mixTo: '#120f2c', tint: 0.6, corridor: '#221e48', lawn: '#2c2f57', lawn2: '#25284c', dark: true },
+    'land:jp': { wall: '#f1e2b8', wallTop: '#f8eed2', side: '#a16207', mixTo: '#fffaf0', tint: 0.7, corridor: '#dcc796', lawn: '#b5e0a8', lawn2: '#a3d095', dark: false },
+    'land:br': { wall: '#fdf2c4', wallTop: '#fff8dc', side: '#15803d', mixTo: '#fffbea', tint: 0.7, corridor: '#d9f0a3', lawn: '#7fd18c', lawn2: '#6cc07a', dark: false },
+  });
+  const theme = (id, land) => THEMES[id && id !== 'theme:base' ? id : `land:${land}`] || THEMES[id] || THEMES['theme:base'];
   // Extérieur selon le monde (la ville où est le local)
   const WORLD_LOOK = [
     { lawn: '#f1d9a0', lawn2: '#e6c886', tree: '#3fa34d', sea: true },   // Sète : plage
@@ -36,10 +43,78 @@
     { lawn: '#7fd18c', lawn2: '#6cc07a', tree: '#1f8a4c', palm: true },  // Rio
     { lawn: '#9aa3b5', lawn2: '#8b94a6', tree: '#4d9a52' },              // New York
   ];
-  const worldLook = n => WORLD_LOOK[(n || 0) % WORLD_LOOK.length];
+  // Chaque pays a son décor : sol, arbres, déco autour du local, monuments
+  const LAND_LOOK = {
+    fr: null, // la France garde les décors ville par ville ci-dessus
+    us: [
+      { lawn: '#e9c58b', lawn2: '#dcb577', tree: '#2e9c5a', palm: true, deco: 'road' },   // Austin
+      { lawn: '#f3dba6', lawn2: '#e8cb8c', tree: '#22a06b', palm: true, sea: true, deco: 'road' }, // Miami
+      { lawn: '#e0a96d', lawn2: '#d39a5c', tree: '#65a30d', cactus: true, deco: 'casino' }, // Las Vegas
+      { lawn: '#a3acb9', lawn2: '#949dab', tree: '#4d9a52', deco: 'road' },   // Chicago
+    ],
+    kr: [
+      { lawn: '#2c2f57', lawn2: '#25284c', tree: '#ec4899', deco: 'neon' },
+      { lawn: '#383d6e', lawn2: '#2f3461', tree: '#a855f7', deco: 'neon' },
+      { lawn: '#9fd3a5', lawn2: '#8dc394', tree: '#f472b6', deco: 'lantern' },
+      { lawn: '#323661', lawn2: '#2a2e55', tree: '#22d3ee', deco: 'neon' },
+    ],
+    jp: [
+      { lawn: '#b5e0a8', lawn2: '#a3d095', tree: '#f9a8d4', deco: 'lantern' },
+      { lawn: '#eef2f7', lawn2: '#dde4ee', tree: '#cbd5e1', deco: 'lantern' },  // Sapporo : neige
+      { lawn: '#a7d99a', lawn2: '#95c987', tree: '#fb7185', deco: 'torii' },
+      { lawn: '#cfd6a0', lawn2: '#bfc68e', tree: '#f97316', deco: 'lantern' },  // érables
+    ],
+    br: [
+      { lawn: '#f4dca0', lawn2: '#ebcd86', tree: '#16a34a', palm: true, sea: true, deco: 'umbrella' },
+      { lawn: '#7fd18c', lawn2: '#6cc07a', tree: '#15803d', palm: true, deco: 'carnival' },
+      { lawn: '#f1d396', lawn2: '#e6c47e', tree: '#22c55e', palm: true, sea: true, deco: 'umbrella' },
+      { lawn: '#4f9e5b', lawn2: '#438d4f', tree: '#166534', deco: 'jungle' },   // Manaus : jungle
+    ],
+  };
+  const worldLook = (n, land) => { const L = LAND_LOOK[land || 'fr']; return L ? L[(n || 0) % L.length] : WORLD_LOOK[(n || 0) % WORLD_LOOK.length]; };
+  // Drapeaux dessinés (les drapeaux emoji ne s'affichent pas sur Windows)
+  function flag(id, w = 28) {
+    const h = Math.round(w * 2 / 3), b = c => `<svg viewBox="0 0 30 20" width="${w}" height="${h}" class="tg-flagsvg" aria-hidden="true"><clipPath id="fc${id}"><rect width="30" height="20" rx="3"/></clipPath><g clip-path="url(#fc${id})">${c}</g><rect width="30" height="20" rx="3" fill="none" stroke="rgba(0,0,0,.25)"/></svg>`;
+    if (id === 'us') return b(`<rect width="30" height="20" fill="#fff"/>${[0, 2, 4, 6, 8, 10, 12].map(k => `<rect y="${k * 20 / 13}" width="30" height="${20 / 13}" fill="#b22234"/>`).join('')}<rect width="13" height="10.8" fill="#3c3b6e"/>${[[3, 3], [7, 3], [11, 3], [5, 6], [9, 6], [3, 9], [7, 9], [11, 9]].map(([x, y]) => `<circle cx="${x - 0.5}" cy="${y - 0.6}" r=".7" fill="#fff"/>`).join('')}`);
+    if (id === 'kr') return b(`<rect width="30" height="20" fill="#fff"/><path d="M10 10 a5 5 0 0 1 10 0Z" fill="#cd2e3a"/><path d="M10 10 a5 5 0 0 0 10 0Z" fill="#0047a0"/><circle cx="12.5" cy="10" r="2.5" fill="#cd2e3a"/><circle cx="17.5" cy="10" r="2.5" fill="#0047a0"/>${[[5, 5, 35], [25, 5, -35], [5, 15, -35], [25, 15, 35]].map(([x, y, r]) => `<g transform="rotate(${r} ${x} ${y})"><rect x="${x - 3}" y="${y - 2}" width="6" height="1" fill="#000"/><rect x="${x - 3}" y="${y - .5}" width="6" height="1" fill="#000"/><rect x="${x - 3}" y="${y + 1}" width="6" height="1" fill="#000"/></g>`).join('')}`);
+    if (id === 'jp') return b(`<rect width="30" height="20" fill="#fff"/><circle cx="15" cy="10" r="6" fill="#bc002d"/>`);
+    if (id === 'br') return b(`<rect width="30" height="20" fill="#009c3b"/><path d="M15 2 L28 10 L15 18 L2 10Z" fill="#ffdf00"/><circle cx="15" cy="10" r="4.6" fill="#002776"/><path d="M10.6 9 Q15 7.6 19.5 10.6" stroke="#fff" stroke-width=".9" fill="none"/>`);
+    return b(`<rect width="10" height="20" fill="#0055a4"/><rect x="10" width="10" height="20" fill="#fff"/><rect x="20" width="10" height="20" fill="#ef4135"/>`);
+  }
+  // Déco propre au pays, posée autour du local
+  function landDeco(kind, x, y, k) {
+    const g = b => `<g transform="translate(${x} ${y})">${b}</g>`;
+    if (kind === 'neon') { const c = ['#ec4899', '#22d3ee', '#a855f7', '#facc15'][k % 4], l = ['PC방', 'GG', '24H', 'K13'][k % 4]; return g(`${shadow(0, 2, 24, 5)}<rect x="-4" y="-50" width="8" height="50" fill="#334155" stroke="${OL}" stroke-width="3"/>${rr(-30, -84, 60, 36, 8, '#1e1b2e')}<text x="0" y="-58" font-size="17" text-anchor="middle" font-family="Lilita One, sans-serif" fill="${c}" style="filter:drop-shadow(0 0 5px ${c})" class="tg-glow">${l}</text>`); }
+    if (kind === 'lantern') { const c = ['#ef4444', '#f97316', '#facc15'][k % 3]; return g(`<path d="M-26 -70 Q0 -60 26 -70" stroke="${OL}" stroke-width="2" fill="none"/>${[-16, 16].map(dx => `<g transform="translate(${dx} -60)"><path d="M0 0 V6" stroke="${OL}" stroke-width="2"/><ellipse cx="0" cy="18" rx="10" ry="13" fill="${c}" stroke="${OL}" stroke-width="2.5" class="tg-glow"/><rect x="-5" y="29" width="10" height="4" fill="${OL}"/></g>`).join('')}<path d="M-28 0 V-72 M28 0 V-72" stroke="#7c2d12" stroke-width="5"/>`); }
+    if (kind === 'torii') return g(`${shadow(0, 2, 34, 6)}<rect x="-24" y="-62" width="7" height="62" fill="#dc2626" stroke="${OL}" stroke-width="2.5"/><rect x="17" y="-62" width="7" height="62" fill="#dc2626" stroke="${OL}" stroke-width="2.5"/><path d="M-36 -66 Q0 -76 36 -66 L33 -58 H-33Z" fill="#1f2937" stroke="${OL}" stroke-width="2.5"/><rect x="-28" y="-50" width="56" height="6" fill="#dc2626" stroke="${OL}" stroke-width="2.5"/>`);
+    if (kind === 'road') { const c = ['#facc15', '#ef4444', '#3b82f6'][k % 3]; return g(`${shadow(0, 4, 30, 6)}${rr(-30, -22, 60, 22, 8, c)}${rr(-18, -36, 36, 16, 6, c)}<rect x="-14" y="-33" width="12" height="10" rx="2" fill="#bfe6ff"/><rect x="2" y="-33" width="12" height="10" rx="2" fill="#bfe6ff"/><circle cx="-18" cy="0" r="7" fill="#1f2937" stroke="${OL}" stroke-width="2.5"/><circle cx="18" cy="0" r="7" fill="#1f2937" stroke="${OL}" stroke-width="2.5"/>${k % 3 === 0 ? rr(-8, -44, 16, 8, 3, '#111827') + txt(0, -38, 'TAXI', 6, '#facc15') : ''}`); }
+    if (kind === 'casino') return g(`${shadow(0, 2, 30, 6)}<rect x="-4" y="-40" width="8" height="40" fill="#334155"/>${rr(-36, -86, 72, 48, 10, '#7c3aed')}${txt(0, -66, 'JACKPOT', 13, '#fde047')}${txt(0, -48, '777', 15, '#fff')}`);
+    if (kind === 'umbrella') { const c = ['#ef4444', '#3b82f6', '#facc15'][k % 3]; return g(`${shadow(4, 2, 26, 6)}<path d="M0 0 V-52" stroke="${OL}" stroke-width="3"/><path d="M-30 -48 Q0 -82 30 -48Z" fill="${c}" stroke="${OL}" stroke-width="3"/><path d="M-10 -48 Q0 -82 10 -48" fill="#fff" opacity=".6"/>${rr(6, -10, 30, 10, 4, '#fde68a')}`); }
+    if (kind === 'carnival') { const cs = ['#facc15', '#22c55e', '#3b82f6', '#ef4444']; return g(`<path d="M-40 -60 Q0 -40 40 -60" stroke="${OL}" stroke-width="2" fill="none"/>${cs.map((c, j) => `<path d="M${-30 + j * 20} -54 l6 14 l-12 0Z" fill="${c}" stroke="${OL}" stroke-width="2"/>`).join('')}<path d="M-40 0 V-62 M40 0 V-62" stroke="#7c2d12" stroke-width="4"/>`); }
+    if (kind === 'jungle') return g(`${shadow(0, 2, 30, 6)}<path d="M0 0 Q-30 -30 -40 -10 M0 0 Q30 -40 44 -14 M0 0 Q-6 -50 8 -64" stroke="#166534" stroke-width="12" fill="none" stroke-linecap="round"/><circle cx="20" cy="-46" r="7" fill="#ef4444" stroke="${OL}" stroke-width="2.5"/>`);
+    return '';
+  }
+  const cactus = (x, y, s = 1) => `<g transform="translate(${x} ${y}) scale(${s})">${shadow(0, 3, 18, 5)}<rect x="-8" y="-56" width="16" height="58" rx="8" fill="#16a34a" stroke="${OL}" stroke-width="3"/><path d="M-8 -26 H-20 V-42" stroke="#16a34a" stroke-width="10" fill="none" stroke-linecap="round"/><path d="M8 -32 H20 V-46" stroke="#16a34a" stroke-width="10" fill="none" stroke-linecap="round"/></g>`;
   // Un monument par ville (dessiné à côté du local)
-  function landmark(n, x, y) {
-    const k = (n || 0) % 12, g = b => `<g transform="translate(${x} ${y})">${b}</g>`;
+  const LAND_MARKS = {
+    us: ['liberty', 11, 6, 9, 'liberty', 11],
+    kr: [7, 'palace', 11, 7, 'palace', 9],
+    jp: [8, 'pagoda', 'fuji', 8, 'pagoda', 11],
+    br: ['cristo', 10, 'cristo', 11, 10, 'cristo'],
+  };
+  function landmark(n, x, y, land) {
+    const g = b => `<g transform="translate(${x} ${y})">${b}</g>`;
+    const set = LAND_MARKS[land];
+    let k = (n || 0) % 12;
+    if (set) {
+      const m = set[(n || 0) % set.length];
+      if (m === 'liberty') return g(`${shadow(0, 2, 30, 7)}${rr(-24, -30, 48, 30, 4, '#94a3b8')}<path d="M-12 -30 L-8 -112 H8 L12 -30Z" fill="#5eead4" stroke="${OL}" stroke-width="3"/><circle cx="0" cy="-122" r="11" fill="#5eead4" stroke="${OL}" stroke-width="3"/><path d="M-10 -130 L-14 -142 M0 -134 V-148 M10 -130 L14 -142" stroke="${OL}" stroke-width="3"/><path d="M8 -104 L22 -150" stroke="#5eead4" stroke-width="7" stroke-linecap="round"/><path d="M22 -150 q-6 -12 0 -18 q6 6 0 18Z" fill="#fbbf24" stroke="${OL}" stroke-width="2.5" class="tg-glow"/>`);
+      if (m === 'pagoda') return g(`${shadow(0, 2, 40, 8)}${[0, 1, 2, 3].map(j => `<rect x="${-22 + j * 3}" y="${-30 - j * 34}" width="${44 - j * 6}" height="26" fill="#fde68a" stroke="${OL}" stroke-width="3"/><path d="M${-40 + j * 5} ${-30 - j * 34} Q0 ${-44 - j * 34} ${40 - j * 5} ${-30 - j * 34} L${30 - j * 5} ${-36 - j * 34} H${-30 + j * 5}Z" fill="#b91c1c" stroke="${OL}" stroke-width="3"/>`).join('')}<path d="M0 -150 V-176" stroke="${OL}" stroke-width="3"/>`);
+      if (m === 'fuji') return g(`<path d="M-90 0 L-24 -110 Q0 -122 24 -110 L90 0Z" fill="#64748b" stroke="${OL}" stroke-width="3" stroke-linejoin="round"/><path d="M-24 -110 Q0 -122 24 -110 L40 -82 L26 -88 L12 -78 L0 -90 L-14 -78 L-28 -88 L-40 -82Z" fill="#fff" stroke="${OL}" stroke-width="2.5" stroke-linejoin="round"/>`);
+      if (m === 'palace') return g(`${shadow(0, 2, 50, 8)}${rr(-44, -40, 88, 40, 3, '#fef3c7')}<rect x="-10" y="-26" width="20" height="26" fill="#b91c1c" stroke="${OL}" stroke-width="3"/><path d="M-56 -40 Q0 -64 56 -40 L46 -50 H-46Z" fill="#0f766e" stroke="${OL}" stroke-width="3"/><path d="M-40 -56 Q0 -84 40 -56 L30 -64 H-30Z" fill="#0f766e" stroke="${OL}" stroke-width="3"/>`);
+      if (m === 'cristo') return g(`<path d="M-70 0 Q-50 -80 0 -96 Q50 -80 70 0Z" fill="#4caf50" stroke="${OL}" stroke-width="3"/><rect x="-5" y="-150" width="10" height="56" fill="#f1f5f9" stroke="${OL}" stroke-width="3"/><rect x="-34" y="-138" width="68" height="9" rx="4" fill="#f1f5f9" stroke="${OL}" stroke-width="3"/><circle cx="0" cy="-158" r="8" fill="#f1f5f9" stroke="${OL}" stroke-width="3"/>`);
+      k = m;
+    }
     if (k === 0) return g(`${shadow(0, 2, 30, 8)}<path d="M-14 0 L-9 -110 H9 L14 0Z" fill="#fff" ${'stroke="' + OL + '" stroke-width="3"'}/><path d="M-12 -30 H12 M-11 -60 H11 M-10 -88 H10" stroke="#ef4444" stroke-width="10"/><rect x="-13" y="-126" width="26" height="18" rx="3" fill="#fde047" stroke="${OL}" stroke-width="3"/><path d="M-16 -126 L0 -142 L16 -126Z" fill="#ef4444" stroke="${OL}" stroke-width="3"/>`);
     if (k === 3) return g(`${shadow(0, 2, 40, 8)}<path d="M-40 0 Q-10 -60 -6 -160 L6 -160 Q10 -60 40 0 L26 0 Q12 -40 0 -44 Q-12 -40 -26 0Z" fill="#8b6f47" stroke="${OL}" stroke-width="3" stroke-linejoin="round"/><path d="M-22 -60 H22 M-12 -110 H12" stroke="${OL}" stroke-width="5"/><path d="M0 -160 V-176" stroke="${OL}" stroke-width="3"/>`);
     if (k === 4) return g(`${shadow(0, 2, 24, 6)}<rect x="-14" y="-130" width="28" height="130" fill="#d6b97c" stroke="${OL}" stroke-width="3"/><circle cx="0" cy="-104" r="11" fill="#fff" stroke="${OL}" stroke-width="3"/><path d="M0 -104 V-112 M0 -104 L6 -100" stroke="${OL}" stroke-width="2.5"/><path d="M-16 -130 L0 -160 L16 -130Z" fill="#4b5563" stroke="${OL}" stroke-width="3"/>`);
@@ -379,5 +454,5 @@
   };
   const icon = (k, cls = '') => (ICONS[k] ? ICONS[k].replace('class="tg-svgi"', `class="tg-svgi ${cls}"`) : '');
 
-  window.TycoonArt = { ICONS, icon, worldLook, landmark, mascot, THEMES_LIST: THEMES, W, H, WALL, OL, THEMES, theme, mix, esc, SKINS, HAIRS, DEFS, portrait, worker, pole, gamingRoom, plot, tree, bush, standing, rr, txt, shadow };
+  window.TycoonArt = { ICONS, icon, worldLook, landmark, flag, landDeco, cactus, mascot, THEMES_LIST: THEMES, W, H, WALL, OL, THEMES, theme, mix, esc, SKINS, HAIRS, DEFS, portrait, worker, pole, gamingRoom, plot, tree, bush, standing, rr, txt, shadow };
 }());

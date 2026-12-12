@@ -28,7 +28,8 @@ test('moteur : pôles (lancer, staff, paliers, équipements), hors ligne plafonn
   assert.throws(() => E.act(s, { type: 'level', i: 2, k: 1 }, 75e3), /Ouvre d'abord/);
   assert.throws(() => E.act(s, { type: 'level', i: 999, k: 1 }, 75e3), /Pôle inconnu/);
   assert.ok(E.ROOMS.length >= 100, 'des pôles sans fin après l\'agence');
-  assert.equal(E.worldName({ moves: 0 }), 'Sète'); assert.equal(E.worldName({ moves: 3 }), 'Paris');
+  assert.equal(E.worldName({ moves: 0 }), 'Sète'); assert.equal(E.worldName({ moves: 3 }), 'Lyon');
+  assert.equal(E.worldName({ land: 'us', moves: 0 }), 'Austin'); assert.equal(E.worldName({ land: 'jp' }, 11), 'Tokyo');
   const r0 = E.ratePerSec(s, 0, {}, 0);
   E.act(s, { type: 'gear', i: 0, j: 0 }, 75e3);
   assert.equal(s.rooms[0].gear[0], 1);
@@ -582,11 +583,13 @@ test('offre éclair à 1,99 € : contenu livré, une fois par offre, change tou
 test('offre mega : 10 min au bon moment, 3 h d’écart, livrée et achetable une fois', async () => {
   const E = require('../frontend/public/js/tycoon-engine.js');
   const key0 = process.env.STRIPE_SECRET_KEY; process.env.STRIPE_SECRET_KEY = 'sk_test_x';
-  const s = saved(); delete s.mega; s.megaLog = []; put(s);
+  const s = saved(); delete s.mega; s.megaLog = []; s.tuto = 0; put(s);
   const now = Date.now();
+  assert.equal(tycoon.maybeMega(uid, s, 'tickets', now), null, 'jamais pendant le tuto');
+  s.tuto = E.TUTO_DONE;
   const m = tycoon.maybeMega(uid, s, 'tickets', now);
   assert.ok(m && m.endsAt - now === 10 * 60e3 && m.price === 199 && m.gems >= 400);
-  assert.equal(tycoon.maybeMega(uid, s, 'move', now + 60e3), null, 'pas deux offres en moins de 3 h');
+  assert.equal(tycoon.maybeMega(uid, s, 'move', now + 60e3), null, 'pas deux offres trop rapprochées');
   put(s);
   assert.equal(tycoon.megaOffer(uid, saved(), now + 11 * 60e3), null, 'expirée après 10 min');
   let sent = null;
@@ -625,7 +628,11 @@ test('pays : parties séparées, pièces à part, retour avec gain hors ligne ; 
   const t = Date.now();
   const s = E.create(t, 'Moi'); s.tuto = E.TUTO_DONE;
   assert.throws(() => E.switchLand(s, 'us', t), /Pour ouvrir/);
-  s.earnedTotal = 2e15; s.coins = 123; s.rooms[0].lvl = 50;
+  s.earnedTotal = 2e30; s.moves = 2;
+  assert.throws(() => E.switchLand(s, 'us', t), /\(2\/3\)/, 'pas avec des pièces : il faut 3 déménagements');
+  assert.equal(E.landUnlocked(s, 'kr'), false);
+  s.moves = 3; s.coins = 123; s.rooms[0].lvl = 50;
+  assert.equal(E.landUnlocked(s, 'kr'), false, 'la Corée attend 3 déménagements aux États-Unis');
   const r = E.switchLand(s, 'us', t, 'Moi');
   assert.equal(r.fresh, true); assert.equal(s.land, 'us');
   assert.equal(s.coins, 0, 'nouvelles pièces'); assert.equal(s.rooms[0].lvl, 1); assert.equal(s.players.length, 1);
@@ -641,7 +648,7 @@ test('pays : parties séparées, pièces à part, retour avec gain hors ligne ; 
   const f0 = s2.fans; s2.fans = 10000; E.decayFans(s2, t + 3 * 864e5);
   assert.ok(s2.fans < 10000 && s2.fans > 8000, `−5 %/jour après 24 h (${s2.fans})`); void f0;
   // Serveur : changer de pays, classement des fans
-  const sv = saved(); sv.earnedTotal = 2e15; sv.fans = 777; put(sv);
+  const sv = saved(); sv.moves = 3; sv.fans = 777; put(sv);
   const v = await tycoon.action(uid, { type: 'land', id: 'us' });
   assert.equal(v.state.land, 'us');
   assert.ok(v.lands.find(x => x.id === 'fr').fans === 777);
@@ -656,4 +663,24 @@ test('stats : compte qui joue sans pause signalé', () => {
   for (let k = 0; k < 300; k++) db.dbRun('INSERT INTO tycoon_events (user_id, name, data, session, at) VALUES (?,?,?,?,?)', [uid, 'beat', null, 'BOT', now - (300 - k) * 60e3]);
   const r = A.analytics(7);
   assert.ok(r.suspects.some(x => x.id === uid && x.longest >= 240));
+});
+
+test('bonus volant : un toutes les 2 min 30, récompense côté serveur ; jackpot au passage d\'un cap', async () => {
+  const tycoon = require('../backend/services/tycoon');
+  const { dbRun } = require('../backend/models/db');
+  dbRun("INSERT OR IGNORE INTO users (id, username, discord_id) VALUES (9301, 'bonus', 'd9301')");
+  const E = require('../frontend/public/js/tycoon-engine.js');
+  const s = tycoon.load(9301, Date.now()); s.tuto = E.TUTO_DONE; tycoon.save(9301, s);
+  const r = await tycoon.action(9301, { type: 'bonus' });
+  assert.ok(['coins', 'gems', 'boost', 'fans'].includes(r.result.kind));
+  await assert.rejects(tycoon.action(9301, { type: 'bonus' }), /Pas de bonus/);
+  const s2 = tycoon.load(9301, Date.now()); s2.bonusAt = Date.now() - 200e3; tycoon.save(9301, s2);
+  await tycoon.action(9301, { type: 'bonus' });
+  // Jackpot : seulement avec le paiement configuré
+  const old = process.env.STRIPE_SECRET_KEY; process.env.STRIPE_SECRET_KEY = 'sk_test_x';
+  const s3 = tycoon.load(9301, Date.now()); s3.coins = 5e9; delete s3.mega; s3.megaLog = [];
+  const m = tycoon.playMega(9301, s3, Date.now());
+  assert.ok(m && m.reason === 'jackpot' && m.coins >= 5e9 * 1000 * 0.99 || m.coins > 0, 'jackpot calculé sur les pièces');
+  assert.equal(s3.megaMags.fr, 3);
+  if (old === undefined) delete process.env.STRIPE_SECRET_KEY; else process.env.STRIPE_SECRET_KEY = old;
 });

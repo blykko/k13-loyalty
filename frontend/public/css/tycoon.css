@@ -555,3 +555,63 @@ button.tp-gbox:hover{transform:translateY(-3px)}
 .tp-acc-slot .card{border:none;box-shadow:none;padding:0;background:none}
 .tp-acc-slot .accounts-row{display:grid;grid-template-columns:1fr;gap:8px}
 @media (max-width:720px){.tg-accbtn .nav-avatar{width:30px;height:30px}}
+
+/* ── Earnings et fans sous les ressources ─────────────────────────────────────── */
+.tg-hud{flex-wrap:wrap}
+.tg-subhud{order:9;flex-basis:100%;display:flex;justify-content:center;gap:8px;pointer-events:none;margin-top:-2px}
+.tg-chipx{pointer-events:auto;display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 10px;border-radius:999px;border:2.5px solid var(--ol);background:#2a2040;color:#fff;font:inherit;cursor:pointer;box-shadow:0 2px 0 rgba(0,0,0,.25)}
+.tg-chipx b{font-family:'Lilita One',sans-serif;font-weight:400;font-size:15px;letter-spacing:.2px}
+.tg-chipx.usd b{color:#4ade80}.tg-chipx.fans b{color:#fda4af}
+.tg-chipx .tg-svgi{width:17px;height:17px}.tg-chipx span{font-size:13px;line-height:1}
+.tg-flag{left:-8px;bottom:-8px;display:block;line-height:0}
+.tg-flagsvg{display:block;border-radius:3px;box-shadow:0 1px 2px rgba(0,0,0,.4)}
+.tg-landbtn{flex-direction:column;gap:1px}
+.tg-landbtn small{font:12px 'Lilita One',sans-serif;color:#2a2040;line-height:1}
+.tg-landbtn .tg-dot{position:absolute;top:-4px;right:-4px}
+.tp-landflag{line-height:0}
+.tp-tabs.small button{display:flex;justify-content:center;align-items:center}
+
+/* ── Téléphone : bande des joueurs (5 en petit, alignés) ──────────────────────── */
+.tg-strip{position:absolute;left:0;right:0;z-index:5;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:6px 8px 7px;background:#3b2f5c;border-bottom:3px solid #18122b;box-shadow:0 3px 0 rgba(0,0,0,.18)}
+.tg-strip::-webkit-scrollbar{display:none}
+.tg-sp{position:relative;flex:0 0 calc((100% - 24px) / 5);min-width:62px;display:flex;flex-direction:column;align-items:center;gap:1px;padding:4px 2px 3px;border-radius:12px;border:2.5px solid var(--ol);background:#fff8e6;font:inherit;color:#2a2040;cursor:pointer}
+.tg-sp svg{display:block}
+.tg-sp b{font:12px 'Lilita One',sans-serif;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tg-sp small{font:10.5px 'Lilita One',sans-serif;color:#7c3aed;white-space:nowrap}
+.tg-sp.add{background:#e9e3f5;border-style:dashed}
+.tg-spplus{width:40px;height:40px;display:flex;align-items:center;justify-content:center;font-size:26px;color:#7c3aed}
+.tg-sptk{position:absolute;top:-6px;right:-5px;min-width:19px;height:19px;padding:0 4px;border-radius:999px;background:#ef4444;color:#fff;border:2px solid var(--ol);font:11px/15px 'Lilita One',sans-serif;font-style:normal;text-align:center}
+@media (max-width:720px){
+  .tg-hud{row-gap:5px}
+  .tg-chipx{height:22px;padding:0 9px}.tg-chipx b{font-size:13px}
+  .tg-landbtn small{font-size:10px}
+}
+/* Offres : bien voir que c'est une opportunité */
+.tp-offer.mega{animation:tgOfferIn .45s cubic-bezier(.2,1.6,.4,1)}
+.tp-offer.mega::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(110deg,transparent 35%,rgba(255,255,255,.55) 50%,transparent 65%);background-size:250% 100%;animation:tgShine 2.6s linear infinite}
+@keyframes tgShine{from{background-position:150% 0}to{background-position:-100% 0}}
+@keyframes tgOfferIn{from{transform:scale(.6) rotate(-4deg);opacity:0}to{transform:none;opacity:1}}
+.tp-megacoins{display:flex;flex-direction:column;align-items:center;margin:6px 0 2px}
+.tp-megacoins small{font-size:13px;color:#4a4363}
+.tp-megacoins b{font-family:'Lilita One',sans-serif;font-weight:400;font-size:52px;line-height:1;color:#f59e0b;-webkit-text-stroke:2px #2a2040;filter:drop-shadow(0 3px 0 #2a2040);animation:tgPulse 1.4s ease-in-out infinite}
+.tp-megacoins span{font:16px 'Lilita One',sans-serif;color:#16a34a}
+/* Bonus volant */
+.tg-flyer{position:absolute;z-index:7;top:0;left:0;display:flex;flex-direction:column;align-items:center;gap:0;padding:8px 10px 6px;border-radius:20px;border:3px solid var(--ol);background:radial-gradient(circle at 35% 30%,#fff7c2,#ffc93c);box-shadow:0 0 0 6px rgba(255,210,63,.35),0 0 26px 8px rgba(255,210,63,.65),0 4px 0 rgba(0,0,0,.25);cursor:pointer;font:inherit;color:#2a2040}
+.tg-flyer .tg-svgi{width:38px;height:38px}
+.tg-flyer b{font:14px 'Lilita One',sans-serif;letter-spacing:.5px}
+.tg-flyer.ltr{animation:tgFlyL 9s linear forwards,tgBob .7s ease-in-out infinite alternate}
+.tg-flyer.rtl{animation:tgFlyR 9s linear forwards,tgBob .7s ease-in-out infinite alternate}
+.tg-flyer.got{animation:tgGot .45s ease-out forwards!important;pointer-events:none}
+@keyframes tgFlyL{from{transform:translate(-110px,var(--y0))}to{transform:translate(calc(100vw + 20px),var(--y1))}}
+@keyframes tgFlyR{from{transform:translate(calc(100vw + 20px),var(--y0))}to{transform:translate(-110px,var(--y1))}}
+@keyframes tgBob{from{margin-top:-8px}to{margin-top:8px}}
+@keyframes tgGot{to{opacity:0;scale:2.2}}
+/* Patch notes + mise à jour */
+.tp-patch{list-style:none;padding:0;margin:10px 0 12px;display:flex;flex-direction:column;gap:8px;text-align:left}
+.tp-patch li{display:flex;gap:10px;align-items:flex-start;background:#fff;border:2.5px solid var(--ol);border-radius:14px;padding:8px 10px}
+.tp-patch li>span:first-child{font-size:22px;line-height:1.1}
+.tp-patch b{display:block;font-family:'Lilita One',sans-serif;font-weight:400;font-size:16px}
+.tp-patch small{display:block;font-size:12.5px;color:#4a4363;line-height:1.3}
+.tp-offer.patch{max-height:calc(100dvh - 40px);overflow-y:auto}
+.tg-update{position:absolute;left:50%;bottom:104px;transform:translateX(-50%);z-index:9;border:3px solid var(--ol);border-radius:999px;background:#22c55e;color:#fff;font:inherit;font-size:14px;padding:8px 16px;box-shadow:0 4px 0 rgba(0,0,0,.25);cursor:pointer;animation:tgPulse 1.6s ease-in-out infinite;white-space:nowrap}
+.tp-patch li::before{display:none!important}.tp-patch li{padding-left:10px!important}
