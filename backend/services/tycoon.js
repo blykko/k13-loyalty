@@ -288,6 +288,40 @@ function flashOffer(userId, s, now = Date.now()) {
   if (def.cos) { const pool = E.COSMETICS.filter(x => x.src === 'shop' && !s.cos.owned.includes(x.id)); cos = pool.length ? pool[(block * 7 + userId) % pool.length].id : null; }
   return { id, kind: def.kind, name: def.name, price: FLASH_PRICE, gems: def.gems, tickets: !!def.tickets, boost: def.boost || 0, warp: def.warp || 0, cos, cosName: cos ? E.COS_BY_ID[cos].name : null, endsAt };
 }
+// ── Offres « mega » : une vraie bonne affaire, 10 minutes seulement, à un moment clé ──
+// (plus de tickets, déménagement, première visite du jour). 3 par jour au plus, 3 h d'écart minimum.
+const MEGA_MIN = 10, MEGA_GAP_H = 3, MEGA_PER_DAY = 3;
+const MEGA = {
+  tickets: { name: 'Recharge express', price: 199, gems: 400, tickets: true, boost: 1, why: 'Plus de tickets ? Toute ton équipe rejoue tout de suite.' },
+  move: { name: 'Pack nouvelle ville', price: 499, gems: 1600, boost: 8, warp: 6, why: 'Nouvelle ville : repars à fond.' },
+  daily: { name: 'Offre du jour', price: 299, gems: 900, tickets: true, cos: true, why: 'Seulement pour toi, seulement maintenant.' },
+};
+// Valeur réelle d'une offre : tout converti en gemmes au prix de la boutique, puis en euros au prix du pack le moins avantageux
+function megaValue(s, m) {
+  const c = settings(), g = c.gemShop || {};
+  const perHourBoost = (g.x2_4h?.gems || 0) / 4, perHourWarp = (g.warp_2h?.gems || 0) / 2;
+  const gemsEq = m.gems + (m.tickets ? (g.tickets_team?.gems || 0) * s.players.length : 0) + m.boost * perHourBoost + m.warp * perHourWarp + (m.cos ? E.COS_BY_ID[m.cos]?.gems || 0 : 0);
+  const rate = Math.max(...c.packs.map(p => p.price / p.gems), 0.0001);
+  return Math.round(gemsEq * rate);
+}
+function megaOffer(userId, s, now = Date.now()) {
+  const m = s.mega;
+  if (!m || m.endsAt <= now || !process.env.STRIPE_SECRET_KEY || !settings().gemsForSale) return null;
+  if (dbGet('SELECT 1 AS x FROM tycoon_purchases WHERE user_id=? AND flash=?', [userId, m.id])) return null;
+  return m;
+}
+function maybeMega(userId, s, reason, now = Date.now()) {
+  const def = MEGA[reason];
+  if (!def || !process.env.STRIPE_SECRET_KEY || !settings().gemsForSale) return null;
+  const day = T.parisDate(), log = (s.megaLog || []).filter(x => x.day === day);
+  if (log.length >= MEGA_PER_DAY || (s.mega && now - s.mega.at < MEGA_GAP_H * 3600e3)) return null;
+  let cos = null;
+  if (def.cos) { const pool = E.COSMETICS.filter(x => x.src === 'shop' && !s.cos.owned.includes(x.id) && x.gems >= 400); cos = pool.length ? pool[Math.floor(Math.random() * pool.length)].id : null; }
+  s.mega = { id: `mega-${userId}-${now}`, reason, name: def.name, why: def.why, price: def.price, gems: def.gems, tickets: !!def.tickets, boost: def.boost || 0, warp: def.warp || 0, cos, cosName: cos ? E.COS_BY_ID[cos].name : null, value: 0, at: now, endsAt: now + MEGA_MIN * 60e3 };
+  s.mega.value = megaValue(s, s.mega);
+  s.megaLog = [...log, { day, reason }];
+  return s.mega;
+}
 async function buyGems(userId, packId, { stripe } = {}) {
   const c = settings();
   if (!c.gemsForSale) throw new E.GameError('Les gemmes ne sont pas en vente pour le moment.');
@@ -302,11 +336,16 @@ async function buyGems(userId, packId, { stripe } = {}) {
     if (!flash || flash.bought) throw new E.GameError('Tu as déjà pris cette offre : la prochaine arrive bientôt.');
     pack = { id: 'flash', gems: flash.gems, price: flash.price };
   }
+  if (packId === 'mega') {
+    flash = megaOffer(userId, load(userId, Date.now()));
+    if (!flash) throw new E.GameError('Cette offre est terminée.');
+    pack = { id: 'mega', gems: flash.gems, price: flash.price };
+  }
   if (!pack) throw new E.GameError('Pack introuvable.');
   const api = stripe || require('./shop/stripe-api').createStripeApi();
   const site = siteUrl();
   const meta = { k13_kind: 'gems', user_id: String(userId), gems: String(pack.gems), pack: pack.id,
-    ...(flash ? { flash: flash.id, f_tickets: flash.tickets ? '1' : '', f_boost: String(flash.boost), f_warp: String(flash.warp), f_cos: flash.cos || '' } : {}) };
+    ...(flash ? { flash: flash.id, title: flash.name, f_tickets: flash.tickets ? '1' : '', f_boost: String(flash.boost), f_warp: String(flash.warp), f_cos: flash.cos || '' } : {}) };
   const what = flash ? `${flash.name} K13 Tycoon : ${flash.gems} gemmes${flash.tickets ? ' + tickets pleins' : ''}${flash.boost ? ` + boost ×2 ${flash.boost} h` : ''}${flash.warp ? ` + ${flash.warp} h de pièces` : ''}${flash.cosName ? ` + skin ${flash.cosName}` : ''}` : null;
   const session = await api.post('/checkout/sessions', {
     mode: 'payment', locale: 'fr',
@@ -424,6 +463,7 @@ function view(userId, s, b, h, passLive, extra = {}) {
     gemShop: c.gemShop, exchange: { ...c.exchange, today: exchangedToday(userId) },
     packs: c.gemsForSale && process.env.STRIPE_SECRET_KEY ? c.packs : [],
     starter: c.gemsForSale && process.env.STRIPE_SECRET_KEY && !starterTaken(userId, s, c) ? c.starter : null,
+    mega: megaOffer(userId, s, now),
     flash: process.env.STRIPE_SECRET_KEY ? flashOffer(userId, s) : null,
     pass: { ...c.pass, live: passLive, tier: E.passTier(s), xp: s.pass.xp, tierStart: E.passNeed(E.passTier(s)), tierNext: E.passNeed(Math.min(E.PASS_TIERS, E.passTier(s) + 1)), tiers: E.PASS_TIERS, premium: s.pass.premium, claimedFree: s.pass.free, claimedPrem: s.pass.prem, rewards: E.PASS_REWARDS },
     cosmetics: cosmeticsView(s, b),
@@ -446,6 +486,7 @@ async function state(userId) {
   const gift = s.hypeGift ? { coins: s.hypeGift, hype: s.hypeGiftPts || 0 } : null;
   delete s.hypeGift; delete s.hypeGiftPts;
   const delivered = s.delivered || null; delete s.delivered;
+  if ((s.tuto || 0) >= E.TUTO_DONE && s.lastDay !== T.parisDate()) { s.lastDay = T.parisDate(); if (Math.random() < 0.5) maybeMega(userId, s, 'daily', now); }
   save(userId, s);
   const away = now - before;
   return view(userId, s, b, h, passLive, {
@@ -581,6 +622,9 @@ async function action(userId, a = {}) {
     }
     default: throw new E.GameError('Action inconnue.');
   }
+  // Moments clés → offre mega de 10 min
+  if ((a.type === 'cup' || a.type === 'cupall') && E.teamTickets(s, now) === 0) maybeMega(userId, s, 'tickets', now);
+  if (a.type === 'move') maybeMega(userId, s, 'move', now);
   const unlocked = await grantRewards(userId, s, b);
   s.peakIps = peakIps(s, b, h);
   save(userId, s);
@@ -734,4 +778,4 @@ function stats() {
   };
 }
 
-module.exports = { flashOffer, load, save, modsFor, hypeOf, state, action, leaderboard, settings, saveSettings, assets, setAsset, stats, cheat, adminGet, adminSave, adminUndo, sanitize, creditHype, k13Price, creditPurchase, refundPurchase, buyGems, grantRewards, bonusesOf, hypeWeek, HYPE_REASONS, DEFAULTS, _clearCache: () => { modsCache.clear(); rate.clear(); cache = null; assetsCache = null; } };
+module.exports = { flashOffer, megaOffer, maybeMega, MEGA, load, save, modsFor, hypeOf, state, action, leaderboard, settings, saveSettings, assets, setAsset, stats, cheat, adminGet, adminSave, adminUndo, sanitize, creditHype, k13Price, creditPurchase, refundPurchase, buyGems, grantRewards, bonusesOf, hypeWeek, HYPE_REASONS, DEFAULTS, _clearCache: () => { modsCache.clear(); rate.clear(); cache = null; assetsCache = null; } };

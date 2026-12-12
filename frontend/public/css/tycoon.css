@@ -503,3 +503,11 @@ button.tp-gbox:hover{transform:translateY(-3px)}
 .tg-tskip{background:none;border:none;color:#6b6385;font:inherit;font-size:13px;text-decoration:underline;cursor:pointer;padding:6px 0}
 .tg-tdo{font-family:'Lilita One',sans-serif;font-size:17px;color:#6d4aff}
 @media (max-width:720px){.tg-tcard{bottom:96px}.tg-tcard.top{top:56px}.tg-tcard b{font-size:19px}.tg-tcard p{font-size:14px}}
+
+/* Offre mega 10 min */
+.tp-offer.mega{background:linear-gradient(180deg,#fff8ec,#ffe9a8)}
+.tp-offer.mega .tp-offer-rib{background:linear-gradient(90deg,#ef4444,#f97316);font-variant-numeric:tabular-nums}
+.tp-megatag{position:absolute;top:44px;right:-8px;transform:rotate(8deg);background:#16a34a;color:#fff;font-family:'Lilita One',sans-serif;font-size:17px;padding:4px 10px;border:3px solid var(--ol);border-radius:10px}
+.tp-megawhy{display:block;text-align:center;color:#4a4363;margin-top:-4px}
+.tp-megaprice{display:flex;justify-content:center;align-items:baseline;gap:10px;margin:4px 0}
+.tp-megaprice small{color:#4a4363;font-size:13px}.tp-megaprice b{font-family:'Lilita One',sans-serif;font-weight:400;font-size:30px;color:#16a34a}

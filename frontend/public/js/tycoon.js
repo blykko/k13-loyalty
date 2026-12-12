@@ -74,7 +74,7 @@
     const r = await api('GET', '/api/user/tycoon/assets');
     if (r.ok) { ASSETS = r.assets || {}; assetsV = V.assetsV; document.querySelectorAll('#tg [data-ico]').forEach(el => { el.innerHTML = I(el.dataset.ico); }); }
   }
-  function apply(r) { V = r; offset = r.now - Date.now(); for (const u of r.unlocked || []) celebrate(u); if (typeof updateBalance === 'function' && r.balance !== undefined) updateBalance(r.balance); }
+  function apply(r) { if (r.mega && r.mega.id !== megaShown && r.mega.endsAt > Date.now()) setTimeout(() => { if (V?.mega?.id === r.mega.id && $('tg-cupres').classList.contains('hidden')) showMega(r.mega); else megaPending = r.mega; }, 900); V = r; offset = r.now - Date.now(); for (const u of r.unlocked || []) celebrate(u); if (typeof updateBalance === 'function' && r.balance !== undefined) updateBalance(r.balance); }
   function celebrate(u) {
     if (u.type === 'promo') { toast(`🎉 ${N(u.pr)} PR atteints : code -${u.value} % sur la boutique K13 → ${u.code}`, 'success'); boom(); }
     else toast(`🎉 ${u.pr ? `${N(u.pr)} PR : ` : ''}${u.text}`, 'success');
@@ -937,7 +937,7 @@
     if (d.cup !== undefined) return playCup(Number(d.cup));
     if (t.id === 'tp-cupall') return playAll();
     if (t.id === 'tg-cupbtn') return openPanel('cup');
-    if (d.cupok) { $('tg-cupres').classList.add('hidden'); if (Math.random() < 0.35) setTimeout(() => offer('cup'), 500); return; }
+    if (d.cupok) { $('tg-cupres').classList.add('hidden'); if (megaPending && megaPending.endsAt > Date.now()) { const m = megaPending; megaPending = null; setTimeout(() => showMega(m), 400); } else if (Math.random() < 0.35) setTimeout(() => offer('cup'), 500); return; }
     if (d.shoptab) { shopTab = d.shoptab; return renderPanel(true); }
     if (d.claim) return call({ type: 'mission', id: Number(d.claim) }).then(r => { if (r) { soft(`🎯 +${F(r.result.gained)} 🪙${r.result.gems ? ` · +${r.result.gems} 💎` : ''}`); renderPanel(true); } });
     if (t.id === 'tg-chest') return call({ type: 'chest' }).then(r => { if (r) { toast(`🎁 +${F(r.result.gained)} 🪙 · +${r.result.gems} 💎${r.result.daily ? ` · +${N(r.result.daily.points)} pts (série ${r.result.daily.streak} 🔥)` : ''}`, 'success'); boom(); } });
@@ -997,6 +997,7 @@
   function offers(s, t) {
     if (!V) return [];
     const list = [];
+    if (V.mega && V.mega.endsAt > Date.now()) list.push({ id: V.mega.id, mega: true, icon: 'chest', title: V.mega.name, price: eur(V.mega.price), pack: 'mega', endsAt: V.mega.endsAt, perks: flashPerks(V.mega) });
     if (V.flash && !V.flash.bought && V.flash.endsAt > Date.now()) list.push({ id: V.flash.id, flash: true, icon: 'boost', title: `⚡ ${V.flash.name}`, price: eur(V.flash.price), pack: 'flash', endsAt: V.flash.endsAt, perks: flashPerks(V.flash) });
     if (V.starter) list.push({ id: 'starter', icon: 'chest', title: 'Pack de départ', price: eur(V.starter.price), pack: 'starter', perks: [`${N(V.starter.gems)} gemmes`, 'Tenue Rookie exclusive', 'Une seule fois par compte'] });
     if (V.pass.live && !V.pass.premium) list.push({ id: 'pass', icon: 'pass', title: 'Pass saison premium', price: `${N(V.pass.gems)} gemmes`, open: 'pass', perks: ['Tenue Joueur pro tout de suite', 'Skins, mascottes et boosts sur 30 paliers', 'Gemmes à récupérer en jouant'] });
@@ -1013,7 +1014,26 @@
     const pick = reason === 'poor' ? list.find(o => o.id === 'boost') : list.find(o => Date.now() - ls.get(`k13t-offer-${o.id}`) > OFFER_SAME);
     if (pick) showOffer(pick);
   }
+  // Offre mega : grande carte, valeur barrée, compte à rebours à la seconde
+  let megaShown = null, megaTimer = null, megaPending = null;
+  function showMega(m) {
+    megaShown = m.id;
+    track('offer_show', { id: 'mega', reason: m.reason });
+    const box = $('tg-offer');
+    box.innerHTML = `<div class="tp-offer mega"><div class="tp-offer-rib">OFFRE LIMITÉE · <span id="tp-megaleft"></span></div>
+      ${m.value > m.price * 1.5 ? `<div class="tp-megatag">×${(m.value / m.price).toFixed(1).replace('.0', '').replace('.', ',')} de valeur</div>` : ''}
+      <div class="tp-offer-ico">${I('chest', 'big')}</div><b class="tp-offer-t">${esc(m.name)}</b><small class="tp-megawhy">${esc(m.why)}</small>
+      <ul>${flashPerks(m).map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+      <div class="tp-megaprice"><small>Vaut ${eur(m.value)} au prix des gemmes</small><b>${eur(m.price)}</b></div>
+      <button class="tp-big gold" data-offer="${m.id}"><span>J'en profite</span><b>${eur(m.price)}</b></button>
+      <button class="tp-later" data-later="1">Non merci</button></div>`;
+    box.classList.remove('hidden');
+    clearInterval(megaTimer);
+    const upd = () => { const ms = m.endsAt - Date.now(), el = $('tp-megaleft'); if (!el) return clearInterval(megaTimer); if (ms <= 0) { clearInterval(megaTimer); closeOffer(); return; } el.textContent = `${Math.floor(ms / 60e3)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`; };
+    upd(); megaTimer = setInterval(upd, 1000);
+  }
   function showOffer(o) {
+    if (o.mega) return showMega(V.mega);
     track('offer_show', { id: o.id });
     ls.set('k13t-offer', Date.now()); ls.set(`k13t-offer-${o.id}`, Date.now());
     const box = $('tg-offer');

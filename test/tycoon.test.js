@@ -577,3 +577,27 @@ test('offre éclair à 1,99 € : contenu livré, une fois par offre, change tou
   const later = tycoon.flashOffer(uid, d, f.endsAt + 60e3);
   assert.notEqual(later.id, f.id); assert.ok(!later.bought);
 });
+
+test('offre mega : 10 min au bon moment, 3 h d’écart, livrée et achetable une fois', async () => {
+  const E = require('../frontend/public/js/tycoon-engine.js');
+  const key0 = process.env.STRIPE_SECRET_KEY; process.env.STRIPE_SECRET_KEY = 'sk_test_x';
+  const s = saved(); delete s.mega; s.megaLog = []; put(s);
+  const now = Date.now();
+  const m = tycoon.maybeMega(uid, s, 'tickets', now);
+  assert.ok(m && m.endsAt - now === 10 * 60e3 && m.price === 199 && m.gems >= 400);
+  assert.equal(tycoon.maybeMega(uid, s, 'move', now + 60e3), null, 'pas deux offres en moins de 3 h');
+  put(s);
+  assert.equal(tycoon.megaOffer(uid, saved(), now + 11 * 60e3), null, 'expirée après 10 min');
+  let sent = null;
+  const fakeStripe = { post: async (p, body) => { sent = body; return { url: 'https://checkout.stripe.com/m' }; } };
+  await tycoon.buyGems(uid, 'mega', { stripe: fakeStripe });
+  assert.equal(sent.line_items[0].price_data.unit_amount, 199);
+  const g0 = saved().gems;
+  assert.equal(tycoon.creditPurchase({ id: 'cs_mega', payment_intent: 'pi_m', payment_status: 'paid', amount_total: 199, metadata: sent.metadata }).status, 'credited');
+  assert.equal(saved().gems, g0 + m.gems);
+  assert.equal(tycoon.megaOffer(uid, saved()), null, 'déjà prise');
+  await assert.rejects(() => tycoon.buyGems(uid, 'mega', { stripe: fakeStripe }), /terminée/);
+  const v = await tycoon.state(uid);
+  assert.equal(v.delivered?.at(-1)?.title, m.name);
+  if (key0 === undefined) delete process.env.STRIPE_SECRET_KEY; else process.env.STRIPE_SECRET_KEY = key0;
+});
