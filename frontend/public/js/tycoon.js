@@ -321,6 +321,8 @@
     $('tg-ips').textContent = `${F(ips)}/s${s.rep ? ` · ★${s.rep}` : ''}`;
     fitText($('tg-coins'));
     $('tg-gems').textContent = N(s.gems);
+    const land = E.landOf(s);
+    if ($('tg-flag').textContent !== land.flag) { $('tg-flag').textContent = land.flag; $('tg').style.setProperty('--land', land.color); $('tg').style.setProperty('--hue', `${land.hue || 0}deg`); $('tg-landflag').textContent = land.flag; }
     $('tg-pr').textContent = E.prFmt(E.prOf(s, t));
     const hb = Math.round((V.hype.bonus || 0) * 100);
     setHTML('tg-hype', `${I('hype')}<b>+${hb}%</b>`);
@@ -527,6 +529,7 @@
       rewards: () => { head.innerHTML = `${I('rewards')} Paliers de PR`; body.innerHTML = rewardsHTML(s); },
       top: () => { head.innerHTML = `${I('top')} Classement PR`; renderTop(); },
       market: () => { head.innerHTML = `${I('market')} Mercato`; renderMarket(); },
+      lands: () => { head.innerHTML = `🌍 Tes pays`; body.innerHTML = landsHTML(s); },
     }[k];
     if (R) R();
     updatePanel(s, now());
@@ -545,7 +548,8 @@
     if (k === 'pass') return [s.pass];
     if (k === 'rewards') return [s.rewards, V.codes.length];
     if (k === 'hype') return [V.hype.week];
-    if (k === 'market') return 0; // rechargé à l'ouverture et après chaque achat / vente
+    if (k === 'market') return 0;
+    if (k === 'lands') return [s.land, Math.floor(Math.log10(Math.max(1, E.bestEarned(s)))), (V.lands || []).map(l => l.unlocked)]; // rechargé à l'ouverture et après chaque achat / vente
     return 0;
   }
   const qtyBar = () => `<div class="tp-qty">${[['1', '×1'], ['10', '×10'], ['next', 'Palier'], ['max', 'Max']].map(([q, l]) => `<button data-q="${q}" class="${qty === q ? 'on' : ''}">${l}</button>`).join('')}</div>`;
@@ -587,7 +591,7 @@
   function teamHTML(s) {
     const t = now(), nt = E.newTeamInfo(s);
     const teams = s.teams || [{ name: 'K13 Esport' }];
-    return `<div class="tp-teamtop"><div>${I('pr')}<b>${E.prFmt(E.prOf(s, t))}</b><small>meilleur PR</small></div><div>${I('usd')}<b>${E.usd(s.earnings)}</b><small>earnings de l'orga</small></div><div><b>${s.stats.cups}</b><small>cups · ${s.stats.wins} top 1</small></div></div>
+    return `<div class="tp-teamtop"><div><b>${E.landOf(s).flag} ${fansFmt(s.fans)}</b><small>fans</small></div><div>${I('pr')}<b>${E.prFmt(E.prOf(s, t))}</b><small>meilleur PR</small></div><div>${I('usd')}<b>${E.usd(s.earnings)}</b><small>earnings de l'orga</small></div><div><b>${s.stats.cups}</b><small>cups · ${s.stats.wins} top 1</small></div></div>
       ${teams.map((tm, ti) => { const ids = s.players.map((p, k) => (p.team || 0) === ti ? k : -1).filter(k => k >= 0); const ri = E.recruitInfo(s, ti); return `<div class="tp-teambox">
         <div class="tp-teamhead"><b>${esc(tm.name)}</b><small>${ids.length}/${E.PLAYER_MAX} joueurs</small><button class="tp-ico" data-teamrename="${ti}" title="Renommer l'équipe">✏️</button></div>
         <div class="tp-renamebox hidden" id="tp-tbox-${ti}"><input id="tp-tname-${ti}" maxlength="16" value="${esc(tm.name)}"/><button class="tp-btn green" data-teamnameok="${ti}">OK</button></div>
@@ -826,13 +830,44 @@
     toast(r.market.message, 'success'); if (a.type === 'buy') boom();
     renderMarket(false);
   }
+  // ── Pays : un QG par pays (sa monnaie, ses équipes, ses joueurs, ses fans) ──
+  const fansFmt = n => N(Math.round(n || 0));
+  function landsHTML(s) {
+    const best = E.bestEarned(s);
+    return `<p class="tp-note">Chaque pays est un QG à part : sa monnaie, son local, ses équipes, ses joueurs, ses déménagements et ses fans. Tes gemmes, tes skins et ton pass servent partout. Quand tu changes de pays, l'autre continue de gagner (hors ligne).</p>
+      <div class="tp-lands">${(V.lands || []).map(l => {
+        const pct = l.unlock ? Math.min(100, Math.log10(Math.max(1, best)) / Math.log10(l.unlock) * 100) : 100;
+        return `<div class="tp-land${l.active ? ' on' : ''}${l.unlocked ? '' : ' locked'}" style="--c:${l.color}">
+          <span class="tp-landflag">${l.flag}</span>
+          <span class="tp-landmain"><b>${esc(l.name)}</b><small><i class="tp-coinc"></i>${esc(l.coin)}${l.started ? ` · ${fansFmt(l.fans)} fans · ${l.moves} déménagement(s)` : ''}</small>
+            ${l.unlocked ? '' : `<small>Gagne ${F(l.unlock)} pièces dans un de tes pays (record : ${F(best)})</small><div class="tp-bar"><i style="width:${pct}%"></i></div>`}</span>
+          ${l.active ? '<span class="tp-chip">Tu y es</span>' : l.unlocked ? `<button class="tp-btn gold" data-land="${l.id}">${l.started ? 'Y aller' : 'Ouvrir'}</button>` : `<span class="tp-chip">${I('lock')}</span>`}
+        </div>`;
+      }).join('')}</div>
+      <p class="tp-note">Classement des fans par pays : dans « Classement ».</p>`;
+  }
+  let topTab = 'pr', topLand = null;
   async function renderTop() {
+    if (topTab === 'fans') return renderFans();
     $('tg-mbody').innerHTML = '<p class="tp-note">Chargement…</p>';
     const r = await api('GET', '/api/user/tycoon/leaderboard');
     if (!r.ok || panel?.kind !== 'top') return;
-    $('tg-mbody').innerHTML = `<div class="tp-tracker-h"><span>#</span><span>Orga</span><span>PR (top 5)</span><span>Earnings</span></div><div class="tp-list">${r.top.map(x => `<div class="tp-li tracker${x.me ? ' me' : ''}"><span class="tp-pos">${['🥇', '🥈', '🥉'][x.pos - 1] || x.pos}</span>
+    $('tg-mbody').innerHTML = `${topTabs()}<div class="tp-tracker-h"><span>#</span><span>Orga</span><span>PR (top 5)</span><span>Earnings</span></div><div class="tp-list">${r.top.map(x => `<div class="tp-li tracker${x.me ? ' me' : ''}"><span class="tp-pos">${['🥇', '🥈', '🥉'][x.pos - 1] || x.pos}</span>
       <span class="tp-li-main">${x.avatar ? `<img class="tp-av" src="${esc(x.avatar)}" alt=""/>` : ''}<span><b>${esc(x.name)}</b><small>${x.star ? `${esc(x.star)} · ` : ''}niveau ${x.rating} · ${x.team || 1} joueur(s)</small></span></span><b>${E.prFmt(x.pr)}</b><b class="usd">${E.usd(x.earnings)}</b></div>`).join('')}</div>
       ${r.rank && r.rank > r.top.length ? `<p class="tp-note">Ta place : ${r.rank}e</p>` : ''}`;
+  }
+
+  const topTabs = () => `<div class="tp-tabs"><button data-toptab="pr" class="${topTab === 'pr' ? 'on' : ''}">PR</button><button data-toptab="fans" class="${topTab === 'fans' ? 'on' : ''}">Fans par pays</button></div>`;
+  async function renderFans() {
+    const land = topLand || V.state.land || 'fr';
+    $('tg-mbody').innerHTML = `${topTabs()}<p class="tp-note">Chargement…</p>`;
+    const r = await api('GET', `/api/user/tycoon/fans?country=${land}`);
+    if (!r.ok || panel?.kind !== 'top') return;
+    $('tg-mbody').innerHTML = `${topTabs()}<div class="tp-tabs small">${E.COUNTRIES.map(c => `<button data-topland="${c.id}" class="${c.id === land ? 'on' : ''}">${c.flag}</button>`).join('')}</div>
+      <div class="tp-tracker-h"><span>#</span><span>Orga</span><span>Fans</span><span></span></div><div class="tp-list">${r.top.map(x => `<div class="tp-li tracker${x.me ? ' me' : ''}"><span class="tp-pos">${['🥇', '🥈', '🥉'][x.pos - 1] || x.pos}</span>
+      <span class="tp-li-main">${x.avatar ? `<img class="tp-av" src="${esc(x.avatar)}" alt=""/>` : ''}<span><b>${esc(x.name)}</b></span></span><b>${fansFmt(x.fans)}</b><span></span></div>`).join('') || '<p class="tp-note">Personne n\'a encore de fans dans ce pays.</p>'}</div>
+      ${r.rank && r.rank > r.top.length ? `<p class="tp-note">Ta place : ${r.rank}e</p>` : ''}
+      <p class="tp-note">Les fans arrivent avec les bons résultats en cup, et partent si ton orga ne joue plus (−5 % par jour après 24 h sans cup).</p>`;
   }
 
   // ── La cash cup : petite animation puis résultat ─────────────────────────────────
@@ -858,7 +893,7 @@
       const tk = E.tickets(r.state.players[k], r.now).n;
       box.innerHTML = `<div class="tp-cupcard${res.place <= 10 ? ' win' : ''}"><small>${esc(res.name)} · ${esc(res.cupName)}</small>
         <div class="tp-cupplace">#${N(res.place)}</div><div class="tp-cupsub">${top}</div>
-        <div class="tp-cupgains"><div>${I('pr')}<b>+${N(res.pr)}</b><small>PR</small></div><div>${I('usd')}<b>${res.prize ? E.usd(res.prize) : '$0'}</b><small>earnings</small></div><div>${I('coin')}<b>+${F(res.coins)}</b><small>pièces</small></div></div>
+        <div class="tp-cupgains"><div>${I('pr')}<b>+${N(res.pr)}</b><small>PR</small></div><div>${I('usd')}<b>${res.prize ? E.usd(res.prize) : '$0'}</b><small>earnings</small></div><div>${I('coin')}<b>+${F(res.coins)}</b><small>pièces</small></div><div><b>+${N(res.fans || 0)}</b><small>fans</small></div></div>
         <div class="tp-cuptotal">PR ×${String(res.mult).replace('.', ',')} · PR de ${esc(res.name)} : <b>${E.prFmt(res.prTotal)}</b> <span class="${res.prDelta >= 0 ? 'up' : 'down'}">(${res.prDelta >= 0 ? '+' : ''}${N(res.prDelta)})</span>${V.hype.bonus ? ` · Hype +${Math.round(V.hype.bonus * 100)} %` : ''}</div>
         <div class="tp-row2"><button class="tp-btn" data-cupok="1">OK</button>${tk > 0 ? `<button class="tp-btn gold" data-cup="${k}">Rejouer (${tk} 🎟️)</button>` : ''}</div></div>`;
       if (res.place <= 10) boom();
@@ -872,10 +907,10 @@
     const r = await call({ type: 'cupall' });
     if (!r) { box.classList.add('hidden'); return; }
     const list = r.result.results;
-    const pr = list.reduce((t, x) => t + x.pr, 0), usd = list.reduce((t, x) => t + x.prize, 0), coins = list.reduce((t, x) => t + x.coins, 0);
+    const pr = list.reduce((t, x) => t + x.pr, 0), usd = list.reduce((t, x) => t + x.prize, 0), coins = list.reduce((t, x) => t + x.coins, 0), fans = list.reduce((t, x) => t + (x.fans || 0), 0);
     const best = list.reduce((b, x) => (x.place < b.place ? x : b), list[0]);
     box.innerHTML = `<div class="tp-cupcard${best.place <= 10 ? ' win' : ''}"><small>${list.length} cash cups jouées</small><div class="tp-cupsub">Meilleure place : <b>#${N(best.place)}</b> (${esc(best.name)})</div>
-      <div class="tp-cupgains"><div>${I('pr')}<b>+${N(pr)}</b><small>PR</small></div><div>${I('usd')}<b>${E.usd(usd)}</b><small>earnings</small></div><div>${I('coin')}<b>+${F(coins)}</b><small>pièces</small></div></div>
+      <div class="tp-cupgains"><div>${I('pr')}<b>+${N(pr)}</b><small>PR</small></div><div>${I('usd')}<b>${E.usd(usd)}</b><small>earnings</small></div><div>${I('coin')}<b>+${F(coins)}</b><small>pièces</small></div><div><b>+${N(fans)}</b><small>fans</small></div></div>
       <div class="tp-hist small">${list.slice(0, 12).map(x => `<div><span>${esc(x.name)}</span><b>#${N(x.place)}</b><span>+${N(x.pr)} PR</span><span class="usd">${x.prize ? E.usd(x.prize) : '—'}</span></div>`).join('')}</div>
       <div class="tp-row2"><button class="tp-btn" data-cupok="1">OK</button></div></div>`;
     if (best.place <= 10) boom();
@@ -921,6 +956,13 @@
     if (d.rename !== undefined) { const k = Number(d.rename), box = $('tp-renamebox'); if (box) { box.classList.toggle('hidden'); $('tp-rename')?.focus(); } return; }
     if (t.id === 'tp-renameok') { const k = Number(t.dataset.p), n = $('tp-rename').value; if (quick({ type: 'rename', p: k, name: n })) { renderPanel(true); draw(); } return; }
     if (d.defcat) { defCat = d.defcat; return renderPanel(true); }
+    if (d.land) {
+      t.disabled = true;
+      call({ type: 'land', id: d.land }).then(r => { if (!r) return; closePanel(); cam.fitted = false; draw(true); const l = E.landOf(r.state); boom(); toast(r.result.fresh ? `${l.flag} Nouveau QG en ${l.name} ! Ici, tout repart de zéro avec des ${l.coin}.` : `${l.flag} Retour en ${l.name}`, 'success'); });
+      return;
+    }
+    if (d.toptab) { topTab = d.toptab; return renderTop(); }
+    if (d.topland) { topLand = d.topland; return renderFans(); }
     if (d.mktab) { mkTab = d.mktab; mkShow = 24; return renderMarket(false); }
     if (d.mkmore) { mkShow += 24; return renderMarket(false); }
     if (d.mkbuy) return marketAct({ type: 'buy', card: Number(d.mkbuy) });

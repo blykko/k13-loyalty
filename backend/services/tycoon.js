@@ -210,11 +210,27 @@ function load(userId, now) {
 }
 // PR du classement = PR cumulé des 5 meilleurs joueurs de l'orga (empiler les joueurs ne suffit pas)
 const TOP_PLAYERS = 5;
-const teamPR = (s, now = Date.now()) => s.players.map(p => E.prOf(p, now)).sort((a, b) => b - a).slice(0, TOP_PLAYERS).reduce((t, x) => t + x, 0);
+const teamPR = (s, now = Date.now()) => E.allPlayers(s).map(p => E.prOf(p, now)).sort((a, b) => b - a).slice(0, TOP_PLAYERS).reduce((t, x) => t + x, 0);
 // Colonnes du classement : trophies = PR cumulé des joueurs, earned_total = earnings de l'équipe ($), prestiges = meilleur niveau
 function save(userId, s) {
   dbRun("UPDATE tycoon SET data=?, trophies=?, earned_total=?, prestiges=?, updated_at=datetime('now') WHERE user_id=?",
     [JSON.stringify(s), teamPR(s), s.earnings, Math.round(E.rating(s)), userId]);
+  // Fans par pays (pays actif + pays en pause)
+  const fans = { [s.land || 'fr']: s.fans || 0 };
+  for (const [k, l] of Object.entries(s.lands || {})) fans[k] = l.fans || 0;
+  for (const [k, n] of Object.entries(fans)) {
+    try { dbRun("INSERT INTO tycoon_fans (user_id, country, fans, updated_at) VALUES (?,?,?,datetime('now')) ON CONFLICT(user_id, country) DO UPDATE SET fans=excluded.fans, updated_at=excluded.updated_at", [userId, k, Math.round(n)]); } catch {}
+  }
+}
+// Classement des fans d'un pays
+function fansBoard(userId, country = 'fr', limit = 25) {
+  if (!E.COUNTRIES.some(c => c.id === country)) country = 'fr';
+  const rows = dbAll(`SELECT f.user_id, f.fans, u.username, u.discord_username, u.discord_avatar, u.discord_id FROM tycoon_fans f JOIN users u ON u.id=f.user_id
+    WHERE f.country=? AND f.fans>0 ORDER BY f.fans DESC LIMIT ?`, [country, limit]);
+  const me = dbGet('SELECT fans FROM tycoon_fans WHERE user_id=? AND country=?', [userId, country]);
+  const rank = me && me.fans > 0 ? dbGet('SELECT COUNT(*)+1 AS r FROM tycoon_fans WHERE country=? AND fans>?', [country, me.fans]).r : null;
+  return { ok: true, country, rank, top: rows.map((r, n) => ({ pos: n + 1, me: r.user_id === userId, name: r.discord_username || r.username, fans: r.fans,
+    avatar: r.discord_id && r.discord_avatar ? `https://cdn.discordapp.com/avatars/${r.discord_id}/${r.discord_avatar}.png?size=64` : null })) };
 }
 
 // Pass saison : change de saison si besoin ; la Hype gagnée depuis le dernier passage donne de l'XP
@@ -463,6 +479,8 @@ function view(userId, s, b, h, passLive, extra = {}) {
     gemShop: c.gemShop, exchange: { ...c.exchange, today: exchangedToday(userId) },
     packs: c.gemsForSale && process.env.STRIPE_SECRET_KEY ? c.packs : [],
     starter: c.gemsForSale && process.env.STRIPE_SECRET_KEY && !starterTaken(userId, s, c) ? c.starter : null,
+    lands: E.COUNTRIES.map(x => { const act = (s.land || 'fr') === x.id, l = act ? s : (s.lands || {})[x.id]; return { ...x, active: act, unlocked: E.landUnlocked(s, x.id), started: !!l, fans: l ? Math.round(l.fans || 0) : 0, earned: l ? l.earnedTotal || 0 : 0, moves: l ? l.moves || 0 : 0 }; }),
+    bestEarned: E.bestEarned(s),
     mega: megaOffer(userId, s, now),
     flash: process.env.STRIPE_SECRET_KEY ? flashOffer(userId, s) : null,
     pass: { ...c.pass, live: passLive, tier: E.passTier(s), xp: s.pass.xp, tierStart: E.passNeed(E.passTier(s)), tierNext: E.passNeed(Math.min(E.PASS_TIERS, E.passTier(s) + 1)), tiers: E.PASS_TIERS, premium: s.pass.premium, claimedFree: s.pass.free, claimedPrem: s.pass.prem, rewards: E.PASS_REWARDS },
@@ -525,6 +543,13 @@ async function action(userId, a = {}) {
     case 'move':
       result = E.act(s, { type: 'move' }, now);
       break;
+    case 'land': {
+      // Changer de pays : le pays quitté est mis en pause (il reprend avec le gain hors ligne à ton retour)
+      const u = dbGet('SELECT username, discord_username FROM users WHERE id=?', [userId]);
+      result = E.switchLand(s, String(a.id || ''), now, u?.discord_username || u?.username);
+      E.settle(s, now, mods);
+      break;
+    }
     case 'cup': {
       const p = Number(a.p) || 0;
       result = E.playCup(s, now, { p, cup: a.cup || E.defaultCup(s.players[p] || s.players[0], now), hypeBonus: h.bonus, table: c.prTable });
@@ -778,4 +803,4 @@ function stats() {
   };
 }
 
-module.exports = { flashOffer, megaOffer, maybeMega, MEGA, load, save, modsFor, hypeOf, state, action, leaderboard, settings, saveSettings, assets, setAsset, stats, cheat, adminGet, adminSave, adminUndo, sanitize, creditHype, k13Price, creditPurchase, refundPurchase, buyGems, grantRewards, bonusesOf, hypeWeek, HYPE_REASONS, DEFAULTS, _clearCache: () => { modsCache.clear(); rate.clear(); cache = null; assetsCache = null; } };
+module.exports = { fansBoard, flashOffer, megaOffer, maybeMega, MEGA, load, save, modsFor, hypeOf, state, action, leaderboard, settings, saveSettings, assets, setAsset, stats, cheat, adminGet, adminSave, adminUndo, sanitize, creditHype, k13Price, creditPurchase, refundPurchase, buyGems, grantRewards, bonusesOf, hypeWeek, HYPE_REASONS, DEFAULTS, _clearCache: () => { modsCache.clear(); rate.clear(); cache = null; assetsCache = null; } };

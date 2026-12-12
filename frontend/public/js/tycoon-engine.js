@@ -104,6 +104,44 @@
   // ── L'équipe : jusqu'à 5 joueurs ─────────────────────────────────────────────────
   // Plusieurs équipes (5 max) de 5 joueurs max chacune
   const PLAYER_MAX = 5, TEAM_MAX = 5;
+  // ── Pays : chaque pays est une partie à part (local, pièces de sa couleur, équipes, joueurs, déménagements, fans) ──
+  // Ce qui est commun au compte : gemmes, skins, pass, boost acheté, tuto, offres.
+  const COUNTRIES = [
+    { id: 'fr', name: 'France', flag: '🇫🇷', coin: 'pièces', color: '#ffd23f', hue: 0, unlock: 0 },
+    { id: 'us', name: 'États-Unis', flag: '🇺🇸', coin: 'dollars', color: '#4ade80', hue: 85, unlock: 1e15 },
+    { id: 'kr', name: 'Corée du Sud', flag: '🇰🇷', coin: 'wons', color: '#60a5fa', hue: 170, unlock: 1e18 },
+    { id: 'jp', name: 'Japon', flag: '🇯🇵', coin: 'yens', color: '#f87171', hue: -45, unlock: 1e21 },
+    { id: 'br', name: 'Brésil', flag: '🇧🇷', coin: 'reais', color: '#a3e635', hue: 40, unlock: 1e24 },
+  ];
+  const LAND_KEYS = ['coins', 'earnedTotal', 'runEarned', 'earnings', 'rooms', 'players', 'teams', 'stats', 'last', 'missions', 'missionSeq', 'missionsDone', 'rep', 'moves', 'peakIps', 'fans', 'lastPlay', 'fanDecayAt', 'rewards'];
+  const landOf = s => COUNTRIES.find(c => c.id === (s.land || 'fr')) || COUNTRIES[0];
+  // Record de pièces gagnées dans un pays (sert à débloquer les suivants)
+  const bestEarned = s => Math.max(s.earnedTotal || 0, ...Object.values(s.lands || {}).map(l => l.earnedTotal || 0));
+  const landUnlocked = (s, id) => { const c = COUNTRIES.find(x => x.id === id); return !!c && (c.unlock <= bestEarned(s) || !!(s.lands || {})[id] || (s.land || 'fr') === id); };
+  // Tous les joueurs du compte, tous pays confondus (classement PR, mercato)
+  const allPlayers = s => [...s.players, ...Object.values(s.lands || {}).flatMap(l => l.players || [])];
+  function switchLand(s, id, now, name) {
+    const cur = s.land || 'fr';
+    if (id === cur) fail('Tu es déjà dans ce pays.');
+    const c = COUNTRIES.find(x => x.id === id);
+    if (!c) fail('Pays inconnu.');
+    if (!landUnlocked(s, id)) fail(`Pour ouvrir ${c.name}, gagne ${c.unlock.toExponential(0).replace('e+', 'e')} pièces dans un de tes pays.`);
+    s.lands = s.lands || {};
+    const pack = {};
+    for (const k of LAND_KEYS) pack[k] = s[k];
+    s.lands[cur] = pack;
+    const saved = s.lands[id];
+    if (saved) { for (const k of LAND_KEYS) s[k] = saved[k]; delete s.lands[id]; }
+    else {
+      const f = create(now, name);
+      for (const k of LAND_KEYS) s[k] = f[k];
+      s.teams = [{ name: `K13 ${c.name}` }];
+      s.fans = 0; s.lastPlay = 0; s.fanDecayAt = 0;
+    }
+    s.land = id;
+    migrate(s, now);
+    return { land: id, fresh: !saved };
+  }
   const TUTO_DONE = 99;
   const TEAMS_NEW = [{ cost: 0, poles: 0 }, { cost: 5e7, poles: 5 }, { cost: 5e12, poles: 10 }, { cost: 5e17, poles: 16 }, { cost: 5e22, poles: 22 }];
   // Recruter le joueur n : coût en pièces et nombre de pôles ouverts nécessaires ; talent de départ
@@ -227,7 +265,10 @@
     // Bonus de pièces selon la place (de 1 à 30 min de revenus)
     const minutes = (place === 1 ? 30 : place <= 10 ? 15 : place <= 100 ? 6 : place <= 1000 ? 2 : 1) * (worldPerk(s).cupCoins || 1);
     const coins = warp(s, minutes * 60, now, {});
-    return { p: i, name: p.name, cup: cup.id, cupName: cup.name, mult: cup.mult, players: cup.players, place, pr, prize, coins, prTotal: pr1, prDelta: pr1 - pr0, rating: R };
+    // Fan base du pays : les bons résultats attirent des fans
+    const fans = Math.round((place === 1 ? 400 : place <= 10 ? 90 : place <= 100 ? 20 : place <= 1000 ? 4 : 1) * cup.mult);
+    s.fans = (s.fans || 0) + fans; s.lastPlay = now;
+    return { p: i, name: p.name, cup: cup.id, cupName: cup.name, mult: cup.mult, players: cup.players, place, pr, prize, coins, fans, prTotal: pr1, prDelta: pr1 - pr0, rating: R };
   }
 
   // ── État ───────────────────────────────────────────────────────────────────────
@@ -327,7 +368,17 @@
   const moveNeed = s => 1e13 * Math.pow(1e4, s.moves || 0);
   const repGain = s => { const e = s.runEarned || 0, need = moveNeed(s); return e < need ? 0 : Math.floor(2 * Math.log10(e / need)) + 1; };
   // Le temps passe : chaque pôle produit pendant qu'il travaille (hors ligne : plafond)
+  // Les fans partent si l'orga ne joue plus : −5 % par jour au-delà de 24 h sans cup
+  function decayFans(s, now) {
+    if (!(s.fans > 0) || !s.lastPlay) return;
+    const from = Math.max(s.lastPlay + 864e5, s.fanDecayAt || 0);
+    if (now <= from) return;
+    const days = (now - from) / 864e5;
+    s.fans = Math.floor(s.fans * Math.pow(0.95, days));
+    s.fanDecayAt = now;
+  }
   function settle(s, now, mods = {}) {
+    decayFans(s, now);
     const cap = (mods.offlineHours || 6) * 3600e3;
     const end = Math.min(now, s.last + cap);
     let gained = 0;
@@ -715,7 +766,7 @@
 
   return {
     ROOMS, SETUP, SETUP_MAX, TRAIN, CUPS, PR_TABLE, PR_CUPS, cupName, cupsFor, prDropNext, defaultCup, PR_MAX, PR_DAYS, TICKET_MS, TICKET_MAX, SPEED_AT, PROFIT_AT, FURNI_AT, MAX_LEVEL, SHIFT_MS, ABILITY, GameError,
-    GEAR_MAX, GEAR_X, gearCost, SETUP_HOURS, repGain, moveNeed, WORLDS, worldName, WORLD_PERKS, worldPerk, REP_X, repMult, PLAYER_MAX, TEAM_MAX, TEAMS_NEW, newTeamInfo, teamPlayers, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, TUTO_DONE, ASSET_SLOTS, CARD_STATS, cardRarity, cardTalent, cardPrice, freeTeam, addCardPlayer, removePlayer, newPlayer,
+    GEAR_MAX, GEAR_X, gearCost, SETUP_HOURS, repGain, moveNeed, WORLDS, worldName, WORLD_PERKS, worldPerk, REP_X, repMult, PLAYER_MAX, TEAM_MAX, TEAMS_NEW, newTeamInfo, teamPlayers, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, TUTO_DONE, COUNTRIES, LAND_KEYS, landOf, landUnlocked, bestEarned, allPlayers, switchLand, decayFans, ASSET_SLOTS, CARD_STATS, cardRarity, cardTalent, cardPrice, freeTeam, addCardPlayer, removePlayer, newPlayer,
     VERSION, migrate, create, clone, settle, act, playCup, cupFor, prOf, tickets, syncTickets, rating, setupCost, setupTierName, trainCost,
     cost, maxBuy, nextMilestone, unlocked, furniture, cycle, payout, ratePerSec, incomePerSec, globalMult, gearMult, working,
     fillMissions, missionProgress, missionLabel, claimMission, warp, earn,

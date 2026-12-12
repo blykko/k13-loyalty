@@ -191,6 +191,7 @@ router.post('/tycoon/market', async (req, res) => {
     res.json({ ...(await tycoon.state(req.session.userId)), market: { ...r, cards: require('../services/tycoon-market').list(req.session.userId) } });
   } catch (e) { tycoonErr(res, e); }
 });
+router.get('/tycoon/fans', (req, res) => res.json(tycoon.fansBoard(req.session.userId, String(req.query.country || 'fr'))));
 router.get('/tycoon/leaderboard', (req, res) => res.json(tycoon.leaderboard(req.session.userId)));
 
 // Le casino (pile ou face, roulette, blackjack) est retiré : remplacé par le K13 Tycoon

@@ -85,7 +85,7 @@ function fixTalents() {
     try {
       const s = t.load(r.owner_id, Date.now());
       let changed = false;
-      for (const p of s.players) if (p.card === r.id && p.talent !== E.cardTalent(r.ovr)) { p.talent = E.cardTalent(r.ovr); changed = true; }
+      for (const p of E.allPlayers(s)) if (p.card === r.id && p.talent !== E.cardTalent(r.ovr)) { p.talent = E.cardTalent(r.ovr); changed = true; }
       if (changed) t.save(r.owner_id, s);
     } catch (e) { console.warn('[Tycoon] Mercato, talent :', e.message); }
   }
@@ -118,6 +118,14 @@ async function open(userId, now) {
   return s;
 }
 const fail = m => { throw new E.GameError(m); };
+// Le pays (partie) où se trouve le joueur d'une carte : le pays actif ou un pays en pause
+function whereCard(s, cardId) {
+  for (const box of [s, ...Object.values(s.lands || {})]) {
+    const idx = (box.players || []).findIndex(p => p.card === cardId);
+    if (idx >= 0) return { box, idx };
+  }
+  return { box: s, idx: -1 };
+}
 
 async function act(userId, a = {}) {
   seed();
@@ -137,12 +145,13 @@ async function act(userId, a = {}) {
     let moved = null;
     if (c.owner_id) {
       const seller = await open(c.owner_id, now);
-      const idx = seller.players.findIndex(p => p.card === c.id);
+      const { box, idx } = whereCard(seller, c.id);
       if (idx >= 0) {
-        if (seller.players.length <= 1) fail(`${c.name} est le dernier joueur de son orga : il ne peut pas partir.`);
-        moved = E.removePlayer(seller, idx);
+        if (box.players.length <= 1) fail(`${c.name} est le dernier joueur de son orga : il ne peut pas partir.`);
+        moved = E.removePlayer(box, idx);
       }
-      seller.earnings = (seller.earnings || 0) + Math.floor(price * (1 - TAX));
+      // Le vendeur est payé dans le pays où jouait le joueur
+      box.earnings = (box.earnings || 0) + Math.floor(price * (1 - TAX));
       t.save(c.owner_id, seller);
     }
     s.earnings -= price;
@@ -170,10 +179,10 @@ async function act(userId, a = {}) {
 
   if (a.type === 'release') {
     const s = await open(userId, now);
-    const idx = s.players.findIndex(p => p.card === c.id);
-    if (idx >= 0) E.removePlayer(s, idx);
+    const { box, idx } = whereCard(s, c.id);
+    if (idx >= 0) E.removePlayer(box, idx);
     const back = Math.floor(c.price * RELEASE);
-    s.earnings = (s.earnings || 0) + back;
+    box.earnings = (box.earnings || 0) + back;
     t.save(userId, s);
     dbRun('UPDATE tycoon_cards SET owner_id=NULL, list_price=NULL WHERE id=?', [c.id]);
     dbRun('INSERT INTO tycoon_transfers (card_id, from_id, to_id, price) VALUES (?,?,NULL,?)', [c.id, userId, back]);
@@ -222,7 +231,7 @@ async function adminRemoveCard(id) {
   if (!c) fail('Carte introuvable.');
   if (c.owner_id) {
     const t = T(), s = t.load(c.owner_id, Date.now());
-    for (const p of s.players) if (p.card === c.id) delete p.card;
+    for (const p of E.allPlayers(s)) if (p.card === c.id) delete p.card;
     t.save(c.owner_id, s);
   }
   dbRun('DELETE FROM tycoon_cards WHERE id=?', [c.id]);

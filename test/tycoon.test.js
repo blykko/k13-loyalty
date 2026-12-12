@@ -619,3 +619,33 @@ test('stats du jeu : sessions, tuto, offres, ventes', () => {
   assert.ok(r.sales.count >= 1 && r.sales.totalCents > 0);
   assert.equal(r.perDay.length, 14);
 });
+
+test('pays : parties séparées, pièces à part, retour avec gain hors ligne ; fans et classement par pays', async () => {
+  const E = require('../frontend/public/js/tycoon-engine.js');
+  const t = Date.now();
+  const s = E.create(t, 'Moi'); s.tuto = E.TUTO_DONE;
+  assert.throws(() => E.switchLand(s, 'us', t), /Pour ouvrir/);
+  s.earnedTotal = 2e15; s.coins = 123; s.rooms[0].lvl = 50;
+  const r = E.switchLand(s, 'us', t, 'Moi');
+  assert.equal(r.fresh, true); assert.equal(s.land, 'us');
+  assert.equal(s.coins, 0, 'nouvelles pièces'); assert.equal(s.rooms[0].lvl, 1); assert.equal(s.players.length, 1);
+  assert.equal(s.lands.fr.coins, 123, 'la France est en pause avec ses pièces');
+  s.gems = 50; // les gemmes restent au compte
+  E.switchLand(s, 'fr', t + 1000);
+  assert.equal(s.rooms[0].lvl, 50); assert.equal(s.gems, 50); assert.ok(s.lands.us);
+  assert.equal(E.allPlayers(s).length, 2);
+  // Fans : montent avec une cup, baissent si inactif
+  const s2 = E.create(t, 'x'); s2.players[0].tickets = 8;
+  const c = E.playCup(s2, t, { p: 0, rnd: () => 0.5 });
+  assert.ok(c.fans > 0 && s2.fans === c.fans);
+  const f0 = s2.fans; s2.fans = 10000; E.decayFans(s2, t + 3 * 864e5);
+  assert.ok(s2.fans < 10000 && s2.fans > 8000, `−5 %/jour après 24 h (${s2.fans})`); void f0;
+  // Serveur : changer de pays, classement des fans
+  const sv = saved(); sv.earnedTotal = 2e15; sv.fans = 777; put(sv);
+  const v = await tycoon.action(uid, { type: 'land', id: 'us' });
+  assert.equal(v.state.land, 'us');
+  assert.ok(v.lands.find(x => x.id === 'fr').fans === 777);
+  const fb = tycoon.fansBoard(uid, 'fr');
+  assert.ok(fb.top.some(x => x.me && x.fans === 777));
+  await tycoon.action(uid, { type: 'land', id: 'fr' });
+});

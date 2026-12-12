@@ -191,6 +191,11 @@ function initDb() {
         trophies INTEGER NOT NULL DEFAULT 0, earned_total REAL NOT NULL DEFAULT 0, prestiges INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT NOT NULL DEFAULT (datetime('now'))
       );
+      -- Fans de chaque orga dans chaque pays du Tycoon (classement des fans par pays)
+      CREATE TABLE IF NOT EXISTS tycoon_fans (
+        user_id INTEGER NOT NULL, country TEXT NOT NULL, fans INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY (user_id, country)
+      );
       -- Suivi du Tycoon (sessions, tuto, panneaux, offres) pour la page de stats de l'admin
       CREATE TABLE IF NOT EXISTS tycoon_events (
         id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, name TEXT NOT NULL, data TEXT,
