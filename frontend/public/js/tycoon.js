@@ -248,6 +248,7 @@
   function fit() {
     if (!layout) return;
     const box = $('tg').getBoundingClientRect(), top = 74, bottom = 96;
+    if (layout.portrait) { const g = phoneGutter(box.width); cam.z = Math.min(1.1, Math.max(0.42, (box.width - 2 * g) / layout.bw)); cam.x = (box.width - layout.ww * cam.z) / 2; cam.y = 64 - (layout.M - 4) * cam.z; cam.fitted = true; return; }
     const vw = box.width, vh = box.height - top - bottom;
     // Téléphone : largeur fixe (le local tient entre les deux colonnes de boutons), on ne fait que défiler verticalement
     if (layout.portrait) { const g = phoneGutter(vw); cam.z = Math.min(1.1, Math.max(0.42, (vw - 2 * g) / layout.bw)); cam.x = (vw - layout.ww * cam.z) / 2; cam.y = top - (layout.M - 6) * cam.z; }
@@ -266,14 +267,20 @@
     if (layout.portrait) {
       // Fenêtre fixe : x bloqué au centre, y borné au local (impossible de partir dans le vide)
       cam.x = (box.width - layout.ww * z) / 2;
-      const top = 66, bottom = 96, hi = top - M, lo = Math.min(hi, box.height - bottom - M - bh);
+      const top = 64, bottom = 86, hi = top - M, lo = Math.min(hi, box.height - bottom - M - bh);
       cam.y = Math.min(hi, Math.max(lo, cam.y));
       return;
     }
-    // Le bâtiment reste toujours en partie visible
-    const mx = Math.min(140, box.width / 3), my = Math.min(160, box.height / 3);
-    cam.x = Math.min(Math.max(cam.x, mx - M - bw), box.width - mx - M);
-    cam.y = Math.min(Math.max(cam.y, my - M - bh), box.height - my - M);
+    // Fenêtre fixe : sur chaque axe, si le local tient à l'écran il reste centré ;
+    // sinon on peut glisser jusqu'à ses bords, jamais dans le vide
+    const padL = 90, padR = 90, padT = 74, padB = 104;
+    const axis = (pos, size, view, a, b) => {
+      const room = view - a - b;
+      if (size <= room) return a + (room - size) / 2 - M;
+      return Math.min(a - M, Math.max(view - b - size - M, pos));
+    };
+    cam.x = axis(cam.x, bw, box.width, padL, padR);
+    cam.y = axis(cam.y, bh, box.height, padT, padB);
   }
   function applyCam() { clampCam(); $('tg-world').style.transform = `translate(${Math.round(cam.x)}px, ${Math.round(cam.y)}px) scale(${cam.z})`; }
   function zoomAt(f, cx, cy) {
@@ -780,6 +787,8 @@
         <button class="tp-btn ${c.list_price ? '' : 'gold'}" data-mklist="${c.id}">${c.list_price ? 'Changer le prix' : 'Mettre en vente'}</button>
         ${c.list_price ? `<button class="tp-btn" data-mkunlist="${c.id}">Retirer de la vente</button>` : ''}
         <button class="tp-btn" data-mkrel="${c.id}">Libérer (+${E.usd(Math.floor(c.price / 2))})</button></div>`;
+    } else if (c.owner && !c.list_price) {
+      act = `<button class="tp-btn" disabled>Pas à vendre</button><small>Seulement si ${esc(c.owner)} le met en vente</small>`;
     } else {
       const price = c.owner ? c.list_price : c.price;
       act = `<button class="tp-btn gold" data-mkbuy="${c.id}" ${slot && earn >= price ? '' : 'disabled'}>Acheter ${E.usd(price)}</button>${!slot ? '<small>Équipes pleines</small>' : earn < price ? `<small>Il manque ${E.usd(price - earn)}</small>` : ''}`;
@@ -990,7 +999,10 @@
   const hideTip = () => { clearTimeout(tipT); $('tg-tip')?.classList.add('hidden'); };
   document.addEventListener('pointerover', e => { const el = e.target.closest('#tg [data-tip]'); if (el && e.pointerType === 'mouse') showTip(el); });
   document.addEventListener('pointerout', e => { if (e.target.closest('#tg [data-tip]') && e.pointerType === 'mouse') hideTip(); });
-  document.addEventListener('pointerdown', e => { const el = e.target.closest('#tg [data-tip]'); hideTip(); if (el && e.pointerType !== 'mouse') tipT = setTimeout(() => showTip(el), 450); });
+  let tipXY = null;
+  document.addEventListener('pointerdown', e => { const el = e.target.closest('#tg [data-tip]'); hideTip(); tipXY = [e.clientX, e.clientY]; if (el && e.pointerType !== 'mouse') tipT = setTimeout(() => showTip(el), 450); });
+  // Un appui qui devient un glissement n'affiche pas la bulle
+  document.addEventListener('pointermove', e => { if (tipXY && e.pointerType !== 'mouse' && Math.hypot(e.clientX - tipXY[0], e.clientY - tipXY[1]) > 8) { clearTimeout(tipT); tipXY = null; } });
   document.addEventListener('pointerup', () => { clearTimeout(tipT); setTimeout(hideTip, 1600); });
 
   // ── Offres (fenêtres d'achat) : au bon moment, jamais en boucle ─────────────────

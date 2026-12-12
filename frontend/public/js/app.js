@@ -49,8 +49,9 @@ window.addEventListener('DOMContentLoaded', async () => {
   if (me.env === 'dev' && !document.getElementById('dev-flag')) {
     const f = document.createElement('div');
     f.id = 'dev-flag';
-    f.textContent = '🧪 VERSION DE TEST · rien ici ne compte pour la vraie partie';
-    f.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:100000;background:#f59e0b;color:#111;font:800 12px system-ui,sans-serif;text-align:center;padding:3px;pointer-events:none';
+    f.textContent = '🧪 TEST';
+    f.title = 'Version de test : rien ici ne compte pour la vraie partie';
+    f.style.cssText = 'position:fixed;left:50%;top:6px;transform:translateX(-50%);z-index:100000;background:#f59e0b;color:#111;font:800 11px system-ui,sans-serif;padding:3px 10px;border-radius:999px;pointer-events:none;box-shadow:0 2px 6px rgba(0,0,0,.3)';
     document.body.appendChild(f);
   }
   if (me.ok && me.user) {
