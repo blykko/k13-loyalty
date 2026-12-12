@@ -316,6 +316,8 @@ async function buyGems(userId, packId, { stripe } = {}) {
   });
   return { url: session.url };
 }
+// Équipe un skin tout juste reçu (le joueur le voit tout de suite sur sa carte)
+function equip(s, id) { const c = E.COS_BY_ID[id]; if (c && s.cos.owned.includes(id)) s.cos.eq[c.kind] = id; }
 function creditPurchase(session) {
   const m = session.metadata || {};
   if (m.k13_kind !== 'gems' || session.payment_status !== 'paid') return { status: 'ignored' };
@@ -328,12 +330,16 @@ function creditPurchase(session) {
   E.settle(s, now, { offlineHours: settings().offlineHours });
   s.gems += gems;
   if (m.pack === 'starter') E.grantCosmetic(s, settings().starter.cos);
-  if (m.flash) {
-    if (m.f_tickets) for (const p of s.players) { p.tickets = E.TICKET_MAX; p.ticketAt = now; }
-    if (Number(m.f_boost) > 0) s.boostUntil = Math.max(s.boostUntil || 0, now) + Number(m.f_boost) * 3600e3;
-    if (Number(m.f_warp) > 0) E.warp(s, Number(m.f_warp) * 3600, now, {});
-    if (m.f_cos && E.COS_BY_ID[m.f_cos]) E.grantCosmetic(s, m.f_cos);
+  // Récap affiché au joueur à son retour dans le jeu (« voilà ce que tu as reçu »)
+  const lines = [`${gems.toLocaleString('fr-FR')} gemmes`];
+  if (m.pack === 'starter') { const st = settings().starter; lines.push(`Tenue ${E.COS_BY_ID[st.cos]?.name || 'Rookie'} (équipée)`); equip(s, st.cos); }
+  if (m.flash || m.mega) {
+    if (m.f_tickets) { for (const p of s.players) { p.tickets = E.TICKET_MAX; p.ticketAt = now; } lines.push('Tickets pleins pour toute l\'équipe'); }
+    if (Number(m.f_boost) > 0) { s.boostUntil = Math.max(s.boostUntil || 0, now) + Number(m.f_boost) * 3600e3; lines.push(`Boost ×2 pendant ${m.f_boost} h (actif maintenant)`); }
+    if (Number(m.f_warp) > 0) { const g = E.warp(s, Number(m.f_warp) * 3600, now, {}); lines.push(`+${E.fmt(g)} pièces (${m.f_warp} h de revenus)`); }
+    if (m.f_cos && E.COS_BY_ID[m.f_cos]) { E.grantCosmetic(s, m.f_cos); equip(s, m.f_cos); lines.push(`Skin « ${E.COS_BY_ID[m.f_cos].name} » (équipé)`); }
   }
+  s.delivered = [...(s.delivered || []), { t: now, title: m.title || (m.flash ? 'Offre éclair' : m.pack === 'starter' ? 'Pack de départ' : 'Gemmes'), lines }].slice(-5);
   save(userId, s);
   console.log(`[Tycoon] ${gems} gemmes achetées par le membre ${userId} (${((session.amount_total || 0) / 100).toFixed(2)} €)`);
   return { status: 'credited', gems };
@@ -438,10 +444,11 @@ async function state(userId) {
   s.peakIps = peakIps(s, b, h);
   const gift = s.hypeGift ? { coins: s.hypeGift, hype: s.hypeGiftPts || 0 } : null;
   delete s.hypeGift; delete s.hypeGiftPts;
+  const delivered = s.delivered || null; delete s.delivered;
   save(userId, s);
   const away = now - before;
   return view(userId, s, b, h, passLive, {
-    unlocked, hypeGift: gift,
+    unlocked, hypeGift: gift, delivered,
     ...(away > 5 * 60e3 && gained > 0 ? { offline: { gained, minutes: Math.round(Math.min(away, mods.offlineHours * 3600e3) / 60e3), capped: away > mods.offlineHours * 3600e3 } } : {}),
   });
 }

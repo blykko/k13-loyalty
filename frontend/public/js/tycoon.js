@@ -45,6 +45,7 @@
     if (!r.ok) { toast(r.message || 'Jeu indisponible.', 'error'); return false; }
     apply(r);
     if (r.offline) offlineCard(r.offline);
+    if (r.delivered) showDelivered(r.delivered);
     if (r.hypeGift) setTimeout(() => toast(`⚡ Tes défis K13 t'ont rapporté +${F(r.hypeGift.coins)} pièces (+${N(r.hypeGift.hype)} Hype)`, 'success'), 600);
     await loadAssets();
     draw(true);
@@ -92,7 +93,7 @@
   }
   async function resync(msg) {
     const r = await req('GET');
-    if (r.ok) { apply(r); draw(true); }
+    if (r.ok) { apply(r); draw(true); if (r.delivered) showDelivered(r.delivered); }
     if (msg) soft(msg);
   }
   // Actions qui ont besoin de la réponse du serveur (cup, coffre, achats…)
@@ -958,18 +959,29 @@
       <button class="tp-later" data-later="1">Plus tard</button></div>`;
     box.classList.remove('hidden');
   }
+  // Achat livré : on montre exactement ce qui est arrivé dans le jeu
+  function showDelivered(list) {
+    const box = $('tg-offer');
+    box.innerHTML = `<div class="tp-offer"><div class="tp-offer-rib">C'EST LIVRÉ !</div><div class="tp-offer-ico">${I('chest', 'big')}</div>
+      ${list.map(d => `<b class="tp-offer-t">${esc(d.title)}</b><ul>${d.lines.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`).join('')}
+      <button class="tp-big gold" data-later="1"><span>Merci !</span></button></div>`;
+    box.classList.remove('hidden'); boom();
+  }
   function closeOffer() { $('tg-offer')?.classList.add('hidden'); }
   // Paiement Stripe : nouvel onglet (ouvert tout de suite pour ne pas être bloqué par le navigateur)
   async function buyPack(pack) {
     const w = window.open('about:blank', '_blank');
     const r = await req('POST', { type: 'buygems', pack });
     if (r.ok && r.url) {
-      if (w) { w.location.href = r.url; toast('💳 Paiement ouvert dans un nouvel onglet. Tes gemmes arrivent dès qu\'il est validé.', 'success'); setTimeout(() => resync(), 15000); }
+      if (w) { w.location.href = r.url; toast('💳 Paiement ouvert dans un nouvel onglet. Tes gemmes arrivent dès qu\'il est validé.', 'success'); [15e3, 40e3, 90e3, 180e3].forEach(ms => setTimeout(() => resync(), ms)); }
       else location.href = r.url;
     } else { if (w) w.close(); soft(r.message || 'Paiement indisponible.'); }
   }
 
   setInterval(() => document.querySelectorAll('[data-flashleft]').forEach(el => { const ms = Number(el.dataset.flashleft) - Date.now(); el.textContent = el.classList.contains('tp-flashleft') ? `Encore ${left(ms)}` : left(ms); if (ms <= 0 && V) { el.removeAttribute("data-flashleft"); resync(); } }), 30e3);
+  // Retour sur l'onglet (après un paiement par exemple) : on se recale et on montre ce qui a été livré
+  let lastVis = 0;
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && V && Date.now() - lastVis > 5000) { lastVis = Date.now(); resync(); } });
   document.addEventListener('pointerdown', onDown);
   document.addEventListener('pointermove', onMove);
   document.addEventListener('pointerup', onUp);

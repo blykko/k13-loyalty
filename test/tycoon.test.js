@@ -566,6 +566,10 @@ test('offre éclair à 1,99 € : contenu livré, une fois par offre, change tou
   if (f.boost) assert.ok(d.boostUntil > b0);
   if (f.cos) assert.ok(d.cos.owned.includes(f.cos));
   assert.equal(tycoon.flashOffer(uid, d).bought, true);
+  if (f.cos) assert.equal(d.cos.eq[E.COS_BY_ID[f.cos].kind], f.cos, 'skin équipé tout de suite');
+  const v = await tycoon.state(uid);
+  assert.ok(v.delivered && v.delivered.at(-1).lines.length >= 2, 'récap de livraison');
+  assert.ok(!(await tycoon.state(uid)).delivered, 'montré une seule fois');
   await assert.rejects(() => tycoon.buyGems(uid, 'flash', { stripe: fakeStripe }), /déjà pris/);
   // Le bloc suivant propose une nouvelle offre
   const later = tycoon.flashOffer(uid, d, f.endsAt + 60e3);
