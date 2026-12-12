@@ -278,7 +278,8 @@ button:disabled{cursor:not-allowed}
   .ch-action{width:100%;padding-left:50px}
   .ch-action .btn-ch{width:100%;text-align:center}
 }
-@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* Animations réduites : sauf dans le jeu, où elles servent à jouer (bonus qui passent, offres, persos au travail) */
+@media(prefers-reduced-motion:reduce){*:not(#page-tycoon *):not(#page-tycoon){animation:none!important;transition:none!important}}
 
 /* ── Défis X + préférences ───────────────────────────────────────────────────── */
 .ch-btns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}

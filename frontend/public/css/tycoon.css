@@ -638,3 +638,7 @@ button.tp-gbox:hover{transform:translateY(-3px)}
 .tg-stripnav{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px}
 .tg-stripnav b{flex:1;text-align:center;color:#fff;font:13px 'Lilita One',sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tg-stripnav button{width:34px;height:24px;border-radius:9px;border:2.5px solid var(--ol);background:#ffd23f;color:#2a2040;font-size:12px;cursor:pointer;line-height:1}
+/* Bonus volant : déplacé en JS ; la disparition au toucher reste en CSS (et en JS si animations coupées) */
+.tg-flyer.ltr,.tg-flyer.rtl{animation:none}
+.tg-flyer{will-change:transform;transition:opacity .4s}
+.tg-flyer.got{animation:none!important;opacity:0}

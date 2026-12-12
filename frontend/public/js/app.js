@@ -740,7 +740,7 @@ function confetti() {
 function showPage(id, push = true) {
   if (id === 'games') id = 'tycoon'; // l'ancien casino est remplacé par le K13 Tycoon
   // Défis et boutique sont dans le jeu : on ouvre le QG sur le bon panneau
-  if (id === 'challenges' || id === 'shop') { const panel = id === 'challenges' ? 'defis' : 'shop'; showPage('tycoon', false); window.Tycoon?.panel(panel, id === 'shop' ? 'k13' : undefined); if (push) history.pushState({}, '', location.pathname); return; }
+  if (id === 'challenges' || id === 'shop') { const panel = id === 'challenges' ? 'defis' : 'shop'; showPage('tycoon', false); window.Tycoon?.panel(panel, id === 'shop' ? 'gems' : undefined); if (push) history.pushState({}, '', location.pathname); return; }
   // Le site, c'est le jeu : l'ancien « Compte » s'ouvre en fenêtre dans le jeu
   if (id === 'dashboard' || id === 'profile') { showPage('tycoon', false); window.Tycoon?.panel('account'); if (push) history.pushState({}, '', location.pathname); return; }
   if (!el('page-' + id)) id = 'tycoon';

@@ -8,7 +8,7 @@
   const F = n => E.fmt(n);
   const N = n => fmtNum(Math.floor(n));
   const sleep = ms => new Promise(r => setTimeout(r, ms));
-  let V = null, offset = 0, loop = null, sync = null, qty = '1', jersey = null, shopTab = 'k13';
+  let V = null, offset = 0, loop = null, sync = null, qty = '1', jersey = null, shopTab = 'gems';
   let k13Last = null;
   let ASSETS = {}, assetsV = -1, mapKey = '', panel = null, layout = null, pendingPanel = null, offerT = 0;
   const cam = { x: 0, y: 0, z: 1, fitted: false };
@@ -182,24 +182,32 @@
   function spawnBonus() {
     const box = $('tg').getBoundingClientRect(), span = Math.max(60, box.height - 330);
     const el = document.createElement('button');
-    el.className = `tg-flyer ${Math.random() < 0.5 ? 'ltr' : 'rtl'}`;
+    el.className = 'tg-flyer';
     el.setAttribute('aria-label', 'Bonus');
     el.innerHTML = `<span class="tg-flyi">${I('chest')}</span><b>BONUS</b>`;
-    el.style.setProperty('--y0', `${Math.round(150 + Math.random() * span)}px`);
-    el.style.setProperty('--y1', `${Math.round(150 + Math.random() * span)}px`);
     $('tg').appendChild(el);
     bonusEl = el;
     track('bonus', { a: 'show' });
-    const done = () => { if (!bonusEl) return; el.remove(); bonusEl = null; bonusNext = Date.now() + BONUS_GAP + Math.random() * 60e3; };
-    el.addEventListener('animationend', e => { if (e.target === el && !el.classList.contains('got')) done(); });
+    // Déplacement en JavaScript (les animations CSS sont coupées si Windows réduit les animations)
+    const ltr = Math.random() < 0.5, y0 = 150 + Math.random() * span, y1 = 150 + Math.random() * span;
+    const x0 = ltr ? -110 : box.width + 20, x1 = ltr ? box.width + 20 : -110, T = 9000, t0 = performance.now();
+    let got = false, raf = 0;
+    const step = t => {
+      if (got || !el.isConnected) return;
+      const k = Math.min(1, (t - t0) / T);
+      el.style.transform = `translate(${Math.round(x0 + (x1 - x0) * k)}px, ${Math.round(y0 + (y1 - y0) * k + Math.sin((t - t0) / 220) * 10)}px)`;
+      if (k >= 1) return done();
+      raf = requestAnimationFrame(step);
+    };
+    const done = () => { if (bonusEl !== el) return; cancelAnimationFrame(raf); el.remove(); bonusEl = null; bonusNext = Date.now() + BONUS_GAP + Math.random() * 60e3; };
+    raf = requestAnimationFrame(step);
     el.addEventListener('click', async e => {
       e.stopPropagation();
-      if (el.classList.contains('got')) return;
-      el.style.transform = getComputedStyle(el).transform;
-      el.style.marginTop = getComputedStyle(el).marginTop;
+      if (got) return;
+      got = true; cancelAnimationFrame(raf);
       el.classList.add('got');
       track('bonus', { a: 'tap' });
-      setTimeout(done, 500);
+      setTimeout(done, 450);
       const r = await call({ type: 'bonus' });
       if (!r) return;
       const x = r.result || {};
@@ -910,7 +918,9 @@
     return `<div class="tp-skin${c.equipped ? ' on' : ''}" style="--rar:${RAR[c.rarity] || '#94a3b8'}">${sw}<b>${esc(c.name)}</b><small>${esc(c.rarity)}</small>${act}</div>`;
   }
   function shopHTML(s) {
-    const tabs = `<div class="tp-tabs">${[['k13', 'rewards', 'K13'], ['skins', 'pass', 'Skins'], ['boosts', 'boost', 'Boosts'], ['gems', 'gem', 'Gemmes']].map(([k, ic, l]) => `<button data-shoptab="${k}" class="${shopTab === k ? 'on' : ''}">${I(ic)} ${l}</button>`).join('')}</div>`;
+    // Boutique = achats en vrai argent d'abord (gemmes, offres), puis boosts et skins ; les avantages K13 en pièces ne sont plus vendus ici
+    if (shopTab === 'k13') shopTab = 'gems';
+    const tabs = `<div class="tp-tabs">${[['gems', 'gem', 'Gemmes'], ['boosts', 'boost', 'Boosts'], ['skins', 'pass', 'Skins']].map(([k, ic, l]) => `<button data-shoptab="${k}" class="${shopTab === k ? 'on' : ''}">${I(ic)} ${l}</button>`).join('')}</div>`;
     if (shopTab === 'k13') {
       return tabs + `${k13Last ? `<div class="tp-k13ok">${I('star')}<span><b>${esc(k13Last.item)}</b>${k13Last.result ? `<small>${esc(k13Last.result)}</small>` : ''}</span>${k13Last.result && /^K13-/.test(k13Last.result) ? `<button class="tp-btn" data-copy="${esc(k13Last.result)}">Copier</button>` : ''}</div>` : ''}
         <p class="tp-note">De vrais avantages K13, payés avec les pièces de ton QG. Prix fixe, le même pour tout le monde : il augmente fortement à chaque rachat du même article.</p>
