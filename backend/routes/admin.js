@@ -689,6 +689,14 @@ router.post('/impersonate/stop', (req, res) => {
 });
 
 // ── Mercato du Tycoon : cartes de joueurs ─────────────────────────────────────
+// Export brut en lecture seule (équilibrage, stats) : rien n'est recalculé ni enregistré
+router.get('/tycoon/export', (req, res) => {
+  res.json({ ok: true, at: Date.now(),
+    games: dbAll('SELECT t.user_id, t.data, t.trophies, t.updated_at, t.created_at, u.username, u.discord_username, u.created_at AS user_created FROM tycoon t LEFT JOIN users u ON u.id=t.user_id'),
+    purchases: dbAll('SELECT * FROM tycoon_purchases ORDER BY created_at'),
+    transfers: dbAll('SELECT * FROM tycoon_transfers ORDER BY created_at'),
+    admin: dbAll('SELECT id, user_id, note, by, created_at FROM tycoon_admin_log ORDER BY id') });
+});
 router.get('/tycoon/cards', (req, res) => res.json({ ok: true, cards: require('../services/tycoon-market').adminList() }));
 router.post('/tycoon/cards', (req, res) => { try { res.json({ ok: true, card: require('../services/tycoon-market').adminSaveCard(req.body || {}) }); } catch (e) { tyErr(res, e); } });
 router.post('/tycoon/cards/generate', (req, res) => { try { res.json({ ok: true, ...require('../services/tycoon-market').adminGenerate(req.body?.n, req.body || {}) }); } catch (e) { tyErr(res, e); } });
