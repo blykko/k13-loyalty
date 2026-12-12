@@ -689,6 +689,11 @@ router.post('/impersonate/stop', (req, res) => {
 });
 
 // ── Mercato du Tycoon : cartes de joueurs ─────────────────────────────────────
+// Stats du jeu (page Tycoon de l'admin)
+router.get('/tycoon/analytics', (req, res) => {
+  try { res.json({ ok: true, ...require('../services/tycoon-analytics').analytics(Math.min(60, Math.max(7, int(req.query.days) || 14))) }); }
+  catch (e) { console.error('[Tycoon] stats :', e); res.status(500).json({ ok: false, message: e.message }); }
+});
 // Export brut en lecture seule (équilibrage, stats) : rien n'est recalculé ni enregistré
 router.get('/tycoon/export', (req, res) => {
   res.json({ ok: true, at: Date.now(),

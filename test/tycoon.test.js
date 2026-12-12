@@ -601,3 +601,20 @@ test('offre mega : 10 min au bon moment, 3 h d’écart, livrée et achetable un
   assert.equal(v.delivered?.at(-1)?.title, m.name);
   if (key0 === undefined) delete process.env.STRIPE_SECRET_KEY; else process.env.STRIPE_SECRET_KEY = key0;
 });
+
+test('stats du jeu : sessions, tuto, offres, ventes', () => {
+  const A = require('../backend/services/tycoon-analytics');
+  const now = Date.now();
+  for (let k = 0; k < 6; k++) db.dbRun('INSERT INTO tycoon_events (user_id, name, data, session, at) VALUES (?,?,?,?,?)', [uid, k ? 'beat' : 'session', k ? null : '{"touch":1}', 'S1', now - (6 - k) * 60e3]);
+  db.dbRun('INSERT INTO tycoon_events (user_id, name, data, session, at) VALUES (?,?,?,?,?)', [uid, 'tuto', '{"step":4}', 'S1', now - 1000]);
+  db.dbRun('INSERT INTO tycoon_events (user_id, name, data, session, at) VALUES (?,?,?,?,?)', [uid, 'offer_show', '{"id":"mega"}', 'S1', now - 900]);
+  db.dbRun('INSERT INTO tycoon_events (user_id, name, data, session, at) VALUES (?,?,?,?,?)', [uid, 'panel', '{"kind":"shop"}', 'S1', now - 800]);
+  const r = A.analytics(14);
+  assert.ok(r.totals.players >= 1 && r.totals.sessions >= 1);
+  assert.ok(r.totals.sessionsMedianMin >= 5, 'session de 5 min');
+  assert.equal(r.tuto[3].n >= 1, true);
+  assert.ok(r.offers.megaShown >= 1);
+  assert.equal(r.screens.phone >= 1, true);
+  assert.ok(r.sales.count >= 1 && r.sales.totalCents > 0);
+  assert.equal(r.perDay.length, 14);
+});

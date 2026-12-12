@@ -4,7 +4,7 @@ LOADERS.tycoon = loadTycoonAdmin;
 let tya = null;
 
 async function loadTycoonAdmin() {
-  loadCardsAdmin();
+  loadCardsAdmin(); loadAnalytics();
   const r = await api('GET', '/api/admin/tycoon');
   if (!r.ok) return toast(r.message, 'error');
   tya = r;
@@ -167,3 +167,42 @@ document.addEventListener('click', async e => {
   toast(r.ok ? `${r.card.name} enregistré (${r.card.rarity}).` : r.message, r.ok ? 'success' : 'error');
   if (r.ok) loadCardsAdmin();
 });
+
+// ── Stats du jeu : joueurs, sessions, rétention, décrochage, tuto, offres, ventes ──
+async function loadAnalytics() {
+  const box = el('tya-analytics'); if (!box) return;
+  const r = await api('GET', `/api/admin/tycoon/analytics?days=${el('tya-an-days')?.value || 14}`);
+  if (!r.ok) { box.innerHTML = `<p class="muted">${esc(r.message || 'Stats indisponibles')}</p>`; return; }
+  const eur = c => `${(c / 100).toFixed(2).replace('.', ',')} €`;
+  const tile = (l, v, sub) => `<div class="chip"><div class="chip-lbl">${l}</div><div class="chip-val">${v}</div>${sub ? `<div class="muted" style="font-size:11px">${sub}</div>` : ''}</div>`;
+  const bars = (rows, key, fmt = x => x) => { const max = Math.max(1, ...rows.map(x => x[key])); return `<div style="display:flex;align-items:flex-end;gap:4px;height:120px;padding-top:14px">${rows.map(x => `<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:0" title="${esc(x.day || x.label)} : ${fmt(x[key])}"><small style="font-size:10px">${x[key] ? fmt(x[key]) : ''}</small><div style="width:100%;height:${Math.round(x[key] / max * 90)}%;min-height:${x[key] ? 2 : 0}px;background:var(--accent,#6d4aff);border-radius:4px 4px 0 0"></div><small class="muted" style="font-size:9.5px;white-space:nowrap">${esc((x.day || x.label).slice(x.day ? 5 : 0))}</small></div>`).join('')}</div>`; };
+  const hbars = (rows, total) => { const max = Math.max(1, ...rows.map(x => x[1])); return rows.map(([k, n]) => `<div style="display:grid;grid-template-columns:130px 1fr 44px;gap:8px;align-items:center;font-size:13px;margin:3px 0"><span>${esc(k)}</span><div style="height:12px;background:#eee;border-radius:6px"><div style="height:100%;width:${Math.round(n / max * 100)}%;background:var(--accent,#6d4aff);border-radius:6px"></div></div><b style="text-align:right">${n}${total ? ` <small class="muted">${Math.round(n / total * 100)}%</small>` : ''}</b></div>`).join('') || '<p class="muted">Pas encore de données.</p>'; };
+  const T = r.totals, R = r.retention, S = r.sales, O = r.offers;
+  box.innerHTML = `
+    ${r.since ? `<p class="muted" style="font-size:12px;margin:0 0 8px">Sessions, tuto et offres suivis depuis le ${new Date(r.since).toLocaleString('fr-FR')}. Joueurs et ventes : depuis le début.</p>` : '<p class="muted" style="font-size:12px;margin:0 0 8px">Le suivi des sessions démarre avec cette version : les graphiques de sessions se rempliront au fil des jours.</p>'}
+    <div class="chips">
+      ${tile('Joueurs', T.players, `${T.newToday} nouveau(x) aujourd'hui`)}
+      ${tile('Actifs 24 h', T.active24h, `${T.active7d} sur 7 jours`)}
+      ${tile('Session médiane', `${T.sessionsMedianMin} min`, `${T.sessions} sessions`)}
+      ${tile('Revenus au J+1', R.d1plus === null ? '–' : `${R.d1plus} %`, `sur ${R.d1n} joueurs`)}
+      ${tile('Partis en < 20 min', T.quickQuit, 'jamais revenus')}
+      ${tile('Ventes', eur(S.totalCents), `${S.count} achats · ${S.payers} payeurs (${S.payerRate ?? 0} %)`)}
+      ${tile('Par payeur', eur(S.arppuCents), `${eur(S.periodCents)} sur la période`)}
+      ${tile('Écrans', `📱 ${r.screens.phone} · 💻 ${r.screens.desktop}`, 'dernière session')}
+    </div>
+    <div class="grid2" style="margin-top:12px">
+      <div><div class="section-title">Joueurs actifs par jour</div>${bars(r.perDay, 'active')}</div>
+      <div><div class="section-title">Ventes par jour</div>${bars(r.perDay, 'cents', c => `${Math.round(c / 100)} €`)}</div>
+      <div><div class="section-title">Nouveaux joueurs par jour</div>${bars(r.perDay, 'new')}</div>
+      <div><div class="section-title">Durée des sessions</div>${bars(r.buckets, 'n')}</div>
+    </div>
+    <div class="grid2" style="margin-top:12px">
+      <div><div class="section-title">Où décrochent ceux qui ne reviennent plus (${r.gone} joueurs absents depuis 2 j)</div>${hbars(r.dropAt.map(x => [x.label, x.n]), r.gone)}</div>
+      <div><div class="section-title">Tuto : jusqu'à quelle étape (${r.tutoStarted} commencés, ${r.tutoSkipped} passés ou finis)</div>${hbars(r.tuto.map(x => [`Étape ${x.step}`, x.n]), r.tutoStarted)}</div>
+      <div><div class="section-title">Fenêtres les plus ouvertes</div>${hbars(r.panels)}</div>
+      <div><div class="section-title">Offres : ${O.shown} vues, ${O.clicked} clics (${O.shown ? Math.round(O.clicked / O.shown * 100) : 0} %) · mega ${O.megaBought}/${O.megaShown} achetées · éclair ${O.flashBought}</div>${hbars(r.offerShow)}</div>
+      <div><div class="section-title">Ventes par prix</div>${hbars(S.byPrice, S.count)}</div>
+      <div><div class="section-title">Plus gros payeurs</div>${S.top.map(x => `<div style="display:flex;justify-content:space-between;font-size:13px;margin:3px 0"><span>${esc(x.name)}</span><b>${eur(x.cents)}</b></div>`).join('') || '<p class="muted">Aucun achat.</p>'}</div>
+    </div>`;
+}
+document.addEventListener('change', e => { if (e.target.id === 'tya-an-days') loadAnalytics(); });
