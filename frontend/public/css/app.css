@@ -515,3 +515,4 @@ button.nav-avatar{border:none;padding:0}
 .tgl-lang button{border:2.5px solid #2a2040;border-radius:999px;background:#fff;padding:4px 12px;font:14px 'Lilita One',sans-serif;cursor:pointer}
 .tgl-lang button.on{background:#ffd23f}
 #app .nav{display:none!important}
+.tgl-lang button{color:#2a2040}
