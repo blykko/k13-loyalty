@@ -353,7 +353,7 @@ function getUserStats(userId) {
   return {
     user: { id: user.id, username: user.username, points: user.points, lifetime_points: user.lifetime_points,
       rank: user.rank, nextRank: nextRank(user.lifetime_points),
-      discord_id: user.discord_id, discord_username: user.discord_username, discord_avatar: user.discord_avatar,
+      discord_id: user.discord_id, discord_username: user.discord_username, discord_avatar: user.discord_avatar, google_avatar: user.google_avatar, google_linked: !!user.google_id,
       twitch_login: user.twitch_login, twitch_id: user.twitch_id, epic_username: user.epic_username,
       twitter_username: user.twitter_username, instagram_username: user.instagram_username,
       notify_dm: !!user.notify_dm },

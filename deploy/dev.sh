@@ -29,7 +29,7 @@ echo "  $(git -C "$DEV" log --oneline -1)"
 echo "▶ Variables (liste blanche, rien d'autre de la prod)"
 ENV="$DEV/.env.dev"
 {
-  for k in DISCORD_CLIENT_ID DISCORD_CLIENT_SECRET ADMIN_PASSWORD; do
+  for k in DISCORD_CLIENT_ID DISCORD_CLIENT_SECRET ADMIN_PASSWORD GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET; do
     grep -E "^$k=" "$PROD/.env" || true
   done
   echo "SITE_URL=https://$DOMAIN"

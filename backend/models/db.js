@@ -159,6 +159,11 @@ function initDb() {
       if (!hasCol('users', col)) db.run(`ALTER TABLE users ADD COLUMN ${col} ${def}`);
     }
     db.run('CREATE UNIQUE INDEX IF NOT EXISTS ux_users_twitter ON users(twitter_id) WHERE twitter_id IS NOT NULL');
+    // Connexion avec Google
+    for (const [col, def] of [['google_id', 'TEXT'], ['google_name', 'TEXT'], ['google_avatar', 'TEXT']]) {
+      if (!hasCol('users', col)) db.run(`ALTER TABLE users ADD COLUMN ${col} ${def}`);
+    }
+    db.run('CREATE UNIQUE INDEX IF NOT EXISTS ux_users_google ON users(google_id) WHERE google_id IS NOT NULL');
     // Message Discord (salon admin) associé à une demande de validation, pour le mettre à jour
     if (!hasCol('user_challenges', 'discord_msg_id')) db.run('ALTER TABLE user_challenges ADD COLUMN discord_msg_id TEXT');
 

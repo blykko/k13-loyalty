@@ -39,6 +39,14 @@ router.get('/discord/callback', async (req, res) => {
     const displayName = dUser.global_name || dUser.username;
 
     let user = dbGet('SELECT * FROM users WHERE discord_id=?', [dUser.id]);
+    // Déjà connecté (avec Google) sans Discord : on lie ce Discord au compte
+    if (!user && req.session.userId) {
+      const cur = dbGet('SELECT * FROM users WHERE id=?', [req.session.userId]);
+      if (cur && !cur.discord_id) {
+        dbRun('UPDATE users SET discord_id=?, discord_username=?, discord_avatar=?, discord_token=?, discord_refresh=? WHERE id=?', [dUser.id, displayName, dUser.avatar, tokens.access_token, tokens.refresh_token, cur.id]);
+        user = dbGet('SELECT * FROM users WHERE id=?', [cur.id]);
+      }
+    }
     if (!user) {
       // username est UNIQUE : on suffixe en cas de collision
       let username = dUser.username, n = 1;
@@ -80,6 +88,56 @@ router.get('/discord/callback', async (req, res) => {
   } catch (e) {
     console.error('[Discord OAuth]', e.message);
     res.redirect('/?error=discord_login_failed');
+  }
+});
+
+// ── Google (connexion, ou liaison si déjà connecté) ───────────────────────────────
+router.get('/google', (req, res) => {
+  const google = require('../services/google');
+  if (!google.configured()) return res.redirect('/?error=google_not_configured');
+  const state = crypto.randomBytes(16).toString('hex');
+  req.session.oauthState = state;
+  if (req.query.ref) req.session.ref = String(req.query.ref).slice(0, 20);
+  req.session.save(() => res.redirect(google.authUrl(state)));
+});
+router.get('/google/callback', async (req, res) => {
+  const { code, state, error } = req.query;
+  if (error || !code) return res.redirect('/?error=google_auth_failed');
+  if (!state || state !== req.session.oauthState) return res.redirect('/?error=google_state_mismatch');
+  delete req.session.oauthState;
+  try {
+    const g = await require('../services/google').profile(code);
+    let user = dbGet('SELECT * FROM users WHERE google_id=?', [g.id]);
+    // Déjà connecté (avec Discord) : on lie Google à ce compte
+    if (!user && req.session.userId) {
+      user = dbGet('SELECT * FROM users WHERE id=?', [req.session.userId]);
+      if (user) dbRun('UPDATE users SET google_id=?, google_name=?, google_avatar=? WHERE id=?', [g.id, g.name, g.picture, user.id]);
+    }
+    // Même e-mail vérifié qu'un compte existant (Discord) : même personne, on relie
+    if (!user && g.email) {
+      user = dbGet('SELECT * FROM users WHERE email=?', [g.email]);
+      if (user) dbRun('UPDATE users SET google_id=?, google_name=?, google_avatar=? WHERE id=?', [g.id, g.name, g.picture, user.id]);
+    }
+    if (!user) {
+      const base = (g.name || 'Joueur').replace(/[^\p{L}\p{N}_.-]/gu, '').slice(0, 20) || 'Joueur';
+      let username = base, n = 1;
+      while (dbGet('SELECT id FROM users WHERE username=?', [username])) username = `${base}_${++n}`;
+      const r = dbRun('INSERT INTO users (username, google_id, google_name, google_avatar, email) VALUES (?,?,?,?,?)', [username, g.id, g.name, g.picture, g.email]);
+      user = dbGet('SELECT * FROM users WHERE id=?', [r.lastInsertRowid]);
+      if (!user) throw new Error('Utilisateur créé mais introuvable en base');
+      require('../services/loyalty').onSignup(user.id, req.session.ref);
+    } else {
+      dbRun("UPDATE users SET google_name=?, google_avatar=?, last_seen=datetime('now') WHERE id=?", [g.name, g.picture, user.id]);
+    }
+    const linking = req.session.userId === user.id;
+    req.session.regenerate(err => {
+      if (err) return res.redirect('/?error=session_save_failed');
+      req.session.userId = user.id; req.session.username = user.username;
+      req.session.save(() => res.redirect(linking ? '/?linked=google' : '/'));
+    });
+  } catch (e) {
+    console.error('[Google OAuth]', e.message);
+    res.redirect('/?error=google_login_failed');
   }
 });
 
@@ -146,11 +204,11 @@ router.post('/logout', (req, res) => req.session.destroy(() => {
 
 router.get('/me', (req, res) => {
   if (req.session?.userId) {
-    const u = dbGet('SELECT id,username,points,rank,discord_id,discord_username,discord_avatar,twitch_login,twitch_id,epic_username FROM users WHERE id=?', [req.session.userId]);
+    const u = dbGet('SELECT id,username,points,rank,discord_id,discord_username,discord_avatar,google_avatar,twitch_login,twitch_id,epic_username FROM users WHERE id=?', [req.session.userId]);
     return res.json({ ok: true, user: u, env: process.env.APP_ENV || 'prod', isAdmin: !!req.session.isAdmin, adminAs: req.session.isAdmin && req.session.adminAs ? { id: req.session.adminAs.userId, name: req.session.adminAs.name } : null });
   }
   if (req.session?.isAdmin) return res.json({ ok: true, isAdmin: true });
-  res.json({ ok: false, env: process.env.APP_ENV || 'prod' });
+  res.json({ ok: false, env: process.env.APP_ENV || 'prod', google: require('../services/google').configured() });
 });
 
 module.exports = router;

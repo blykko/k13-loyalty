@@ -46,6 +46,7 @@ window.addEventListener('DOMContentLoaded', async () => {
 
   const me = await api('GET', '/auth/me');
   hide('boot');
+  if (me.google) document.getElementById('btn-google')?.classList.remove('hidden');
   if (me.env === 'dev' && !document.getElementById('dev-flag')) {
     const f = document.createElement('div');
     f.id = 'dev-flag';
@@ -131,7 +132,7 @@ async function loadLive() {
 // ── Rendu ──────────────────────────────────────────────────────────────────────
 function renderAll() {
   const u = STATE.user;
-  const avatarUrl = u.discord_id && u.discord_avatar ? `https://cdn.discordapp.com/avatars/${u.discord_id}/${u.discord_avatar}.png?size=128` : null;
+  const avatarUrl = u.discord_id && u.discord_avatar ? `https://cdn.discordapp.com/avatars/${u.discord_id}/${u.discord_avatar}.png?size=128` : (u.google_avatar || null);
   const letter = (u.discord_username || u.username || '?').charAt(0).toUpperCase();
   setAvatar('hero-avatar', avatarUrl, letter);
   setAvatar('nav-avatar', avatarUrl, letter);
@@ -191,7 +192,8 @@ function renderAccounts() {
       : `<div class="acc-chip linked">${icon} ${esc(label)} <span class="acc-ok">✓</span></div>`)
     : `<button class="acc-chip unlinked" ${attrs}>${icon} ${esc(label)}</button>`;
   el('accounts-row').innerHTML = [
-    chip('💬', u.discord_username ? '@' + u.discord_username : 'Discord', !!u.discord_id),
+    u.discord_id ? chip('💬', u.discord_username ? '@' + u.discord_username : 'Discord', true) : chip('💬', 'Lier Discord', false, 'data-action="link-discord"'),
+    ...(u.google_linked ? [chip('🔵', 'Google', true)] : []),
     u.twitch_login ? chip('🟣', '@' + u.twitch_login, true) : chip('🟣', 'Lier Twitch', false, 'data-action="link-twitch"'),
     u.twitter_username ? chip('𝕏', '@' + u.twitter_username, true, 'data-action="socials-open"') : chip('𝕏', 'Ajouter mon @X', false, 'data-action="socials-open"'),
     u.instagram_username ? chip('📸', '@' + u.instagram_username, true, 'data-action="socials-open"') : chip('📸', 'Ajouter mon @Insta', false, 'data-action="socials-open"'),
@@ -200,6 +202,8 @@ function renderAccounts() {
   el('notify-dm').checked = !!u.notify_dm;
 }
 
+// Lier Discord à un compte créé avec Google
+document.addEventListener('click', e => { if (e.target.closest('[data-action="link-discord"]')) location.href = '/auth/discord'; });
 function renderLive() {
   const live = STATE.live;
   const bar = el('live-bar');

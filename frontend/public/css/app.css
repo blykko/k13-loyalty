@@ -494,3 +494,4 @@ button.nav-avatar{border:none;padding:0}
 #app.game-only .nav{display:none!important}
 #app.game-only #page-tycoon{padding:0!important;max-width:none;margin:0}
 #app.game-only .tg{height:100dvh!important;min-height:0!important;border-radius:0!important}
+.btn-google{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:10px;padding:13px 18px;border-radius:12px;background:#fff;color:#1f2937;font-weight:700;text-decoration:none;border:1px solid #d1d5db}.btn-google:hover{background:#f9fafb}.btn-google.hidden{display:none}
