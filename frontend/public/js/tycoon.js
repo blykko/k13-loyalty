@@ -168,9 +168,12 @@
   // ── Bonus volants : ils traversent l'écran quelques secondes, il faut les toucher avant qu'ils partent ──
   const BONUS_GAP = 120e3;
   let bonusNext = 0, bonusEl = null;
+  let flyerForced = null;
   function bonusTick() {
     if (!V || bonusEl || document.visibilityState !== 'visible' || !$('page-tycoon')?.classList.contains('active')) return;
     const s = V.state;
+    // Envoyé par un admin : on le montre tout de suite
+    if (s.forceFlyer && s.forceFlyer !== flyerForced && s.forceFlyer > (s.bonusAt || 0) && Date.now() - s.forceFlyer < 15 * 60e3) { flyerForced = s.forceFlyer; return spawnBonus(); }
     if ((s.tuto || 0) < E.TUTO_DONE) return;
     if (['tg-modal', 'tg-offer', 'tg-cupres'].some(id => !$(id).classList.contains('hidden'))) return;
     if (!bonusNext) bonusNext = Math.max(Date.now() + 20e3 + Math.random() * 25e3, (s.bonusAt || 0) + BONUS_GAP);

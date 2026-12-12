@@ -345,12 +345,12 @@ function playMega(userId, s, now = Date.now()) {
   }
   return null;
 }
-function maybeMega(userId, s, reason, now = Date.now()) {
+function maybeMega(userId, s, reason, now = Date.now(), { force = false } = {}) {
   const def = MEGA[reason];
   if (!def || !process.env.STRIPE_SECRET_KEY || !settings().gemsForSale) return null;
   if ((s.tuto || 0) < E.TUTO_DONE) return null; // jamais pendant le tuto
   const day = T.parisDate(), log = (s.megaLog || []).filter(x => x.day === day);
-  if (log.length >= MEGA_PER_DAY || (s.mega && now - s.mega.at < MEGA_GAP_H * 3600e3)) return null;
+  if (!force && (log.length >= MEGA_PER_DAY || (s.mega && now - s.mega.at < MEGA_GAP_H * 3600e3))) return null;
   let cos = null;
   if (def.cos) { const pool = E.COSMETICS.filter(x => x.src === 'shop' && !s.cos.owned.includes(x.id) && x.gems >= 400); cos = pool.length ? pool[Math.floor(Math.random() * pool.length)].id : null; }
   // Jackpot : ×1000 ce que tu as en poche (au moins 24 h de revenus) : tu as des B, on t'offre des T
@@ -737,6 +737,15 @@ function cheat(q, kind, value) {
     case 'boost': s.boostUntil = now + (Number.isFinite(n) && n > 0 ? n : 1) * 3600e3; msg = 'Boost ×2 actif'; break;
     case 'chest': s.chestDay = ''; msg = 'Coffre du jour disponible'; break;
     case 'premium': s.pass.premium = true; msg = 'Pass premium activé'; break;
+    case 'flyer': s.bonusAt = 0; s.forceFlyer = now; msg = 'Bonus volant envoyé : il traverse son écran dans la minute (s\'il joue)'; break;
+    case 'offer': {
+      // Offre limitée envoyée tout de suite (sans attendre l'écart de 15 min) ; valeur = jackpot, rush, tickets, daily ou move
+      const reason = MEGA[String(value || '').trim()] ? String(value).trim() : 'jackpot';
+      const m = maybeMega(u.id, s, reason, now, { force: true });
+      if (!m) throw new E.GameError(!process.env.STRIPE_SECRET_KEY || !settings().gemsForSale ? 'Offre impossible : les gemmes ne sont pas en vente (Stripe).' : 'Offre impossible : le membre n\'a pas fini le tuto.');
+      msg = `Offre « ${m.name} » envoyée : elle s'affiche dans la minute, pendant 10 min`;
+      break;
+    }
     case 'reset': msg = 'Partie remise à zéro'; break;
     default: throw new E.GameError('Triche inconnue.');
   }

@@ -702,3 +702,21 @@ test('bonus volant : un toutes les 2 min 30, récompense côté serveur ; jackpo
   assert.equal(s3.megaMags.fr, 3);
   if (old === undefined) delete process.env.STRIPE_SECRET_KEY; else process.env.STRIPE_SECRET_KEY = old;
 });
+
+test('admin : envoyer un bonus volant ou une offre à un membre', () => {
+  const tycoon = require('../backend/services/tycoon');
+  const E = require('../frontend/public/js/tycoon-engine.js');
+  const { dbRun } = require('../backend/models/db');
+  dbRun("INSERT OR IGNORE INTO users (id, username, discord_id) VALUES (9302, 'cible', 'd9302')");
+  const s = tycoon.load(9302, Date.now()); s.tuto = E.TUTO_DONE; s.bonusAt = Date.now(); tycoon.save(9302, s);
+  tycoon.cheat('9302', 'flyer', '');
+  const a = tycoon.load(9302, Date.now());
+  assert.equal(a.bonusAt, 0); assert.ok(a.forceFlyer > 0);
+  const old = process.env.STRIPE_SECRET_KEY; process.env.STRIPE_SECRET_KEY = 'sk_test_x';
+  tycoon.cheat('9302', 'offer', 'rush');
+  const first = tycoon.load(9302, Date.now()).mega;
+  assert.equal(first.reason, 'rush');
+  tycoon.cheat('9302', 'offer', 'jackpot');
+  assert.equal(tycoon.load(9302, Date.now()).mega.reason, 'jackpot', 'l\'admin passe outre l\'écart de 15 min');
+  if (old === undefined) delete process.env.STRIPE_SECRET_KEY; else process.env.STRIPE_SECRET_KEY = old;
+});
