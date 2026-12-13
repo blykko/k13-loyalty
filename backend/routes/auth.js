@@ -8,13 +8,34 @@ const twitch  = require('../services/twitch');
 const { requireUser } = require('../middleware/auth');
 const router = express.Router();
 
+// ── State OAuth signé ─────────────────────────────────────────────────────────
+// Sur téléphone, la connexion part souvent du navigateur intégré (Instagram, Discord…) et revient
+// dans Safari ou Chrome : le cookie de session n'est plus le même et le state gardé en session est perdu.
+// Le state est donc aussi signé avec SESSION_SECRET et daté : il reste vérifiable sans la session.
+const STATE_TTL = 15 * 60e3;
+const stateSecret = () => process.env.SESSION_SECRET || 'k13-dev-secret';
+function newState() {
+  const body = `${Date.now().toString(36)}.${crypto.randomBytes(12).toString('hex')}`;
+  return `${body}.${crypto.createHmac('sha256', stateSecret()).update(body).digest('hex').slice(0, 32)}`;
+}
+function stateOk(req, state) {
+  if (!state) return false;
+  if (state === req.session?.oauthState) return true;
+  const [ts, nonce, sig] = String(state).split('.');
+  if (!ts || !nonce || !sig) return false;
+  const want = crypto.createHmac('sha256', stateSecret()).update(`${ts}.${nonce}`).digest('hex').slice(0, 32);
+  if (sig.length !== want.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(want))) return false;
+  const age = Date.now() - parseInt(ts, 36);
+  return age >= 0 && age < STATE_TTL;
+}
+
 // ── Discord OAuth (auth principale) ───────────────────────────────────────────
 router.get('/discord', (req, res) => {
   if (!process.env.DISCORD_CLIENT_ID || !process.env.DISCORD_REDIRECT_URI) {
     console.error('[Discord] DISCORD_CLIENT_ID / DISCORD_REDIRECT_URI manquants : variables d\'environnement non chargées');
     return res.redirect('/?error=discord_not_configured');
   }
-  const state = crypto.randomBytes(16).toString('hex');
+  const state = newState();
   req.session.oauthState = state;
   req.session.save(err => {
     if (err) console.error('[Discord init] session.save error:', err);
@@ -26,8 +47,9 @@ router.get('/discord/callback', async (req, res) => {
   const { code, state, error } = req.query;
   if (error || !code) return res.redirect('/?error=discord_auth_failed');
 
-  if (!state || state !== req.session.oauthState) {
+  if (!stateOk(req, state)) {
     // En dev local le cookie peut être instable : on tolère, jamais en production
+    console.warn('[Discord callback] state refusé', { cookie: !!req.session?.oauthState, ua: String(req.headers['user-agent'] || '').slice(0, 80) });
     if (process.env.NODE_ENV === 'production') return res.redirect('/?error=discord_state_mismatch');
     console.warn('[Discord callback] State mismatch ignoré (mode dev)');
   }
@@ -95,7 +117,7 @@ router.get('/discord/callback', async (req, res) => {
 router.get('/google', (req, res) => {
   const google = require('../services/google');
   if (!google.configured()) return res.redirect('/?error=google_not_configured');
-  const state = crypto.randomBytes(16).toString('hex');
+  const state = newState();
   req.session.oauthState = state;
   if (req.query.ref) req.session.ref = String(req.query.ref).slice(0, 20);
   req.session.save(() => res.redirect(google.authUrl(state)));
@@ -103,7 +125,7 @@ router.get('/google', (req, res) => {
 router.get('/google/callback', async (req, res) => {
   const { code, state, error } = req.query;
   if (error || !code) return res.redirect('/?error=google_auth_failed');
-  if (!state || state !== req.session.oauthState) return res.redirect('/?error=google_state_mismatch');
+  if (!stateOk(req, state)) { console.warn('[Google callback] state refusé'); return res.redirect('/?error=google_state_mismatch'); }
   delete req.session.oauthState;
   try {
     const g = await require('../services/google').profile(code);

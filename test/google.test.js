@@ -21,3 +21,27 @@ test('google : configuration, URL de connexion, lecture du profil', async () => 
   delete process.env.GOOGLE_CLIENT_ID;
   assert.ok(!g.configured());
 });
+
+test('state OAuth signé : accepté sans la session (retour dans un autre navigateur), refusé si falsifié ou trop vieux', async () => {
+  const express = require('express');
+  process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test-secret';
+  const app = express();
+  app.use((req, _res, next) => { req.session = { save: cb => cb && cb() }; next(); });
+  app.use('/auth', require('../backend/routes/auth'));
+  const srv = app.listen(0); const base = `http://127.0.0.1:${srv.address().port}`;
+  try {
+    const old = process.env.DISCORD_CLIENT_ID, oldR = process.env.DISCORD_REDIRECT_URI, env = process.env.NODE_ENV;
+    process.env.DISCORD_CLIENT_ID = 'x'; process.env.DISCORD_REDIRECT_URI = 'http://x/cb'; process.env.NODE_ENV = 'production';
+    const r = await fetch(`${base}/auth/discord`, { redirect: 'manual' });
+    const state = new URL(r.headers.get('location')).searchParams.get('state');
+    // nouveau navigateur : pas de session, state valide → on passe la vérification (l'échange du code échoue ensuite, sans « session expirée »)
+    const ok = await fetch(`${base}/auth/discord/callback?code=c&state=${encodeURIComponent(state)}`, { redirect: 'manual' });
+    assert.ok(!/state_mismatch/.test(ok.headers.get('location') || ''), 'state signé accepté');
+    const bad = await fetch(`${base}/auth/discord/callback?code=c&state=${encodeURIComponent(state.slice(0, -2) + 'zz')}`, { redirect: 'manual' });
+    assert.match(bad.headers.get('location'), /state_mismatch/, 'state falsifié refusé');
+    const vieux = (Date.now() - 20 * 60e3).toString(36) + '.' + state.split('.')[1] + '.' + state.split('.')[2];
+    const v = await fetch(`${base}/auth/discord/callback?code=c&state=${encodeURIComponent(vieux)}`, { redirect: 'manual' });
+    assert.match(v.headers.get('location'), /state_mismatch/, 'state trop vieux refusé');
+    process.env.DISCORD_CLIENT_ID = old ?? ''; process.env.DISCORD_REDIRECT_URI = oldR ?? ''; process.env.NODE_ENV = env;
+  } finally { srv.close(); }
+});
