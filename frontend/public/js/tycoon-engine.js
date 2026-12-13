@@ -451,6 +451,40 @@
   // Note /99 → talent de départ : 58 → 4 (comme une recrue), 97 → 14 (un peu mieux que les meilleures recrues, pas plus)
   const cardTalent = ovr => Math.max(4, Math.min(14, Math.round(4 + (Number(ovr) - 58) / 4)));
   const cardPrice = ovr => Math.max(10, Math.round(25 * Math.pow(1.13, Number(ovr) - 60))); // 62 ≈ $32, 80 ≈ $290, 97 ≈ $2 300
+  // ── Évolution des joueurs : un bronze peut devenir argent, or, puis légende ──────────
+  // Chaque évolution : +4 de note (= +1 de talent), demande des cups jouées par ce joueur depuis la
+  // précédente et des earnings. Plafond 95 : les légendes K13 (Pruzen 97…) restent au-dessus.
+  const EVO_STEP = 4, EVO_MAX = 95, ICON_GEMS = 400;
+  const ovrFromTalent = t => Math.round(58 + ((t || 4) - 4) * 4);
+  const playerOvr = p => (p.ovr > 0 ? p.ovr : ovrFromTalent(p.talent));
+  function evoInfo(p) {
+    const from = playerOvr(p);
+    if (from >= EVO_MAX) return null;
+    const to = Math.min(EVO_MAX, from + EVO_STEP), n = p.evoN || 0;
+    return { from, to, rFrom: cardRarity(from), rTo: cardRarity(to), need: 15 + 10 * n, have: Math.max(0, (p.stats.cups || 0) - (p.evoAt || 0)), cost: Math.max(20, Math.round(cardPrice(to) * 0.6)) };
+  }
+  // Applique l'évolution au joueur (la carte du mercato, elle, est mise à jour côté serveur)
+  function evolve(s, idx) {
+    const p = s.players[idx];
+    if (!p) fail('Joueur inconnu.');
+    const e = evoInfo(p);
+    if (!e) fail(`${p.name} est déjà au maximum (${EVO_MAX}).`);
+    if (e.have < e.need) fail(`${p.name} doit encore jouer ${e.need - e.have} cup(s) avant d'évoluer.`);
+    if ((s.earnings || 0) < e.cost) fail(`Il te faut ${usd(e.cost)} d'earnings.`);
+    s.earnings -= e.cost;
+    p.ovr = e.to; p.talent = cardTalent(e.to);
+    p.evoN = (p.evoN || 0) + 1; p.evoAt = p.stats.cups || 0;
+    return e;
+  }
+  // Version Icône : purement esthétique (carte dorée, aura), payée en gemmes
+  function makeIcon(s, idx) {
+    const p = s.players[idx];
+    if (!p) fail('Joueur inconnu.');
+    if (p.icon) fail(`${p.name} est déjà une Icône.`);
+    if ((s.gems || 0) < ICON_GEMS) fail(`Il te faut ${ICON_GEMS} gemmes.`);
+    s.gems -= ICON_GEMS; p.icon = true;
+    return { icon: true };
+  }
   // Équipe qui a une place libre (celle demandée si possible)
   function freeTeam(s, want) {
     const ok = t => s.teams[t] && teamPlayers(s, t).length < seatsOf(s, t);
@@ -462,7 +496,7 @@
     const p = moved ? JSON.parse(JSON.stringify(moved)) : newPlayer(s.players.length, now, card.name);
     p.id = s.players.length; p.team = team; p.card = card.id;
     p.name = uniqueName(s, card.name);
-    p.talent = cardTalent(card.ovr);
+    p.talent = cardTalent(card.ovr); p.ovr = card.ovr;
     if (!moved) p.look = lookFor(`card-${card.id}-${card.name}`);
     p.tickets = TICKET_MAX; p.ticketAt = now;
     s.players.push(p);
@@ -795,7 +829,7 @@
 
   return {
     ROOMS, SETUP, SETUP_MAX, TRAIN, CUPS, PR_TABLE, PR_CUPS, cupName, cupsFor, prDropNext, defaultCup, PR_MAX, PR_DAYS, TICKET_MS, TICKET_MAX, SPEED_AT, PROFIT_AT, FURNI_AT, MAX_LEVEL, SHIFT_MS, ABILITY, GameError,
-    GEAR_MAX, GEAR_X, gearCost, SETUP_HOURS, repGain, moveNeed, WORLDS, worldName, WORLD_PERKS, worldPerk, REP_X, repMult, PLAYER_MAX, TEAM_MAX, TEAMS_NEW, newTeamInfo, teamPlayers, seatsOf, totalSeats, freeSeats, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, TUTO_DONE, COUNTRIES, CITIES, LAND_MOVES, LAND_NEED, landNeed, landRec, landMoves, LAND_KEYS, landOf, landUnlocked, bestEarned, allPlayers, switchLand, decayFans, ASSET_SLOTS, CARD_STATS, cardRarity, cardTalent, cardPrice, freeTeam, addCardPlayer, removePlayer, newPlayer,
+    GEAR_MAX, GEAR_X, gearCost, SETUP_HOURS, repGain, moveNeed, WORLDS, worldName, WORLD_PERKS, worldPerk, REP_X, repMult, PLAYER_MAX, TEAM_MAX, TEAMS_NEW, newTeamInfo, teamPlayers, seatsOf, totalSeats, freeSeats, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, TUTO_DONE, COUNTRIES, CITIES, LAND_MOVES, LAND_NEED, landNeed, landRec, landMoves, LAND_KEYS, landOf, landUnlocked, bestEarned, allPlayers, switchLand, decayFans, ASSET_SLOTS, CARD_STATS, cardRarity, cardTalent, cardPrice, EVO_STEP, EVO_MAX, ICON_GEMS, ovrFromTalent, playerOvr, evoInfo, evolve, makeIcon, freeTeam, addCardPlayer, removePlayer, newPlayer,
     VERSION, migrate, create, clone, settle, act, playCup, cupFor, prOf, tickets, syncTickets, rating, setupCost, setupTierName, trainCost,
     cost, maxBuy, nextMilestone, unlocked, furniture, cycle, payout, ratePerSec, incomePerSec, globalMult, gearMult, working,
     fillMissions, missionProgress, missionLabel, claimMission, warp, earn,

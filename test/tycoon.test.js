@@ -720,3 +720,24 @@ test('admin : envoyer un bonus volant ou une offre à un membre', () => {
   assert.equal(tycoon.load(9302, Date.now()).mega.reason, 'jackpot', 'l\'admin passe outre l\'écart de 15 min');
   if (old === undefined) delete process.env.STRIPE_SECRET_KEY; else process.env.STRIPE_SECRET_KEY = old;
 });
+
+test('évolution des joueurs : cups + earnings, bronze → argent, plafond 95 ; version Icône en gemmes', () => {
+  const E = require('../frontend/public/js/tycoon-engine.js');
+  const s = E.create(Date.now(), 'Moi');
+  E.addCardPlayer(s, { id: 950, name: 'Bronzo', ovr: 66 }, 0, Date.now());
+  const k = s.players.length - 1, p = s.players[k];
+  assert.equal(E.playerOvr(p), 66); assert.equal(E.cardRarity(66), 'bronze');
+  let e = E.evoInfo(p);
+  assert.deepEqual([e.from, e.to, e.rTo, e.need], [66, 70, 'argent', 15]);
+  s.earnings = 1e6;
+  assert.throws(() => E.evolve(s, k), /encore jouer 15 cup/);
+  p.stats.cups = 15;
+  const t0 = p.talent; E.evolve(s, k);
+  assert.equal(E.playerOvr(p), 70); assert.equal(p.talent, t0 + 1); assert.equal(E.evoInfo(p).need, 25, 'la suivante demande plus de cups');
+  p.ovr = 93; p.stats.cups = 999; E.evolve(s, k);
+  assert.equal(p.ovr, 95); assert.equal(E.evoInfo(p), null, 'plafond 95');
+  // joueur maison : note déduite du talent
+  assert.equal(E.playerOvr({ talent: 4 }), 58);
+  s.gems = 10; assert.throws(() => E.makeIcon(s, k), /400 gemmes/);
+  s.gems = 500; E.makeIcon(s, k); assert.equal(p.icon, true); assert.equal(s.gems, 100);
+});

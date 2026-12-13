@@ -85,7 +85,7 @@ function fixTalents() {
     try {
       const s = t.load(r.owner_id, Date.now());
       let changed = false;
-      for (const p of E.allPlayers(s)) if (p.card === r.id && p.talent !== E.cardTalent(r.ovr)) { p.talent = E.cardTalent(r.ovr); changed = true; }
+      for (const p of E.allPlayers(s)) if (p.card === r.id && (p.talent !== E.cardTalent(r.ovr) || p.ovr !== r.ovr)) { p.talent = E.cardTalent(r.ovr); p.ovr = r.ovr; changed = true; }
       if (changed) t.save(r.owner_id, s);
     } catch (e) { console.warn('[Tycoon] Mercato, talent :', e.message); }
   }
@@ -139,6 +139,21 @@ function takeOut(w) {
 async function act(userId, a = {}) {
   seed();
   const now = Date.now(), t = T();
+  if (a.type === 'evolve' || a.type === 'icon') {
+    const s = await open(userId, now), k = Number(a.player), p = s.players[k];
+    if (!p) fail('Joueur inconnu.');
+    if (a.type === 'icon') { E.makeIcon(s, k); t.save(userId, s); return { message: `✨ ${p.name} passe en version Icône !` }; }
+    // Joueur du mercato : sa carte évolue aussi (sa note et sa valeur suivent s'il est revendu)
+    const c = p.card ? card(p.card) : null;
+    if (c) p.ovr = c.ovr;
+    const e = E.evolve(s, k);
+    if (c) {
+      const st = Object.fromEntries(Object.entries(c.stats || {}).map(([key, v]) => [key, Math.min(99, v + E.EVO_STEP)]));
+      dbRun('UPDATE tycoon_cards SET ovr=?, stats=? WHERE id=?', [e.to, JSON.stringify(st), c.id]);
+    }
+    t.save(userId, s);
+    return { message: e.rTo !== e.rFrom ? `🎉 ${p.name} passe ${({ argent: 'Argent', or: 'Or', legende: 'Légende' })[e.rTo] || e.rTo} : ${e.to} !` : `⬆️ ${p.name} évolue : ${e.from} → ${e.to}`, evolved: e };
+  }
   const c = card(a.card);
   if (!c || !c.active) fail('Joueur introuvable au mercato.');
 
