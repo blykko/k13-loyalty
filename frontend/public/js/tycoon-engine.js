@@ -450,7 +450,9 @@
   const cardRarity = ovr => (ovr >= 90 ? 'legende' : ovr >= 80 ? 'or' : ovr >= 70 ? 'argent' : 'bronze');
   // Note /99 → talent de départ : 58 → 4 (comme une recrue), 97 → 14 (un peu mieux que les meilleures recrues, pas plus)
   const cardTalent = ovr => Math.max(4, Math.min(14, Math.round(4 + (Number(ovr) - 58) / 4)));
-  const cardPrice = ovr => Math.max(10, Math.round(25 * Math.pow(1.13, Number(ovr) - 60))); // 62 ≈ $32, 80 ≈ $290, 97 ≈ $2 300
+  // Prix : 62 ≈ $32, 80 ≈ $290, 89 ≈ $870 ; les légendes (90+) coûtent bien plus, puisqu'un bronze peut évoluer jusqu'à 95 :
+  // 90 ≈ $4 900, 95 ≈ $27 000, 97 (légendes K13) ≈ $55 000
+  const cardPrice = ovr => { const o = Number(ovr), base = 25 * Math.pow(1.13, o - 60); return Math.max(10, Math.round(o >= 90 ? base * 5 * Math.pow(1.25, o - 90) : base)); };
   // ── Évolution des joueurs : un bronze peut devenir argent, or, puis légende ──────────
   // Chaque évolution : +4 de note (= +1 de talent), demande des cups jouées par ce joueur depuis la
   // précédente et des earnings. Plafond 95 : les légendes K13 (Pruzen 97…) restent au-dessus.
