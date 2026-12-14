@@ -12,6 +12,8 @@
 .tg-world{position:absolute;left:0;top:0;transform-origin:0 0;cursor:grab}
 .tg-world:active{cursor:grabbing}
 .tg-svg{display:block}
+.tg-rs{position:absolute;overflow:visible}
+.tg-walk,.tg-floatl{pointer-events:none}
 .tg-svg text{pointer-events:none;text-rendering:geometricPrecision;paint-order:stroke}
 .tg-svg{shape-rendering:geometricPrecision}
 

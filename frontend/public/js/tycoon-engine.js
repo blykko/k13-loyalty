@@ -112,14 +112,26 @@
   // Plancher : quelques minutes de revenus de l'orga (sans boost). Les revenus montent bien plus vite que
   // le nombre de pôles : sans plancher, un gros local maxait tout le matériel en quelques clics.
   // Repères : équiper un joueur à fond ≈ 45 min de revenus, l'entraîner à 100 ≈ 35 min (+10 % par joueur en plus).
-  const SETUP_MIN = [0.1, 0.15, 0.22, 0.32, 0.45, 0.6, 0.8, 1.05, 1.35, 1.7];
+  // Les prix d'un joueur sont FIXÉS à son arrivée dans l'orga (achat au mercato, carte, déménagement) :
+  // ils dépendent des revenus et de la taille du local à ce moment-là, puis ne bougent plus.
+  // Repères, en revenus du moment de l'arrivée : équiper à fond ≈ 2 h 15, entraîner à 100 ≈ 1 h 45 (+10 % par joueur en plus).
+  const SETUP_MIN = [0.3, 0.45, 0.66, 0.96, 1.35, 1.8, 2.4, 3.15, 4.05, 5.1];
+  const TRAIN_MIN = 0.12, TRAIN_MIN_R = 1.035;
   const floorX = pIdx => 1 + 0.1 * Math.max(0, Number(pIdx) || 0);
-  const setupFloor = (item, lvl, s, pIdx) => SETUP_MIN[lvl] * (0.5 + item.base / 2000) * 60 * baseIps(s) * floorX(pIdx);
-  const trainFloor = (lvl, s, pIdx) => 0.04 * Math.pow(1.035, lvl) * 60 * baseIps(s) * floorX(pIdx);
-  const setupCost = (item, lvl, s, pIdx = 0) => Math.round((1 - (worldPerk(s).setupDisc || 0)) * Math.max(item.base * Math.pow(SETUP_GROWTH, lvl) * playerX(pIdx) * stageX(s), setupFloor(item, lvl, s, pIdx)));
+  function pinPrices(s, p) {
+    if (!p) return;
+    if (!(p.ipx > 0)) p.ipx = Math.max(1, baseIps(s));
+    if (!(p.psx > 0)) p.psx = stageX(s);
+  }
+  const unpin = p => { if (p) { delete p.ipx; delete p.psx; } };
+  const pIps = (s, pIdx) => { const p = s && s.players && s.players[pIdx]; return p && p.ipx > 0 ? p.ipx : baseIps(s); };
+  const pStage = (s, pIdx) => { const p = s && s.players && s.players[pIdx]; return p && p.psx > 0 ? p.psx : stageX(s); };
+  const setupFloor = (item, lvl, s, pIdx) => SETUP_MIN[lvl] * (0.5 + item.base / 2000) * 60 * pIps(s, pIdx) * floorX(pIdx);
+  const trainFloor = (lvl, s, pIdx) => TRAIN_MIN * Math.pow(TRAIN_MIN_R, lvl) * 60 * pIps(s, pIdx) * floorX(pIdx);
+  const setupCost = (item, lvl, s, pIdx = 0) => Math.round((1 - (worldPerk(s).setupDisc || 0)) * Math.max(item.base * Math.pow(SETUP_GROWTH, lvl) * playerX(pIdx) * pStage(s, pIdx), setupFloor(item, lvl, s, pIdx)));
   const setupTierName = (item, lvl) => item.tiers[Math.min(item.tiers.length - 1, Math.floor(lvl / (SETUP_MAX / item.tiers.length + 0.01)))];
   const TRAIN = { base: 40, r: 1.38, max: 100 };
-  const trainCost = (lvl, s, pIdx = 0) => Math.round((1 - (worldPerk(s).trainDisc || 0)) * Math.max(TRAIN.base * Math.pow(TRAIN.r, lvl) * playerX(pIdx) * stageX(s), trainFloor(lvl, s, pIdx)));
+  const trainCost = (lvl, s, pIdx = 0) => Math.round((1 - (worldPerk(s).trainDisc || 0)) * Math.max(TRAIN.base * Math.pow(TRAIN.r, lvl) * playerX(pIdx) * pStage(s, pIdx), trainFloor(lvl, s, pIdx)));
   // Combien de niveaux d'entraînement on peut se payer d'un coup (bouton « Max »), et pour combien
   function trainMax(s, pIdx) {
     // (l'entraînement fait monter le PR, donc un peu les revenus et le prix suivant : on simule niveau par niveau)
@@ -378,6 +390,7 @@
     for (const p of s.players) if (!(p.team >= 0 && p.team < s.teams.length)) p.team = 0;
     s.teams.forEach((t, k) => { if (!(t.seats >= 0)) t.seats = Math.max(k ? 0 : 1, teamPlayers(s, k).length); });
     s.missions = (s.missions || []).filter(m => m && m.kind); fillMissions(s);
+    for (const p of s.players) pinPrices(s, p);
     s.v = VERSION;
     return s;
   }
@@ -494,7 +507,7 @@
     p.talent = cardTalent(card.ovr);
     if (!moved) p.look = lookFor(`card-${card.id}-${card.name}`);
     p.tickets = TICKET_MAX; p.ticketAt = now;
-    s.players.push(p);
+    unpin(p); s.players.push(p); pinPrices(s, p); // arrivée dans l'orga : ses prix sont fixés maintenant
     return p;
   }
   // Retire un joueur (vendu) : renumérote et nettoie ce qui pointait sur lui
@@ -638,7 +651,8 @@
         if (g < 1) fail('Pas encore assez de réputation pour déménager.');
         s.rep = (s.rep || 0) + g; s.moves = (s.moves || 0) + 1; s.runEarned = 0; s.coins = 0;
         s.rooms = ROOMS.map(post); s.rooms[0].lvl = 1;
-        for (const p of s.players) { p.train = 0; for (const it of SETUP) p.setup[it.id] = 0; }
+        for (const p of s.players) { p.train = 0; for (const it of SETUP) p.setup[it.id] = 0; unpin(p); }
+        for (const p of s.players) pinPrices(s, p); // nouvelle ville : nouveaux prix, d'après ce petit local
         s.missions = []; fillMissions(s);
         return { stars: g, rep: s.rep };
       }
@@ -848,7 +862,7 @@
   return {
     ROOMS, SETUP, SETUP_MAX, TRAIN, CUPS, PR_TABLE, PR_CUPS, cupName, cupsFor, prDropNext, defaultCup, PR_MAX, PR_DAYS, TICKET_MS, TICKET_MAX, SPEED_AT, PROFIT_AT, FURNI_AT, MAX_LEVEL, SHIFT_MS, ABILITY, GameError,
     GEAR_MAX, GEAR_X, gearCost, stageX, HQ_X, SETUP_HOURS, repGain, moveNeed, WORLDS, worldName, WORLD_PERKS, worldPerk, REP_X, repMult, PLAYER_MAX, TEAM_MAX, TEAMS_NEW, newTeamInfo, teamPlayers, seatsOf, totalSeats, freeSeats, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, TUTO_DONE, COUNTRIES, CITIES, LAND_MOVES, LAND_NEED, landNeed, landRec, landMoves, LAND_KEYS, landOf, landUnlocked, bestEarned, allPlayers, switchLand, decayFans, ASSET_SLOTS, CARD_STATS, cardRarity, cardTalent, cardPrice, freeTeam, addCardPlayer, removePlayer, newPlayer,
-    VERSION, migrate, create, clone, settle, act, playCup, cupFor, prOf, tickets, syncTickets, rating, setupCost, setupTierName, trainCost, trainMax, SETUP_MIN,
+    VERSION, migrate, create, clone, settle, act, playCup, cupFor, prOf, tickets, syncTickets, rating, setupCost, setupTierName, trainCost, trainMax, SETUP_MIN, pinPrices,
     cost, maxBuy, nextMilestone, unlocked, furniture, cycle, payout, ratePerSec, incomePerSec, globalMult, gearMult, working,
     fillMissions, missionProgress, missionLabel, claimMission, warp, earn,
     COSMETICS, COS_BY_ID, DEFAULT_EQ, buyCosmetic, grantCosmetic, dailyShop, PASS_TIERS, PASS_XP, PASS_REWARDS, passTier, passNeed, claimPass,

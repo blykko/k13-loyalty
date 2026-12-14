@@ -150,17 +150,24 @@ test('moteur : setup payé en pièces sans cadenas (prix qui suit les revenus), 
   const c0 = E.setupCost(it, 5, s);
   assert.equal(E.setupCost(it, 5, s, 2), c0 * 64, 'joueur 3 = ×64');
   assert.equal(E.trainCost(10, s, 1), E.trainCost(10, s, 0) * 8);
-  // Gros revenus : le prix ne descend jamais sous quelques minutes de revenus (sinon on maxe tout d'un coup)
-  s.rooms[0].lvl = 600; s.rooms[0].mgr = true;
-  const ips = E.incomePerSec(s, {}, 0);
-  assert.ok(E.setupCost(it, 5, s) >= c0, 'jamais moins cher en étant plus riche');
+  // Prix fixés à l'arrivée du joueur : devenir plus riche ensuite ne les change pas
+  E.pinPrices(s, p);
+  const fixed = E.setupCost(it, 5, s);
   s.rooms.forEach((r, i) => { if (i < 8) { r.lvl = 1000; r.mgr = true; } });
   const ips2 = E.incomePerSec(s, {}, 0);
-  let set = 0; for (const x of E.SETUP) for (let l = 0; l < E.SETUP_MAX; l++) set += E.setupCost(x, l, s);
-  let tr = 0; for (let l = 0; l < E.TRAIN.max; l++) tr += E.trainCost(l, s);
-  assert.ok(set / ips2 / 60 > 30, `setup complet = ${Math.round(set / ips2 / 60)} min de revenus`);
-  assert.ok(tr / ips2 / 60 > 25, `entraînement complet = ${Math.round(tr / ips2 / 60)} min de revenus`);
-  assert.ok(ips2 > ips);
+  assert.equal(E.setupCost(it, 5, s), fixed, 'prix figé depuis son arrivée');
+  // Un joueur qui arrive maintenant (gros revenus) : au moins ~2 h de revenus pour l'équiper, ~1 h 30 pour l'entraîner
+  const q = E.addCardPlayer(s, { id: 99, name: 'Nouveau', ovr: 80 }, 0, 0), qi = s.players.indexOf(q);
+  assert.ok(Math.abs(q.ipx / E.incomePerSec(s, {}, 0) - 1) < 1e-9, 'revenus du moment de son arrivée');
+  let set = 0; for (const x of E.SETUP) for (let l = 0; l < E.SETUP_MAX; l++) set += E.setupCost(x, l, s, qi);
+  let tr = 0; for (let l = 0; l < E.TRAIN.max; l++) tr += E.trainCost(l, s, qi);
+  assert.ok(set / ips2 / 60 > 120, `setup complet = ${Math.round(set / ips2 / 60)} min de revenus`);
+  assert.ok(tr / ips2 / 60 > 90, `entraînement complet = ${Math.round(tr / ips2 / 60)} min de revenus`);
+  const qp = E.trainCost(3, s, qi);
+  s.rooms.forEach(r => { if (r.lvl) r.lvl = Math.min(1000, r.lvl + 0); });
+  s.rooms[9].lvl = 1000; s.rooms[9].mgr = true;
+  assert.equal(E.trainCost(3, s, qi), qp, 'toujours le même prix quand les revenus montent');
+  E.removePlayer(s, qi);
   // Bouton « Max » de l'entraînement : autant de niveaux que les pièces le permettent
   s.coins = E.trainMax(s, 0).total; const before = p.train, m = E.trainMax(s, 0);
   const rt = E.act(s, { type: 'train', p: 0, max: true }, 0);
@@ -788,3 +795,4 @@ test('équilibrage : top 1 rare même au max, matériel plus cher quand le local
   s.rooms.slice(0, 14).forEach(r => { r.lvl = Math.max(1, r.lvl); });
   assert.ok(E.setupCost(E.SETUP[0], 1, s, 0) > c6 * 1e9, 'à 14 pôles, ×10^10');
 });
+

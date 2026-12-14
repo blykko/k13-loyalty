@@ -129,7 +129,7 @@
     { id: '2026-12-14', title: 'Équilibrage et performances', items: [
       ['⚡', 'Plus fluide', 'Les grands locaux ne figent plus, même en zoomant ou très dézoomé : le jeu ne calcule plus que ce qui est à l\'écran.'],
       ['🏆', 'Cups', 'Gagner une cup est maintenant rare, même avec un joueur au max : chaque top 1 compte.'],
-      ['🛠️', 'Matériel', 'Le setup et l\'entraînement suivent la taille de ton local et tes revenus : plus question de tout maxer en un clic. Ils repartent à zéro quand tu déménages.'],
+      ['🛠️', 'Matériel', 'Le setup et l\'entraînement coûtent bien plus cher. Leurs prix sont fixés à l\'arrivée de chaque joueur, d\'après tes revenus à ce moment-là, et repartent à zéro quand tu déménages.'],
       ['🏋️', 'Entraînement', 'Nouveau bouton « Max » : entraîne ton joueur d\'autant de niveaux que tes pièces le permettent.'],
       ['💸', 'Mercato', 'Prix de vente libre (de $1 à $100 000 000). Les légendes 90+ coûtent beaucoup plus cher.'],
       ['🎟️', 'Tickets', 'Recharge les tickets d\'un seul joueur depuis sa fiche.'],
@@ -318,6 +318,11 @@
     out += `<g transform="translate(${M} ${M + L.T})">`;
     out += `<rect x="-22" y="-22" width="${L.bw + 44}" height="${L.bh + 44}" rx="18" fill="#d9d4ca" stroke="${A.OL}" stroke-width="3"/>`;
     // Couloir + passants
+    // Chaque pôle a son propre <svg> posé par-dessus le décor : quand un pôle bouge, le navigateur ne
+    // redessine que lui (avec un seul grand <svg>, chaque animation redessinait les 20 000 éléments de la carte).
+    const bx = M, by0 = M + L.T;
+    const box = (x, y, w, h, cls, body) => `<svg xmlns="http://www.w3.org/2000/svg" class="tg-svg tg-rs${cls ? ` ${cls}` : ''}" style="left:${bx + x}px;top:${by0 + y}px" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" overflow="visible">${body}</svg>`;
+    let walk = '', rooms = '';
     const c = L.corridor;
     for (const k of L.corridors) out += `<rect x="${k.x}" y="${k.y}" width="${k.w}" height="${k.h}" fill="${th.corridor}"/><rect x="${k.x}" y="${k.y}" width="${k.w}" height="${k.h}" fill="url(${k.stairs ? '#tg-tiles' : '#tg-corr'})"/>`;
     if (E.openPoles(s) >= 2) {
@@ -326,15 +331,15 @@
         const p = A.worker(40 + k * 9, {}), sc = c.dir === 'h' ? 0.62 : 0.5, L2 = Math.round((c.dir === 'h' ? len : len - 80) / sc);
         const sx = c.dir === 'h' ? c.x + 30 : c.x + c.w / 2, sy = c.dir === 'h' ? c.y + c.h - 4 : c.y + 100;
         const vals = c.dir === 'h' ? `0 0; ${L2} 0; 0 0` : `0 0; 0 ${L2}; 0 0`;
-        out += `<g transform="translate(${sx} ${sy}) scale(${sc})"><g>${A.standing(0, 0, p)}<animateTransform attributeName="transform" type="translate" values="${vals}" dur="${22 + k * 9}s" begin="${-k * 7}s" repeatCount="indefinite"/></g></g>`;
+        walk += `<g transform="translate(${sx} ${sy}) scale(${sc})"><g>${A.standing(0, 0, p)}<animateTransform attributeName="transform" type="translate" values="${vals}" dur="${22 + k * 9}s" begin="${-k * 7}s" repeatCount="indefinite"/></g></g>`;
       }
     }
     // Salle de jeu (l'équipe)
     const ri = E.recruitInfo(s);
     for (const g of L.gamings) {
       const ids = s.players.map((p, k) => (p.team || 0) === g.team ? k : -1).filter(k => k >= 0);
-      out += `<g transform="translate(${g.x} ${g.y})" class="tg-room gaming">${A.gamingRoom({ w: g.w, h: g.h, th, players: ids.map(k => s.players[k]), ids, team: g.team, teamName: (s.teams || [])[g.team]?.name, outfit: outfitColors(s), neon, wins: g.team ? 0 : s.stats.wins || 0, mascotId: g.team ? null : s.cos.eq.mascot, door: g.door, img: ASSETS['room:gaming'],
-        recruit: E.seatsOf(s, g.team) > E.teamPlayers(s, g.team).length ? { free: true, title: 'Place libre', label: 'Acheter au mercato' } : ri && ri.team === g.team ? { ok: false, title: '+ Place', label: E.openPoles(s) < ri.poles ? `${ri.poles} pôles requis` : `${F(ri.cost)} 🪙` } : null })}</g>`;
+      rooms += box(g.x, g.y, g.w, g.h, '', `<g class="tg-room gaming">${A.gamingRoom({ w: g.w, h: g.h, th, players: ids.map(k => s.players[k]), ids, team: g.team, teamName: (s.teams || [])[g.team]?.name, outfit: outfitColors(s), neon, wins: g.team ? 0 : s.stats.wins || 0, mascotId: g.team ? null : s.cos.eq.mascot, door: g.door, img: ASSETS['room:gaming'],
+        recruit: E.seatsOf(s, g.team) > E.teamPlayers(s, g.team).length ? { free: true, title: 'Place libre', label: 'Acheter au mercato' } : ri && ri.team === g.team ? { ok: false, title: '+ Place', label: E.openPoles(s) < ri.poles ? `${ri.poles} pôles requis` : `${F(ri.cost)} 🪙` } : null })}</g>`);
     }
     // Les pôles
     L.rooms.forEach((r, i) => {
@@ -343,12 +348,16 @@
         out += `<g transform="translate(${r.x} ${r.y})" class="tg-room plot">${A.plot({ i, def, cost: `${F(E.cost(s, i, 1))} 🪙`, ok: false })}</g>`;
         return;
       }
-      out += `<g transform="translate(${r.x} ${r.y})" class="tg-room" id="tg-room-${i}">
+      rooms += box(r.x, r.y, A.W, A.H, '', `<g class="tg-room" id="tg-room-${i}">
         <rect class="tg-tap" data-act="run" data-i="${i}" x="9" y="${A.WALL}" width="${A.W - 18}" height="${A.H - A.WALL - 9}" fill="transparent"/>
         <g pointer-events="none">${A.pole(i, room, def, { th, furni: E.furniture(room.lvl), neon, door: r.door, img: ASSETS[`room:${def.id}`] })}</g>
-        ${roomUI(i)}</g>`;
+        ${roomUI(i)}</g>`);
     });
-    out += `<g id="tg-floats" pointer-events="none"></g></g></svg>`;
+    out += `</g></svg>`;
+    if (walk) out += box(0, 0, L.bw, L.bh, 'tg-walk', walk);
+    out += rooms;
+    // Pièces qui s'envolent : calque à part, au-dessus des pôles
+    out += box(0, 0, L.bw, L.bh, 'tg-floatl', '<g id="tg-floats"></g>');
     return out;
   }
   // Boutons posés sur chaque pôle : niveau (+ flèche si achetable), staff, production
@@ -524,7 +533,8 @@
       // Hors écran : animations en pause (le navigateur n'a plus à les recalculer)
       if (offRooms[i] !== !vis) { offRooms[i] = !vis; $(`tg-room-${i}`)?.classList.toggle('tg-off', !vis); }
       if (!vis) return;
-      if (moving || (still && i % 4 !== slow)) return;
+      // Fiche ouverte par-dessus la carte, geste en cours, ou très dézoomé : moins (ou pas) de mises à jour
+      if (moving || (panel && i % 8 !== slow * 2) || (still && i % 4 !== slow)) return;
       const lv = $(`tg-lv-${i}`); if (!lv) return;
       lv.textContent = `Niv. ${p.lvl}`;
       $(`tg-up-${i}`).classList.toggle('on', E.cost(s, i, 1) <= s.coins);
@@ -800,7 +810,7 @@
       ${V.gemShop?.tickets_team && E.tickets(p, t).n < E.TICKET_MAX ? `<button class="tp-btn gold tp-tkone" data-gemshop="tickets_team" data-tkp="${k}" data-gems="${V.gemShop.tickets_team.gems}">${I('ticket')} Recharger ses tickets · ${V.gemShop.tickets_team.gems} ${I('gem')}</button>` : ''}
       <button class="tp-big gold" data-cup="${k}" id="pl-cup"><span>Jouer la cup</span><b id="pl-tk"></b><small id="pl-next"></small></button>
       <p class="tp-note">PR = ses ${E.PR_CUPS} dernières cups (1 cup ≈ 2 jours Fortnite).${E.prDropNext(p) ? ` À la prochaine cup, une vieille cup de <b>${N(E.prDropNext(p))} PR</b> s'efface.` : ''}</p>
-      <h4>Setup</h4><p class="tp-note">Les prix suivent ton local et tes revenus, et repartent à zéro quand tu déménages.${k ? ` Joueur n°${k + 1} : ×${N(Math.pow(8, k))} par rapport au 1er joueur.` : ''}</p>
+      <h4>Setup</h4><p class="tp-note">Ses prix sont fixés à son arrivée dans l'orga, d'après tes revenus à ce moment-là. Ils repartent à zéro quand tu déménages.${k ? ` Joueur n°${k + 1} : ×${N(Math.pow(8, k))} par rapport au 1er joueur.` : ''}</p>
       <div class="tp-setup">${E.SETUP.map(it => { const l = p.setup[it.id] || 0; return `<div class="tp-it">${SI(it)}<b>${l ? esc(E.setupTierName(it, l)) : `Sans ${it.name.toLowerCase()}`}</b><span class="tp-dots small">${Array.from({ length: E.SETUP_MAX }, (_, n) => `<i class="${n < l ? 'on' : ''}"></i>`).join('')}</span>${l >= E.SETUP_MAX ? '<span class="tp-max">MAX</span>' : `<button class="tp-btn green" data-setup="${it.id}" data-p="${k}">${F(E.setupCost(it, l, s, k))} ${I('coin')}</button>`}</div>`; }).join('')}</div>
       <div class="tp-train">${I('train')}<div><b>Entraînement ${p.train}/${E.TRAIN.max}</b><small>Aim, build, stratégie : +0,3 de niveau</small></div>${p.train >= E.TRAIN.max ? '<span class="tp-max">MAX</span>' : `<button class="tp-btn green" data-train="${k}">${F(E.trainCost(p.train, s, k))} ${I('coin')}</button><button class="tp-btn gold tp-trmax" data-trainmax="${k}">Max</button>`}</div>
       ${hist.length ? `<h4>Dernières cups</h4><div class="tp-hist">${hist.map(c => `<div><span>${esc(E.cupName(c.cup))}</span><b>#${N(c.place)}</b><span>+${N(c.pr)} PR</span><span class="usd">${c.prize ? E.usd(c.prize) : '—'}</span></div>`).join('')}</div>` : ''}`;

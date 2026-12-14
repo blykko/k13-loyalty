@@ -13,7 +13,7 @@
   // Modèles : {0}, {1}… sont les parties qui changent (nombres, noms)
   const TPL = [
     ['{0} min', '{0} min'],
-    ['Les prix suivent ton local et tes revenus, et repartent à zéro quand tu déménages. Joueur n°{0} : ×{1} par rapport au 1er joueur.', 'Prices follow your HQ and your income, and reset when you move. Player #{0}: ×{1} compared to the 1st player.'],
+    ["Ses prix sont fixés à son arrivée dans l'orga, d'après tes revenus à ce moment-là. Ils repartent à zéro quand tu déménages. Joueur n°{0} : ×{1} par rapport au 1er joueur.", 'Prices are set when this player joined your org, based on your income at that moment. They reset when you move. Player #{0}: ×{1} compared to the 1st player.'],
     ['Entraînement {0}/{1}', 'Training {0}/{1}'],
     ['Max +{0} · {1}', 'Max +{0} · {1}'],
     ['Recharger ses tickets · {0}', 'Refill their tickets · {0}'],
@@ -186,11 +186,11 @@
     'Équilibrage et performances': 'Balance and performance', 'Plus fluide': 'Smoother', 'Cups': 'Cups', 'Matériel': 'Gear', 'Mercato': 'Market', 'Tickets': 'Tickets',
     "Les grands locaux ne figent plus, même en zoomant ou très dézoomé : le jeu ne calcule plus que ce qui est à l'écran.": 'Big HQs no longer freeze, even while zooming or fully zoomed out: the game only works on what is on screen.',
     'Gagner une cup est maintenant rare, même avec un joueur au max : chaque top 1 compte.': 'Winning a cup is now rare, even with a maxed player: every top 1 counts.',
-    "Le setup et l'entraînement suivent la taille de ton local et tes revenus : plus question de tout maxer en un clic. Ils repartent à zéro quand tu déménages.": 'Setup and training now follow the size of your HQ and your income: no more maxing everything in one click. They reset when you move.',
+    "Le setup et l'entraînement coûtent bien plus cher. Leurs prix sont fixés à l'arrivée de chaque joueur, d'après tes revenus à ce moment-là, et repartent à zéro quand tu déménages.": "Setup and training cost a lot more. Their prices are set when each player joins, based on your income at that moment, and reset when you move.",
     "Nouveau bouton « Max » : entraîne ton joueur d'autant de niveaux que tes pièces le permettent.": 'New “Max” button: trains your player as many levels as your coins allow.',
     'Prix de vente libre (de $1 à $100 000 000). Les légendes 90+ coûtent beaucoup plus cher.': 'Set any sale price (from $1 to $100,000,000). 90+ legends cost a lot more.',
     "Recharge les tickets d'un seul joueur depuis sa fiche.": "Refill a single player's tickets from their card.",
-    'Les prix suivent ton local et tes revenus, et repartent à zéro quand tu déménages.': 'Prices follow your HQ and your income, and reset when you move.',
+    "Ses prix sont fixés à son arrivée dans l'orga, d'après tes revenus à ce moment-là. Ils repartent à zéro quand tu déménages.": 'Prices are set when this player joined your org, based on your income at that moment. They reset when you move.',
     'Max': 'Max',
     'Quand ton orga gagne 1aa pièces dans une seule ville, ouvre un QG aux États-Unis, puis en Corée, au Japon et au Brésil. Chaque pays a ses villes, son décor, sa monnaie et ses fans.': 'When your org earns 1aa coins in a single city, open an HQ in the United States, then Korea, Japan and Brazil. Each country has its own cities, scenery, currency and fans.',
     'Record de pièces dans une seule ville (sans déménager) :': 'Coin record in a single city (without moving):',
