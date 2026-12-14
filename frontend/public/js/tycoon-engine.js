@@ -385,6 +385,7 @@
     for (const id of Object.values(DEFAULT_EQ)) if (!s.cos.owned.includes(id)) s.cos.owned.push(id);
     if (!Array.isArray(s.teams) || !s.teams.length) s.teams = [{ name: 'K13 Esport' }];
     if (!Array.isArray(s.forSale)) s.forSale = [];
+    if (!Array.isArray(s.bench)) s.bench = [];
     // Tuto : ceux qui ont déjà joué une cup ne le revoient pas
     if (s.tuto === undefined) s.tuto = (s.stats && s.stats.cups > 0) ? TUTO_DONE : 0;
     for (const p of s.players) if (!(p.team >= 0 && p.team < s.teams.length)) p.team = 0;
@@ -490,6 +491,68 @@
   // Prix : 62 ≈ $32, 80 ≈ $290, 89 ≈ $870 ; les légendes (90+) coûtent bien plus, puisqu'un bronze peut évoluer jusqu'à 95 :
   // 90 ≈ $4 900, 95 ≈ $27 000, 97 (légendes K13) ≈ $55 000
   const cardPrice = ovr => { const o = Number(ovr), base = 25 * Math.pow(1.13, o - 60); return Math.max(10, Math.round(o >= 90 ? base * 5 * Math.pow(1.25, o - 90) : base)); };
+  // ── Packs (façon FIFA) : des joueurs tirés au hasard, rangés dans la réserve ─────────
+  // Taux affichés dans la boutique. Une carte « garantie » est tirée au-dessus du seuil du pack.
+  const RAR_RANGE = { bronze: [58, 69], argent: [70, 79], or: [80, 89], legende: [90, 94] };
+  const PACKS = [
+    { id: 'classic', name: 'Pack Classique', n: 3, cur: 'coins', mins: 15, odds: { bronze: 0.70, argent: 0.25, or: 0.045, legende: 0.005 } },
+    { id: 'or', name: 'Pack Or', n: 3, cur: 'earn', price: 1500, min: 80, odds: { bronze: 0.45, argent: 0.40, or: 0.14, legende: 0.01 } },
+    { id: 'p85', name: 'Pack 85+', n: 3, cur: 'gems', price: 200, min: 85, odds: { bronze: 0.35, argent: 0.45, or: 0.18, legende: 0.02 } },
+    { id: 'legende', name: 'Pack Légende', n: 5, cur: 'gems', price: 800, min: 90, odds: { bronze: 0.22, argent: 0.45, or: 0.30, legende: 0.03 } },
+  ];
+  const BENCH_MAX = 30;
+  const packOf = id => PACKS.find(x => x.id === id);
+  // Prix : pièces = quelques minutes de revenus (au moins 5 000), sinon prix fixe en earnings ou gemmes
+  const packPrice = (s, pk) => (pk.cur === 'coins' ? Math.max(5000, Math.round(pk.mins * 60 * baseIps(s))) : pk.price);
+  const packWallet = (s, pk) => (pk.cur === 'coins' ? s.coins || 0 : pk.cur === 'earn' ? s.earnings || 0 : s.gems || 0);
+  // Notes tirées : rnd() dans [0, 1[ (Math.random côté serveur, suite fixée dans les tests)
+  function rollPack(pk, rnd = Math.random) {
+    const one = () => {
+      let x = rnd(), r = 'bronze';
+      for (const k of ['legende', 'or', 'argent', 'bronze']) { if (x < pk.odds[k]) { r = k; break; } x -= pk.odds[k]; }
+      const [lo, hi] = RAR_RANGE[r];
+      return lo + Math.floor(rnd() * (hi - lo + 1));
+    };
+    const out = Array.from({ length: pk.n }, one);
+    if (pk.min) {
+      // La carte garantie remplace la moins bonne ; les hautes notes sont bien plus rares (courbe au cube)
+      const g = Math.min(94, pk.min + Math.floor(Math.pow(rnd(), 3) * (95 - pk.min)));
+      const k = out.indexOf(Math.min(...out));
+      if (out[k] < g) out[k] = g;
+    }
+    return out.sort((a, b) => a - b); // la meilleure carte en dernier (révélée à la fin)
+  }
+  // Paie le pack (vérifie la place en réserve) : le serveur crée ensuite les cartes et appelle benchCard
+  function payPack(s, id) {
+    const pk = packOf(id);
+    if (!pk) fail('Pack inconnu.');
+    if (!Array.isArray(s.bench)) s.bench = [];
+    if (s.bench.length + pk.n > BENCH_MAX) fail(`Réserve pleine (${BENCH_MAX} joueurs max) : place, vends ou revends des joueurs d'abord.`);
+    const price = packPrice(s, pk);
+    if (packWallet(s, pk) < price) fail(pk.cur === 'coins' ? 'Pas assez de pièces.' : pk.cur === 'earn' ? `Il te faut ${usd(price)} d'earnings.` : `Il te faut ${price} gemmes.`);
+    if (pk.cur === 'coins') s.coins -= price; else if (pk.cur === 'earn') s.earnings -= price; else s.gems -= price;
+    return { pack: pk, price };
+  }
+  // Joueur d'une carte rangé dans la réserve (pas encore à une place : ses prix seront fixés quand il sera placé)
+  function benchCard(s, card, now) {
+    if (!Array.isArray(s.bench)) s.bench = [];
+    const p = newPlayer(0, now, card.name);
+    p.card = card.id; p.name = uniqueName(s, card.name); p.talent = cardTalent(card.ovr); p.ovr = card.ovr;
+    p.look = lookFor(`card-${card.id}-${card.name}`); p.team = 0; p.tickets = TICKET_MAX; p.ticketAt = now;
+    s.bench.push(p);
+    return p;
+  }
+  // Place un joueur de la réserve sur une place libre : ses prix (setup, entraînement) sont fixés à ce moment-là
+  function placeFromBench(s, cardId, want, now) {
+    const k = (s.bench || []).findIndex(p => p.card === cardId);
+    if (k < 0) fail('Ce joueur n\'est pas dans ta réserve.');
+    const team = freeTeam(s, want);
+    if (team < 0) fail('Aucune place libre : débloque une place dans « Équipe », ou mets un joueur en réserve.');
+    const [p] = s.bench.splice(k, 1);
+    p.team = team; p.id = s.players.length; p.ticketAt = Math.min(p.ticketAt || now, now);
+    unpin(p); s.players.push(p); pinPrices(s, p);
+    return p;
+  }
   // ── Évolution des joueurs : un bronze peut devenir argent, or, puis légende ──────────
   // Chaque évolution : +4 de note (= +1 de talent), demande des cups jouées par ce joueur depuis la
   // précédente et des earnings. Plafond 95 : les légendes K13 (Pruzen 97…) restent au-dessus.
@@ -673,6 +736,19 @@
         if (n.length < 2) fail('Pseudo : 2 à 16 caractères.');
         pl.name = uniqueName(s, n, pl);
         return { name: pl.name };
+      }
+      case 'place': {
+        const p = placeFromBench(s, Number(a.card), a.team, now);
+        return { placed: p.id, team: p.team };
+      }
+      case 'bench': {
+        const pi = playerIdx(s, a.p);
+        if (!Array.isArray(s.bench)) s.bench = [];
+        if (s.bench.length >= BENCH_MAX) fail(`Réserve pleine (${BENCH_MAX} joueurs max).`);
+        if (!s.players[pi].card) fail('Seuls les joueurs du mercato (cartes) vont en réserve.');
+        const p = removePlayer(s, pi);
+        s.bench.push(p);
+        return { benched: p.card };
       }
       case 'move': {
         // Déménager : le local repart de zéro (pôles, staff, équipements, pièces) contre des étoiles de réputation
@@ -876,7 +952,7 @@
   return {
     ROOMS, SETUP, SETUP_MAX, TRAIN, CUPS, PR_TABLE, PR_CUPS, cupName, cupsFor, prDropNext, defaultCup, PR_MAX, PR_DAYS, TICKET_MS, TICKET_MAX, SPEED_AT, PROFIT_AT, FURNI_AT, MAX_LEVEL, SHIFT_MS, ABILITY, GameError,
     GEAR_MAX, GEAR_X, gearCost, stageX, HQ_X, SETUP_HOURS, repGain, moveNeed, WORLDS, worldName, WORLD_PERKS, worldPerk, REP_X, repMult, PLAYER_MAX, TEAM_MAX, TEAMS_NEW, newTeamInfo, teamPlayers, seatsOf, totalSeats, freeSeats, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, TUTO_DONE, COUNTRIES, CITIES, LAND_MOVES, LAND_NEED, landNeed, landRec, landMoves, LAND_KEYS, landOf, landUnlocked, bestEarned, allPlayers, switchLand, decayFans, ASSET_SLOTS, CARD_STATS, cardRarity, cardTalent, cardPrice, EVO_STEP, EVO_MAX, ICON_GEMS, ovrFromTalent, playerOvr, evoInfo, evolve, makeIcon, freeTeam, addCardPlayer, removePlayer, newPlayer,
-    VERSION, migrate, create, clone, settle, act, playCup, cupFor, prOf, tickets, syncTickets, rating, setupCost, setupTierName, trainCost, trainMax, SETUP_MIN, pinPrices,
+    VERSION, migrate, create, clone, settle, act, playCup, cupFor, prOf, tickets, syncTickets, rating, setupCost, setupTierName, trainCost, trainMax, SETUP_MIN, pinPrices, PACKS, BENCH_MAX, RAR_RANGE, packOf, packPrice, packWallet, rollPack, payPack, benchCard, placeFromBench,
     cost, maxBuy, nextMilestone, unlocked, furniture, cycle, payout, ratePerSec, incomePerSec, globalMult, gearMult, working,
     fillMissions, missionProgress, missionLabel, claimMission, warp, earn,
     COSMETICS, COS_BY_ID, DEFAULT_EQ, buyCosmetic, grantCosmetic, dailyShop, PASS_TIERS, PASS_XP, PASS_REWARDS, passTier, passNeed, claimPass,

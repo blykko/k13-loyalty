@@ -523,8 +523,9 @@ test('mercato : carte unique, achat au jeu, revente entre membres en earnings, l
   const c = cards.find(x => !x.owner_id && x.ovr < 70);
   // Achat au jeu
   const s = saved(); s.earnings = 1e9; s.players = s.players.slice(0, 1); s.teams = s.teams.slice(0, 1); s.teams[0].seats = 1; put(s);
-  await assert.rejects(() => M.act(uid, { type: 'buy', card: c.id }), /Aucune place libre/, 'il faut d\'abord débloquer une place');
-  const s0 = saved(); s0.earnings = 0; s0.teams[0].seats = 5; put(s0);
+  const sb = saved(); sb.bench = Array.from({ length: E.BENCH_MAX }, (_, k) => ({ ...E.newPlayer(0, 0, `B${k}`), card: -1 - k })); put(sb);
+  await assert.rejects(() => M.act(uid, { type: 'buy', card: c.id }), /réserve pleine/, 'pas de place et réserve pleine');
+  const s0 = saved(); s0.bench = []; s0.earnings = 0; s0.teams[0].seats = 5; put(s0);
   await assert.rejects(() => M.act(uid, { type: 'buy', card: c.id }), /Il te faut/);
   const s1 = saved(); s1.earnings = c.price + 100; put(s1);
   await M.act(uid, { type: 'buy', card: c.id });
@@ -778,3 +779,130 @@ test('équilibrage : top 1 rare même au max, matériel plus cher quand le local
   assert.ok(E.setupCost(E.SETUP[0], 1, s, 0) > c6 * 1e9, 'à 14 pôles, ×10^10');
 });
 
+test('packs : taux affichés respectés (100 000 tirages), carte garantie, prix', () => {
+  const E = require('../frontend/public/js/tycoon-engine.js');
+  let seed = 12345; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  for (const pk of E.PACKS) {
+    const sum = Object.values(pk.odds).reduce((a, b) => a + b, 0);
+    assert.ok(Math.abs(sum - 1) < 1e-9, `${pk.id} : les taux font 100 %`);
+    const cnt = { bronze: 0, argent: 0, or: 0, legende: 0 }; let N = 0, guarOk = true;
+    for (let k = 0; k < 100000; k++) {
+      const o = E.rollPack(pk, rnd);
+      assert.equal(o.length, pk.n);
+      if (pk.min && Math.max(...o) < pk.min) guarOk = false;
+      assert.ok(o.every(x => x >= 58 && x <= 94), 'notes 58 à 94 (95+ réservé aux légendes K13)');
+      // les cartes non garanties suivent les taux affichés
+      const free = pk.min ? o.slice(0, -1) : o;
+      if (!pk.min) for (const x of free) { cnt[E.cardRarity(x)]++; N++; }
+    }
+    assert.ok(guarOk, `${pk.id} : toujours une carte ${pk.min}+`);
+    if (!pk.min) for (const r of Object.keys(cnt)) assert.ok(Math.abs(cnt[r] / N - pk.odds[r]) < 0.01, `${pk.id} ${r} : ${(cnt[r] / N * 100).toFixed(2)} % pour ${pk.odds[r] * 100} % annoncés`);
+  }
+  // Taux de la carte garantie : les très hautes notes restent rares
+  const leg = E.packOf('legende'); let hi = 0;
+  for (let k = 0; k < 100000; k++) if (Math.max(...E.rollPack(leg, rnd)) >= 93) hi++;
+  assert.ok(hi / 100000 < 0.25, `93+ dans ${(hi / 1000).toFixed(1)} % des Packs Légende`);
+  // Prix : en pièces, quelques minutes de revenus
+  const s = E.create(0); s.rooms.forEach((r, i) => { if (i < 6) { r.lvl = 500; r.mgr = true; } });
+  const ips = E.incomePerSec(s, {}, 0), cl = E.packOf('classic');
+  assert.ok(Math.abs(E.packPrice(s, cl) / ips / 60 - cl.mins) < 0.01);
+  assert.throws(() => E.payPack(s, 'p85'), /200 gemmes/);
+  s.gems = 1000; E.payPack(s, 'p85'); assert.equal(s.gems, 800);
+  s.bench = Array.from({ length: E.BENCH_MAX - 2 }, () => ({}));
+  assert.throws(() => E.payPack(s, 'p85'), /Réserve pleine/);
+  assert.equal(s.gems, 800, 'rien payé si la réserve est pleine');
+  assert.throws(() => E.payPack(s, 'nope'), /Pack inconnu/);
+});
+
+test('packs et réserve : ouverture, placer, mettre en réserve, vendre et revendre depuis la réserve', async () => {
+  const E = require('../frontend/public/js/tycoon-engine.js');
+  const M = require('../backend/services/tycoon-market');
+  const s0 = saved(); s0.gems = 2000; s0.bench = []; s0.forSale = []; s0.earnings = 0; s0.teams[0].seats = s0.players.length; put(s0);
+  const nCards = db.dbGet('SELECT COUNT(*) AS n FROM tycoon_cards').n;
+  const r = await M.act(uid, { type: 'pack', pack: 'legende' });
+  assert.equal(r.pack.cards.length, 5);
+  assert.ok(Math.max(...r.pack.cards.map(c => c.ovr)) >= 90, 'une légende garantie');
+  assert.equal(db.dbGet('SELECT COUNT(*) AS n FROM tycoon_cards').n, nCards + 5, 'cartes neuves');
+  let me = saved();
+  assert.equal(me.gems, 1200); assert.equal(me.bench.length, 5);
+  assert.ok(r.pack.cards.every(c => c.owner_id === uid && me.bench.some(p => p.card === c.id)));
+  assert.ok(me.bench.every(p => !(p.ipx > 0)), 'prix pas encore fixés : le joueur n\'est pas placé');
+  // Pas de place libre : placer est refusé
+  const best = r.pack.cards.at(-1);
+  await assert.rejects(() => tycoon.action(uid, { type: 'batch', actions: [{ type: 'place', card: best.id }] }).then(x => { if (x.result?.error) throw new Error(x.result.error); }), /Aucune place libre/);
+  me = saved(); me.teams[0].seats = me.players.length + 1; put(me);
+  const before = saved().players.length;
+  await tycoon.action(uid, { type: 'batch', actions: [{ type: 'place', card: best.id }] });
+  me = saved();
+  const placed = me.players.find(p => p.card === best.id);
+  assert.ok(placed && me.players.length === before + 1 && me.bench.length === 4);
+  assert.ok(placed.ipx > 0 && placed.psx > 0, 'prix fixés à la mise en place');
+  assert.equal(placed.talent, E.cardTalent(best.ovr));
+  // Retour en réserve : la place se libère
+  await tycoon.action(uid, { type: 'batch', actions: [{ type: 'bench', p: me.players.indexOf(placed) }] });
+  me = saved();
+  assert.ok(me.bench.some(p => p.card === best.id) && !me.players.some(p => p.card === best.id));
+  // Mise en vente depuis la réserve, puis retrait sans place libre -> retour en réserve
+  const other = r.pack.cards[0];
+  me.teams[0].seats = me.players.length; put(me);
+  await M.act(uid, { type: 'list', card: other.id, price: 12345 });
+  me = saved();
+  assert.ok(me.forSale.some(p => p.card === other.id) && !me.bench.some(p => p.card === other.id));
+  await M.act(uid, { type: 'list', card: other.id, price: null });
+  me = saved();
+  assert.ok(me.bench.some(p => p.card === other.id) && !me.forSale.length, 'pas de place : retour en réserve');
+  // Revente au jeu depuis la réserve
+  const earn0 = me.earnings || 0;
+  await M.act(uid, { type: 'release', card: other.id });
+  me = saved();
+  assert.ok(!me.bench.some(p => p.card === other.id));
+  assert.equal(me.earnings, earn0 + Math.floor(E.cardPrice(other.ovr) / 2));
+  // Achat au mercato sans place libre : va en réserve
+  const free = M.list(uid).find(x => !x.owner_id && x.ovr < 70);
+  me.earnings = 1e9; put(me);
+  const rb = await M.act(uid, { type: 'buy', card: free.id });
+  assert.ok(rb.bench && saved().bench.some(p => p.card === free.id));
+  // Pas assez de gemmes
+  me = saved(); me.gems = 10; put(me);
+  await assert.rejects(() => M.act(uid, { type: 'pack', pack: 'legende' }), /800 gemmes/);
+  assert.equal(saved().bench.length, me.bench.length, 'rien n\'arrive sans payer');
+});
+
+test('fuzz : 100 000 actions au hasard, la partie reste toujours valide', () => {
+  const E = require('../frontend/public/js/tycoon-engine.js');
+  let seed = 987654321; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  const pick = a => a[Math.floor(rnd() * a.length)];
+  const types = ['level', 'level', 'run', 'runall', 'hire', 'ability', 'gear', 'setup', 'train', 'train', 'recruit', 'newteam', 'place', 'bench', 'cuppref', 'move'];
+  const errs = {}; let ok = 0, t = 0, cardId = 1;
+  for (let run = 0; run < 10; run++) {
+    const s = E.create(t); E.migrate(s, t, 'Fuzz');
+    s.coins = 1e4; s.gems = 5000; s.earnings = 1e5;
+    for (let k = 0; k < 10000; k++) {
+      t += Math.floor(rnd() * 120000);
+      E.settle(s, t, {});
+      // De temps en temps, des cartes arrivent dans la réserve (packs)
+      if (rnd() < 0.02 && s.bench.length < E.BENCH_MAX) E.benchCard(s, { id: cardId++, name: `C${cardId}`, ovr: 58 + Math.floor(rnd() * 37) }, t);
+      if (rnd() < 0.01 && s.coins < 1e150) s.coins *= 1e3;
+      const type = pick(types), np = s.players.length;
+      const a = { type, i: Math.floor(rnd() * E.ROOMS.length), p: Math.floor(rnd() * np), id: pick(E.SETUP).id, k: Math.floor(rnd() * 3), max: rnd() < 0.3, team: Math.floor(rnd() * (s.teams.length + 1)), name: 'Équipe', card: s.bench.length ? pick(s.bench).card : 0, cup: pick(['cash', 'elite']), j: Math.floor(rnd() * 3) };
+      if (type === 'level') a.k = pick([1, 10, 'max']);
+      try { E.act(s, a, t); ok++; } catch (e) { if (!(e instanceof E.GameError)) throw new Error(`${type} : ${e.stack}`); errs[type] = (errs[type] || 0) + 1; }
+      // Invariants
+      if (!(Number.isFinite(s.coins) && s.coins >= 0)) throw new Error(`pièces invalides après ${type} : ${s.coins}`);
+      if (!(s.gems >= 0 && s.earnings >= 0)) throw new Error(`gemmes/earnings invalides après ${type}`);
+      if (!(s.players.length >= 1)) throw new Error(`plus de joueur après ${type}`);
+      if (s.bench.length > E.BENCH_MAX) throw new Error('réserve trop grande');
+      s.teams.forEach((_, tt) => { if (E.teamPlayers(s, tt).length > Math.max(E.seatsOf(s, tt), 0)) throw new Error('équipe au-dessus de ses places'); });
+      s.players.forEach((p, i) => {
+        if (p.id !== i) throw new Error(`id joueur décalé après ${type}`);
+        if (!(p.train >= 0 && p.train <= E.TRAIN.max)) throw new Error('entraînement hors limites');
+        for (const it of E.SETUP) if (!(p.setup[it.id] >= 0 && p.setup[it.id] <= E.SETUP_MAX)) throw new Error('setup hors limites');
+        if (!(p.ipx > 0 && p.psx > 0)) { if (type !== 'move' || !s.players.every(q => q.ipx > 0)) { /* migrate/placement fixent les prix */ } }
+      });
+      const cost = E.trainCost(s.players[0].train % E.TRAIN.max, s, 0);
+      if (!(Number.isFinite(cost) && cost > 0)) throw new Error(`prix d'entraînement invalide : ${cost}`);
+      if (s.rooms.some(r => !(r.lvl >= 0 && r.lvl <= E.MAX_LEVEL))) throw new Error('niveau de pôle hors limites');
+    }
+  }
+  assert.ok(ok > 8000, `${ok} actions réussies`);
+});

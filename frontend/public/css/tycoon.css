@@ -668,3 +668,51 @@ button.tp-gbox:hover{transform:translateY(-3px)}
    La carte est une couche à part : zoomer ou glisser ne redessine pas ses milliers d'éléments */
 .tg-still *{animation-play-state:paused!important}
 .tg-world{will-change:transform}
+/* ── Packs ─────────────────────────────────────────────────────────────── */
+.tp-packs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin:10px 0}
+.tp-pk{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;background:#fff;border:3px solid var(--ol);border-radius:18px;padding:10px 8px;box-shadow:0 3px 0 rgba(0,0,0,.15)}
+.tp-pk>small{font-size:12px;color:#6b6385}
+.tp-pkname{font-family:'Lilita One',sans-serif;font-size:17px}
+.tp-pkart{--c1:#c8875a;--c2:#8a5a36;width:86px;height:112px;border:3px solid var(--ol);border-radius:14px 14px 20px 20px;background:linear-gradient(160deg,var(--c1),var(--c2));color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;box-shadow:inset 0 -6px 0 rgba(0,0,0,.18);position:relative;overflow:hidden}
+.tp-pkart::after{content:'';position:absolute;inset:-40% -60%;background:linear-gradient(105deg,transparent 40%,rgba(255,255,255,.45) 50%,transparent 60%);animation:tgShine 3.2s ease-in-out infinite}
+.tp-pkart span{font-family:'Lilita One',sans-serif;font-size:13px;opacity:.85}
+.tp-pkart b{font-family:'Lilita One',sans-serif;font-size:30px;line-height:1;text-shadow:0 2px 0 rgba(0,0,0,.3)}
+.tp-pkart small{font-size:11px;opacity:.9}
+.tp-pk.classic .tp-pkart{--c1:#cbd5e1;--c2:#64748b}
+.tp-pk.or .tp-pkart{--c1:#ffe08a;--c2:#d4a017}
+.tp-pk.p85 .tp-pkart{--c1:#fbbf24;--c2:#b45309}
+.tp-pk.legende .tp-pkart{--c1:#5eead4;--c2:#0f766e;box-shadow:inset 0 -6px 0 rgba(0,0,0,.18),0 0 16px rgba(45,212,191,.6)}
+.tp-pkodds{display:flex;flex-wrap:wrap;justify-content:center;gap:3px 6px;font-size:11px;color:#4b4466}
+.tp-pkodds span{white-space:nowrap}
+.tp-pkodds .legende b{color:#0f766e}.tp-pkodds .or b{color:#b7791f}
+.tp-pk .tp-btn{width:100%;padding:8px 6px;margin-top:4px}
+.tp-pkwarn{color:#e11d48!important;font-weight:700}
+@keyframes tgShine{0%,60%{transform:translateX(-60%)}100%{transform:translateX(60%)}}
+/* Révélation */
+.tg-packrev{background:rgba(20,12,40,.94);z-index:20;overflow:auto}
+.tp-revbox{width:min(720px,100%);text-align:center;color:#fff}
+.tp-revbox h3{font-family:'Lilita One',sans-serif;font-size:28px;margin:0 0 14px;text-shadow:0 3px 0 rgba(0,0,0,.35)}
+.tp-revrow{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;perspective:900px}
+.tp-rev{width:110px;height:150px}
+.tp-revin{position:relative;width:100%;height:100%;transform-style:preserve-3d;transition:transform .55s cubic-bezier(.2,.8,.2,1.2)}
+.tp-rev.on .tp-revin{transform:rotateY(180deg)}
+.tp-revback,.tp-revfront{position:absolute;inset:0;backface-visibility:hidden;border:3px solid var(--ol);border-radius:14px 14px 20px 20px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.tp-revback{background:linear-gradient(160deg,#8b5cf6,#4c1d95);font-family:'Lilita One',sans-serif;font-size:26px}
+.tp-revfront{--c1:#c8875a;--c2:#8a5a36;transform:rotateY(180deg);background:linear-gradient(160deg,var(--c1),var(--c2));color:#2a1a0e;gap:0;padding:6px}
+.tp-revfront.argent{--c1:#e5e7eb;--c2:#9ca3af}.tp-revfront.or{--c1:#ffe08a;--c2:#d4a017}.tp-revfront.legende{--c1:#5eead4;--c2:#0f766e;color:#fff}
+.tp-revfront>b{font-family:'Lilita One',sans-serif;font-size:30px;line-height:1}
+.tp-revfront>small{font-size:11px;font-weight:700}
+.tp-revfront>i{font-style:normal;font-weight:800;font-size:12px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tp-rev.best.on .tp-revfront{box-shadow:0 0 0 3px #fff,0 0 28px 6px rgba(255,215,64,.85)}
+.tp-rev.best.on{animation:tgBest .6s ease-out .45s both}
+@keyframes tgBest{0%{transform:none}45%{transform:scale(1.14)}100%{transform:scale(1.06)}}
+.tp-revbtns{display:flex;gap:10px;justify-content:center;align-items:center;margin-top:18px}
+.tp-revbtns .tp-big{width:auto;padding:10px 22px}
+/* Réserve */
+.tp-bench{display:flex;flex-direction:column;gap:6px}
+.tp-bcard{display:flex;align-items:center;gap:8px;background:#fff;border:3px solid var(--ol);border-radius:14px;padding:4px 8px;flex-wrap:wrap}
+.tp-bcard>b{flex:1;min-width:80px}
+.tp-bbtns{display:flex;gap:6px;flex-wrap:wrap}
+.tp-bbtns .tp-btn{padding:5px 9px;font-size:13px}
+.tp-tobench{width:100%;margin:6px 0}
+@media (prefers-reduced-motion:reduce){#page-tycoon .tp-revin{transition-duration:.55s}}

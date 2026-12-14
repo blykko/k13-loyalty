@@ -8,7 +8,7 @@
   const F = n => E.fmt(n);
   const N = n => fmtNum(Math.floor(n));
   const sleep = ms => new Promise(r => setTimeout(r, ms));
-  let V = null, offset = 0, loop = null, sync = null, qty = '1', jersey = null, shopTab = 'gems';
+  let V = null, offset = 0, loop = null, sync = null, qty = '1', jersey = null, shopTab = 'packs';
   let k13Last = null;
   let ASSETS = {}, assetsV = -1, mapKey = '', panel = null, layout = null, pendingPanel = null, offerT = 0;
   const cam = { x: 0, y: 0, z: 1, fitted: false };
@@ -126,6 +126,11 @@
 
   // ── Patch notes : affichées une fois à chaque mise à jour ──────────────────────────
   const PATCHNOTES = [
+    { id: '2026-12-15', title: 'Les packs arrivent', items: [
+      ['🎁', 'Packs', 'Boutique → Packs : tire des joueurs au hasard (Classique, Or, 85+, Légende). Les taux sont affichés sur chaque pack.'],
+      ['🪑', 'Réserve', 'Les joueurs tirés vont dans ta réserve (menu Équipe) : place-les, vends-les au mercato ou revends-les au jeu.'],
+      ['💸', 'Mercato', 'Plus de place libre ? Le joueur acheté attend dans ta réserve.'],
+    ] },
     { id: '2026-12-14', title: 'Équilibrage et performances', items: [
       ['⚡', 'Plus fluide', 'Les grands locaux ne figent plus, même en zoomant ou très dézoomé : le jeu ne calcule plus que ce qui est à l\'écran.'],
       ['🏆', 'Cups', 'Gagner une cup est maintenant rare, même avec un joueur au max : chaque top 1 compte.'],
@@ -808,6 +813,7 @@
           <div class="tp-rating"><span>Niveau</span><b>${R.toFixed(1).replace('.', ',')}</b><small>/100</small></div><div class="tp-bar"><i style="width:${R}%"></i></div></div></div>
       <div class="tp-tracker"><div>${I('pr')}<b>${E.prFmt(pr)}</b><small>PR (${E.PR_CUPS} cups)</small></div><div>${I('usd')}<b>${E.usd(p.earnings)}</b><small>Earnings</small></div><div><b>${p.stats.cups}</b><small>cups · ${p.stats.wins} top 1</small></div></div>
       ${evoHTML(s, k)}
+      ${p.card && s.players.length > 1 ? `<button class="tp-btn tp-tobench" data-tobench="${k}">🪑 Mettre en réserve (libère sa place)</button>` : ''}
       <div class="tp-cuprow">${cupSelect(s, k)}</div>
       ${V.gemShop?.tickets_team && E.tickets(p, t).n < E.TICKET_MAX ? `<button class="tp-btn gold tp-tkone" data-gemshop="tickets_team" data-tkp="${k}" data-gems="${V.gemShop.tickets_team.gems}">${I('ticket')} Recharger ses tickets · ${V.gemShop.tickets_team.gems} ${I('gem')}</button>` : ''}
       <button class="tp-big gold" data-cup="${k}" id="pl-cup"><span>Jouer la cup</span><b id="pl-tk"></b><small id="pl-next"></small></button>
@@ -827,6 +833,7 @@
         <div class="tp-roster">${ids.map(k => { const p = s.players[k]; return `<button class="tp-pcard${p.icon ? ' icon' : ''}" data-open="player" data-arg="${k}">${A.portrait({ ...lookOf(s, p), bg: p.icon ? '#fde68a' : '#ffe9a8' }, 56)}<span><b><i class="tp-ovr ${E.cardRarity(E.playerOvr(p))}">${E.playerOvr(p)}</i> ${esc(p.name)}${p.icon ? ' ✨' : ''}${p.card ? ' <i class="tp-cardtag">MERCATO</i>' : ''}</b><small>Niveau ${E.ratingOf(p).toFixed(1).replace('.', ',')} · ${E.tickets(p, t).n} ${I('ticket')}</small></span><span class="tp-pr"><b>${E.prFmt(E.prOf(p, t))}</b><small>PR</small></span></button>`; }).join('')}
         ${Array.from({ length: Math.max(0, E.seatsOf(s, ti) - ids.length) }, () => `<button class="tp-pcard add free" data-open="market">🪑<span><b>Place libre</b><small>Achète un joueur au mercato pour la remplir</small></span></button>`).join('')}
         ${ri ? `<button class="tp-pcard add" data-open="recruit" data-arg="${ti}">＋<span><b>Débloquer une place dans ${esc(tm.name)}</b><small>${E.openPoles(s) < ri.poles ? `Ouvre ${ri.poles} pôles` : `${F(ri.cost)} 🪙`}</small></span></button>` : ''}</div></div>`; }).join('')}
+      ${benchHTML(s)}
       ${nt ? `<div class="tp-newteam"><div><b>Créer une nouvelle équipe</b><small>Une 2e salle de jeu, 5 nouveaux joueurs à monter${E.openPoles(s) < nt.poles ? ` · il faut ${nt.poles} pôles ouverts (tu en as ${E.openPoles(s)})` : ''}</small></div>
         <div class="tp-renamebox"><input id="tp-newteam" maxlength="16" placeholder="Nom de l'équipe"/><button class="tp-btn gold" id="tp-newteambtn" ${E.openPoles(s) >= nt.poles && nt.cost <= s.coins ? '' : 'disabled'}>${F(nt.cost)} ${I('coin')}</button></div></div>` : ''}
       <button class="tp-big" data-open="market"><span>${I('market')} Mercato : acheter des joueurs</span><b>${E.usd(s.earnings || 0)}</b></button>
@@ -972,7 +979,7 @@
   function shopHTML(s) {
     // Boutique = achats en vrai argent d'abord (gemmes, offres), puis boosts et skins ; les avantages K13 en pièces ne sont plus vendus ici
     if (shopTab === 'k13') shopTab = 'gems';
-    const tabs = `<div class="tp-tabs">${[['gems', 'gem', 'Gemmes'], ['boosts', 'boost', 'Boosts'], ['skins', 'pass', 'Skins']].map(([k, ic, l]) => `<button data-shoptab="${k}" class="${shopTab === k ? 'on' : ''}">${I(ic)} ${l}</button>`).join('')}</div>`;
+    const tabs = `<div class="tp-tabs">${[['packs', 'chest', 'Packs'], ['gems', 'gem', 'Gemmes'], ['boosts', 'boost', 'Boosts'], ['skins', 'pass', 'Skins']].map(([k, ic, l]) => `<button data-shoptab="${k}" class="${shopTab === k ? 'on' : ''}">${I(ic)} ${l}</button>`).join('')}</div>`;
     if (shopTab === 'k13') {
       return tabs + `${k13Last ? `<div class="tp-k13ok">${I('star')}<span><b>${esc(k13Last.item)}</b>${k13Last.result ? `<small>${esc(k13Last.result)}</small>` : ''}</span>${k13Last.result && /^K13-/.test(k13Last.result) ? `<button class="tp-btn" data-copy="${esc(k13Last.result)}">Copier</button>` : ''}</div>` : ''}
         <p class="tp-note">De vrais avantages K13, payés avec les pièces de ton QG. Prix fixe, le même pour tout le monde : il augmente fortement à chaque rachat du même article.</p>
@@ -980,6 +987,7 @@
           <span class="tp-li-main"><b>${esc(it.name)}</b><small>${esc(it.description)}</small>${it.bought ? `<small class="tp-bought">Acheté ${it.bought} fois</small>` : ''}${it.stock > 0 ? `<small>Plus que ${it.stock}</small>` : ''}</span>
           <span class="tp-k13buy"><button class="tp-btn gold" data-k13="${it.id}" data-price="${it.price}" ${it.stock === 0 || it.price > s.coins ? 'disabled' : ''}>${it.stock === 0 ? 'Épuisé' : `${F(it.price)} ${I('coin')}`}</button>${it.stock !== 0 && it.price > s.coins ? `<small data-k13miss="${it.id}">Il manque ${F(it.price - s.coins)}</small>` : ''}</span></div>`).join('') || '<p class="tp-note">Aucun article pour le moment.</p>'}</div>`;
     }
+    if (shopTab === 'packs') return tabs + packsHTML(s);
     if (shopTab === 'skins') {
       return tabs + `<h4>⭐ À la une aujourd'hui</h4><div class="tp-skins">${V.cosmetics.filter(c => c.featured).map(skinCard).join('')}</div>`
         + [['outfit', 'Tenues de l\'équipe'], ['theme', 'Thèmes du local'], ['neon', 'Néons'], ['mascot', 'Mascottes']].map(([k, l]) => `<h4>${KIND_ICO[k]} ${l}</h4><div class="tp-skins">${V.cosmetics.filter(c => c.kind === k).map(skinCard).join('')}</div>`).join('');
@@ -1010,13 +1018,64 @@
       <div class="tp-ladder">${V.rewards.map(r => `<div class="tp-rung${r.done ? ' done' : ''}"><span class="tp-rung-lvl">${E.prFmt(r.pr)}</span><span>${text(r)}<div class="tp-bar"><i style="width:${Math.min(100, best / r.pr * 100)}%"></i></div></span><span>${r.done ? '✅' : '🔒'}</span></div>`).join('')}</div>
       ${codes ? `<h4>Mes codes</h4>${codes}<p class="tp-note">À saisir au paiement sur la boutique K13 (« Ajouter un code promo »).</p>` : ''}`;
   }
+  // ── Packs : joueurs tirés au hasard (taux affichés), rangés dans la réserve ────────
+  const pct = x => `${(x * 100).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} %`;
+  const packCur = (s, pk) => { const pr = E.packPrice(s, pk); return pk.cur === 'coins' ? `${F(pr)} ${I('coin')}` : pk.cur === 'earn' ? E.usd(pr) : `${N(pr)} ${I('gem')}`; };
+  function packsHTML(s) {
+    const n = (s.bench || []).length;
+    return `<div class="tp-gembal">${I('gem')} ${N(s.gems)} · ${I('usd')} ${E.usd(s.earnings || 0)} · 🪑 Réserve ${n}/${E.BENCH_MAX}</div>
+      <div class="tp-packs">${E.PACKS.map(pk => {
+        const price = E.packPrice(s, pk), full = n + pk.n > E.BENCH_MAX, poor = E.packWallet(s, pk) < price;
+        return `<div class="tp-pk ${pk.id}"><div class="tp-pkart"><span>K13</span><b>${pk.min ? `${pk.min}+` : pk.n}</b><small>${pk.n} joueurs</small></div>
+          <b class="tp-pkname">${esc(pk.name)}</b><small>${pk.n} joueurs${pk.min ? ` · 1 garanti ${pk.min}+` : ''}</small>
+          <div class="tp-pkodds">${['legende', 'or', 'argent', 'bronze'].map(r => `<span class="${r}">${RAR_LBL[r]} <b>${pct(pk.odds[r])}</b></span>`).join('')}</div>
+          <button class="tp-btn gold" data-openpack="${pk.id}" ${full || poor ? 'disabled' : ''}>${packCur(s, pk)}</button>${full ? '<small class="tp-pkwarn">Réserve pleine</small>' : ''}</div>`;
+      }).join('')}</div>
+      <p class="tp-note">Les joueurs tirés arrivent dans ta <b>réserve</b> (menu Équipe) : place-les sur une place libre, vends-les au mercato au prix que tu veux, ou revends-les au jeu. Les taux sont ceux de chaque carte ; la carte garantie remplace la moins bonne du pack.</p>`;
+  }
+  let packBusy = false;
+  async function openPack(id) {
+    if (packBusy) return; packBusy = true;
+    clearTimeout(Q.t);
+    for (let k = 0; k < 60 && (Q.busy || Q.list.length); k++) { if (!Q.busy) await flush(); else await sleep(80); }
+    const r = await api('POST', '/api/user/tycoon/market', { type: 'pack', pack: id });
+    packBusy = false;
+    if (!r.ok) return soft(r.message || 'Pack impossible à ouvrir.');
+    apply(r); draw(); mkCards = r.market.cards;
+    track('pack_open', { id });
+    revealPack(id, r.market.pack.cards);
+    if (panel?.kind === 'shop') renderPanel(true);
+  }
+  // Révélation façon FIFA : cartes retournées une à une, la meilleure en dernier
+  function revealPack(id, cards) {
+    const pk = E.packOf(id) || { name: 'Pack' };
+    let el = $('tg-packrev');
+    if (!el) { el = document.createElement('div'); el.id = 'tg-packrev'; el.className = 'tg-modal tg-packrev'; $('tg').appendChild(el); }
+    const best = Math.max(...cards.map(c => c.ovr));
+    el.innerHTML = `<div class="tp-revbox"><h3>${esc(pk.name)}</h3><div class="tp-revrow">${cards.map((c, k) => `<div class="tp-rev${c.ovr === best && c.ovr >= 80 ? ' best' : ''}" style="--d:${k}"><div class="tp-revin"><div class="tp-revback"><span>K13</span></div><div class="tp-revfront ${E.cardRarity(c.ovr)}"><b>${c.ovr}</b><small>${esc(RAR_LBL[E.cardRarity(c.ovr)])}</small><div class="tp-futface">${A.portrait({ ...A.worker(c.id * 7 + c.name.length), shirt: '#475569', shirt2: '#0f172a', bg: 'transparent' }, 56)}</div><i>${esc(c.name)}</i></div></div></div>`).join('')}</div>
+      <div class="tp-revbtns"><button class="tp-big gold" data-revteam="1"><span>Voir ma réserve</span></button><button class="tp-btn" data-revclose="1">Fermer</button></div></div>`;
+    el.classList.remove('hidden');
+    const items = [...el.querySelectorAll('.tp-rev')];
+    items.forEach((it, k) => setTimeout(() => { it.classList.add('on'); if (k === items.length - 1 && best >= 85) boom(); }, 450 + k * (k === items.length - 1 ? 700 : 450)));
+  }
+  const closeReveal = () => $('tg-packrev')?.classList.add('hidden');
+  // Réserve : joueurs possédés sans place (packs, achats sans place libre, retirés de la vente)
+  function benchHTML(s) {
+    const b = s.bench || []; if (!b.length) return '';
+    const free = E.freeSeats(s) > 0;
+    return `<div class="tp-teambox tp-benchbox"><div class="tp-teamhead"><b>🪑 Réserve</b><small>${b.length}/${E.BENCH_MAX} joueurs</small></div>
+      <p class="tp-note">Ils ne jouent pas : place-les sur une place libre (leurs prix de setup et d'entraînement seront fixés à ce moment-là), vends-les au mercato ou revends-les au jeu.</p>
+      <div class="tp-bench">${[...b].sort((x, y) => (y.ovr || 0) - (x.ovr || 0)).map(p => `<div class="tp-bcard"><i class="tp-ovr ${E.cardRarity(p.ovr || 60)}">${p.ovr || '?'}</i>${A.portrait({ ...lookOf(s, p), bg: '#ffe9a8' }, 44)}<b>${esc(p.name)}</b>
+        <span class="tp-bbtns"><button class="tp-btn green" data-place="${p.card}" ${free ? '' : 'disabled'}>${free ? 'Placer' : 'Pas de place'}</button><button class="tp-btn" data-open="market" data-mkgo="mine">Vendre</button><button class="tp-btn" data-mkrel="${p.card}">+${E.usd(Math.floor(E.cardPrice(p.ovr || 60) / 2))}</button></span></div>`).join('')}</div></div>`;
+  }
   // ── Mercato : cartes uniques façon FIFA, achat / vente en earnings ───────────────
   let mkTab = 'free', mkCards = null, mkBusy = false, mkRar = 'all', mkSort = 'ovr', mkShow = 24;
   const RAR_LBL = { legende: 'Légende', or: 'Or', argent: 'Argent', bronze: 'Bronze' };
+  const onBench = (s, id) => (s.bench || []).some(p => p.card === id);
   function futCard(c, s) {
     const stats = E.CARD_STATS.map(([k, l]) => `<span><b>${c.stats[k] ?? '–'}</b>${l}</span>`).join('');
     const face = A.portrait({ ...A.worker(c.id * 7 + c.name.length), shirt: c.club === 'K13' ? '#1eaaa9' : '#475569', shirt2: '#0f172a', bg: 'transparent' }, 64);
-    const slot = E.freeTeam(s) >= 0, earn = s.earnings || 0;
+    const slot = E.freeTeam(s) >= 0 || (s.bench || []).length < E.BENCH_MAX, earn = s.earnings || 0;
     let act = '';
     if (c.mine) {
       act = `<div class="tp-futact"><label>Prix de vente $<input type="number" min="1" id="mk-p-${c.id}" value="${c.list_price || Math.round(c.price * 1.5)}"/></label>
@@ -1027,11 +1086,11 @@
       act = `<button class="tp-btn" disabled>Pas à vendre</button><small>Seulement si ${esc(c.owner)} le met en vente</small>`;
     } else {
       const price = c.owner ? c.list_price : c.price;
-      act = `<button class="tp-btn gold" data-mkbuy="${c.id}" ${slot && earn >= price ? '' : 'disabled'}>Acheter ${E.usd(price)}</button>${!slot ? '<small>Équipes pleines</small>' : earn < price ? `<small>Il manque ${E.usd(price - earn)}</small>` : ''}`;
+      act = `<button class="tp-btn gold" data-mkbuy="${c.id}" ${slot && earn >= price ? '' : 'disabled'}>Acheter ${E.usd(price)}</button>${!slot ? '<small>Équipes et réserve pleines</small>' : E.freeTeam(s) < 0 ? '<small>Ira dans ta réserve</small>' : earn < price ? `<small>Il manque ${E.usd(price - earn)}</small>` : ''}`;
     }
     return `<div class="tp-fut ${c.rarity}"><div class="tp-futtop"><div><b class="tp-futovr">${c.ovr}</b><small>${esc(RAR_LBL[c.rarity] || '')}</small>${c.club ? `<i>${esc(c.club)}</i>` : ''}</div><div class="tp-futface">${face}</div></div>
       <div class="tp-futname">${esc(c.name)}</div><div class="tp-futstats">${stats}</div>
-      <div class="tp-futown">${c.mine ? (c.list_price ? `Dans ton orga · en vente ${E.usd(c.list_price)}` : 'Dans ton orga') : c.owner ? `Chez ${esc(c.owner)}` : 'Libre'}</div>${act}</div>`;
+      <div class="tp-futown">${c.mine ? (c.list_price ? `Dans ton orga · en vente ${E.usd(c.list_price)}` : onBench(s, c.id) ? 'Dans ta réserve' : 'Dans ton orga') : c.owner ? `Chez ${esc(c.owner)}` : 'Libre'}</div>${c.mine && !c.list_price && onBench(s, c.id) ? `<button class="tp-btn green" data-place="${c.id}" ${E.freeSeats(s) ? '' : 'disabled'}>Placer dans une équipe</button>` : ''}${act}</div>`;
   }
   async function renderMarket(reload = true) {
     const body = $('tg-mbody');
@@ -1185,7 +1244,7 @@
     const d = t.dataset;
     if (d.page) { closePanel(); return; }
     if (t.id === 'tg-mclose' || d.act === 'close') return closePanel();
-    if (d.open) { if (d.tab) { if (d.open === 'top') topTab = d.tab; else shopTab = d.tab; } closeOffer(); $('tg-cupres').classList.add('hidden'); return openPanel(d.open, d.i !== undefined ? Number(d.i) : d.arg !== undefined ? Number(d.arg) : undefined); }
+    if (d.open) { if (d.mkgo) mkTab = d.mkgo; if (d.tab) { if (d.open === 'top') topTab = d.tab; else shopTab = d.tab; } closeOffer(); $('tg-cupres').classList.add('hidden'); return openPanel(d.open, d.i !== undefined ? Number(d.i) : d.arg !== undefined ? Number(d.arg) : undefined); }
     if (d.player !== undefined) return openPanel('player', Number(d.player));
     if (d.setlang) return window.setLang?.(d.setlang);
     if (d.evolve !== undefined) return marketAct({ type: 'evolve', player: Number(d.evolve) });
@@ -1212,6 +1271,11 @@
     if (d.toptab) { topTab = d.toptab; return renderTop(); }
     if (d.topland) { topLand = d.topland; return renderFans(); }
     if (d.mktab) { mkTab = d.mktab; mkShow = 24; return renderMarket(false); }
+    if (d.openpack) return openPack(d.openpack);
+    if (d.revclose) return closeReveal();
+    if (d.revteam) { closeReveal(); return openPanel('team'); }
+    if (d.place) { if (quick({ type: 'place', card: Number(d.place) })) { boom(); toast('🪑 Joueur placé ! Ses prix de setup et d\'entraînement sont fixés.', 'success'); mkCards = null; renderPanel(true); draw(); } return; }
+    if (d.tobench) { if (quick({ type: 'bench', p: Number(d.tobench) })) { toast('🪑 Joueur en réserve : sa place est libre.', 'success'); closePanel(); openPanel('team'); draw(); } return; }
     if (d.mkmore) { mkShow += 24; return renderMarket(false); }
     if (d.mkbuy) return marketAct({ type: 'buy', card: Number(d.mkbuy) });
     if (d.mklist) return marketAct({ type: 'list', card: Number(d.mklist), price: Number($(`mk-p-${d.mklist}`)?.value) });
