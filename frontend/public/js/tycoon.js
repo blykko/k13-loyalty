@@ -127,9 +127,10 @@
   // ── Patch notes : affichées une fois à chaque mise à jour ──────────────────────────
   const PATCHNOTES = [
     { id: '2026-12-14', title: 'Équilibrage et performances', items: [
-      ['⚡', 'Plus fluide', 'Les grands locaux ne figent plus : le jeu ne calcule plus que ce qui est à l\'écran.'],
+      ['⚡', 'Plus fluide', 'Les grands locaux ne figent plus, même en zoomant ou très dézoomé : le jeu ne calcule plus que ce qui est à l\'écran.'],
       ['🏆', 'Cups', 'Gagner une cup est maintenant rare, même avec un joueur au max : chaque top 1 compte.'],
-      ['🛠️', 'Matériel', 'Le setup et l\'entraînement coûtent plus cher quand ton local grandit, et repartent à zéro quand tu déménages.'],
+      ['🛠️', 'Matériel', 'Le setup et l\'entraînement suivent la taille de ton local et tes revenus : plus question de tout maxer en un clic. Ils repartent à zéro quand tu déménages.'],
+      ['🏋️', 'Entraînement', 'Nouveau bouton « Max » : entraîne ton joueur d\'autant de niveaux que tes pièces le permettent.'],
       ['💸', 'Mercato', 'Prix de vente libre (de $1 à $100 000 000). Les légendes 90+ coûtent beaucoup plus cher.'],
       ['🎟️', 'Tickets', 'Recharge les tickets d\'un seul joueur depuis sa fiche.'],
     ] },
@@ -439,7 +440,17 @@
     cam.x = axis(cam.x, bw, box.width, padL, padR);
     cam.y = axis(cam.y, bh, box.height, padT, padB);
   }
-  function applyCam() { clampCam(); $('tg-world').style.transform = `translate(${Math.round(cam.x)}px, ${Math.round(cam.y)}px) scale(${cam.z})`; }
+  let moveT = 0, moving = false;
+  function applyCam() {
+    clampCam();
+    const w = $('tg-world');
+    w.style.transform = `translate(${Math.round(cam.x)}px, ${Math.round(cam.y)}px) scale(${cam.z})`;
+    // La carte est une image à part (will-change) : zoomer ou glisser ne redessine plus ses milliers d'éléments.
+    // À la fin du geste, on la redessine une fois à la nouvelle échelle pour qu'elle reste nette.
+    moving = true;
+    clearTimeout(moveT);
+    moveT = setTimeout(() => { moving = false; w.style.willChange = 'auto'; requestAnimationFrame(() => requestAnimationFrame(() => { w.style.willChange = ''; })); }, 250);
+  }
   function zoomAt(f, cx, cy) {
     const z = Math.min(1.6, Math.max(0.3, cam.z * f));
     cam.x = cx - (cx - cam.x) * (z / cam.z); cam.y = cy - (cy - cam.y) * (z / cam.z); cam.z = z; applyCam();
@@ -468,7 +479,8 @@
 
   // ── À chaque image : chiffres, boutons, production ─────────────────────────────
   const acc = {};
-  let lastTick = 0;
+  let lastTick = 0, slow = 0;
+  const STILL_AT = 12;
   function tick() {
     if (!V || !layout) return;
     const s = live(), t = now(), mods = V.mods, dt = lastTick ? Math.min(2, (t - lastTick) / 1000) : 0;
@@ -502,12 +514,18 @@
     // Pôles : seuls ceux visibles à l'écran sont mis à jour (un local de 70 pôles faisait tout figer)
     const vb = tgBox(), z = cam.z, M = layout ? layout.M : 0, T0 = layout ? layout.T || 0 : 0;
     const seen = r => { if (!r) return false; const x = cam.x + (M + r.x) * z, y = cam.y + (M + T0 + r.y) * z; return x < vb.width + 40 && x + A.W * z > -40 && y < vb.height + 40 && y + A.H * z > -40; };
+    // Beaucoup de pôles à l'écran (très dézoomé) : on fige les animations et on rafraîchit les pôles moins souvent
+    const nVis = s.rooms.reduce((a, p, i) => a + (p.lvl && seen(layout.rooms[i]) ? 1 : 0), 0), wasStill = $('tg-world').classList.contains('tg-still');
+    const still = wasStill ? nVis > STILL_AT - 3 : nVis > STILL_AT;
+    if (wasStill !== still) $('tg-world').classList.toggle('tg-still', still);
+    slow = (slow + 1) % 4;
     s.rooms.forEach((p, i) => {
       if (!p.lvl) return;
       const vis = !layout || seen(layout.rooms[i]);
       // Hors écran : animations en pause (le navigateur n'a plus à les recalculer)
       if (offRooms[i] !== !vis) { offRooms[i] = !vis; $(`tg-room-${i}`)?.classList.toggle('tg-off', !vis); }
       if (!vis) return;
+      if (moving || (still && i % 4 !== slow)) return;
       const lv = $(`tg-lv-${i}`); if (!lv) return;
       lv.textContent = `Niv. ${p.lvl}`;
       $(`tg-up-${i}`).classList.toggle('on', E.cost(s, i, 1) <= s.coins);
@@ -784,9 +802,9 @@
       ${V.gemShop?.tickets_team && E.tickets(p, t).n < E.TICKET_MAX ? `<button class="tp-btn gold tp-tkone" data-gemshop="tickets_team" data-tkp="${k}" data-gems="${V.gemShop.tickets_team.gems}">${I('ticket')} Recharger ses tickets · ${V.gemShop.tickets_team.gems} ${I('gem')}</button>` : ''}
       <button class="tp-big gold" data-cup="${k}" id="pl-cup"><span>Jouer la cup</span><b id="pl-tk"></b><small id="pl-next"></small></button>
       <p class="tp-note">PR = ses ${E.PR_CUPS} dernières cups (1 cup ≈ 2 jours Fortnite).${E.prDropNext(p) ? ` À la prochaine cup, une vieille cup de <b>${N(E.prDropNext(p))} PR</b> s'efface.` : ''}</p>
-      <h4>Setup</h4><p class="tp-note">Les prix montent avec ton local (pôles ouverts) et repartent à zéro quand tu déménages.${k ? ` Joueur n°${k + 1} : ×${N(Math.pow(8, k))} par rapport au 1er joueur.` : ''}</p>
+      <h4>Setup</h4><p class="tp-note">Les prix suivent ton local et tes revenus, et repartent à zéro quand tu déménages.${k ? ` Joueur n°${k + 1} : ×${N(Math.pow(8, k))} par rapport au 1er joueur.` : ''}</p>
       <div class="tp-setup">${E.SETUP.map(it => { const l = p.setup[it.id] || 0; return `<div class="tp-it">${SI(it)}<b>${l ? esc(E.setupTierName(it, l)) : `Sans ${it.name.toLowerCase()}`}</b><span class="tp-dots small">${Array.from({ length: E.SETUP_MAX }, (_, n) => `<i class="${n < l ? 'on' : ''}"></i>`).join('')}</span>${l >= E.SETUP_MAX ? '<span class="tp-max">MAX</span>' : `<button class="tp-btn green" data-setup="${it.id}" data-p="${k}">${F(E.setupCost(it, l, s, k))} ${I('coin')}</button>`}</div>`; }).join('')}</div>
-      <div class="tp-train">${I('train')}<div><b>Entraînement ${p.train}/${E.TRAIN.max}</b><small>Aim, build, stratégie : +0,3 de niveau</small></div>${p.train >= E.TRAIN.max ? '<span class="tp-max">MAX</span>' : `<button class="tp-btn green" data-train="${k}">${F(E.trainCost(p.train, s, k))} ${I('coin')}</button>`}</div>
+      <div class="tp-train">${I('train')}<div><b>Entraînement ${p.train}/${E.TRAIN.max}</b><small>Aim, build, stratégie : +0,3 de niveau</small></div>${p.train >= E.TRAIN.max ? '<span class="tp-max">MAX</span>' : `<button class="tp-btn green" data-train="${k}">${F(E.trainCost(p.train, s, k))} ${I('coin')}</button><button class="tp-btn gold tp-trmax" data-trainmax="${k}">Max</button>`}</div>
       ${hist.length ? `<h4>Dernières cups</h4><div class="tp-hist">${hist.map(c => `<div><span>${esc(E.cupName(c.cup))}</span><b>#${N(c.place)}</b><span>+${N(c.pr)} PR</span><span class="usd">${c.prize ? E.usd(c.prize) : '—'}</span></div>`).join('')}</div>` : ''}`;
   }
   function teamHTML(s) {
@@ -860,6 +878,7 @@
       $('pl-cup').disabled = tk.n < 1;
       document.querySelectorAll('#tg-mbody [data-setup]').forEach(b => { const it = E.SETUP.find(x => x.id === b.dataset.setup); const c = E.setupCost(it, p.setup[it.id], s, panel.arg); b.disabled = c > s.coins; setHTML2(b, `${F(c)} ${I('coin')}`); });
       const tr = document.querySelector('#tg-mbody [data-train]'); if (tr) { const c = E.trainCost(p.train, s, panel.arg); tr.disabled = c > s.coins; setHTML2(tr, `${F(c)} ${I('coin')}`); }
+      const tm = document.querySelector('#tg-mbody [data-trainmax]'); if (tm) { const m = E.trainMax(s, panel.arg); tm.disabled = !m.n; setHTML2(tm, m.n ? `Max +${m.n} · ${F(m.total)} ${I('coin')}` : 'Max'); }
     } else if (panel.kind === 'recruit') {
       const b = $('tp-recruit'), ri = b && E.recruitInfo(s, Number(b.dataset.team)); if (b && ri) b.disabled = !(E.openPoles(s) >= ri.poles && ri.cost <= s.coins);
     } else if (panel.kind === 'missions' || panel.kind === 'defis') {
@@ -1170,6 +1189,7 @@
     if (d.gear !== undefined) { quick({ type: 'gear', i: Number(d.i), j: Number(d.gear) }); return; }
     if (d.setup) { const it = E.SETUP.find(x => x.id === d.setup); if (quick({ type: 'setup', p: Number(d.p), id: it.id })) { soft(`${it.emoji} ${E.setupTierName(it, V.state.players[Number(d.p)].setup[it.id])} !`); renderPanel(true); } return; }
     if (d.train !== undefined) { if (quick({ type: 'train', p: Number(d.train) })) renderPanel(true); return; }
+    if (d.trainmax !== undefined) { if (quick({ type: 'train', p: Number(d.trainmax), max: true })) renderPanel(true); return; }
     if (d.rename !== undefined) { const k = Number(d.rename), box = $('tp-renamebox'); if (box) { box.classList.toggle('hidden'); $('tp-rename')?.focus(); } return; }
     if (t.id === 'tp-renameok') { const k = Number(t.dataset.p), n = $('tp-rename').value; if (quick({ type: 'rename', p: k, name: n })) { renderPanel(true); draw(); } return; }
     if (d.defcat) { defCat = d.defcat; return renderPanel(true); }
