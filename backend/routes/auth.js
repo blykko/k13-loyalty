@@ -14,8 +14,8 @@ const router = express.Router();
 // Le state est donc aussi signé avec SESSION_SECRET et daté : il reste vérifiable sans la session.
 const STATE_TTL = 15 * 60e3;
 const stateSecret = () => process.env.SESSION_SECRET || 'k13-dev-secret';
-function newState() {
-  const body = `${Date.now().toString(36)}.${crypto.randomBytes(12).toString('hex')}`;
+function newState(tag = '') {
+  const body = `${Date.now().toString(36)}.${crypto.randomBytes(12).toString('hex')}${tag}`;
   return `${body}.${crypto.createHmac('sha256', stateSecret()).update(body).digest('hex').slice(0, 32)}`;
 }
 function stateOk(req, state) {
@@ -35,16 +35,21 @@ router.get('/discord', (req, res) => {
     console.error('[Discord] DISCORD_CLIENT_ID / DISCORD_REDIRECT_URI manquants : variables d\'environnement non chargées');
     return res.redirect('/?error=discord_not_configured');
   }
-  const state = newState();
+  // retry=1 : nouvel essai automatique après un échec (marqué dans le state, sans écran d'autorisation)
+  const retry = req.query.retry === '1';
+  const state = newState(retry ? '-r1' : '');
   req.session.oauthState = state;
   req.session.save(err => {
     if (err) console.error('[Discord init] session.save error:', err);
-    res.redirect(discord.getAuthUrl(state));
+    res.redirect(discord.getAuthUrl(state, { silent: retry }));
   });
 });
 
 router.get('/discord/callback', async (req, res) => {
   const { code, state, error } = req.query;
+  const retried = /-r1\./.test(String(state || ''));
+  // prompt=none refusé (il faut cliquer « Autoriser ») : on repart sur l'écran normal
+  if (error && retried && error !== 'access_denied') return res.redirect('/auth/discord');
   if (error || !code) return res.redirect('/?error=discord_auth_failed');
 
   if (!stateOk(req, state)) {
@@ -112,7 +117,10 @@ router.get('/discord/callback', async (req, res) => {
     // Lien de retour ouvert deux fois (fréquent sur iPhone quand l'appli Discord rend la main) :
     // le code a déjà servi, mais la première ouverture a connecté la personne → on l'envoie au jeu
     if (req.session?.userId) return res.redirect('/');
-    res.redirect(/invalid_grant/.test(e.body || e.message) ? '/?error=discord_code_used' : '/?error=discord_login_failed');
+    // Premier échec : on relance la connexion tout seul (la personne ne voit qu'un aller-retour rapide)
+    if (!retried) return res.redirect('/auth/discord?retry=1');
+    const why = e.status === 429 ? 'limite' : e.status === 0 ? 'reseau' : /invalid_grant/.test(e.body || e.message) ? 'code' : e.status ? `d${e.status}` : 'site';
+    res.redirect(`/?error=discord_login_failed&why=${why}`);
   }
 });
 

@@ -9,7 +9,7 @@ const {
 } = process.env;
 
 // ── OAuth2 ─────────────────────────────────────────────────────────────────────
-function getAuthUrl(state) {
+function getAuthUrl(state, { silent = false } = {}) {
   const p = new URLSearchParams({
     client_id:     DISCORD_CLIENT_ID,
     redirect_uri:  DISCORD_REDIRECT_URI,
@@ -18,24 +18,34 @@ function getAuthUrl(state) {
     scope:         'identify email guilds guilds.join',
     state,
   });
+  // Nouvel essai automatique : pas de nouvel écran d'autorisation si la personne a déjà accepté
+  if (silent) p.set('prompt', 'none');
   return `https://discord.com/oauth2/authorize?${p}`;
 }
 
-async function exchangeCode(code, retry = true) {
-  const res = await fetch('https://discord.com/api/oauth2/token', {
+async function exchangeCode(code, tries = 3) {
+  let res;
+  try {
+    res = await fetch('https://discord.com/api/oauth2/token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
       client_id: DISCORD_CLIENT_ID, client_secret: DISCORD_CLIENT_SECRET,
       grant_type: 'authorization_code', code, redirect_uri: DISCORD_REDIRECT_URI,
     }),
-  });
+    signal: AbortSignal.timeout(10000),
+    });
+  } catch (e) {
+    // Réseau coupé ou Discord trop lent : on réessaie
+    if (tries > 1) { await new Promise(r => setTimeout(r, 1200)); return exchangeCode(code, tries - 1); }
+    const err = new Error(`Discord token exchange network error: ${e.message}`); err.status = 0; throw err;
+  }
   const text = await res.text();
-  // Discord limite parfois (429) ou répond 5xx : on réessaie une fois après la pause demandée
-  if ((res.status === 429 || res.status >= 500) && retry) {
-    const wait = Math.min(5000, Math.max(800, Number(res.headers.get('retry-after') || 1) * 1000));
+  // Discord limite parfois (429) ou répond 5xx : on réessaie après la pause demandée
+  if ((res.status === 429 || res.status >= 500) && tries > 1) {
+    const wait = Math.min(6000, Math.max(1000, Number(res.headers.get('retry-after') || 1.5) * 1000));
     await new Promise(r => setTimeout(r, wait));
-    return exchangeCode(code, false);
+    return exchangeCode(code, tries - 1);
   }
   if (!res.ok) { const e = new Error(`Discord token exchange failed (${res.status}): ${text.substring(0, 200)}`); e.status = res.status; e.body = text; throw e; }
   return JSON.parse(text);
