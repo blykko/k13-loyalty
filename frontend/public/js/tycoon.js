@@ -126,6 +126,13 @@
 
   // ── Patch notes : affichées une fois à chaque mise à jour ──────────────────────────
   const PATCHNOTES = [
+    { id: '2026-12-14', title: 'Équilibrage et performances', items: [
+      ['⚡', 'Plus fluide', 'Les grands locaux ne figent plus : le jeu ne calcule plus que ce qui est à l\'écran.'],
+      ['🏆', 'Cups', 'Gagner une cup est maintenant rare, même avec un joueur au max : chaque top 1 compte.'],
+      ['🛠️', 'Matériel', 'Le setup et l\'entraînement coûtent plus cher quand ton local grandit, et repartent à zéro quand tu déménages.'],
+      ['💸', 'Mercato', 'Prix de vente libre (de $1 à $100 000 000). Les légendes 90+ coûtent beaucoup plus cher.'],
+      ['🎟️', 'Tickets', 'Recharge les tickets d\'un seul joueur depuis sa fiche.'],
+    ] },
     { id: '2026-12-12', title: 'Grosse mise à jour', items: [
       ['🌍', 'Pays', 'Quand ton orga gagne 1aa pièces dans une seule ville, ouvre un QG aux États-Unis, puis en Corée, au Japon et au Brésil. Chaque pays a ses villes, son décor, sa monnaie et ses fans.'],
       ['✨', 'Bonus volants', 'Des bonus traversent l\'écran de temps en temps : touche-les avant qu\'ils partent !'],
@@ -630,7 +637,7 @@
     unmountDefis(); panel = null; $('tg-modal').classList.add('hidden');
     if (!was || !V || (V.state.tuto || 0) < E.TUTO_DONE) return;
     const last = Math.max(V.state.mega?.at || 0, offerAskAt);
-    if (Date.now() - last < (15 + Math.random() * 5) * 60e3 || !$('tg-offer').classList.contains('hidden') || Q.busy || Q.list.length) return;
+    if (Date.now() - last < (45 + Math.random() * 15) * 60e3 || !$('tg-offer').classList.contains('hidden') || Q.busy || Q.list.length) return;
     offerAskAt = Date.now();
     req('POST', { type: 'offer' }).then(r => { if (r?.ok && !Q.busy && !Q.list.length) { apply(r); draw(); } }).catch(() => {});
   }
@@ -774,9 +781,10 @@
       <div class="tp-tracker"><div>${I('pr')}<b>${E.prFmt(pr)}</b><small>PR (${E.PR_CUPS} cups)</small></div><div>${I('usd')}<b>${E.usd(p.earnings)}</b><small>Earnings</small></div><div><b>${p.stats.cups}</b><small>cups · ${p.stats.wins} top 1</small></div></div>
       ${evoHTML(s, k)}
       <div class="tp-cuprow">${cupSelect(s, k)}</div>
+      ${V.gemShop?.tickets_team && E.tickets(p, t).n < E.TICKET_MAX ? `<button class="tp-btn gold tp-tkone" data-gemshop="tickets_team" data-tkp="${k}" data-gems="${V.gemShop.tickets_team.gems}">${I('ticket')} Recharger ses tickets · ${V.gemShop.tickets_team.gems} ${I('gem')}</button>` : ''}
       <button class="tp-big gold" data-cup="${k}" id="pl-cup"><span>Jouer la cup</span><b id="pl-tk"></b><small id="pl-next"></small></button>
       <p class="tp-note">PR = ses ${E.PR_CUPS} dernières cups (1 cup ≈ 2 jours Fortnite).${E.prDropNext(p) ? ` À la prochaine cup, une vieille cup de <b>${N(E.prDropNext(p))} PR</b> s'efface.` : ''}</p>
-      <h4>Setup</h4>${k ? `<p class="tp-note">Prix fixes. Joueur n°${k + 1} : son équipement coûte ×${N(Math.pow(8, k))} par rapport au 1er joueur.</p>` : ''}
+      <h4>Setup</h4><p class="tp-note">Les prix montent avec ton local (pôles ouverts) et repartent à zéro quand tu déménages.${k ? ` Joueur n°${k + 1} : ×${N(Math.pow(8, k))} par rapport au 1er joueur.` : ''}</p>
       <div class="tp-setup">${E.SETUP.map(it => { const l = p.setup[it.id] || 0; return `<div class="tp-it">${SI(it)}<b>${l ? esc(E.setupTierName(it, l)) : `Sans ${it.name.toLowerCase()}`}</b><span class="tp-dots small">${Array.from({ length: E.SETUP_MAX }, (_, n) => `<i class="${n < l ? 'on' : ''}"></i>`).join('')}</span>${l >= E.SETUP_MAX ? '<span class="tp-max">MAX</span>' : `<button class="tp-btn green" data-setup="${it.id}" data-p="${k}">${F(E.setupCost(it, l, s, k))} ${I('coin')}</button>`}</div>`; }).join('')}</div>
       <div class="tp-train">${I('train')}<div><b>Entraînement ${p.train}/${E.TRAIN.max}</b><small>Aim, build, stratégie : +0,3 de niveau</small></div>${p.train >= E.TRAIN.max ? '<span class="tp-max">MAX</span>' : `<button class="tp-btn green" data-train="${k}">${F(E.trainCost(p.train, s, k))} ${I('coin')}</button>`}</div>
       ${hist.length ? `<h4>Dernières cups</h4><div class="tp-hist">${hist.map(c => `<div><span>${esc(E.cupName(c.cup))}</span><b>#${N(c.place)}</b><span>+${N(c.pr)} PR</span><span class="usd">${c.prize ? E.usd(c.prize) : '—'}</span></div>`).join('')}</div>` : ''}`;
@@ -1202,7 +1210,7 @@
     if (d.shoptab) { shopTab = d.shoptab; return renderPanel(true); }
     if (d.claim) return call({ type: 'mission', id: Number(d.claim) }).then(r => { if (r) { soft(`🎯 +${F(r.result.gained)} 🪙${r.result.gems ? ` · +${r.result.gems} 💎` : ''}`); renderPanel(true); } });
     if (t.id === 'tg-chest') return call({ type: 'chest' }).then(r => { if (r) { toast(`🎁 +${F(r.result.gained)} 🪙 · +${r.result.gems} 💎${r.result.daily ? ` · +${N(r.result.daily.points)} pts (série ${r.result.daily.streak} 🔥)` : ''}`, 'success'); boom(); } });
-    if (d.gemshop) return call({ type: 'gemshop', item: d.gemshop }).then(r => { if (!r) return; toast(r.result.boostUntil ? '🚀 Boost ×2 activé !' : r.result.tickets ? `🎟️ +${r.result.tickets} tickets : toute l'équipe est prête à jouer` : `⏩ +${F(r.result.gained)} 🪙`, 'success'); if (r.result.tickets) renderPanel(true); });
+    if (d.gemshop) return call({ type: 'gemshop', item: d.gemshop, ...(d.tkp !== undefined ? { player: Number(d.tkp) } : {}) }).then(r => { if (!r) return; toast(r.result.boostUntil ? '🚀 Boost ×2 activé !' : r.result.player ? `🎟️ ${r.result.player} : +${r.result.tickets} tickets` : r.result.tickets ? `🎟️ +${r.result.tickets} tickets : toute l'équipe est prête à jouer` : `⏩ +${F(r.result.gained)} 🪙`, 'success'); if (r.result.tickets) renderPanel(true); });
     if (d.skin) return call({ type: 'skin', id: d.skin }).then(r => { if (r) { toast('✨ Skin débloqué !', 'success'); renderPanel(true); } });
     if (d.equip) return call({ type: 'equip', id: d.equip }).then(r => r && renderPanel(true));
     if (d.pass) return call({ type: 'pass', tier: Number(d.pass), track: d.track }).then(r => r && renderPanel(true));

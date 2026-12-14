@@ -307,7 +307,8 @@ function flashOffer(userId, s, now = Date.now()) {
 // ── Offres « mega » : une vraie bonne affaire, 10 minutes seulement, à un moment clé ──
 // (plus de tickets, déménagement, première visite du jour). 3 par jour au plus, 3 h d'écart minimum.
 const BONUS = { gap: 120e3, perDay: 150 };
-const MEGA_MIN = 10, MEGA_GAP_H = 0.25, MEGA_PER_DAY = 30;
+// Offres limitées : 1 447 affichées pour 12 achats en 3 jours → beaucoup moins souvent, pour qu'elles restent spéciales
+const MEGA_MIN = 10, MEGA_GAP_H = 0.75, MEGA_PER_DAY = 6;
 const MEGA = {
   // Jackpot : des pièces d'un coup, calculées sur ce que tu as (tu as des B → on t'offre des T)
   jackpot: { name: 'Jackpot de pièces', price: 199, gems: 150, jackpot: true, why: 'Un coup d\'accélérateur énorme, maintenant.' },
@@ -673,6 +674,17 @@ async function action(userId, a = {}) {
       if (!item) throw new E.GameError('Article introuvable.');
       if (s.gems < item.gems) throw new E.GameError(`Il te faut ${item.gems} 💎.`);
       if (item.kind === 'x2' && s.boostUntil > now) throw new E.GameError('Un boost ×2 est déjà actif.');
+      if (item.kind === 'tickets' && a.player !== undefined && a.player !== null) {
+        // Un seul joueur : ses tickets repassent au max, au prix d'un joueur
+        const p = s.players[Number(a.player)];
+        if (!p) throw new E.GameError('Joueur inconnu.');
+        const miss = E.TICKET_MAX - E.tickets(p, now).n;
+        if (!miss) throw new E.GameError(`${p.name} a déjà tous ses tickets.`);
+        s.gems -= item.gems;
+        p.tickets = E.TICKET_MAX; p.ticketAt = now;
+        result = { tickets: miss, player: p.name };
+        break;
+      }
       if (item.kind === 'tickets') {
         const missing = s.players.reduce((t, p) => t + E.TICKET_MAX - E.tickets(p, now).n, 0);
         if (!missing) throw new E.GameError('Tous les tickets sont déjà pleins.');
