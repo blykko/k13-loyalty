@@ -100,18 +100,20 @@ test('moteur : cups ×0,5 → ×5, tableau de PR, tickets, PR = 90 dernières cu
   const t = E.create(0), p = t.players[0];
   for (const x of E.SETUP) p.setup[x.id] = 10;
   p.train = 100; p.stats.cups = 5000; t.stats.cups = 5000;
-  const w = E.playCup(t, 0, { cup: 'open', rnd: seq([0.999, 0.25]) });
+  // tirage moyen : même au max, pas de victoire assurée (top 1 rare) ; tirage chanceux : victoire
+  assert.ok(E.playCup(E.create(0), 0, { cup: 'open', rnd: seq([0.5, 0.25]) }).place > 1);
+  const w = E.playCup(t, 0, { cup: 'open', rnd: seq([1e-6, 0]) });
   assert.equal(w.place, 1);
   assert.equal(w.pr, 500, 'top 1 = 1000 PR ×0,5');
   assert.equal(w.prize, 100);
   assert.equal(p.earnings, 100);
   assert.equal(t.earnings, 100, 'earnings de l\'équipe');
   assert.equal(p.stats.wins, 1);
-  const bonus = E.playCup(t, 0, { cup: 'open', rnd: seq([0.999, 0.25]), hypeBonus: 0.2 });
+  const bonus = E.playCup(t, 0, { cup: 'open', rnd: seq([1e-6, 0]), hypeBonus: 0.2 });
   assert.equal(bonus.pr, 600, 'Hype : +20 % de PR');
   assert.equal(bonus.prize, 100, 'les earnings ne sont jamais gonflés');
   // Tableau personnalisé (admin)
-  const cus = E.playCup(t, 0, { cup: 'open', rnd: seq([0.999, 0.25]), table: [[1, 2000], [10000, 0]] });
+  const cus = E.playCup(t, 0, { cup: 'open', rnd: seq([1e-6, 0]), table: [[1, 2000], [10000, 0]] });
   assert.equal(cus.pr, 1000);
   assert.equal(E.prOf(p, 0), 2100);
   // 1 cup ≈ 2 jours : seules les 90 dernières comptent, les plus vieilles s'effacent
@@ -516,7 +518,7 @@ test('mercato : carte unique, achat au jeu, revente entre membres en earnings, l
   other.earnings = 1e6; db.dbRun('UPDATE tycoon SET data=? WHERE user_id=?', [JSON.stringify(other), uid2]);
   await assert.rejects(() => M.act(uid2, { type: 'buy', card: c.id }), /pas à vendre/);
   await assert.rejects(() => M.act(uid2, { type: 'list', card: c.id, price: 1000 }), /pas dans ton orga/);
-  await assert.rejects(() => M.act(uid, { type: 'list', card: c.id, price: 1 }), /Prix entre/);
+  await assert.rejects(() => M.act(uid, { type: 'list', card: c.id, price: 2e8 }), /Prix entre/, 'prix libre, mais pas au-delà de $100 000 000');
   await M.act(uid, { type: 'list', card: c.id, price: c.price * 2 });
   me = saved();
   assert.ok(!me.players.some(x => x.card === c.id) && me.forSale.some(x => x.card === c.id), 'en vente : il quitte sa place');
@@ -760,4 +762,15 @@ test('missions impossibles remplacées (pôle au niveau max, joueur parti)', () 
   assert.ok(s.missions.some(m => m.id === 3) && s.missions.length === 3);
   // Les nouvelles missions de niveau ne visent jamais au-delà du max
   for (let k = 0; k < 200; k++) { const m = E.migrate(s, 0, 'x') && s.missions.at(-1); s.missions.pop(); E.migrate(s, 0, 'x'); for (const x of s.missions) if (x.kind === 'level') assert.ok(x.goal <= 1000); }
+test('équilibrage : top 1 rare même au max, matériel plus cher quand le local grandit', () => {
+  const t = E.create(0), p = t.players[0];
+  for (const x of E.SETUP) p.setup[x.id] = 10;
+  p.train = 100; p.stats.cups = 5000; p.talent = 14;
+  let wins = 0, n = 4000;
+  p.cups = Array.from({ length: 90 }, () => ({ t: 0, cup: 'elite', place: 1, pr: 1000, prize: 0 }));
+  for (let k = 0; k < n; k++) { p.tickets = 8; t.stats.cups = 5000; if (E.playCup(t, 0, { cup: 'elite' }).place === 1) wins++; }
+  assert.ok(wins / n < 0.06, `top 1 en Élite au max : ${(wins / n * 100).toFixed(1)} %`);
+  const s = E.create(0); const c6 = E.setupCost(E.SETUP[0], 1, s, 0);
+  s.rooms.slice(0, 14).forEach(r => { r.lvl = Math.max(1, r.lvl); });
+  assert.ok(E.setupCost(E.SETUP[0], 1, s, 0) > c6 * 1e9, 'à 14 pôles, ×10^10');
 });

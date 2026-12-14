@@ -103,11 +103,16 @@
   const baseIps = s => (s ? incomePerSec(s, {}, 0) : 0);
   // Prix fixes (ne suivent pas la richesse) ; chaque joueur en plus coûte ×8 plus cher à équiper que le précédent
   const PLAYER_PRICE_X = 8;
+  // (stageX plus bas multiplie aussi ces prix selon le stade du local)
   const playerX = pIdx => Math.pow(PLAYER_PRICE_X, Math.max(0, Number(pIdx) || 0));
-  const setupCost = (item, lvl, s, pIdx = 0) => Math.round((1 - (worldPerk(s).setupDisc || 0)) * item.base * Math.pow(SETUP_GROWTH, lvl) * playerX(pIdx));
+  // Stade du local : plus ton local a de pôles ouverts, plus le matériel et l'entraînement coûtent
+  // (sinon, avec des revenus qui explosent, tout devient gratuit). Repart à zéro au déménagement.
+  const HQ_X = 1.25;
+  const stageX = s => (s && s.rooms ? Math.pow(10, HQ_X * Math.max(0, s.rooms.filter(r => r.lvl > 0).length - 6)) : 1);
+  const setupCost = (item, lvl, s, pIdx = 0) => Math.round((1 - (worldPerk(s).setupDisc || 0)) * item.base * Math.pow(SETUP_GROWTH, lvl) * playerX(pIdx) * stageX(s));
   const setupTierName = (item, lvl) => item.tiers[Math.min(item.tiers.length - 1, Math.floor(lvl / (SETUP_MAX / item.tiers.length + 0.01)))];
   const TRAIN = { base: 40, r: 1.38, max: 100 };
-  const trainCost = (lvl, s, pIdx = 0) => Math.round((1 - (worldPerk(s).trainDisc || 0)) * TRAIN.base * Math.pow(TRAIN.r, lvl) * playerX(pIdx));
+  const trainCost = (lvl, s, pIdx = 0) => Math.round((1 - (worldPerk(s).trainDisc || 0)) * TRAIN.base * Math.pow(TRAIN.r, lvl) * playerX(pIdx) * stageX(s));
 
   // ── L'équipe : jusqu'à 5 joueurs ─────────────────────────────────────────────────
   // Plusieurs équipes (5 max) de 5 joueurs max chacune
@@ -271,7 +276,9 @@
     const cup = cupId ? CUPS.find(c => c.id === cupId) : cupFor(pr0);
     if (!cup) fail('Cup inconnue.');
     if (pr0 < cup.minPR) fail(`Il faut ${prFmt(cup.minPR)} PR pour jouer la ${cup.name}.`);
-    let z = (R - cup.diff) / 11 + gauss(rnd) * 0.9;
+    // L'écart de niveau compte, mais plafonné : même un joueur au max ne gagne pas une cup sur trois
+    // (top 1 : environ 2 % en cup à 10 000 joueurs, 9 % en finale à 1 000, pour un joueur bien au-dessus du niveau)
+    let z = 1.9 * Math.tanh((R - cup.diff) / 20) + gauss(rnd) * 0.9;
     if (!(s.stats.cups > 0)) z = Math.max(z, 2.6); // la toute première cup de l'orga se passe très bien (top 50)
     const place = Math.max(1, Math.min(cup.players, Math.ceil(cup.players * (1 - phi(z)))));
     const pr = Math.round(lookup(table, place) * cup.mult * (1 + hypeBonus));
@@ -817,7 +824,7 @@
 
   return {
     ROOMS, SETUP, SETUP_MAX, TRAIN, CUPS, PR_TABLE, PR_CUPS, cupName, cupsFor, prDropNext, defaultCup, PR_MAX, PR_DAYS, TICKET_MS, TICKET_MAX, SPEED_AT, PROFIT_AT, FURNI_AT, MAX_LEVEL, SHIFT_MS, ABILITY, GameError,
-    GEAR_MAX, GEAR_X, gearCost, SETUP_HOURS, repGain, moveNeed, WORLDS, worldName, WORLD_PERKS, worldPerk, REP_X, repMult, PLAYER_MAX, TEAM_MAX, TEAMS_NEW, newTeamInfo, teamPlayers, seatsOf, totalSeats, freeSeats, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, TUTO_DONE, COUNTRIES, CITIES, LAND_MOVES, LAND_NEED, landNeed, landRec, landMoves, LAND_KEYS, landOf, landUnlocked, bestEarned, allPlayers, switchLand, decayFans, ASSET_SLOTS, CARD_STATS, cardRarity, cardTalent, cardPrice, freeTeam, addCardPlayer, removePlayer, newPlayer,
+    GEAR_MAX, GEAR_X, gearCost, stageX, HQ_X, SETUP_HOURS, repGain, moveNeed, WORLDS, worldName, WORLD_PERKS, worldPerk, REP_X, repMult, PLAYER_MAX, TEAM_MAX, TEAMS_NEW, newTeamInfo, teamPlayers, seatsOf, totalSeats, freeSeats, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, TUTO_DONE, COUNTRIES, CITIES, LAND_MOVES, LAND_NEED, landNeed, landRec, landMoves, LAND_KEYS, landOf, landUnlocked, bestEarned, allPlayers, switchLand, decayFans, ASSET_SLOTS, CARD_STATS, cardRarity, cardTalent, cardPrice, freeTeam, addCardPlayer, removePlayer, newPlayer,
     VERSION, migrate, create, clone, settle, act, playCup, cupFor, prOf, tickets, syncTickets, rating, setupCost, setupTierName, trainCost,
     cost, maxBuy, nextMilestone, unlocked, furniture, cycle, payout, ratePerSec, incomePerSec, globalMult, gearMult, working,
     fillMissions, missionProgress, missionLabel, claimMission, warp, earn,

@@ -12,7 +12,8 @@
 const E = require('../../frontend/public/js/tycoon-engine');
 const { dbGet, dbAll, dbRun } = require('../models/db');
 
-const TAX = 0.05, RELEASE = 0.5, LIST_MIN = 0.5, LIST_MAX = 50;
+// Mise en vente : prix libre entre $1 et $100 000 000 (c'est le marché qui décide)
+const TAX = 0.05, RELEASE = 0.5, LIST_MIN = 0.5, LIST_MAX = 50, PRICE_MIN = 1, PRICE_MAX = 1e8;
 const START = 150, FREE_MIN = 25, REFILL = 20;
 const T = () => require('./tycoon');
 
@@ -188,7 +189,7 @@ async function act(userId, a = {}) {
       return { message: `${c.name} n'est plus à vendre : il reprend sa place.` };
     }
     const price = Math.round(Number(a.price));
-    if (!(price >= c.price * LIST_MIN && price <= c.price * LIST_MAX)) fail(`Prix entre ${E.usd(Math.ceil(c.price * LIST_MIN))} et ${E.usd(Math.floor(c.price * LIST_MAX))}.`);
+    if (!(price >= PRICE_MIN && price <= PRICE_MAX)) fail(`Prix entre ${E.usd(PRICE_MIN)} et ${E.usd(PRICE_MAX)}.`);
     // Mis en vente : il quitte sa place (la chaise se libère) et attend un acheteur
     if (w.idx >= 0) {
       if (w.box.players.length <= 1) fail(`${c.name} est ton dernier joueur : garde-le, ou achète d'abord un autre joueur.`);
