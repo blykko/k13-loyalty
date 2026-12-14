@@ -31,6 +31,7 @@ const ERRORS = {
   discord_not_configured: 'Connexion Discord indisponible : configuration serveur manquante. Préviens un admin.',
   discord_auth_failed: 'Connexion Discord annulée.',
   discord_login_failed: 'Erreur de connexion Discord, réessaie.',
+  discord_code_used: 'Connexion Discord interrompue : touche « Jouer avec Discord » une seule fois et attends le retour au jeu.',
   discord_state_mismatch: 'Session expirée pendant la connexion, réessaie.',
   session_save_failed: 'Impossible d\'ouvrir la session, réessaie.',
   google_not_configured: 'Connexion Google pas encore disponible.',

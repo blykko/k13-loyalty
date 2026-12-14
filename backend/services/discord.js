@@ -21,7 +21,7 @@ function getAuthUrl(state) {
   return `https://discord.com/oauth2/authorize?${p}`;
 }
 
-async function exchangeCode(code) {
+async function exchangeCode(code, retry = true) {
   const res = await fetch('https://discord.com/api/oauth2/token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -31,7 +31,13 @@ async function exchangeCode(code) {
     }),
   });
   const text = await res.text();
-  if (!res.ok) throw new Error(`Discord token exchange failed (${res.status}): ${text.substring(0, 200)}`);
+  // Discord limite parfois (429) ou répond 5xx : on réessaie une fois après la pause demandée
+  if ((res.status === 429 || res.status >= 500) && retry) {
+    const wait = Math.min(5000, Math.max(800, Number(res.headers.get('retry-after') || 1) * 1000));
+    await new Promise(r => setTimeout(r, wait));
+    return exchangeCode(code, false);
+  }
+  if (!res.ok) { const e = new Error(`Discord token exchange failed (${res.status}): ${text.substring(0, 200)}`); e.status = res.status; e.body = text; throw e; }
   return JSON.parse(text);
 }
 
