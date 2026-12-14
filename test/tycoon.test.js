@@ -145,14 +145,28 @@ test('moteur : setup payé en pièces sans cadenas (prix qui suit les revenus), 
   E.act(s, { type: 'train', p: 0 }, 0);
   E.act(s, { type: 'train', p: 0 }, 0);
   assert.equal(p.setup.pc, 2, 'aucun cadenas : on paie et c\'est tout');
-  // Prix fixes : la richesse ne change rien, chaque joueur suivant coûte ×8
+  // Petit local : prix fixes, chaque joueur suivant coûte ×8
   const it = E.SETUP.find(x => x.id === 'pc');
   const c0 = E.setupCost(it, 5, s);
-  s.rooms[0].lvl = 600; s.rooms[0].mgr = true;
-  assert.equal(E.setupCost(it, 5, s), c0, 'prix fixe, quelle que soit la richesse');
   assert.equal(E.setupCost(it, 5, s, 2), c0 * 64, 'joueur 3 = ×64');
   assert.equal(E.trainCost(10, s, 1), E.trainCost(10, s, 0) * 8);
-  s.rooms[0].lvl = 1;
+  // Gros revenus : le prix ne descend jamais sous quelques minutes de revenus (sinon on maxe tout d'un coup)
+  s.rooms[0].lvl = 600; s.rooms[0].mgr = true;
+  const ips = E.incomePerSec(s, {}, 0);
+  assert.ok(E.setupCost(it, 5, s) >= c0, 'jamais moins cher en étant plus riche');
+  s.rooms.forEach((r, i) => { if (i < 8) { r.lvl = 1000; r.mgr = true; } });
+  const ips2 = E.incomePerSec(s, {}, 0);
+  let set = 0; for (const x of E.SETUP) for (let l = 0; l < E.SETUP_MAX; l++) set += E.setupCost(x, l, s);
+  let tr = 0; for (let l = 0; l < E.TRAIN.max; l++) tr += E.trainCost(l, s);
+  assert.ok(set / ips2 / 60 > 30, `setup complet = ${Math.round(set / ips2 / 60)} min de revenus`);
+  assert.ok(tr / ips2 / 60 > 25, `entraînement complet = ${Math.round(tr / ips2 / 60)} min de revenus`);
+  assert.ok(ips2 > ips);
+  // Bouton « Max » de l'entraînement : autant de niveaux que les pièces le permettent
+  s.coins = E.trainMax(s, 0).total; const before = p.train, m = E.trainMax(s, 0);
+  const rt = E.act(s, { type: 'train', p: 0, max: true }, 0);
+  assert.equal(rt.n, m.n); assert.equal(p.train, before + m.n); assert.ok(s.coins >= 0 && s.coins < E.trainCost(p.train, s, 0));
+  s.coins = 1e30;
+  s.rooms.forEach((r2, i) => { r2.lvl = i === 0 ? 1 : 0; r2.mgr = false; });
   // Déménager : le local repart de zéro contre des étoiles (+10 % de pièces chacune), l'équipe reste
   assert.throws(() => E.act(s, { type: 'move' }, 0), /Pas encore assez/);
   s.runEarned = 1e14; s.rooms[3].lvl = 50;

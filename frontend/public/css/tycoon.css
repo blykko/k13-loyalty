@@ -192,9 +192,10 @@ button.tg-res{cursor:pointer}
 .tp-it img.ic{width:34px;height:34px}
 .tp-it b{font-size:13px;line-height:1.2;min-height:2.4em;display:flex;align-items:center}
 .tp-it .tp-btn{width:100%;margin-top:4px}
-.tp-train{display:flex;align-items:center;gap:10px;background:#fff;border:3px solid var(--ol);border-radius:16px;padding:8px 10px;margin-top:10px}
-.tp-train>div{flex:1;display:flex;flex-direction:column}
+.tp-train{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;background:#fff;border:3px solid var(--ol);border-radius:16px;padding:8px 10px;margin-top:10px}
+.tp-train>div{flex:1 1 150px;display:flex;flex-direction:column}
 .tp-train small{font-size:11.5px;color:#6b6385}
+.tp-trmax{white-space:nowrap;font-size:12.5px}
 .tp-hist>div{display:grid;grid-template-columns:1.4fr .8fr 1fr .9fr;gap:6px;padding:6px 8px;border-bottom:2px dashed #e7dcc8;font-size:13px}
 .tp-hist .usd{color:#16a34a;text-align:right}
 .tp-roster{display:flex;flex-direction:column;gap:8px;margin-top:12px}
@@ -643,3 +644,7 @@ button.tp-gbox:hover{transform:translateY(-3px)}
 .tg-flyer{will-change:transform;transition:opacity .4s}
 .tg-flyer.got{animation:none!important;opacity:0}
 .tg-off,.tg-off *{animation-play-state:paused!important}
+/* Très dézoomé (beaucoup de pôles à l'écran) : animations en pause.
+   La carte est une couche à part : zoomer ou glisser ne redessine pas ses milliers d'éléments */
+.tg-still *{animation-play-state:paused!important}
+.tg-world{will-change:transform}

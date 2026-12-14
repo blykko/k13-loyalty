@@ -109,10 +109,27 @@
   // (sinon, avec des revenus qui explosent, tout devient gratuit). Repart à zéro au déménagement.
   const HQ_X = 1.25;
   const stageX = s => (s && s.rooms ? Math.pow(10, HQ_X * Math.max(0, s.rooms.filter(r => r.lvl > 0).length - 6)) : 1);
-  const setupCost = (item, lvl, s, pIdx = 0) => Math.round((1 - (worldPerk(s).setupDisc || 0)) * item.base * Math.pow(SETUP_GROWTH, lvl) * playerX(pIdx) * stageX(s));
+  // Plancher : quelques minutes de revenus de l'orga (sans boost). Les revenus montent bien plus vite que
+  // le nombre de pôles : sans plancher, un gros local maxait tout le matériel en quelques clics.
+  // Repères : équiper un joueur à fond ≈ 45 min de revenus, l'entraîner à 100 ≈ 35 min (+10 % par joueur en plus).
+  const SETUP_MIN = [0.1, 0.15, 0.22, 0.32, 0.45, 0.6, 0.8, 1.05, 1.35, 1.7];
+  const floorX = pIdx => 1 + 0.1 * Math.max(0, Number(pIdx) || 0);
+  const setupFloor = (item, lvl, s, pIdx) => SETUP_MIN[lvl] * (0.5 + item.base / 2000) * 60 * baseIps(s) * floorX(pIdx);
+  const trainFloor = (lvl, s, pIdx) => 0.04 * Math.pow(1.035, lvl) * 60 * baseIps(s) * floorX(pIdx);
+  const setupCost = (item, lvl, s, pIdx = 0) => Math.round((1 - (worldPerk(s).setupDisc || 0)) * Math.max(item.base * Math.pow(SETUP_GROWTH, lvl) * playerX(pIdx) * stageX(s), setupFloor(item, lvl, s, pIdx)));
   const setupTierName = (item, lvl) => item.tiers[Math.min(item.tiers.length - 1, Math.floor(lvl / (SETUP_MAX / item.tiers.length + 0.01)))];
   const TRAIN = { base: 40, r: 1.38, max: 100 };
-  const trainCost = (lvl, s, pIdx = 0) => Math.round((1 - (worldPerk(s).trainDisc || 0)) * TRAIN.base * Math.pow(TRAIN.r, lvl) * playerX(pIdx) * stageX(s));
+  const trainCost = (lvl, s, pIdx = 0) => Math.round((1 - (worldPerk(s).trainDisc || 0)) * Math.max(TRAIN.base * Math.pow(TRAIN.r, lvl) * playerX(pIdx) * stageX(s), trainFloor(lvl, s, pIdx)));
+  // Combien de niveaux d'entraînement on peut se payer d'un coup (bouton « Max »), et pour combien
+  function trainMax(s, pIdx) {
+    // (l'entraînement fait monter le PR, donc un peu les revenus et le prix suivant : on simule niveau par niveau)
+    const pl = s.players[pIdx]; if (!pl) return { n: 0, total: 0 };
+    const keep = pl.train || 0; let total = 0, n = 0;
+    try {
+      while ((pl.train || 0) < TRAIN.max) { const c = trainCost(pl.train || 0, s, pIdx); if (total + c > s.coins) break; total += c; pl.train = (pl.train || 0) + 1; n++; }
+    } finally { pl.train = keep; }
+    return { n, total };
+  }
 
   // ── L'équipe : jusqu'à 5 joueurs ─────────────────────────────────────────────────
   // Plusieurs équipes (5 max) de 5 joueurs max chacune
@@ -553,10 +570,16 @@
       case 'train': {
         const pi = playerIdx(s, a.p), pl = s.players[pi];
         if ((pl.train || 0) >= TRAIN.max) fail('Entraînement au maximum !');
-        const c = trainCost(pl.train || 0, s, pi);
-        if (c > s.coins) fail('Pas assez de pièces.');
-        s.coins -= c; pl.train = (pl.train || 0) + 1;
-        return { train: pl.train };
+        // a.max : autant de niveaux que les pièces le permettent
+        const want = a.max ? TRAIN.max : 1;
+        let done = 0;
+        while (done < want && (pl.train || 0) < TRAIN.max) {
+          const c = trainCost(pl.train || 0, s, pi);
+          if (c > s.coins * (1 + 1e-12)) break; // (marge d'arrondi sur les très grands nombres)
+          s.coins = Math.max(0, s.coins - c); pl.train = (pl.train || 0) + 1; done++;
+        }
+        if (!done) fail('Pas assez de pièces.');
+        return { train: pl.train, n: done };
       }
       case 'recruit': {
         // Débloque une place : elle reste vide jusqu'à ce qu'on achète un joueur au mercato
@@ -825,7 +848,7 @@
   return {
     ROOMS, SETUP, SETUP_MAX, TRAIN, CUPS, PR_TABLE, PR_CUPS, cupName, cupsFor, prDropNext, defaultCup, PR_MAX, PR_DAYS, TICKET_MS, TICKET_MAX, SPEED_AT, PROFIT_AT, FURNI_AT, MAX_LEVEL, SHIFT_MS, ABILITY, GameError,
     GEAR_MAX, GEAR_X, gearCost, stageX, HQ_X, SETUP_HOURS, repGain, moveNeed, WORLDS, worldName, WORLD_PERKS, worldPerk, REP_X, repMult, PLAYER_MAX, TEAM_MAX, TEAMS_NEW, newTeamInfo, teamPlayers, seatsOf, totalSeats, freeSeats, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, TUTO_DONE, COUNTRIES, CITIES, LAND_MOVES, LAND_NEED, landNeed, landRec, landMoves, LAND_KEYS, landOf, landUnlocked, bestEarned, allPlayers, switchLand, decayFans, ASSET_SLOTS, CARD_STATS, cardRarity, cardTalent, cardPrice, freeTeam, addCardPlayer, removePlayer, newPlayer,
-    VERSION, migrate, create, clone, settle, act, playCup, cupFor, prOf, tickets, syncTickets, rating, setupCost, setupTierName, trainCost,
+    VERSION, migrate, create, clone, settle, act, playCup, cupFor, prOf, tickets, syncTickets, rating, setupCost, setupTierName, trainCost, trainMax, SETUP_MIN,
     cost, maxBuy, nextMilestone, unlocked, furniture, cycle, payout, ratePerSec, incomePerSec, globalMult, gearMult, working,
     fillMissions, missionProgress, missionLabel, claimMission, warp, earn,
     COSMETICS, COS_BY_ID, DEFAULT_EQ, buyCosmetic, grantCosmetic, dailyShop, PASS_TIERS, PASS_XP, PASS_REWARDS, passTier, passNeed, claimPass,
