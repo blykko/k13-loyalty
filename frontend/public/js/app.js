@@ -31,7 +31,6 @@ const ERRORS = {
   discord_not_configured: 'Connexion Discord indisponible : configuration serveur manquante. Préviens un admin.',
   discord_auth_failed: 'Connexion Discord annulée.',
   discord_login_failed: 'Erreur de connexion Discord, réessaie.',
-  discord_code_used: 'Connexion Discord interrompue : touche « Jouer avec Discord » une seule fois et attends le retour au jeu.',
   discord_state_mismatch: 'Session expirée pendant la connexion, réessaie.',
   session_save_failed: 'Impossible d\'ouvrir la session, réessaie.',
   google_not_configured: 'Connexion Google pas encore disponible.',
@@ -44,7 +43,7 @@ const ERRORS = {
 window.addEventListener('DOMContentLoaded', async () => {
   syncDarkBtn();
   const params = new URLSearchParams(location.search);
-  if (params.get('error')) toast(ERRORS[params.get('error')] || params.get('error').replace(/_/g, ' '), 'error');
+  if (params.get('error')) toast((ERRORS[params.get('error')] || params.get('error').replace(/_/g, ' ')) + (params.get('why') ? ` (code ${String(params.get('why')).replace(/[^a-z0-9]/gi, '').slice(0, 8)})` : ''), 'error');
   if (params.get('gems') === 'ok') toast('💎 Merci ! Tes gemmes arrivent dans ton K13 Tycoon dans quelques secondes.', 'success');
   if (params.get('linked')) toast(`✅ Compte ${{ twitch: 'Twitch' }[params.get('linked')] || params.get('linked')} lié avec succès !`, 'success');
   if (location.search) history.replaceState({}, '', location.pathname + location.hash);

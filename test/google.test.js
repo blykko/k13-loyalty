@@ -37,6 +37,13 @@ test('state OAuth signé : accepté sans la session (retour dans un autre naviga
     // nouveau navigateur : pas de session, state valide → on passe la vérification (l'échange du code échoue ensuite, sans « session expirée »)
     const ok = await fetch(`${base}/auth/discord/callback?code=c&state=${encodeURIComponent(state)}`, { redirect: 'manual' });
     assert.ok(!/state_mismatch/.test(ok.headers.get('location') || ''), 'state signé accepté');
+    assert.equal(ok.headers.get('location'), '/auth/discord?retry=1', 'premier échec : nouvel essai automatique');
+    const r2 = await fetch(`${base}/auth/discord?retry=1`, { redirect: 'manual' });
+    const u2 = new URL(r2.headers.get('location'));
+    assert.equal(u2.searchParams.get('prompt'), 'none', 'nouvel essai sans écran d\'autorisation');
+    const st2 = u2.searchParams.get('state');
+    const ko = await fetch(`${base}/auth/discord/callback?code=c&state=${encodeURIComponent(st2)}`, { redirect: 'manual' });
+    assert.match(ko.headers.get('location'), /^\/\?error=discord_login_failed&why=/, 'second échec : erreur avec la raison');
     const bad = await fetch(`${base}/auth/discord/callback?code=c&state=${encodeURIComponent(state.slice(0, -2) + 'zz')}`, { redirect: 'manual' });
     assert.match(bad.headers.get('location'), /state_mismatch/, 'state falsifié refusé');
     const vieux = (Date.now() - 20 * 60e3).toString(36) + '.' + state.split('.')[1] + '.' + state.split('.')[2];
