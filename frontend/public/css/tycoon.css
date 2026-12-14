@@ -660,3 +660,4 @@ button.tp-gbox:hover{transform:translateY(-3px)}
 .tg-sp.icon,.tp-pcard.icon,.tp-face.icon{box-shadow:0 0 0 3px #fde047,0 0 16px 4px rgba(253,224,71,.85);background:linear-gradient(160deg,#fff8d6,#fcd34d)}
 .tp-face.icon{border-radius:50%}
 .tp-evo.icon{box-shadow:0 0 0 3px #fde047,0 0 18px rgba(253,224,71,.8)}
+.tg-off,.tg-off *{animation-play-state:paused!important}
