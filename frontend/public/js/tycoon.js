@@ -216,10 +216,15 @@
     });
   }
 
+  // Taille de l'écran de jeu, gardée en mémoire : la relire à chaque image force le navigateur
+  // à recalculer toute la page (très lent avec un grand local, ça faisait tout figer)
+  let BOX = null, PT = null, offRooms = [];
+  const tgBox = () => BOX || (BOX = $('tg').getBoundingClientRect());
+  const resetBox = () => { BOX = null; PT = null; };
   // ── Le plan du local (vue de dessus) ─────────────────────────────────────────────
   const CW = 86, PW = 56; // couloir (paysage), couloir-ascenseur (portrait)
   function computeLayout(s) {
-    const box = $('tg').getBoundingClientRect();
+    const box = tgBox();
     const portrait = box.width < 720 || box.height > box.width * 1.15;
     const shown = Math.min(E.ROOMS.length, E.openPoles(s) + 1);
     const W = A.W, H = A.H, rooms = [];
@@ -270,7 +275,7 @@
       layout = L; mapKey = key;
       renderStrip(s, L);
       placeChrome();
-      $('tg-world').innerHTML = mapSVG(s, L);
+      $('tg-world').innerHTML = mapSVG(s, L); offRooms = [];
       $('tg').style.background = A.worldLook(s.moves, s.land).lawn;
       if (refit) fit();
       applyCam();
@@ -355,7 +360,7 @@
   // ── Caméra : glisser pour se déplacer, molette/pincer pour zoomer ───────────────
   function fit() {
     if (!layout) return;
-    const box = $('tg').getBoundingClientRect(), top = 74, bottom = 96;
+    const box = tgBox(), top = 74, bottom = 96;
     if (layout.portrait) { const g = phoneGutter(box.width); cam.z = Math.min(0.9, Math.max(0.3, (box.width - 2 * g) / layout.bw)); cam.x = (box.width - layout.ww * cam.z) / 2; cam.y = phoneTop() - (layout.M - 4) * cam.z; cam.fitted = true; return; }
     const vw = box.width, vh = box.height - top - bottom;
     // Téléphone : largeur fixe (le local tient entre les deux colonnes de boutons), on ne fait que défiler verticalement
@@ -369,13 +374,15 @@
   }
   // Haut de la zone de carte sur téléphone : sous la barre du haut et la bande des joueurs
   function phoneTop() {
-    const box = $('tg').getBoundingClientRect(), st = $('tg-strip'), hud = document.querySelector('.tg-hud');
+    if (PT !== null) return PT;
+    const box = tgBox(), st = $('tg-strip'), hud = document.querySelector('.tg-hud');
     const el = st && !st.classList.contains('hidden') ? st : hud;
-    return el ? Math.round(el.getBoundingClientRect().bottom - box.top + 6) : 64;
+    return (PT = el ? Math.round(el.getBoundingClientRect().bottom - box.top + 6) : 64);
   }
   // Place la bande des joueurs sous la barre du haut, et les colonnes de boutons dessous
   function placeChrome() {
-    const hud = document.querySelector('.tg-hud'), st = $('tg-strip'), box = $('tg').getBoundingClientRect();
+    PT = null;
+    const hud = document.querySelector('.tg-hud'), st = $('tg-strip'), box = tgBox();
     if (!hud) return;
     const hb = hud.getBoundingClientRect().bottom - box.top;
     st.style.top = `${Math.round(hb)}px`;
@@ -405,7 +412,7 @@
   const phoneGutter = vw => (vw < 380 ? 46 : 52);
   function clampCam() {
     if (!layout) return;
-    const box = $('tg').getBoundingClientRect(), z = cam.z, M = layout.M * z, bw = layout.bw * z, bh = layout.bh * z;
+    const box = tgBox(), z = cam.z, M = layout.M * z, bw = layout.bw * z, bh = layout.bh * z;
     if (layout.portrait) {
       // Fenêtre fixe : x bloqué au centre, y borné au local (impossible de partir dans le vide)
       cam.x = (box.width - layout.ww * z) / 2;
@@ -484,9 +491,15 @@
     const tk = E.teamTickets(s, t);
     $('tg-cupn').textContent = tk;
     $('tg-cupbtn').classList.toggle('ready', tk > 0);
-    // Pôles
+    // Pôles : seuls ceux visibles à l'écran sont mis à jour (un local de 70 pôles faisait tout figer)
+    const vb = tgBox(), z = cam.z, M = layout ? layout.M : 0, T0 = layout ? layout.T || 0 : 0;
+    const seen = r => { if (!r) return false; const x = cam.x + (M + r.x) * z, y = cam.y + (M + T0 + r.y) * z; return x < vb.width + 40 && x + A.W * z > -40 && y < vb.height + 40 && y + A.H * z > -40; };
     s.rooms.forEach((p, i) => {
       if (!p.lvl) return;
+      const vis = !layout || seen(layout.rooms[i]);
+      // Hors écran : animations en pause (le navigateur n'a plus à les recalculer)
+      if (offRooms[i] !== !vis) { offRooms[i] = !vis; $(`tg-room-${i}`)?.classList.toggle('tg-off', !vis); }
+      if (!vis) return;
       const lv = $(`tg-lv-${i}`); if (!lv) return;
       lv.textContent = `Niv. ${p.lvl}`;
       $(`tg-up-${i}`).classList.toggle('on', E.cost(s, i, 1) <= s.coins);
@@ -1320,7 +1333,8 @@
     else { cam.x -= e.deltaX; cam.y -= e.deltaY; applyCam(); }
     clearTimeout(wheelT);
   }
-  window.addEventListener('resize', () => { if (V && $('page-tycoon')?.classList.contains('active')) { cam.fitted = false; draw(true); } });
+  window.addEventListener('resize', () => { resetBox(); if (V && $('page-tycoon')?.classList.contains('active')) { cam.fitted = false; draw(true); } });
+  if (window.ResizeObserver) new ResizeObserver(() => resetBox()).observe(document.getElementById('tg') || document.body);
 
   window.Tycoon = {
     async open() {

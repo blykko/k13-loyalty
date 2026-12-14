@@ -642,3 +642,4 @@ button.tp-gbox:hover{transform:translateY(-3px)}
 .tg-flyer.ltr,.tg-flyer.rtl{animation:none}
 .tg-flyer{will-change:transform;transition:opacity .4s}
 .tg-flyer.got{animation:none!important;opacity:0}
+.tg-off,.tg-off *{animation-play-state:paused!important}
