@@ -108,8 +108,11 @@ router.get('/discord/callback', async (req, res) => {
       });
     });
   } catch (e) {
-    console.error('[Discord OAuth]', e.message);
-    res.redirect('/?error=discord_login_failed');
+    console.error('[Discord OAuth]', e.message, '| ua:', String(req.headers['user-agent'] || '').slice(0, 90));
+    // Lien de retour ouvert deux fois (fréquent sur iPhone quand l'appli Discord rend la main) :
+    // le code a déjà servi, mais la première ouverture a connecté la personne → on l'envoie au jeu
+    if (req.session?.userId) return res.redirect('/');
+    res.redirect(/invalid_grant/.test(e.body || e.message) ? '/?error=discord_code_used' : '/?error=discord_login_failed');
   }
 });
 

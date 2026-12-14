@@ -11,7 +11,7 @@ const discordBot = require('./services/discord-bot');
 
 const PUBLIC = path.join(__dirname, '../frontend/public');
 const isProduction = process.env.NODE_ENV === 'production';
-const SESSION_TTL = 7 * 24 * 3600; // secondes
+const SESSION_TTL = 30 * 24 * 3600; // secondes : 30 jours, prolongés à chaque visite (plus besoin de se reconnecter chaque semaine)
 
 const app = express();
 app.disable('x-powered-by');
@@ -62,6 +62,7 @@ app.use(session({
   secret:            process.env.SESSION_SECRET || 'dev-secret-k13-v4',
   resave:            false,
   saveUninitialized: false,
+  rolling:           true,
   cookie: {
     secure:   isProduction,
     httpOnly: true,
