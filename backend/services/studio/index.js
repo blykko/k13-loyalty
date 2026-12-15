@@ -93,7 +93,8 @@ function build() {
   const discord = createDiscordStudio({
     service,
     channelId: c.channelId,
-    roleIds: c.roleIds,
+    // L'équipe com (rôle pingé pour les résultats et gamedays) peut aussi valider les posts
+    roleIds: [...new Set([...c.roleIds, c.pingRoleId].filter(Boolean))],
     getClient: () => require('../discord-bot').getClient(),
     links: { image: p => files.read(p.image), x: xLink, admin: () => `${siteUrl()}/admin.html#studio` },
     fetchImage,
