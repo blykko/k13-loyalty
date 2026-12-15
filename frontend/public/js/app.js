@@ -48,7 +48,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   if (params.get('linked')) toast(`✅ Compte ${{ twitch: 'Twitch' }[params.get('linked')] || params.get('linked')} lié avec succès !`, 'success');
   if (location.search) history.replaceState({}, '', location.pathname + location.hash);
 
-  const me = await api('GET', '/auth/me');
+  const me = await whoAmI();
   hide('boot');
   if (me.google) document.getElementById('btn-google')?.classList.remove('hidden');
   document.querySelectorAll('.tgl-lang [data-lang]').forEach(b => { b.classList.toggle('on', b.dataset.lang === (window.K13_LANG || 'fr')); b.onclick = () => window.setLang?.(b.dataset.lang); });
@@ -79,8 +79,32 @@ window.addEventListener('DOMContentLoaded', async () => {
     setInterval(loadLive, 120000);
   } else {
     show('auth-page');
+    // Le serveur n'a pas pu être joint (téléphone qui se réveille, réseau pas prêt) : ce n'est pas une déconnexion.
+    // On réessaie dès que le réseau revient ou que l'appli revient au premier plan, sans rien demander.
+    if (me.offline) toast('Pas de connexion au serveur pour l\'instant : on réessaie tout seul…', 'error');
+    let waiting = !!me.offline;
+    const recheck = async () => {
+      if (document.hidden) return;
+      const m = await api('GET', '/auth/me');
+      if (m.ok && m.user) return location.reload();
+      if (m.env) waiting = false; // le serveur répond : vraiment pas connecté
+    };
+    window.addEventListener('online', recheck);
+    document.addEventListener('visibilitychange', recheck);
+    const iv = setInterval(() => (waiting ? recheck() : clearInterval(iv)), 3000);
   }
 });
+
+// Qui est connecté ? Une erreur réseau (réveil du téléphone, Wi-Fi qui bascule en 4G, serveur qui redémarre)
+// ne doit PAS afficher l'écran de connexion : on réessaie pendant ~8 s. Seule une vraie réponse du serveur compte.
+async function whoAmI() {
+  for (let k = 0; k < 6; k++) {
+    const me = await api('GET', '/auth/me');
+    if (me.env || me.user) return me; // le serveur a répondu (connecté ou non)
+    await sleep(400 + 500 * k);
+  }
+  return { ok: false, offline: true };
+}
 
 async function loadAll() {
   const [stats, shopRes] = await Promise.all([api('GET', '/api/user/stats'), api('GET', '/api/user/shop')]);

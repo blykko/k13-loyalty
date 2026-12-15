@@ -1,6 +1,8 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
+// Base de test à part (les routes chargent la base dès le require)
+{ const fs = require('fs'), os = require('os'), path = require('path'); process.env.K13_DB_PATH = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'k13-auth-')), 'k13.db'); }
 
 
 // Connexion Google : profil lu via l'API OpenID (fetch simulé)
@@ -51,4 +53,34 @@ test('state OAuth signé : accepté sans la session (retour dans un autre naviga
     assert.match(v.headers.get('location'), /state_mismatch/, 'state trop vieux refusé');
     process.env.DISCORD_CLIENT_ID = old ?? ''; process.env.DISCORD_REDIRECT_URI = oldR ?? ''; process.env.NODE_ENV = env;
   } finally { srv.close(); }
+});
+
+test('connexion Discord alors qu\'on est déjà connecté : retour direct au jeu, sans repasser par Discord', async () => {
+  const db = require('../backend/models/db');
+  await db.initDb();
+  db.dbRun("INSERT INTO users (username, discord_id) VALUES ('avecDiscord', 'd1')");
+  db.dbRun("INSERT INTO users (username) VALUES ('sansDiscord')");
+  const withD = db.dbGet("SELECT id FROM users WHERE username='avecDiscord'").id, noD = db.dbGet("SELECT id FROM users WHERE username='sansDiscord'").id;
+  const express = require('express');
+  process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test-secret';
+  let who = null;
+  const app = express();
+  app.use((req, _res, next) => { req.session = { userId: who, save: cb => cb && cb() }; next(); });
+  app.use('/auth', require('../backend/routes/auth'));
+  const srv = app.listen(0); const base = `http://127.0.0.1:${srv.address().port}`;
+  const old = process.env.DISCORD_CLIENT_ID, oldR = process.env.DISCORD_REDIRECT_URI;
+  process.env.DISCORD_CLIENT_ID = 'x'; process.env.DISCORD_REDIRECT_URI = 'http://x/cb';
+  try {
+    who = withD;
+    const a = await fetch(`${base}/auth/discord`, { redirect: 'manual' });
+    assert.equal(a.headers.get('location'), '/', 'session valide : directement dans le jeu');
+    who = noD;
+    const b = await fetch(`${base}/auth/discord`, { redirect: 'manual' });
+    assert.match(b.headers.get('location'), /discord\.com/, 'compte sans Discord : il vient le lier');
+    who = null;
+    const c = await fetch(`${base}/auth/discord`, { redirect: 'manual' });
+    assert.match(c.headers.get('location'), /discord\.com/, 'pas connecté : connexion Discord normale');
+    const me = await (await fetch(`${base}/auth/me`)).json();
+    assert.equal(me.ok, false); assert.ok(me.env, 'la réponse « pas connecté » se distingue d\'une erreur réseau');
+  } finally { srv.close(); process.env.DISCORD_CLIENT_ID = old ?? ''; process.env.DISCORD_REDIRECT_URI = oldR ?? ''; }
 });

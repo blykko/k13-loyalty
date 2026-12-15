@@ -37,6 +37,12 @@ router.get('/discord', (req, res) => {
   }
   // retry=1 : nouvel essai automatique après un échec (marqué dans le state, sans écran d'autorisation)
   const retry = req.query.retry === '1';
+  // Déjà connecté avec ce compte Discord (session encore valide) : inutile de repasser par Discord,
+  // c'était un aller-retour de plus qui pouvait échouer. (Un compte sans Discord, lui, vient le lier.)
+  if (!retry && req.session?.userId) {
+    const u = dbGet('SELECT discord_id FROM users WHERE id=?', [req.session.userId]);
+    if (u?.discord_id) return res.redirect('/');
+  }
   const state = newState(retry ? '-r1' : '');
   req.session.oauthState = state;
   req.session.save(err => {
