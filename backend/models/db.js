@@ -18,15 +18,25 @@ function initDb() {
   _init = initSqlJs().then(SQL => {
     const db = fs.existsSync(DB_PATH) ? new SQL.Database(fs.readFileSync(DB_PATH)) : new SQL.Database();
     _db = db;
-    // Écriture disque groupée : sql.js garde la base en mémoire, on la sauvegarde
-    // au plus toutes les 500 ms au lieu de réécrire tout le fichier à chaque requête.
+    // Écriture disque groupée : sql.js garde la base en mémoire et réécrit TOUT le fichier à chaque sauvegarde.
+    // Avec une grosse base, sauvegarder toutes les 500 ms bloquait le serveur (site qui ne répond plus) et
+    // finissait par faire déborder la mémoire de sql.js (« memory access out of bounds »). On espace donc les
+    // sauvegardes selon leur durée : au moins 3 s entre deux, et jamais plus de ~5 % du temps à sauvegarder.
+    let lastSave = 0, saveMs = 0;
     const persistNow = () => {
       clearTimeout(_persistTimer); _persistTimer = null;
-      const tmp = DB_PATH + '.tmp';
-      fs.writeFileSync(tmp, Buffer.from(db.export()));
+      const t0 = Date.now(), tmp = DB_PATH + '.tmp';
+      const bytes = db.export();
+      fs.writeFileSync(tmp, Buffer.from(bytes));
       fs.renameSync(tmp, DB_PATH);
+      lastSave = Date.now(); saveMs = lastSave - t0;
+      if (saveMs > 400) console.warn(`[DB] Sauvegarde lente : ${saveMs} ms pour ${(bytes.length / 1048576).toFixed(1)} Mo`);
     };
-    const persist = () => { if (!_persistTimer) _persistTimer = setTimeout(persistNow, 500); };
+    const persist = () => {
+      if (_persistTimer) return;
+      const gap = Math.max(3000, saveMs * 20);
+      _persistTimer = setTimeout(persistNow, Math.max(500, lastSave + gap - Date.now()));
+    };
     _db._persist = persist;
     _db._persistNow = persistNow;
     db.run('PRAGMA foreign_keys=ON');
@@ -362,6 +372,19 @@ function initDb() {
     if (!db.exec('SELECT id FROM admin WHERE id=1')[0]?.values.length)
       db.run('INSERT INTO admin (id,password_hash) VALUES (1,?)', [bcrypt.hashSync(process.env.ADMIN_PASSWORD||'k13admin2025',12)]);
 
+    // Les statistiques du jeu (tycoon_events) grossissaient sans limite : on garde 60 jours.
+    const prune = (vacuum) => {
+      try {
+        db.run('DELETE FROM tycoon_events WHERE at < ?', [Date.now() - 60 * 86400000]);
+        const n = db.getRowsModified();
+        if (n) console.log(`[DB] ${n} anciennes statistiques du jeu supprimées`);
+        if (vacuum && n > 1000) db.run('VACUUM');
+        if (n) persist();
+      } catch (e) { console.warn('[DB] Nettoyage impossible :', e.message); }
+    };
+    prune(true);
+    setInterval(() => prune(false), 86400000).unref?.();
+    try { console.log(`[DB] Taille : ${(fs.statSync(DB_PATH).size / 1048576).toFixed(1)} Mo`); } catch {}
     persist();
     console.log('[DB] Prêt →', DB_PATH);
     return db;
