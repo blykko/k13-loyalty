@@ -116,6 +116,22 @@ initDb().then(() => {
   app.use('/api/user',  require('./routes/user'));
   app.use('/api/admin', require('./routes/admin'));
   app.use('/api/shop',  require('./routes/shop'));
+  // Erreurs vues chez les joueurs (js/errlog.js) : écrites dans le journal, préfixe [Client]
+  const errRate = new Map();
+  app.post('/api/client-errors', (req, res) => {
+    const ip = req.ip || '', now = Date.now(), r = errRate.get(ip) || { n: 0, t: now };
+    if (now - r.t > 600000) { r.n = 0; r.t = now; }
+    r.n++; errRate.set(ip, r);
+    if (errRate.size > 5000) errRate.clear();
+    if (r.n > 60) return res.status(429).json({ ok: false });
+    const list = Array.isArray(req.body?.errors) ? req.body.errors.slice(0, 10) : [];
+    const who = req.session?.userId ? `user ${req.session.userId}` : 'non connecté';
+    const c = (v, n) => String(v == null ? '' : v).replace(/[\r\n]+/g, ' ⏎ ').slice(0, n);
+    for (const e of list) {
+      console.warn(`[Client] ${who} · ${c(e.kind, 20)} · ${c(e.msg, 300)} · page ${c(e.page, 120)} · ${c(e.t, 8)} s après ouverture · ${e.online === false ? 'HORS LIGNE · ' : ''}${c(e.vis, 10)}${e.pwa ? ' · appli' : ''} · ${c(e.ua, 180)}${e.detail ? ` · ${c(e.detail, 700)}` : ''}`);
+    }
+    res.json({ ok: true });
+  });
   app.use('/api', (_, res) => res.status(404).json({ ok: false, message: 'Route inconnue.' }));
 
   app.get('/admin*', (_, res) => res.sendFile(path.join(PUBLIC, 'admin.html')));
