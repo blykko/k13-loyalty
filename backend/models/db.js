@@ -25,8 +25,10 @@ function initDb() {
     let lastSave = 0, saveMs = 0;
     const persistNow = () => {
       clearTimeout(_persistTimer); _persistTimer = null;
+      if (_dead) return;
       const t0 = Date.now(), tmp = DB_PATH + '.tmp';
-      const bytes = db.export();
+      let bytes;
+      try { bytes = db.export(); } catch (e) { if (isWasmCrash(e)) return fatalDb(e); throw e; }
       fs.writeFileSync(tmp, Buffer.from(bytes));
       fs.renameSync(tmp, DB_PATH);
       lastSave = Date.now(); saveMs = lastSave - t0;
@@ -392,11 +394,27 @@ function initDb() {
   return _init;
 }
 
-function dbGet(sql,p=[]){const r=getDb().exec(sql,p);if(!r.length||!r[0].values.length)return undefined;return Object.fromEntries(r[0].columns.map((c,i)=>[c,r[0].values[0][i]]))}
-function dbAll(sql,p=[]){const r=getDb().exec(sql,p);if(!r.length)return[];return r[0].values.map(row=>Object.fromEntries(r[0].columns.map((c,i)=>[c,row[i]])))}
-function dbRun(sql,p=[]){getDb().run(sql,p);const m=getDb().exec('SELECT last_insert_rowid() AS id,changes() AS ch');getDb()._persist();return m.length?{lastInsertRowid:m[0].values[0][0],changes:m[0].values[0][1]}:{lastInsertRowid:0,changes:0}}
+// sql.js peut corrompre sa mémoire (« memory access out of bounds ») : ensuite TOUTES les requêtes échouent
+// (sessions, connexion, jeu…) mais le processus reste vivant, et le site est cassé pendant des heures.
+// Dès qu'on le voit, on redémarre tout de suite (Docker relance le conteneur en quelques secondes),
+// SANS réécrire le fichier : il garde la dernière sauvegarde saine (au pire quelques secondes perdues).
+let _dead = false;
+const isWasmCrash = e => /memory access out of bounds|RuntimeError|unreachable|null function|out of memory/i.test(`${e?.name || ''} ${e?.message || ''}`);
+function fatalDb(e) {
+  if (_dead) return;
+  _dead = true;
+  console.error(`[DB] Mémoire de la base corrompue (${e?.message || e}) : redémarrage immédiat, fichier laissé intact`);
+  setTimeout(() => process.exit(1), 300).unref?.();
+}
+const guard = fn => { if (_dead) throw new Error('Base en cours de redémarrage'); try { return fn(); } catch (e) { if (isWasmCrash(e)) fatalDb(e); throw e; } };
+function dbGet(sql,p=[]){return guard(()=>_dbGet(sql,p))}
+function dbAll(sql,p=[]){return guard(()=>_dbAll(sql,p))}
+function dbRun(sql,p=[]){return guard(()=>_dbRun(sql,p))}
+function _dbGet(sql,p=[]){const r=getDb().exec(sql,p);if(!r.length||!r[0].values.length)return undefined;return Object.fromEntries(r[0].columns.map((c,i)=>[c,r[0].values[0][i]]))}
+function _dbAll(sql,p=[]){const r=getDb().exec(sql,p);if(!r.length)return[];return r[0].values.map(row=>Object.fromEntries(r[0].columns.map((c,i)=>[c,row[i]])))}
+function _dbRun(sql,p=[]){getDb().run(sql,p);const m=getDb().exec('SELECT last_insert_rowid() AS id,changes() AS ch');getDb()._persist();return m.length?{lastInsertRowid:m[0].values[0][0],changes:m[0].values[0][1]}:{lastInsertRowid:0,changes:0}}
 // Force l'écriture immédiate (arrêt du serveur)
-function dbFlush(){ if(_db) _db._persistNow(); }
+function dbFlush(){ if(_db && !_dead) _db._persistNow(); }
 // Sauvegarde quotidienne dans data/backups (14 jours conservés).
 // ⚠️ Copier aussi ce dossier hors du VPS (ex. rclone, rsync) pour se protéger d'une panne disque.
 // name : sauvegarde ponctuelle (ex. avant un reset), jamais supprimée par la rotation
@@ -404,9 +422,10 @@ function dbBackup(keep=14,name=null){
   if(!_db) return;
   const dir=path.join(path.dirname(DB_PATH),'backups'); fs.mkdirSync(dir,{recursive:true});
   const file=path.join(dir,name?`k13-${name}-${new Date().toISOString().replace(/[:.]/g,'-').slice(0,19)}.db`:`k13-${new Date().toISOString().slice(0,10)}.db`);
-  fs.writeFileSync(file,Buffer.from(_db.export()));
+  if(_dead) return;
+  fs.writeFileSync(file,Buffer.from(guard(()=>_db.export())));
   if(name) return file;
   fs.readdirSync(dir).filter(f=>/^k13-\d{4}-\d{2}-\d{2}\.db$/.test(f)).sort().slice(0,-keep).forEach(f=>fs.unlinkSync(path.join(dir,f)));
   return file;
 }
-module.exports={initDb,dbGet,dbAll,dbRun,dbFlush,dbBackup};
+module.exports={initDb,dbGet,dbAll,dbRun,dbFlush,dbBackup,_isWasmCrash:isWasmCrash};
