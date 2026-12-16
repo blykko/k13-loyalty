@@ -1,5 +1,56 @@
 'use strict';
-const initSqlJs = require('sql.js');
+const Database = require('better-sqlite3');
+
+// Base SQLite sur le disque (better-sqlite3). Avant : sql.js, une copie de SQLite en WebAssembly qui gardait toute
+// la base en mémoire, la réécrivait en entier à chaque sauvegarde et finissait par corrompre sa mémoire
+// (« memory access out of bounds » : site cassé jusqu'au redémarrage). Le fichier data/k13.db est le même.
+// Petite couche de compatibilité : garde l'API de sql.js utilisée ici (run, exec → [{ columns, values }], export).
+const bindable = p => (Array.isArray(p) ? p : p == null ? [] : [p]).map(v => (v === undefined ? null : typeof v === 'boolean' ? (v ? 1 : 0) : v));
+function openCompat(file) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const raw = new Database(file);
+  raw.pragma('journal_mode = WAL');
+  raw.pragma('synchronous = NORMAL');
+  raw.pragma('busy_timeout = 5000');
+  const cache = new Map();
+  const prep = sql => {
+    let st = cache.get(sql);
+    if (!st) { st = raw.prepare(sql); if (cache.size > 500) cache.clear(); cache.set(sql, st); }
+    return st;
+  };
+  let changes = 0;
+  const db = {
+    raw,
+    // Requête(s) sans résultat. Sans paramètres, le texte peut contenir plusieurs requêtes (création des tables).
+    run(sql, params) {
+      const p = bindable(params);
+      if (!p.length) {
+        let st;
+        try { st = prep(sql); } catch (e) { if (/more than one statement/i.test(e.message)) { raw.exec(sql); return db; } throw e; }
+        if (st.reader) { st.all(); return db; }
+        changes = st.run().changes; return db;
+      }
+      const st = prep(sql);
+      if (st.reader) st.all(...p); else changes = st.run(...p).changes;
+      return db;
+    },
+    // Comme sql.js : [{ columns, values }] si la requête renvoie des lignes, sinon []
+    exec(sql, params) {
+      const p = bindable(params);
+      let st;
+      try { st = prep(sql); } catch (e) { if (!p.length && /more than one statement/i.test(e.message)) { raw.exec(sql); return []; } throw e; }
+      if (!st.reader) { changes = st.run(...p).changes; return []; }
+      const values = st.raw(true).all(...p);
+      st.raw(false);
+      return values.length ? [{ columns: st.columns().map(c => c.name), values }] : [];
+    },
+    prepare: sql => ({ run: params => { db.run(sql, params); return true; }, free: () => true }),
+    getRowsModified: () => changes,
+    export: () => raw.serialize(),
+    close: () => raw.close(),
+  };
+  return db;
+}
 const path   = require('path');
 const fs     = require('fs');
 const bcrypt = require('bcryptjs');
@@ -15,30 +66,23 @@ let _init = null;
 let _persistTimer = null;
 function initDb() {
   if (_init) return _init;
-  _init = initSqlJs().then(SQL => {
-    const db = fs.existsSync(DB_PATH) ? new SQL.Database(fs.readFileSync(DB_PATH)) : new SQL.Database();
+  _init = Promise.resolve().then(() => {
+    // Copie de sécurité unique de la base telle que l'écrivait sql.js, avant la première ouverture avec better-sqlite3
+    try {
+      const keep = path.join(path.dirname(DB_PATH), 'backups', 'k13-avant-better-sqlite3.db');
+      if (fs.existsSync(DB_PATH) && !fs.existsSync(keep)) { fs.mkdirSync(path.dirname(keep), { recursive: true }); fs.copyFileSync(DB_PATH, keep); console.log('[DB] Copie de sécurité →', keep); }
+    } catch (e) { console.warn('[DB] Copie de sécurité impossible :', e.message); }
+    const db = openCompat(DB_PATH);
     _db = db;
-    // Écriture disque groupée : sql.js garde la base en mémoire et réécrit TOUT le fichier à chaque sauvegarde.
-    // Avec une grosse base, sauvegarder toutes les 500 ms bloquait le serveur (site qui ne répond plus) et
-    // finissait par faire déborder la mémoire de sql.js (« memory access out of bounds »). On espace donc les
-    // sauvegardes selon leur durée : au moins 3 s entre deux, et jamais plus de ~5 % du temps à sauvegarder.
-    let lastSave = 0, saveMs = 0;
+    // Chaque écriture est déjà sur le disque (journal WAL). On replie le journal dans le fichier principal
+    // de temps en temps, et à l'arrêt du serveur.
+    let _ckTimer = null;
     const persistNow = () => {
-      clearTimeout(_persistTimer); _persistTimer = null;
+      clearTimeout(_ckTimer); _ckTimer = null;
       if (_dead) return;
-      const t0 = Date.now(), tmp = DB_PATH + '.tmp';
-      let bytes;
-      try { bytes = db.export(); } catch (e) { if (isWasmCrash(e)) return fatalDb(e); throw e; }
-      fs.writeFileSync(tmp, Buffer.from(bytes));
-      fs.renameSync(tmp, DB_PATH);
-      lastSave = Date.now(); saveMs = lastSave - t0;
-      if (saveMs > 400) console.warn(`[DB] Sauvegarde lente : ${saveMs} ms pour ${(bytes.length / 1048576).toFixed(1)} Mo`);
+      try { db.raw.pragma('wal_checkpoint(PASSIVE)'); } catch (e) { console.warn('[DB] Checkpoint :', e.message); }
     };
-    const persist = () => {
-      if (_persistTimer) return;
-      const gap = Math.max(3000, saveMs * 20);
-      _persistTimer = setTimeout(persistNow, Math.max(500, lastSave + gap - Date.now()));
-    };
+    const persist = () => { if (!_ckTimer) _ckTimer = setTimeout(persistNow, 30000); _ckTimer.unref?.(); };
     _db._persist = persist;
     _db._persistNow = persistNow;
     db.run('PRAGMA foreign_keys=ON');
@@ -414,7 +458,8 @@ function _dbGet(sql,p=[]){const r=getDb().exec(sql,p);if(!r.length||!r[0].values
 function _dbAll(sql,p=[]){const r=getDb().exec(sql,p);if(!r.length)return[];return r[0].values.map(row=>Object.fromEntries(r[0].columns.map((c,i)=>[c,row[i]])))}
 function _dbRun(sql,p=[]){getDb().run(sql,p);const m=getDb().exec('SELECT last_insert_rowid() AS id,changes() AS ch');getDb()._persist();return m.length?{lastInsertRowid:m[0].values[0][0],changes:m[0].values[0][1]}:{lastInsertRowid:0,changes:0}}
 // Force l'écriture immédiate (arrêt du serveur)
-function dbFlush(){ if(_db && !_dead) _db._persistNow(); }
+// Arrêt : journal replié dans le fichier, qui redevient un fichier SQLite simple (sans -wal)
+function dbFlush(){ if(_db && !_dead){ _db._persistNow(); try { _db.raw.pragma('journal_mode = DELETE'); } catch {} } }
 // Sauvegarde quotidienne dans data/backups (14 jours conservés).
 // ⚠️ Copier aussi ce dossier hors du VPS (ex. rclone, rsync) pour se protéger d'une panne disque.
 // name : sauvegarde ponctuelle (ex. avant un reset), jamais supprimée par la rotation
