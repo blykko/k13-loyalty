@@ -84,3 +84,32 @@ test('connexion Discord alors qu\'on est déjà connecté : retour direct au jeu
     assert.equal(me.ok, false); assert.ok(me.env, 'la réponse « pas connecté » se distingue d\'une erreur réseau');
   } finally { srv.close(); process.env.DISCORD_CLIENT_ID = old ?? ''; process.env.DISCORD_REDIRECT_URI = oldR ?? ''; }
 });
+
+test('base corrompue (« memory access out of bounds ») : le serveur redémarre sans réécrire le fichier', () => {
+  const { spawnSync } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'k13-crash-')), file = path.join(dir, 'k13.db');
+  // Variante plus directe : on remplace exec par une fonction qui lève l'erreur wasm
+  const code2 = `
+    process.env.K13_DB_PATH = ${JSON.stringify(file)};
+    const m = require(${JSON.stringify(path.join(__dirname, '../backend/models/db'))});
+    m.initDb().then(db => {
+      m.dbRun("INSERT INTO app_settings (key, value) VALUES ('avant', '1')");
+      m.dbFlush();
+      console.log('SIZE', require('fs').statSync(${JSON.stringify(file)}).size, require('fs').statSync(${JSON.stringify(file)}).mtimeMs);
+      const boom = () => { const e = new Error('memory access out of bounds'); e.name = 'RuntimeError'; throw e; };
+      db.exec = boom; db.run = boom; db.export = boom;
+      try { m.dbGet('SELECT 1'); } catch (e) { console.log('ERR1', e.message); }
+      try { m.dbGet('SELECT 1'); } catch (e) { console.log('ERR2', e.message); }
+      try { m.dbFlush(); console.log('FLUSH ignoré'); } catch (e) { console.log('FLUSH ERR', e.message); }
+      setTimeout(() => console.log('TOUJOURS VIVANT'), 3000);
+    });`;
+  const r = spawnSync(process.execPath, ['-e', code2], { encoding: 'utf8', timeout: 15000 });
+  const out = r.stdout + r.stderr;
+  assert.equal(r.status, 1, `le processus s'arrête pour que Docker le relance\n${out}`);
+  assert.match(out, /Mémoire de la base corrompue/);
+  assert.match(out, /ERR2 Base en cours de redémarrage/);
+  assert.match(out, /FLUSH ignoré/);
+  assert.doesNotMatch(out, /TOUJOURS VIVANT/);
+  const [, size, mtime] = out.match(/SIZE (\d+) ([\d.]+)/);
+  assert.equal(fs.statSync(file).size, Number(size)); assert.equal(fs.statSync(file).mtimeMs, Number(mtime), 'fichier intact');
+});
