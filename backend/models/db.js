@@ -299,6 +299,8 @@ function initDb() {
     if (!hasCol('tycoon_purchases', 'flash')) db.run('ALTER TABLE tycoon_purchases ADD COLUMN flash TEXT');
     // Jeu du joueur d'une carte (Drop Zone, Nitro League…) : fixé à sa création, NULL = Drop Zone
     if (!hasCol('tycoon_cards', 'game')) db.run('ALTER TABLE tycoon_cards ADD COLUMN game TEXT');
+    // Carte de coach (place de coach d'un roster) : environ 1 carte sur 10
+    if (!hasCol('tycoon_cards', 'coach')) db.run('ALTER TABLE tycoon_cards ADD COLUMN coach INTEGER NOT NULL DEFAULT 0');
 
     // Économie v2 : tous les montants ×10 (une seule fois). Les proportions sont conservées,
     // personne ne change de rang ; l'historique est aussi converti pour le classement du mois.

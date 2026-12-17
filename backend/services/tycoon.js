@@ -532,7 +532,7 @@ async function claimEvent(userId, s, now) {
     const rw = E.eventRewardFor(rank);
     const ovrs = E.rollPack(E.packOf(rw.pack));
     if ((s.bench || []).length + ovrs.length > E.BENCH_MAX) throw new E.GameError(`Réserve pleine : libère ${ovrs.length} place(s) pour récupérer ta récompense d'event.`);
-    const mine = [...new Set((s.teams || []).map(x => x.game || 'dropzone'))];
+    const mine = [...new Set(s.players.map(x => x.game || 'dropzone'))];
     const ids = M.generate(ovrs.length, { ovrs, owner: userId, game: () => (Math.random() < 0.7 ? mine[Math.floor(Math.random() * mine.length)] : null) });
     const cards = ids.map(id => dbGet('SELECT * FROM tycoon_cards WHERE id=?', [id]));
     for (const c of cards) { E.benchCard(s, c, now); dbRun('INSERT INTO tycoon_transfers (card_id, from_id, to_id, price) VALUES (?,?,?,?)', [c.id, null, userId, 0]); }
@@ -636,7 +636,6 @@ async function action(userId, a = {}) {
     }
     case 'evcup': {
       const p = Number(a.p) || 0;
-      noTeamGame(s, p);
       result = E.playEventCup(s, now, { p, hypeBonus: h.bonus, table: c.prTable });
       dbRun(`INSERT INTO tycoon_event_scores (day, user_id, points, cups, best, at) VALUES (?,?,?,?,?,?)
              ON CONFLICT(day, user_id) DO UPDATE SET points=points+excluded.points, cups=cups+1, best=MIN(COALESCE(best, 999999), excluded.best), at=excluded.at`,
@@ -915,7 +914,7 @@ let gameBoards = { at: 0, by: {} };
 function gameLeaderboard(userId, game, limit = 25) {
   const now = Date.now();
   if (now - gameBoards.at > 30e3) {
-    const by = {};
+    const by = {}, players = {};
     for (const r of dbAll(`SELECT t.user_id, t.data, u.username, u.discord_username, u.discord_avatar, u.discord_id FROM tycoon t JOIN users u ON u.id=t.user_id`)) {
       let d; try { d = JSON.parse(r.data); } catch { continue; }
       if (!Array.isArray(d.players)) continue;
@@ -924,15 +923,26 @@ function gameLeaderboard(userId, game, limit = 25) {
         const pr = E.gamePR(ps, g.id, now);
         if (!pr) continue;
         const mine = ps.filter(p => (p.game || 'dropzone') === g.id).sort((a, b) => E.prOf(b, now) - E.prOf(a, now));
+        for (const p of mine) (players[g.id] = players[g.id] || []).push({ user: r.user_id, org: r.discord_username || r.username, name: p.name, pr: E.prOf(p, now), ovr: E.playerOvr(p), nat: E.ensureTraits(p).nat, role: p.role, card: p.card || null, cups: p.stats.cups || 0, wins: p.stats.wins || 0 });
         (by[g.id] = by[g.id] || []).push({ user: r.user_id, name: r.discord_username || r.username, pr, star: mine[0] ? mine[0].name : null, n: mine.length, wins: mine.reduce((a, p) => a + (p.stats.wins || 0), 0),
           outfit: d.cos?.eq?.outfit || 'outfit:k13', avatar: r.discord_id && r.discord_avatar ? `https://cdn.discordapp.com/avatars/${r.discord_id}/${r.discord_avatar}.png?size=64` : null });
       }
     }
     for (const g of Object.keys(by)) by[g].sort((a, b) => b.pr - a.pr);
-    gameBoards = { at: now, by };
+    for (const g of Object.keys(players)) players[g].sort((a, b) => b.pr - a.pr || b.ovr - a.ovr);
+    gameBoards = { at: now, by, players };
   }
   const list = gameBoards.by[game] || [], k = list.findIndex(x => x.user === userId);
   return { ok: true, game, rank: k >= 0 ? k + 1 : null, top: list.slice(0, limit).map((x, n) => ({ pos: n + 1, me: x.user === userId, name: x.name, pr: x.pr, star: x.star, team: x.n, wins: x.wins, outfit: x.outfit, avatar: x.avatar })) };
+}
+// Classement mondial des JOUEURS d'un jeu (toutes orgas) : top 100 + la place de chacun de mes joueurs
+function playerBoard(userId, game, limit = 100) {
+  gameLeaderboard(userId, game, 1);
+  const list = (gameBoards.players || {})[game] || [];
+  const mine = [];
+  list.forEach((x, k) => { if (x.user === userId) mine.push({ pos: k + 1, ...x, me: true }); });
+  const strip = (x, k) => ({ pos: k + 1, me: x.user === userId, org: x.org, name: x.name, pr: x.pr, ovr: x.ovr, nat: x.nat, role: x.role, cups: x.cups, wins: x.wins });
+  return { ok: true, game, total: list.length, top: list.slice(0, limit).map(strip), mine: mine.map(x => strip(x, x.pos - 1)) };
 }
 function leaderboard(userId, limit = 25, game) {
   if (game && E.GAMES.some(g => g.id === game)) return gameLeaderboard(userId, game, limit);
@@ -967,4 +977,4 @@ function stats() {
   };
 }
 
-module.exports = { gameLeaderboard, fansBoard, flashOffer, megaOffer, maybeMega, playMega, MEGA, BONUS, load, save, modsFor, hypeOf, state, action, leaderboard, settings, saveSettings, assets, setAsset, stats, cheat, adminGet, adminSave, adminUndo, sanitize, creditHype, k13Price, creditPurchase, refundPurchase, buyGems, grantRewards, bonusesOf, hypeWeek, HYPE_REASONS, DEFAULTS, _clearCache: () => { modsCache.clear(); rate.clear(); cache = null; assetsCache = null; } };
+module.exports = { playerBoard, gameLeaderboard, fansBoard, flashOffer, megaOffer, maybeMega, playMega, MEGA, BONUS, load, save, modsFor, hypeOf, state, action, leaderboard, settings, saveSettings, assets, setAsset, stats, cheat, adminGet, adminSave, adminUndo, sanitize, creditHype, k13Price, creditPurchase, refundPurchase, buyGems, grantRewards, bonusesOf, hypeWeek, HYPE_REASONS, DEFAULTS, _clearCache: () => { modsCache.clear(); rate.clear(); cache = null; assetsCache = null; } };

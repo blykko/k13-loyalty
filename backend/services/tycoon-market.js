@@ -53,6 +53,7 @@ function rollOvr() {
 // ovrs : notes imposées (packs) ; owner : carte créée directement chez ce membre. Renvoie les ids créés.
 // Jeu des nouvelles cartes : surtout Drop Zone (le jeu de départ), les autres jeux pour les divisions
 const GAME_W = [['dropzone', 50], ['nitro', 12], ['board', 10], ['clutch', 10], ['lanes', 9], ['frontline', 9]];
+const COACH_RATE = 0.1;
 function rollGame() { let x = Math.random() * 100; for (const [g, w] of GAME_W) { if (x < w) return g; x -= w; } return 'dropzone'; }
 function generate(n, { min, max, ovrs, owner, game } = {}) {
   const used = new Set(dbAll('SELECT name FROM tycoon_cards').map(r => r.name.toLowerCase())), ids = [];
@@ -62,7 +63,7 @@ function generate(n, { min, max, ovrs, owner, game } = {}) {
     // Profils : sniper, builder, editeur, cerveau, clutch… une stat forte, une faible
     const strong = Math.floor(Math.random() * 5), weak = (strong + 1 + Math.floor(Math.random() * 4)) % 5;
     const st = Object.fromEntries(E.CARD_STATS.map(([key], i) => [key, Math.max(30, Math.min(99, ovr + (i === strong ? 6 : i === weak ? -7 : Math.round(Math.random() * 6 - 3))))]));
-    const r = dbRun('INSERT INTO tycoon_cards (name, club, ovr, stats, owner_id, game) VALUES (?,?,?,?,?,?)', [inventName(used), '', ovr, JSON.stringify(st), owner || null, (typeof game === 'function' ? game() : game) || rollGame()]);
+    const r = dbRun('INSERT INTO tycoon_cards (name, club, ovr, stats, owner_id, game, coach) VALUES (?,?,?,?,?,?,?)', [inventName(used), '', ovr, JSON.stringify(st), owner || null, (typeof game === 'function' ? game() : game) || rollGame(), Math.random() < COACH_RATE ? 1 : 0]);
     ids.push(r && r.lastInsertRowid !== undefined ? Number(r.lastInsertRowid) : dbGet('SELECT MAX(id) AS id FROM tycoon_cards').id);
   }
   return ovrs || owner ? ids : n;
@@ -134,6 +135,8 @@ function whereCard(s, cardId) {
     if (b >= 0) return { box, idx: -1, bench: b };
     const idx = (box.players || []).findIndex(p => p.card === cardId);
     if (idx >= 0) return { box, idx };
+    const ct = (box.teams || []).findIndex(t => t.coach && t.coach.card === cardId);
+    if (ct >= 0) return { box, idx: -1, coach: ct };
   }
   return { box: s, idx: -1 };
 }
@@ -141,6 +144,7 @@ function whereCard(s, cardId) {
 function takeOut(w) {
   if (w.sale !== undefined) return w.box.forSale.splice(w.sale, 1)[0];
   if (w.bench !== undefined) return w.box.bench.splice(w.bench, 1)[0];
+  if (w.coach !== undefined) { const c = w.box.teams[w.coach].coach; delete w.box.teams[w.coach].coach; return c; }
   if (w.idx >= 0) return E.removePlayer(w.box, w.idx);
   return null;
 }
@@ -172,7 +176,7 @@ async function act(userId, a = {}) {
     const { pack, price, cur } = E.payPack(s, String(a.pack || ''), a.cur === 'gems' ? 'gems' : a.cur === 'earn' ? 'earn' : undefined);
     const ovrs = E.rollPack(pack);
     // 70 % des cartes sont d'un jeu que l'orga joue déjà (sinon : n'importe quel jeu)
-    const mine = [...new Set((s.teams || []).map(x => x.game || 'dropzone'))];
+    const mine = [...new Set(s.players.map(x => x.game || 'dropzone'))];
     const ids = generate(ovrs.length, { ovrs, owner: userId, game: () => (Math.random() < 0.7 ? mine[Math.floor(Math.random() * mine.length)] : null) });
     const got = ids.map(id => card(id));
     for (const c2 of got) E.benchCard(s, c2, now);
@@ -190,7 +194,8 @@ async function act(userId, a = {}) {
     const price = c.owner_id ? c.list_price : c.price;
     if (c.owner_id && !price) fail(`${c.name} n'est pas à vendre.`);
     const s = await open(userId, now);
-    const team = E.freeTeam(s, a.team, (c.game || 'dropzone'));
+    // Un coach va en réserve (puis à la place de coach de son roster si elle est libre)
+    const team = c.coach ? -1 : E.freeTeam(s, a.team, (c.game || 'dropzone'));
     // Pas de place libre : il va dans la réserve (s'il y a de la place)
     if (team < 0 && (s.bench || []).length >= E.BENCH_MAX) fail(`Aucune place libre et réserve pleine (${E.BENCH_MAX}) : libère une place ou vide ta réserve.`);
     if ((s.earnings || 0) < price) fail(`Il te faut ${E.usd(price)} d'earnings.`);
@@ -208,7 +213,8 @@ async function act(userId, a = {}) {
     s.earnings -= price;
     let p;
     if (team >= 0) p = E.addCardPlayer(s, c, team, now, moved);
-    else { p = moved ? JSON.parse(JSON.stringify(moved)) : E.benchCard(s, c, now); if (moved) { delete p.ipx; delete p.psx; p.team = 0; p.card = c.id; s.bench.push(p); } }
+    else { p = moved ? JSON.parse(JSON.stringify(moved)) : E.benchCard(s, c, now); if (moved) { delete p.ipx; delete p.psx; delete p.slot; p.team = 0; p.card = c.id; Object.assign(p, { game: c.game || p.game || 'dropzone' }); if (c.coach) p.role = 'coach'; s.bench.push(p); } }
+    if (c.coach) { const ti = E.teamIdxOf(s, c.game || 'dropzone'); if (ti >= 0 && !s.teams[ti].coach) E.setCoach(s, c.id); }
     t.save(userId, s);
     dbRun('UPDATE tycoon_cards SET owner_id=?, list_price=NULL WHERE id=?', [userId, c.id]);
     dbRun('INSERT INTO tycoon_transfers (card_id, from_id, to_id, price) VALUES (?,?,?,?)', [c.id, c.owner_id, userId, price]);
