@@ -761,3 +761,29 @@ button.tp-gbox:hover{transform:translateY(-3px)}
 @media (prefers-reduced-motion:reduce){#page-tycoon .tp-revin{transition-duration:.55s}}
 
 .tp-evofod{display:flex;flex-wrap:wrap;gap:4px 8px;margin:4px 0 0;font-size:12.5px}.tp-evomiss{display:block;margin-top:4px}
+
+/* ── Finitions (ressenti « jeu mobile ») ───────────────────────────────── */
+/* Boutons : brillance en haut, enfoncement franc, léger rebond au relâchement */
+.tp-btn,.tp-big{position:relative;transition:transform .08s ease,filter .15s ease}
+.tp-btn:not(:disabled)::after,.tp-big:not(:disabled)::after{content:'';position:absolute;left:6px;right:6px;top:3px;height:38%;border-radius:10px 10px 6px 6px;background:linear-gradient(180deg,rgba(255,255,255,.45),rgba(255,255,255,0));pointer-events:none}
+.tp-btn:not(:disabled):active,.tp-big:not(:disabled):active{transform:translateY(3px) scale(.97);box-shadow:inset 0 -2px 0 rgba(0,0,0,.15),0 1px 0 rgba(0,0,0,.2)}
+@media (hover:hover){.tp-btn:not(:disabled):hover,.tp-big:not(:disabled):hover{filter:brightness(1.06)}}
+/* Bouton doré : reflet qui passe de temps en temps */
+.tp-big.gold:not(:disabled){overflow:hidden}
+.tp-big.gold:not(:disabled)::before{content:'';position:absolute;top:0;bottom:0;width:40%;left:-60%;background:linear-gradient(105deg,transparent,rgba(255,255,255,.55),transparent);animation:tgSweep 3.6s ease-in-out infinite;pointer-events:none}
+@keyframes tgSweep{0%,70%{left:-60%}100%{left:130%}}
+/* Achat de niveau possible : le bouton respire (comme dans les idle games) */
+#pp-buy:not(:disabled){animation:tgReady 1.8s ease-in-out infinite}
+@keyframes tgReady{50%{box-shadow:inset 0 -5px 0 var(--green2),0 3px 0 rgba(0,0,0,.2),0 0 0 4px rgba(60,207,78,.35)}}
+/* Fenêtres : entrée avec un petit rebond ; sur téléphone, elles montent du bas */
+.tg-card{animation:tgPopIn .32s cubic-bezier(.2,1.3,.4,1) both}
+@keyframes tgPopIn{from{transform:translateY(18px) scale(.94);opacity:0}to{transform:none;opacity:1}}
+@media (max-width:640px){.tg-card{animation-name:tgSheet}@keyframes tgSheet{from{transform:translateY(60px);opacity:0}to{transform:none;opacity:1}}}
+/* Compteur de pièces : petit saut quand on encaisse */
+#tg-coins{display:inline-block;transition:transform .12s}
+#tg-coins.bump{animation:tgBump .35s ease-out}
+@keyframes tgBump{40%{transform:scale(1.18);color:#ffe066}100%{transform:none}}
+/* Barres de progression : reflet animé */
+.tp-bar i{position:relative;overflow:hidden}
+.tp-bar i::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.45),transparent);transform:translateX(-100%);animation:tgBarShine 2.4s ease-in-out infinite}
+@keyframes tgBarShine{60%,100%{transform:translateX(100%)}}

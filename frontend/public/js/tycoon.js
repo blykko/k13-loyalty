@@ -19,6 +19,7 @@
   const RAR = { commun: '#94a3b8', rare: '#3b82f6', 'épique': '#a855f7', 'légendaire': '#f59e0b', exclusif: '#21d4c6' };
   const KIND_ICO = { outfit: '👕', theme: '🏠', neon: '💡', mascot: '🐾' };
   const boom = () => { if (typeof confetti === 'function') confetti(); };
+  const S = (n, a) => { try { window.K13Audio && window.K13Audio.sfx(n, a); } catch { /* */ } };
   // Icône : image de l'admin si elle existe, sinon l'icône dessinée du jeu
   const I = (k, cls = '') => { const u = ASSETS[`icon:${k}`]; return u ? `<img class="ic ${cls}" src="${esc(u)}" alt="">` : `<span class="ic ${cls}">${A.icon(k) || '•'}</span>`; };
   const SI = it => { const u = ASSETS[`setup:${it.id}`]; return u ? `<img class="ic" src="${esc(u)}" alt="">` : `<span class="ic">${A.icon(it.id)}</span>`; };
@@ -87,11 +88,13 @@
   }
   function apply(r) { patchCheck(r); if (r.mega && r.mega.id !== megaShown && r.mega.endsAt > Date.now()) setTimeout(() => { if (V?.mega?.id === r.mega.id && $('tg-cupres').classList.contains('hidden')) showMega(r.mega); else megaPending = r.mega; }, 900); V = r; offset = r.now - Date.now(); for (const u of r.unlocked || []) celebrate(u); if (typeof updateBalance === 'function' && r.balance !== undefined) updateBalance(r.balance); }
   function celebrate(u) {
+    S('notify');
     if (u.type === 'promo') { toast(`🎉 ${N(u.pr)} PR atteints : code -${u.value} % sur la boutique K13 → ${u.code}`, 'success'); boom(); }
     else toast(`🎉 ${u.pr ? `${N(u.pr)} PR : ` : ''}${u.text}`, 'success');
   }
   let lastSoft = 0, poorHits = [];
   function soft(msg) {
+    S('error');
     if (/Pas assez de pièces/.test(msg)) { poorHits = poorHits.filter(t => Date.now() - t < 30e3).concat(Date.now()); if (poorHits.length >= 4) { poorHits = []; offer('poor'); } } if (Date.now() - lastSoft < 1200) return; lastSoft = Date.now(); const o = $('tg-soft'); o.textContent = msg; o.classList.remove('hidden'); clearTimeout(soft.t); soft.t = setTimeout(() => o.classList.add('hidden'), 1800); }
 
   // Achats rapides : appliqués tout de suite, envoyés en paquet ; jamais de blocage
@@ -100,6 +103,7 @@
     if (!V) return false;
     try { const s = V.state, t = now(); E.settle(s, t, V.mods); E.act(s, a, t); } catch (e) { soft(e.message); return false; }
     Q.list.push(a); clearTimeout(Q.t); Q.t = setTimeout(flush, 160);
+    S(a.type === 'level' || a.type === 'train' || a.type === 'setup' || a.type === 'gear' ? 'level' : a.type === 'hire' || a.type === 'recruit' || a.type === 'place' ? 'buy' : 'tap');
     tick(); return true;
   }
   async function flush() {
@@ -603,6 +607,8 @@
   function setHTML(id, h) { if (htmlCache[id] !== h) { htmlCache[id] = h; $(id).innerHTML = h; } }
   let floats = 0;
   function floatCoin(i, amount) {
+    S('coin');
+    const cc = $('tg-coins'); if (cc && !cc.classList.contains('bump')) { cc.classList.add('bump'); setTimeout(() => cc.classList.remove('bump'), 360); }
     if (floats > 14 || !layout || !(amount > 0)) return;
     const r = layout.rooms[i], g = $('tg-floats'); if (!r || !g) return;
     floats++;
@@ -695,6 +701,7 @@
     const me = (typeof STATE !== 'undefined' && STATE.user) || {};
     body.innerHTML = `<div class="tp-acc-head"><span class="nav-avatar" id="tp-acc-av"><span>${esc((me.discord_username || me.username || '?')[0] || '?')}</span></span><div><b>${esc(me.discord_username || me.username || '')}</b><small>Membre K13</small></div><button class="tp-btn" data-acc="logout">Se déconnecter</button></div>
       <h4>Langue</h4><div class="tp-tabs tp-lang"><button data-setlang="fr" class="${window.K13_LANG !== 'en' ? 'on' : ''}">Français</button><button data-setlang="en" class="${window.K13_LANG === 'en' ? 'on' : ''}">English</button></div>
+      <h4>Son</h4><div class="tp-tabs tp-lang"><button data-audio="sfx" class="${window.K13Audio?.get('sfx') ? 'on' : ''}">🔊 Bruitages</button><button data-audio="music" class="${window.K13Audio?.get('music') ? 'on' : ''}">🎵 Musique</button></div>
       <p class="tp-note"><button class="tp-btn" data-patch="1">📰 Voir les nouveautés</button></p>
       <h4>Comptes liés</h4><div class="tp-acc-slot" id="tp-acc-links"></div>
       <h4>Parrainage</h4><div class="tp-acc-slot" id="tp-acc-ref"></div>
@@ -1016,7 +1023,7 @@
         + `<div class="tp-li perk"><span class="tp-emo">👕</span><span class="tp-li-main"><b>Bonus maillot K13 : ×2 pièces à vie</b><small>Et 12 h hors ligne au lieu de 6.</small></span>${V.bonuses.jersey ? '<span class="tp-tag">Actif</span>' : jersey?.live ? `<a class="tp-btn green" href="${esc(jersey.url)}" target="_blank" rel="noopener">Voir</a>` : ''}</div>`;
     }
     return tabs + `<div class="tp-gembal">${I('gem')} ${N(s.gems)} gemmes</div>
-      ${V.flash && !V.flash.bought ? `<button class="tp-starter flash" data-pack="flash"><span class="tp-emo">${I('boost')}</span><span><b>⚡ ${esc(V.flash.name)} · offre éclair</b><small>${esc(flashPerks(V.flash).join(' · '))}</small><small class="tp-flashleft" data-flashleft="${V.flash.endsAt}">Encore ${left(V.flash.endsAt - Date.now())}</small></span><b class="tp-price">${eur(V.flash.price)}</b></button>` : V.flash?.bought ? `<p class="tp-note">⚡ Offre éclair déjà prise : la suivante arrive dans ${left(V.flash.endsAt - Date.now())}.</p>` : ''}
+      ${V.flash && !V.flash.bought ? `<button class="tp-starter flash" data-pack="flash"><span class="tp-emo">${I('boost')}</span><span><b>⚡ ${esc(V.flash.name)} · offre éclair</b><small>${flashPerks(V.flash).map(x => `<span>${esc(x)}</span>`).join(' · ')}</small><small class="tp-flashleft" data-flashleft="${V.flash.endsAt}">Encore ${left(V.flash.endsAt - Date.now())}</small></span><b class="tp-price">${eur(V.flash.price)}</b></button>` : V.flash?.bought ? `<p class="tp-note">⚡ Offre éclair déjà prise : la suivante arrive dans ${left(V.flash.endsAt - Date.now())}.</p>` : ''}
       ${V.starter ? `<button class="tp-starter" data-pack="starter"><span class="tp-emo">${I('chest')}</span><span><b>Pack de départ</b><small>${V.starter.gems} 💎 + tenue Rookie exclusive · une seule fois</small></span><b class="tp-price">${(V.starter.price / 100).toFixed(2).replace('.', ',')} €</b></button>` : ''}
       ${V.packs.length ? `<div class="tp-packs">${V.packs.map(p => `<button class="tp-pack" data-pack="${p.id}">${p.tag ? `<em>${esc(p.tag)}</em>` : ''}<span class="tp-gemico">${I('gem')}</span><b>${N(p.gems)}</b><span class="tp-price">${(p.price / 100).toFixed(2).replace('.', ',')} €</span></button>`).join('')}</div>` : ''}
       <p class="tp-note">Les gemmes sont rares en jeu : paliers de PR, pass, et parfois le coffre du jour.</p>
@@ -1092,7 +1099,7 @@
       <div class="tp-revrow hidden${sorted.length === 1 ? ' solo' : ''}">${sorted.map((c, k) => `<div class="tp-rev${c === best && big ? ' best' : ''}" style="--d:${k}"><div class="tp-revin"><div class="tp-revback"><span>K13</span></div>${cardFace(c, 'tp-revfront')}</div></div>`).join('')}</div>
       <div class="tp-revbtns hidden"></div>
       <button class="tp-skip" data-revskip="1">Passer ›</button></div>`;
-    el.classList.remove('hidden');
+    el.classList.remove('hidden'); window.K13Audio?.duck(true);
     const stage = el.querySelector('.tp-stage'), row = el.querySelector('.tp-revrow'), walk = el.querySelector('.tp-walk');
     let step = 0;
     const later = (fn, ms) => revT.push(setTimeout(fn, ms));
@@ -1108,20 +1115,20 @@
       btns.classList.remove('hidden');
       track('pack_end', { id, best: best.ovr, again: !!can });
     };
-    const flip = k => { const it = row.querySelectorAll('.tp-rev')[k]; if (it) { it.classList.add('on'); vib(15); } };
+    const flip = k => { const it = row.querySelectorAll('.tp-rev')[k]; if (it) { it.classList.add('on'); vib(15); S('flip'); if (k === sorted.length - 1 && !big) S('reveal', br); } };
     const run = () => {
       if (step) return; step = 1;
-      stage.classList.add('opening'); vib([30, 40, 30]);
+      stage.classList.add('opening'); vib([30, 40, 30]); S('shake');
       later(() => {
         el.querySelector('.tp-tear').classList.add('hidden');
-        stage.classList.add(`r-${br}`);
+        stage.classList.add(`r-${br}`); S('tear');
         if (big) {
           // Entrée de la meilleure carte : le rayon annonce la rareté, la note grimpe, puis la carte apparaît
           walk.classList.remove('hidden'); walk.className = `tp-walk ${br}`;
           const o = walk.querySelector('b'), lbl = walk.querySelector('small');
           lbl.textContent = br === 'icone' ? '★ ICÔNE ★' : RAR_LBL[br];
           let v = 70; o.textContent = v;
-          const tick = () => { v = Math.min(best.ovr, v + 1); o.textContent = v; vib(8); if (v < best.ovr) later(tick, 60 + (v - 70) * 6); else later(showRow, 900); };
+          const tick = () => { v = Math.min(best.ovr, v + 1); o.textContent = v; vib(8); S('tick', v - 70); if (v < best.ovr) later(tick, 60 + (v - 70) * 6); else { S('reveal', br); later(showRow, 900); } };
           later(tick, 700);
         } else showRow();
       }, 900);
@@ -1134,7 +1141,7 @@
     later(run, 2200); // s'ouvre tout seul si on ne touche pas
     el.querySelector('.tp-skip').onclick = finish;
   }
-  const closeReveal = () => $('tg-packrev')?.classList.add('hidden');
+  const closeReveal = () => { $('tg-packrev')?.classList.add('hidden'); window.K13Audio?.duck(false); };
   // Réserve : joueurs possédés sans place (packs, achats sans place libre, retirés de la vente)
   function benchHTML(s) {
     const b = s.bench || []; if (!b.length) return '';
@@ -1255,6 +1262,7 @@
     const box = $('tg-cupres'), s = live(), p = s.players[k], cup = E.CUPS.find(c => c.id === E.defaultCup(p, now()));
     closePanel();
     box.innerHTML = `<div class="tp-cupcard"><small>${esc(p.name)} · ${esc(cup.name)} · ${N(cup.players)} joueurs</small><div class="tp-cupplace" id="tg-cupplace">#${N(cup.players)}</div><div class="tp-cupsub">En game…</div></div>`;
+    S('cup');
     box.classList.remove('hidden');
     const t0 = performance.now();
     let target = null, res = null, r = null;
@@ -1276,6 +1284,7 @@
         <div class="tp-cupgains"><div>${I('pr')}<b>+${N(res.pr)}</b><small>PR</small></div><div>${I('usd')}<b>${res.prize ? E.usd(res.prize) : '$0'}</b><small>earnings</small></div><div>${I('coin')}<b>+${F(res.coins)}</b><small>pièces</small></div><div><b>+${N(res.fans || 0)}</b><small>fans</small></div></div>
         <div class="tp-cuptotal">PR ×${String(res.mult).replace('.', ',')} · PR de ${esc(res.name)} : <b>${E.prFmt(res.prTotal)}</b> <span class="${res.prDelta >= 0 ? 'up' : 'down'}">(${res.prDelta >= 0 ? '+' : ''}${N(res.prDelta)})</span>${V.hype.bonus ? ` · Hype +${Math.round(V.hype.bonus * 100)} %` : ''}</div>
         <div class="tp-row2"><button class="tp-btn" data-cupok="1">OK</button>${tk > 0 ? `<button class="tp-btn gold" data-cup="${k}">Rejouer (${tk} 🎟️)</button>` : ''}</div></div>`;
+      S(res.place === 1 ? 'top1' : res.place <= 100 ? 'win' : 'lose');
       if (res.place <= 10) boom();
     }
   }
@@ -1293,6 +1302,7 @@
       <div class="tp-cupgains"><div>${I('pr')}<b>+${N(pr)}</b><small>PR</small></div><div>${I('usd')}<b>${E.usd(usd)}</b><small>earnings</small></div><div>${I('coin')}<b>+${F(coins)}</b><small>pièces</small></div><div><b>+${N(fans)}</b><small>fans</small></div></div>
       <div class="tp-hist small">${list.slice(0, 12).map(x => `<div><span>${esc(x.name)}</span><b>#${N(x.place)}</b><span>+${N(x.pr)} PR</span><span class="usd">${x.prize ? E.usd(x.prize) : '—'}</span></div>`).join('')}</div>
       <div class="tp-row2"><button class="tp-btn" data-cupok="1">OK</button></div></div>`;
+    S(best.place === 1 ? 'top1' : best.place <= 100 ? 'win' : 'lose');
     if (best.place <= 10) boom();
   }
   function offlineCard(o) {
@@ -1323,6 +1333,7 @@
     if (!t || t.dataset.level !== undefined) return;
     const d = t.dataset;
     tapLog(t, d);
+    if (t.tagName === 'BUTTON') S('tap');
     if (d.page) { closePanel(); return; }
     if (t.id === 'tg-mclose' || d.act === 'close') return closePanel();
     if (d.open) { if (d.mkgo) mkTab = d.mkgo; if (d.tab) { if (d.open === 'top') topTab = d.tab; else shopTab = d.tab; } closeOffer(); $('tg-cupres').classList.add('hidden'); return openPanel(d.open, d.i !== undefined ? Number(d.i) : d.arg !== undefined ? Number(d.arg) : undefined); }
@@ -1351,6 +1362,7 @@
     if (d.toptab) { topTab = d.toptab; return renderTop(); }
     if (d.topland) { topLand = d.topland; return renderFans(); }
     if (d.mktab) { mkTab = d.mktab; mkShow = 24; return renderMarket(false); }
+    if (d.audio) { const on = !window.K13Audio?.get(d.audio); window.K13Audio?.set(d.audio, on); t.classList.toggle('on', on); track('audio', { k: d.audio, on }); return; }
     if (d.openpack) return openPack(d.openpack, d.cur);
     if (d.revagain) { if (lastPack) { track('pack_again', lastPack); return openPack(lastPack.id, lastPack.cur); } return; }
     if (d.revclose) return closeReveal();

@@ -270,6 +270,7 @@
     '3h de vocal cette semaine': '3h in voice this week', 'Passe 3h en vocal sur le Discord K13 cette semaine.': 'Spend 3h in voice on the K13 Discord this week.',
     '3h de live cette semaine': '3h of live this week', 'Regarde 3h de live K13 cette semaine.': 'Watch 3h of K13 live this week.',
     'Inviter 2 amis cette semaine': 'Invite 2 friends this week', 'Invite 2 amis sur le Discord K13 cette semaine.': 'Invite 2 friends to the K13 Discord this week.',
+    'Son': 'Sound', '🔊 Bruitages': '🔊 Sound effects', '🎵 Musique': '🎵 Music',
     'Pack Icône': 'Icon Pack', 'Icône': 'Icon', 'Touche pour ouvrir': 'Tap to open', 'Passer ›': 'Skip ›', '1 joueur': '1 player', 'Faire évoluer': 'Evolve',
     "Icône : +50 % d'earnings en cup.": 'Icon: +50% earnings in cups.', "+4 de note, ses prix de setup et d'entraînement ne changent pas.": '+4 rating, setup and training prices stay the same.',
     'ouvre des packs': 'open packs',
