@@ -930,7 +930,7 @@
       <div class="tp-worldprev">${A.landmark ? `<svg viewBox="-95 -240 190 250" width="110" height="140">${A.landmark((s.moves || 0) + 1, 0, 0)}</svg>` : ''}<small>Nouveau décor, nouveau monument, nouveau bonus</small></div>
       <p class="tp-note">Ton local devient trop petit : déménage dans une nouvelle ville, avec un plus grand local. Tes pôles, leur staff, leurs équipements, tes pièces et le setup et l'entraînement de tes joueurs repartent de zéro (ils gardent leur PR), mais tes étoiles multiplient tes pièces pour toujours (chaque nouvelle étoile compte un peu moins que la précédente).</p>
       <div class="tp-tracker"><div>${I('star')}<b>${s.rep || 0} → ${(s.rep || 0) + g}</b><small>étoiles</small></div><div><b>×${E.repMult(s.rep).toFixed(2).replace('.', ',')} → ×${E.repMult((s.rep || 0) + g).toFixed(2).replace('.', ',')}</b><small>pièces</small></div><div>${I('team')}<b>Gardés</b><small>joueurs et PR</small></div></div>
-      <p class="tp-note">Plus tu gagnes de pièces avant de déménager, plus tu reçois d'étoiles. ${g < 1 ? `Il faut avoir gagné ${F(E.moveNeed(s))} pièces dans cette ville (tu en es à ${F(s.runEarned || 0)}).` : `Le prochain déménagement demandera ${F(E.moveNeed({ moves: (s.moves || 0) + 1 }))} pièces.`}</p>
+      <p class="tp-note"><span>Plus tu gagnes de pièces avant de déménager, plus tu reçois d'étoiles.</span> <span>${g < 1 ? `Il faut avoir gagné ${F(E.moveNeed(s))} pièces dans cette ville (tu en es à ${F(s.runEarned || 0)}).` : `Le prochain déménagement demandera ${F(E.moveNeed({ moves: (s.moves || 0) + 1 }))} pièces.`}</span></p>
       <button class="tp-big gold" id="tp-move" ${g >= 1 ? '' : 'disabled'}><span>Déménager</span><b>+${g} ★</b></button>`;
   }
   function passHTML() {
@@ -1396,7 +1396,7 @@
       }, 45000);
     },
     close() { clearInterval(loop); clearInterval(sync); loop = sync = null; closePanel(); closeOffer(); },
-    panel(kind, tab) { if (V) { if (tab) shopTab = tab; openPanel(kind); } else pendingPanel = [kind, tab]; },
+    panel(kind, tab) { if (V) { if (typeof tab === 'number') return openPanel(kind, tab); if (tab) shopTab = tab; openPanel(kind); } else pendingPanel = [kind, tab]; },
     resync: () => resync(),
     // Amène un élément du plan au centre de l'écran (tests, tuto)
     reveal(sel) { const el = document.querySelector(sel); if (!el) return false; const b = el.getBoundingClientRect(), root = $('tg').getBoundingClientRect(); cam.y += (root.top + root.height / 2) - (b.top + b.height / 2); if (!layout?.portrait) cam.x += (root.left + root.width / 2) - (b.left + b.width / 2); applyCam(); return true; },
