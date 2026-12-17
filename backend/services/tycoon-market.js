@@ -51,8 +51,8 @@ function rollOvr() {
   return 90 + Math.floor(Math.random() * 5);                // légende 90-94
 }
 // ovrs : notes imposées (packs) ; owner : carte créée directement chez ce membre. Renvoie les ids créés.
-// Jeu des nouvelles cartes : surtout Drop Zone (le jeu de départ), les autres jeux pour les divisions
-const GAME_W = [['dropzone', 50], ['nitro', 12], ['board', 10], ['clutch', 10], ['lanes', 9], ['frontline', 9]];
+// Jeux tirés à parts égales (packs, mercato, récompenses)
+const GAME_W = [['dropzone', 100 / 6], ['nitro', 100 / 6], ['board', 100 / 6], ['clutch', 100 / 6], ['lanes', 100 / 6], ['frontline', 100 / 6]];
 const COACH_RATE = 0.1;
 function rollGame() { let x = Math.random() * 100; for (const [g, w] of GAME_W) { if (x < w) return g; x -= w; } return 'dropzone'; }
 function generate(n, { min, max, ovrs, owner, game } = {}) {
@@ -175,9 +175,7 @@ async function act(userId, a = {}) {
     const s = await open(userId, now);
     const { pack, price, cur } = E.payPack(s, String(a.pack || ''), a.cur === 'gems' ? 'gems' : a.cur === 'earn' ? 'earn' : undefined);
     const ovrs = E.rollPack(pack);
-    // 70 % des cartes sont d'un jeu que l'orga joue déjà (sinon : n'importe quel jeu)
-    const mine = [...new Set(s.players.map(x => x.game || 'dropzone'))];
-    const ids = generate(ovrs.length, { ovrs, owner: userId, game: () => (Math.random() < 0.7 ? mine[Math.floor(Math.random() * mine.length)] : null) });
+    const ids = generate(ovrs.length, { ovrs, owner: userId });
     const got = ids.map(id => card(id));
     for (const c2 of got) E.benchCard(s, c2, now);
     t.save(userId, s);
@@ -330,4 +328,4 @@ function adminGenerate(n, opts = {}) {
   return { generated: generate(k, { min: Number(opts.min) || undefined, max: Math.min(94, Number(opts.max) || 94) }) };
 }
 
-module.exports = { list, act, generate, adminList, adminSaveCard, adminRemoveCard, adminGenerate, START, FREE_MIN, TAX, RELEASE, LIST_MIN, LIST_MAX, _seed: () => { seeded = false; seed(); } };
+module.exports = { _rollGame: rollGame, list, act, generate, adminList, adminSaveCard, adminRemoveCard, adminGenerate, START, FREE_MIN, TAX, RELEASE, LIST_MIN, LIST_MAX, _seed: () => { seeded = false; seed(); } };

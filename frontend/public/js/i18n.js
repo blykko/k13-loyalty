@@ -12,6 +12,11 @@
 
   // Modèles : {0}, {1}… sont les parties qui changent (nombres, noms)
   const TPL = [
+    ['Sacrifier {0} cartes {1} de ta réserve', 'Sacrifice {0} {1} cards from your reserve'],
+    ['Il faut sacrifier {0} cartes {1} de ta réserve (tu en as {2}).', 'You must sacrifice {0} {1} cards from your reserve (you have {2}).'],
+    ['Revendre au jeu (+{0})', 'Sell back to the game (+{0})'],
+    ['En vente : {0}', 'On sale: {0}'],
+    ['Prix du jeu : {0}.', 'Game price: {0}.'],
     ["1 cup ≈ 2 jours sur Fortnite : le PR d'un joueur = ses {0} dernières cups (≈ 6 mois), les plus vieilles s'effacent. Les grosses cups rapportent plus de PR (×0,5 → ×5) mais le niveau est bien plus dur.", "1 cup ≈ 2 days on Fortnite: a player's PR = their last {0} cups (≈ 6 months), the oldest fade away. Big cups give more PR (×0.5 → ×5) but the level is much harder."],
     ['{0} joueur(s) · chacun repasse à {1} tickets', '{0} player(s) · each back to {1} tickets'],
     ["Accès jusqu'à : {0}", 'Access up to: {0}'],
@@ -211,6 +216,18 @@
 
   // Phrases et morceaux de phrase
   const D = {
+    'Mes ventes': 'My sales', 'Note': 'Rating', 'Toutes les raretés': 'All rarities', 'Rareté': 'Rarity', 'Tri': 'Sort',
+    'Fondateur · tous les jeux': 'Founder · every game', 'Le fondateur peut jouer à tous les jeux.': 'The founder can play every game.',
+    'Vendre au mercato': 'Sell on the market', 'Mise en vente': 'Put on sale', 'Prix ($)': 'Price ($)', 'Nouveau prix ($)': 'New price ($)', 'Mettre en vente': 'Put on sale', 'Changer le prix': 'Change price', 'Retirer de la vente': 'Remove from sale',
+    "Tu touches le prix moins 5 % quand un membre l'achète.": 'You get the price minus 5% when a member buys it.', 'En vente, il quitte son équipe.': 'While on sale, they leave their team.',
+    'Aucun joueur en vente.': 'No player on sale.', 'Touche un joueur (terrain ou réserve) puis « Vendre ».': 'Tap a player (pitch or reserve) then “Sell”.',
+    'En vente': 'On sale', 'Sûr ? Touche encore': 'Sure? Tap again', 'Fiche, setup, entraînement et évolution': 'Profile, setup, training and evolution',
+    'Il te faut au moins un joueur dans une équipe.': 'You need at least one player in a team.',
+    'Mercato dans tes équipes et packs rééquilibrés': 'Market in your teams and rebalanced packs', 'Tout au même endroit': 'All in one place', 'Fondateur': 'Founder', 'Évolution': 'Evolution',
+    'Menu Équipe : réserve, mercato et tes ventes au même endroit. Touche un joueur pour le vendre ou le revendre au jeu.': 'Team menu: reserve, market and your sales in one place. Tap a player to sell them or sell them back to the game.',
+    "Ton fondateur peut aller en réserve et jouer à n'importe quel jeu.": 'Your founder can go to the reserve and play any game.',
+    'Les packs donnent des joueurs de tous les jeux, et coûtent beaucoup moins cher en earnings.': 'Packs give players from every game, and cost much less in earnings.',
+    'Pour faire évoluer un joueur, il faut sacrifier des cartes de la même couleur que lui.': 'To evolve a player, you must sacrifice cards of the same colour.',
     "Les joueurs tirés arrivent dans ta réserve (menu Équipe) : place-les, sacrifie-les pour faire évoluer un joueur, vends-les au mercato ou revends-les au jeu. Les taux sont ceux de chaque carte ; la carte garantie remplace la moins bonne du pack. Une Icône (95+) touche +50 % d'earnings en cup.": "Players you draw go to your reserve (Team menu): place them, sacrifice them to evolve a player, sell them on the market or back to the game. Odds are per card; the guaranteed card replaces the worst one in the pack. An Icon (95+) earns +50% earnings in cups.",
     'Néons': 'Neons', '💡 Néons': '💡 Neons', 'Libre': 'Free', 'écran': 'screen', 'chaise': 'chair', 'souris': 'mouse', 'clavier': 'keyboard', 'casque': 'headset', 'pc': 'PC', 'ambiance': 'ambience', 'micro et cam': 'mic and cam',
     "Chaque pays a un roster par jeu, avec le nombre de places du vrai format (Nitro League : 3, Clutch Protocol : 5…), plus une place de coach. Tout est ouvert : il suffit d'y placer des joueurs.": "Each country has one roster per game, with the real format's slots (Nitro League: 3, Clutch Protocol: 5…), plus a coach slot. Everything is open: just place players.",

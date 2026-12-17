@@ -152,6 +152,8 @@
   // ── L'équipe : jusqu'à 5 joueurs ─────────────────────────────────────────────────
   // Chaque pays a un roster par jeu (6), avec le nombre de places du vrai format esport, plus un coach
   const PLAYER_MAX = 5, TEAM_MAX = 6;
+  // Le fondateur (le joueur de départ, sans carte) a un numéro de carte négatif : il peut aller en réserve et changer de jeu
+  const FOUNDER_CARD = -1000;
   // ── Pays : chaque pays est une partie à part (local, pièces de sa couleur, équipes, joueurs, déménagements, fans) ──
   // Ce qui est commun au compte : gemmes, skins, pass, boost acheté, tuto, offres.
   const COUNTRIES = [
@@ -247,7 +249,7 @@
   const cardTraits = c => ({ ...traitsFor(`c${c.id}`), ...(c && c.club === 'K13' ? { nat: 'fr' } : {}), ...(c && c.coach ? { role: 'coach' } : {}), game: (c && c.game) || 'dropzone' });
   function ensureTraits(p) {
     if (p.nat && p.role) return p;
-    const t = p.card ? traitsFor(`c${p.card}`) : p.id === 0 && !p.card ? { nat: 'fr', role: 'igl' } : traitsFor(`${p.name}-${p.id}`);
+    const t = p.card > 0 ? traitsFor(`c${p.card}`) : p.founder || (p.id === 0 && !p.card) ? { nat: 'fr', role: 'igl' } : traitsFor(`${p.name}-${p.id}`);
     if (!p.nat) p.nat = t.nat; if (!p.role) p.role = t.role;
     return p;
   }
@@ -335,8 +337,8 @@
     const teams = GAMES.map(g => { const o = old.find(t => (t.game || 'dropzone') === g.id); return { game: g.id, name: (o && o.name) || `K13 ${g.name.split(' ')[0]}`, ...(o && o.coach ? { coach: o.coach } : {}) }; });
     const keep = new Set();
     GAMES.forEach((g, k) => {
-      const ps = s.players.filter(p => p.game === g.id).sort((a, b) => (a.card ? 1 : 0) - (b.card ? 1 : 0) || ratingOf(b) - ratingOf(a));
-      ps.forEach((p, i) => { if (i < g.seats || !p.card) { p.team = k; p.slot = Math.min(i, g.seats - 1); keep.add(p); } });
+      const ps = s.players.filter(p => p.game === g.id).sort((a, b) => (a.card > 0 ? 1 : 0) - (b.card > 0 ? 1 : 0) || ratingOf(b) - ratingOf(a));
+      ps.forEach((p, i) => { if (i < g.seats || !(p.card > 0)) { p.team = k; p.slot = Math.min(i, g.seats - 1); keep.add(p); } });
     });
     const out = s.players.filter(p => !keep.has(p));
     s.players = s.players.filter(p => keep.has(p));
@@ -373,7 +375,7 @@
     { id: 'elite', name: 'Cash Cup Élite', short: 'Élite', mult: 2, minPR: 6000, diff: 34, players: 10000, prize: [[1, 1000], [10, 400], [50, 150], [200, 60], [1000, 15]] },
     { id: 'qualif', name: 'FNCS · Qualifs', short: 'Qualifs', mult: 3, minPR: 18000, diff: 50, players: 10000, prize: [[1, 2500], [10, 1000], [50, 300], [300, 100], [1000, 30]] },
     { id: 'semi', name: 'FNCS · Demi-finale', short: 'Demi', mult: 4, minPR: 40000, diff: 64, players: 5000, prize: [[1, 5000], [10, 2000], [50, 700], [300, 200], [1000, 60]] },
-    { id: 'final', name: 'FNCS · Grande finale', short: 'Finale', mult: 5, minPR: 80000, diff: 78, players: 1000, prize: [[1, 20000], [3, 10000], [10, 5000], [50, 1500], [100, 800], [500, 200], [1000, 100]] },
+    { id: 'final', name: 'FNCS · Grande finale', short: 'Finale', mult: 5, minPR: 80000, diff: 78, players: 1000, prize: [[1, 20000], [3, 10000], [10, 5000], [50, 1500], [100, 800], [300, 200]] },
   ];
   const LEGACY_CUPS = { d4: 'Cash Cup · Division 4', d3: 'Cash Cup · Division 3', d2: 'Cash Cup · Division 2', d1: 'Cash Cup · Division 1', fncs: 'FNCS · Grande finale' };
   const cupName = id => (CUPS.find(c => c.id === id) || {}).name || LEGACY_CUPS[id] || id;
@@ -604,7 +606,7 @@
   function create(now, name) {
     const s = {
       v: VERSION, coins: 0, gems: 0, earnedTotal: 0, runEarned: 0, rep: 0, moves: 0, earnings: 0,
-      rooms: ROOMS.map(post), players: [Object.assign(newPlayer(0, now, name), { game: 'dropzone', nat: 'fr', role: 'igl', slot: 0 })], teams: defaultTeams(),
+      rooms: ROOMS.map(post), players: [Object.assign(newPlayer(0, now, name), { game: 'dropzone', nat: 'fr', role: 'igl', slot: 0, founder: true, card: FOUNDER_CARD })], teams: defaultTeams(),
       stats: { cups: 0, wins: 0, top10: 0, best: null, peakPR: 0 },
       boostUntil: 0, last: now, missions: [], missionSeq: 0, missionsDone: 0, chestDay: '', rewards: [],
       cos: { owned: Object.values(DEFAULT_EQ), eq: { ...DEFAULT_EQ } },
@@ -656,6 +658,7 @@
     if (s.tuto === undefined) s.tuto = (s.stats && s.stats.cups > 0) ? TUTO_DONE : 0;
     for (const p of s.players) if (!(p.team >= 0 && p.team < s.teams.length)) p.team = 0;
     for (const p of s.players) { if (!p.game) p.game = s.teams[p.team].game || 'dropzone'; ensureTraits(p); }
+    { const used = new Set([...s.players, ...s.bench].map(p => p.card)); let k = 0; for (const p of [...s.players, ...s.bench]) if (!p.card) { while (used.has(FOUNDER_CARD - k)) k++; p.founder = true; p.card = FOUNDER_CARD - k; used.add(p.card); } }
     toRosters(s);
     for (const p of s.bench) { if (!p.game) p.game = 'dropzone'; ensureTraits(p); }
     for (const t of s.teams) { delete t.seats; if (t.coach) ensureTraits(t.coach); }
@@ -780,14 +783,15 @@
   // Taux affichés dans la boutique. Une carte « garantie » est tirée au-dessus du seuil du pack.
   const RAR_RANGE = { bronze: [58, 69], argent: [70, 79], or: [80, 89], legende: [90, 94], icone: [95, 99] };
   // Pas de pack en pièces : les packs coûtent cher en earnings (à gagner en cup) ou quelques gemmes.
+  // Prix en earnings ≈ 1,6 × la valeur moyenne des cartes (au prix du mercato), comme les packs en crédits de FIFA.
   // Taux plus bas sur les petits packs ; la carte garantie a un plafond par pack (max) et le Pack Légende
   // a 2 % de chance de cacher une Icône (iconChance).
   const PACKS = [
-    { id: 'bronze', name: 'Pack Bronze', n: 3, price: { earn: 1500, gems: 20 }, odds: { bronze: 0.80, argent: 0.19, or: 0.01 } },
-    { id: 'argent', name: 'Pack Argent', n: 3, min: 70, max: 79, price: { earn: 4000, gems: 50 }, odds: { bronze: 0.70, argent: 0.27, or: 0.03 } },
-    { id: 'or', name: 'Pack Or', n: 3, min: 80, max: 86, price: { earn: 10000, gems: 120 }, odds: { bronze: 0.60, argent: 0.34, or: 0.058, legende: 0.002 } },
-    { id: 'p85', name: 'Pack 85+', n: 3, min: 85, max: 89, price: { earn: 45000, gems: 300 }, odds: { bronze: 0.55, argent: 0.37, or: 0.075, legende: 0.0045, icone: 0.0005 } },
-    { id: 'legende', name: 'Pack Légende', n: 5, min: 90, max: 94, iconChance: 0.02, price: { earn: 220000, gems: 900 }, odds: { bronze: 0.50, argent: 0.40, or: 0.095, legende: 0.005 } },
+    { id: 'bronze', name: 'Pack Bronze', n: 3, price: { earn: 350, gems: 20 }, odds: { bronze: 0.80, argent: 0.19, or: 0.01 } },
+    { id: 'argent', name: 'Pack Argent', n: 3, min: 70, max: 79, price: { earn: 600, gems: 50 }, odds: { bronze: 0.70, argent: 0.27, or: 0.03 } },
+    { id: 'or', name: 'Pack Or', n: 3, min: 80, max: 86, price: { earn: 1200, gems: 120 }, odds: { bronze: 0.60, argent: 0.34, or: 0.058, legende: 0.002 } },
+    { id: 'p85', name: 'Pack 85+', n: 3, min: 85, max: 89, price: { earn: 1900, gems: 300 }, odds: { bronze: 0.55, argent: 0.37, or: 0.075, legende: 0.0045, icone: 0.0005 } },
+    { id: 'legende', name: 'Pack Légende', n: 5, min: 90, max: 94, iconChance: 0.02, price: { earn: 15000, gems: 900 }, odds: { bronze: 0.50, argent: 0.40, or: 0.095, legende: 0.005 } },
     { id: 'icone', name: 'Pack Icône', n: 1, min: 95, max: 99, price: { gems: 2500 }, odds: { icone: 1 } },
   ];
   const BENCH_MAX = 30;
@@ -843,7 +847,10 @@
   function placeFromBench(s, cardId, want, now, slot) {
     const k = (s.bench || []).findIndex(p => p.card === cardId);
     if (k < 0) fail('Ce joueur n\'est pas dans ta réserve.');
-    const b = ensureTraits(s.bench[k]), g = gameOf(b.game);
+    const b = ensureTraits(s.bench[k]);
+    // Le fondateur joue à n'importe quel jeu : il prend le jeu du roster où on le place
+    if (b.founder) { const t0 = want !== undefined && want !== null && s.teams[Number(want)] ? Number(want) : teamIdxOf(s, b.game || 'dropzone'); b.game = s.teams[t0].game; }
+    const g = gameOf(b.game);
     if (b.role === 'coach') fail(`${b.name} est un coach : mets-le à la place de coach du roster ${g.name}.`);
     const team = freeTeam(s, want, g.id);
     if (team < 0) fail(`Aucune place libre dans une équipe ${g.name} : ${b.name} ne joue qu'à ${g.name}.`);
@@ -889,6 +896,7 @@
   // Plafond 94 : les Icônes (95+) ne s'obtiennent que dans les packs. Chaque évolution sacrifie des cartes de la réserve
   // (2, puis 3, 4…), comme les défis de création d'équipe de FIFA : les packs servent aussi à ça.
   const EVO_STEP = 4, EVO_MAX = 94, ICON_GEMS = 400;
+  const RAR_NAME = { bronze: 'Bronze', argent: 'Argent', or: 'Or', legende: 'Légende', icone: 'Icône' };
   const ovrFromTalent = t => Math.round(58 + ((t || 4) - 4) * 4);
   const playerOvr = p => (p.ovr > 0 ? p.ovr : ovrFromTalent(p.talent));
   function evoInfo(p) {
@@ -906,8 +914,10 @@
     if (!e) fail(`${p.name} est déjà au maximum (${EVO_MAX}).`);
     if (e.have < e.need) fail(`${p.name} doit encore jouer ${e.need - e.have} cup(s) avant d'évoluer.`);
     if ((s.earnings || 0) < e.cost) fail(`Il te faut ${usd(e.cost)} d'earnings.`);
-    const ids = [...new Set((fodder || []).map(Number))].filter(id => (s.bench || []).some(b => b.card === id));
-    if (ids.length < e.fodder) fail(`Il faut sacrifier ${e.fodder} joueurs de ta réserve (tu en as choisi ${ids.length}).`);
+    // Sacrifices : des cartes de la réserve de la même couleur (rareté) que le joueur
+    const col = cardRarity(playerOvr(p));
+    const ids = [...new Set((fodder || []).map(Number))].filter(id => (s.bench || []).some(b => b.card === id && b.card > 0 && !b.founder && cardRarity(b.ovr || 60) === col));
+    if (ids.length < e.fodder) fail(`Il faut sacrifier ${e.fodder} cartes ${RAR_NAME[col]} de ta réserve (tu en as ${ids.length}).`);
     const used = ids.slice(0, e.fodder);
     s.bench = s.bench.filter(b => !used.includes(b.card));
     e.used = used;
@@ -1038,7 +1048,7 @@
       case 'uncoach': return unsetCoach(s, Number(a.team));
       case 'startgame': {
         // Premier jeu de l'orga : le fondateur rejoint le roster choisi (seulement avant sa première cup)
-        const g = gameOf(a.game), f = s.players.find(p => !p.card);
+        const g = gameOf(a.game), f = s.players.find(p => p.founder || !(p.card > 0));
         if (!f) fail('Fondateur introuvable.');
         if ((s.stats.cups || 0) > 0 || s.startGame) fail('Ton premier jeu est déjà choisi.');
         f.game = g.id; f.team = teamIdxOf(s, g.id); f.slot = 0;
@@ -1070,7 +1080,7 @@
       }
       case 'rename': {
         const pl = s.players[playerIdx(s, a.p)], n = cleanName(a.name);
-        if (pl.card) fail('Les joueurs du mercato gardent leur pseudo.');
+        if (pl.card > 0) fail('Les joueurs du mercato gardent leur pseudo.');
         if (n.length < 2) fail('Pseudo : 2 à 16 caractères.');
         pl.name = uniqueName(s, n, pl);
         return { name: pl.name };
@@ -1084,6 +1094,7 @@
         if (!Array.isArray(s.bench)) s.bench = [];
         if (s.bench.length >= BENCH_MAX) fail(`Réserve pleine (${BENCH_MAX} joueurs max).`);
         if (!s.players[pi].card) fail('Seuls les joueurs du mercato (cartes) vont en réserve.');
+        if (s.players.length <= 1) fail('Il te faut au moins un joueur dans une équipe.');
         const p = removePlayer(s, pi);
         s.bench.push(p);
         return { benched: p.card };
@@ -1305,7 +1316,7 @@
   const prFmt = n => Math.round(n).toLocaleString('fr-FR');
 
   return {
-    ROOMS, SETUP, SETUP_MAX, TRAIN, CUPS, PR_TABLE, PR_CUPS, cupName, cupsFor, prDropNext, defaultCup, PR_MAX, PR_DAYS, TICKET_MS, TICKET_MAX, SPEED_AT, PROFIT_AT, TIER_AT, TIER_NAMES, TIER_X, TIER_GEMS, tierOf, nextTier, tierRewards, eventInfo, eventPoints, EVENT_REWARDS, EVENT_THEMES, eventRewardFor, evPlays, playEventCup, EVENT_PLAYS, EVENT_MS, GAMES, gameOf, FORMATIONS, formationOf, defaultTeams, teamIdxOf, coachLevel, freeSlot, toRosters, moveSlot, setCoach, unsetCoach, COACH_ROLE, gameOfPlayer, gamePR, NATIONS, ROLES, natOf, roleOf, traitsFor, cardTraits, ensureTraits, chemistry, CHEM_MAX, playSession, SESSION_MAX, teamGame, gameUnlocked, bestOf, lineup, playMatch, FURNI_AT, MAX_LEVEL, SHIFT_MS, ABILITY, GameError,
+    ROOMS, SETUP, SETUP_MAX, TRAIN, CUPS, PR_TABLE, PR_CUPS, cupName, cupsFor, prDropNext, defaultCup, PR_MAX, PR_DAYS, TICKET_MS, TICKET_MAX, SPEED_AT, PROFIT_AT, TIER_AT, TIER_NAMES, TIER_X, TIER_GEMS, tierOf, nextTier, tierRewards, eventInfo, eventPoints, EVENT_REWARDS, EVENT_THEMES, eventRewardFor, evPlays, playEventCup, EVENT_PLAYS, EVENT_MS, GAMES, gameOf, FOUNDER_CARD, RAR_NAME, lookup, FORMATIONS, formationOf, defaultTeams, teamIdxOf, coachLevel, freeSlot, toRosters, moveSlot, setCoach, unsetCoach, COACH_ROLE, gameOfPlayer, gamePR, NATIONS, ROLES, natOf, roleOf, traitsFor, cardTraits, ensureTraits, chemistry, CHEM_MAX, playSession, SESSION_MAX, teamGame, gameUnlocked, bestOf, lineup, playMatch, FURNI_AT, MAX_LEVEL, SHIFT_MS, ABILITY, GameError,
     GEAR_MAX, GEAR_X, gearCost, stageX, HQ_X, SETUP_HOURS, repGain, moveNeed, WORLDS, worldName, WORLD_PERKS, worldPerk, REP_X, repMult, PLAYER_MAX, TEAM_MAX, TEAMS_NEW, newTeamInfo, teamPlayers, seatsOf, totalSeats, freeSeats, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, TUTO_DONE, COUNTRIES, CITIES, LAND_MOVES, LAND_NEED, landNeed, landRec, landMoves, LAND_KEYS, landOf, landUnlocked, bestEarned, allPlayers, switchLand, decayFans, ASSET_SLOTS, CARD_STATS, cardRarity, cardTalent, cardPrice, EVO_STEP, EVO_MAX, ICON_GEMS, ovrFromTalent, playerOvr, evoInfo, evolve, makeIcon, freeTeam, addCardPlayer, removePlayer, newPlayer,
     VERSION, migrate, create, clone, settle, act, playCup, cupFor, prOf, tickets, syncTickets, rating, setupCost, setupTierName, trainCost, trainMax, SETUP_MIN, pinPrices, PACKS, BENCH_MAX, RAR_RANGE, packOf, packPrice, packCurs, packWallet, ICON_PRIZE_X, rollPack, payPack, benchCard, placeFromBench,
     cost, maxBuy, nextMilestone, unlocked, furniture, cycle, payout, ratePerSec, incomePerSec, globalMult, gearMult, working,

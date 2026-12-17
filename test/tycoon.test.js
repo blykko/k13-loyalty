@@ -754,14 +754,15 @@ test('évolution des joueurs : cups + earnings + cartes sacrifiées, plafond 94 
   s.earnings = 1e6;
   assert.throws(() => E.evolve(s, k), /encore jouer 20 cup/);
   p.stats.cups = 20;
-  assert.throws(() => E.evolve(s, k, []), /sacrifier 2 joueurs/);
+  assert.throws(() => E.evolve(s, k, []), /sacrifier 2 cartes Bronze/);
   E.benchCard(s, { id: 960, name: 'F1', ovr: 60 }, 0); E.benchCard(s, { id: 961, name: 'F2', ovr: 61 }, 0); E.benchCard(s, { id: 962, name: 'F3', ovr: 85 }, 0);
+  assert.throws(() => E.evolve(s, k, [960, 962]), /Bronze/, 'une carte Or ne compte pas pour un Bronze');
   const t0 = p.talent, r = E.evolve(s, k, [960, 961]);
   assert.deepEqual(r.used, [960, 961]); assert.deepEqual(s.bench.map(b => b.card), [962], 'cartes sacrifiées retirées de la réserve');
   assert.equal(E.playerOvr(p), 70); assert.equal(p.talent, t0 + 1);
   e = E.evoInfo(p); assert.equal(e.need, 35); assert.equal(e.fodder, 3, 'la suivante demande plus');
   assert.ok(e.cost >= Math.round(E.cardPrice(74) * 1.2));
-  p.ovr = 92; p.stats.cups = 9999; for (let n = 0; n < 5; n++) E.benchCard(s, { id: 970 + n, name: `G${n}`, ovr: 60 }, 0);
+  p.ovr = 92; p.stats.cups = 9999; for (let n = 0; n < 5; n++) E.benchCard(s, { id: 970 + n, name: `G${n}`, ovr: 91 }, 0);
   E.evolve(s, k, s.bench.map(b => b.card));
   assert.equal(p.ovr, 94); assert.equal(E.evoInfo(p), null, 'plafond 94 : pas d\'Icône par évolution');
   assert.equal(E.cardRarity(95), 'icone'); assert.equal(E.playerOvr({ talent: 4 }), 58);
@@ -849,9 +850,9 @@ test('packs : taux affichés respectés (100 000 tirages), carte garantie, pas d
   assert.ok(i99 / 1e5 < 0.15, `99 dans ${(i99 / 1000).toFixed(1)} % des Packs Icône`);
   const s = E.create(0);
   assert.throws(() => E.payPack(s, 'p85', 'gems'), /300 gemmes/);
-  assert.throws(() => E.payPack(s, 'p85', 'earn'), /45,000/);
+  assert.throws(() => E.payPack(s, 'p85', 'earn'), /1,900/);
   s.gems = 1000; E.payPack(s, 'p85', 'gems'); assert.equal(s.gems, 700);
-  s.earnings = 50000; E.payPack(s, 'p85', 'earn'); assert.equal(s.earnings, 5000);
+  s.earnings = 50000; E.payPack(s, 'p85', 'earn'); assert.equal(s.earnings, 48100);
   assert.equal(E.packPrice(s, E.packOf('bronze'), 'gems'), 20, 'premier pack à 20 gemmes');
   assert.throws(() => E.payPack(s, 'icone', 'earn'), /2500 gemmes/, 'Pack Icône : gemmes seulement');
   s.bench = Array.from({ length: E.BENCH_MAX - 2 }, () => ({}));
@@ -864,7 +865,7 @@ test('packs et réserve : ouverture, placer, mettre en réserve, vendre et reven
   const E = require('../frontend/public/js/tycoon-engine.js');
   const M = require('../backend/services/tycoon-market');
   // Roster Drop Zone plein : fondateur + 2 joueurs (3 places)
-  const fill = st => { st.players = st.players.filter(p => !(p.card <= -50)).slice(0, 1); for (const k of [1, 2]) st.players.push({ ...E.newPlayer(k, 0, `F${k}`), card: -50 - k, team: 0, slot: k, game: 'dropzone' }); st.players.forEach((p, k) => { p.id = k; }); return st; };
+  const fill = st => { st.players = st.players.filter(p => p.founder).slice(0, 1); st.players[0].team = 0; st.players[0].slot = 0; st.players[0].game = 'dropzone'; for (const k of [1, 2]) st.players.push({ ...E.newPlayer(k, 0, `F${k}`), card: -50 - k, team: 0, slot: k, game: 'dropzone' }); st.players.forEach((p, k) => { p.id = k; }); return st; };
   const s0 = fill(saved()); s0.gems = 2100; s0.bench = []; s0.forSale = []; s0.earnings = 0; put(s0);
   const nCards = db.dbGet('SELECT COUNT(*) AS n FROM tycoon_cards').n;
   const r = await M.act(uid, { type: 'pack', pack: 'legende', cur: 'gems' });
@@ -1126,7 +1127,7 @@ test('migration vers les rosters : 5 joueurs Drop Zone → 3 dans le roster, 2 e
   E.migrate(s, 0, 'x');
   assert.equal(s.teams.length, 6); assert.equal(s.teams[0].name, 'K13 Esport');
   assert.equal(E.teamPlayers(s, 0).length, 3); assert.equal(s.bench.length, 2);
-  assert.ok(s.players.some(p => !p.card), 'le fondateur garde sa place');
+  assert.ok(s.players.some(p => p.founder && p.card < 0), 'le fondateur garde sa place');
   assert.deepEqual(E.teamPlayers(s, 0).map(p => p.slot).sort(), [0, 1, 2]);
   assert.ok(s.bench.every(p => p.card), 'seules des cartes vont en réserve');
   assert.throws(() => E.act(s, { type: 'startgame', game: 'nitro' }, 0), /déjà choisi/);
@@ -1165,4 +1166,38 @@ test('mercato : acheter un joueur directement à une position, un coach va à la
   // Le coach se revend comme une carte
   await M.act(uid, { type: 'release', card: c.id });
   assert.ok(!saved().teams[nt].coach);
+});
+
+test('fondateur : il va en réserve et peut jouer à n\'importe quel jeu ; packs équilibrés entre les jeux', () => {
+  const E = require('../frontend/public/js/tycoon-engine.js');
+  const s = E.create(0); E.migrate(s, 0, 'x');
+  const f = s.players[0];
+  assert.ok(f.founder && f.card === E.FOUNDER_CARD);
+  assert.throws(() => E.act(s, { type: 'bench', p: 0 }, 0), /au moins un joueur/);
+  E.addCardPlayer(s, { id: 700, name: 'Aide', ovr: 70 }, 0, 0);
+  E.act(s, { type: 'bench', p: 0 }, 0);
+  assert.ok(s.bench.some(b => b.founder));
+  const nt = E.teamIdxOf(s, 'nitro');
+  E.act(s, { type: 'place', card: E.FOUNDER_CARD, team: nt, slot: 1 }, 0);
+  const g = s.players.find(p => p.founder);
+  assert.equal(g.team, nt); assert.equal(g.game, 'nitro'); assert.equal(g.slot, 1);
+  // Ancienne partie : le joueur sans carte devient fondateur
+  const o = E.create(0); delete o.players[0].founder; delete o.players[0].card; E.migrate(o, 0, 'x');
+  assert.ok(o.players[0].founder && o.players[0].card < 0);
+  const M = require('../backend/services/tycoon-market');
+  const n = {}; for (let k = 0; k < 6000; k++) { const x = M._rollGame(); n[x] = (n[x] || 0) + 1; }
+  for (const gm of E.GAMES) assert.ok(n[gm.id] > 800 && n[gm.id] < 1200, `${gm.id} : ${n[gm.id]}`);
+});
+
+test('équilibrage : packs en earnings ≈ 1,3 à 2,2 × la valeur moyenne des cartes ; la Grande finale ne paie pas tout le monde', () => {
+  const E = require('../frontend/public/js/tycoon-engine.js');
+  let seed = 11; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (const pk of E.PACKS.filter(p => p.price.earn)) {
+    let ev = 0; const N = 6000;
+    for (let k = 0; k < N; k++) for (const o of E.rollPack(pk, rnd)) ev += E.cardPrice(o);
+    const ratio = pk.price.earn / (ev / N);
+    assert.ok(ratio > 1.3 && ratio < 2.2, `${pk.id} : prix ${pk.price.earn}, valeur ${Math.round(ev / N)}, ratio ${ratio.toFixed(2)}`);
+  }
+  const fin = E.CUPS.find(c => c.id === 'final');
+  assert.equal(E.lookup ? E.lookup(fin.prize, fin.players) : 0, 0, 'les derniers de la finale ne touchent rien');
 });

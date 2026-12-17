@@ -532,8 +532,7 @@ async function claimEvent(userId, s, now) {
     const rw = E.eventRewardFor(rank);
     const ovrs = E.rollPack(E.packOf(rw.pack));
     if ((s.bench || []).length + ovrs.length > E.BENCH_MAX) throw new E.GameError(`Réserve pleine : libère ${ovrs.length} place(s) pour récupérer ta récompense d'event.`);
-    const mine = [...new Set(s.players.map(x => x.game || 'dropzone'))];
-    const ids = M.generate(ovrs.length, { ovrs, owner: userId, game: () => (Math.random() < 0.7 ? mine[Math.floor(Math.random() * mine.length)] : null) });
+    const ids = M.generate(ovrs.length, { ovrs, owner: userId });
     const cards = ids.map(id => dbGet('SELECT * FROM tycoon_cards WHERE id=?', [id]));
     for (const c of cards) { E.benchCard(s, c, now); dbRun('INSERT INTO tycoon_transfers (card_id, from_id, to_id, price) VALUES (?,?,?,?)', [c.id, null, userId, 0]); }
     dbRun('UPDATE tycoon_event_scores SET claimed=1 WHERE day=? AND user_id=?', [r.day, userId]);

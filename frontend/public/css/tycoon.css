@@ -953,3 +953,16 @@ button.tp-gbox:hover{transform:translateY(-3px)}
 .tp-fut2 .tp-btn{width:100%}
 .tp-fut2 small{font-size:11.5px;color:#4a4363;text-align:center}
 .tp-fut2 .tp-futact{width:100%;display:flex;flex-direction:column;gap:6px}
+/* Téléphone en paysage / écrans peu hauts : boutons des côtés, menu et ressources plus compacts */
+@media (max-height:560px){
+  .tg-side{top:64px;gap:6px}
+  .tg-side.left{transform:scale(.74);transform-origin:top left}
+  .tg-side.right{transform:scale(.74);transform-origin:top right}
+  .tg-dock{transform:translateX(-50%) scale(.8);transform-origin:bottom center}
+  .tg-hud{transform:scale(.85);transform-origin:top center}
+}
+@media (max-height:420px){
+  .tg-side.left,.tg-side.right{transform:scale(.62)}
+  .tg-side .tg-zoom{display:none}
+}
+.tg-accbtn .nav-avatar>span{line-height:1;display:block}

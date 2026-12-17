@@ -142,6 +142,12 @@
 
   // ── Patch notes : affichées une fois à chaque mise à jour ──────────────────────────
   const PATCHNOTES = [
+    { id: '2026-12-19b', title: 'Mercato dans tes équipes et packs rééquilibrés', items: [
+      ['🧩', 'Tout au même endroit', 'Menu Équipe : réserve, mercato et tes ventes au même endroit. Touche un joueur pour le vendre ou le revendre au jeu.'],
+      ['👑', 'Fondateur', 'Ton fondateur peut aller en réserve et jouer à n\'importe quel jeu.'],
+      ['🎁', 'Packs', 'Les packs donnent des joueurs de tous les jeux, et coûtent beaucoup moins cher en earnings.'],
+      ['⬆️', 'Évolution', 'Pour faire évoluer un joueur, il faut sacrifier des cartes de la même couleur que lui.'],
+    ] },
     { id: '2026-12-19', title: 'Rosters par pays et coachs', items: [
       ['🗺️', 'Rosters par pays et coachs', 'Chaque pays a un roster par jeu, avec le nombre de places du vrai format (Nitro League : 3, Clutch Protocol : 5…), plus une place de coach. Tout est ouvert : il suffit d\'y placer des joueurs.'],
       ['🧩', 'Écran d\'équipe', 'Menu Équipe : glisse les cartes sur le terrain, vois l\'alchimie changer avant de lâcher, et achète au mercato sans changer d\'écran.'],
@@ -716,6 +722,7 @@
   // ── Panneaux ─────────────────────────────────────────────────────────────────────
   function openPanel(kind, arg) { track('panel', { kind }); openPanel_(kind, arg); }
   function openPanel_(kind, arg) {
+    if (kind === 'market' && window.K13Squad) { closePanel(); return window.K13Squad.open(undefined, 'market'); }
     if (kind === 'team' && window.K13Squad) { closePanel(); return window.K13Squad.open(typeof arg === 'string' ? arg : undefined); }
     if (kind === 'defis' || kind === 'missions' || kind === 'pass') { evTab = kind === 'pass' ? 'pass' : 'defis'; kind = 'events'; } else if (kind === 'events' && typeof arg === 'string') evTab = arg;
     if (kind === 'events' && evTab === 'event') resync();
@@ -1304,19 +1311,21 @@
     apply(r); draw();
     mkCards = r.market.cards;
     toast(r.market.message, 'success'); if (a.type === 'buy' || a.type === 'evolve' || a.type === 'icon') boom();
-    if (panel?.kind === 'player') openPanel('player', panel.arg); else renderMarket(false);
+    if (panel?.kind === 'player') openPanel('player', panel.arg); else if (panel?.kind === 'market') renderMarket(false);
+    if (window.K13Squad) window.K13Squad.marketChanged(mkCards);
   }
   // Évolution d'un joueur (bronze → argent → or → légende) et version Icône
   // Cartes sacrifiées pour une évolution : les plus faibles de la réserve
-  const fodderFor = (s, n) => [...(s.bench || [])].sort((a, b) => (a.ovr || 0) - (b.ovr || 0)).slice(0, n);
+  // Sacrifices : cartes de la réserve de la même couleur que le joueur (jamais le fondateur)
+  const fodderFor = (s, n, ovr) => [...(s.bench || [])].filter(b => b.card > 0 && !b.founder && (ovr === undefined || E.cardRarity(b.ovr || 60) === E.cardRarity(ovr))).sort((a, b) => (a.ovr || 0) - (b.ovr || 0)).slice(0, n);
   function evoHTML(s, k) {
     const p = s.players[k], ovr = E.playerOvr(p), r = E.cardRarity(ovr), e = E.evoInfo(p);
     const chip = (o, rr) => `<span class="tp-evochip ${rr}">${o}<small>${esc(RAR_LBL[rr])}</small></span>`;
     if (!e) return `<div class="tp-evo ${r}"><div class="tp-evohead">${chip(ovr, r)}<div><b>${esc(RAR_LBL[r])}</b><small>${r === 'icone' ? 'Icône : +50 % d\'earnings en cup.' : `Note maximale par évolution (${E.EVO_MAX}). Les Icônes (95+) s'obtiennent dans les packs.`}</small></div></div></div>`;
-    const fod = fodderFor(s, e.fodder), okC = e.have >= e.need, okF = fod.length >= e.fodder, okE = (s.earnings || 0) >= e.cost;
+    const fod = fodderFor(s, e.fodder, ovr), okC = e.have >= e.need, okF = fod.length >= e.fodder, okE = (s.earnings || 0) >= e.cost;
     return `<div class="tp-evo ${r}"><div class="tp-evohead">${chip(ovr, r)}<span class="tp-evoarrow">→</span>${chip(e.to, e.rTo)}<div><b>Évolution${e.rTo !== e.rFrom ? ` : devient ${esc(RAR_LBL[e.rTo])}` : ''}</b><small>+${E.EVO_STEP} de note, ses prix de setup et d'entraînement ne changent pas.</small></div></div>
       <div class="tp-evoreq"><span>${okC ? '✅' : '⏳'} Cups jouées depuis la dernière évolution : <b>${Math.min(e.have, e.need)}/${e.need}</b></span><div class="tp-bar"><i style="width:${Math.min(100, e.have / e.need * 100)}%"></i></div></div>
-      <div class="tp-evoreq"><span>${okF ? '✅' : '🪑'} <span>Sacrifier ${e.fodder} joueurs de ta réserve</span></span>${fod.length ? `<span class="tp-evofod">${fod.map(f => `<i class="tp-ovr ${E.cardRarity(f.ovr || 60)}">${f.ovr || '?'}</i> ${esc(f.name)}`).join(' ')}</span>` : ''}${okF ? '' : `<small class="tp-evomiss"><span>Il en manque ${e.fodder - fod.length}.</span> <a href="#" data-open="shop" data-tab="packs">Ouvrir des packs</a></small>`}</div>
+      <div class="tp-evoreq"><span>${okF ? '✅' : '🪑'} <span>Sacrifier ${e.fodder} cartes ${esc(RAR_LBL[r])} de ta réserve</span></span>${fod.length ? `<span class="tp-evofod">${fod.map(f => `<i class="tp-ovr ${E.cardRarity(f.ovr || 60)}">${f.ovr || '?'}</i> ${esc(f.name)}`).join(' ')}</span>` : ''}${okF ? '' : `<small class="tp-evomiss"><span>Il en manque ${e.fodder - fod.length}.</span> <a href="#" data-open="shop" data-tab="packs">Ouvrir des packs</a></small>`}</div>
       <button class="tp-big green" data-evolve="${k}" ${okC && okF && okE ? '' : 'disabled'}><span>Faire évoluer</span><b>${E.usd(e.cost)}</b></button></div>`;
   }
   // ── Pays : un QG par pays (sa monnaie, ses équipes, ses joueurs, ses fans) ──
@@ -1472,7 +1481,7 @@
     if (d.open) { if (d.mkgo) mkTab = d.mkgo; if (d.tab) { if (d.open === 'top') topTab = d.tab; else shopTab = d.tab; } closeOffer(); $('tg-cupres').classList.add('hidden'); return openPanel(d.open, d.i !== undefined ? Number(d.i) : d.arg !== undefined ? ((d.open === 'events' || d.open === 'top' || d.open === 'team') ? d.arg : Number(d.arg)) : undefined); }
     if (d.player !== undefined) return openPanel('player', Number(d.player));
     if (d.setlang) return window.setLang?.(d.setlang);
-    if (d.evolve !== undefined) { const e = E.evoInfo(V.state.players[Number(d.evolve)]); return marketAct({ type: 'evolve', player: Number(d.evolve), fodder: e ? fodderFor(V.state, e.fodder).map(f => f.card) : [] }); }
+    if (d.evolve !== undefined) { const e = E.evoInfo(V.state.players[Number(d.evolve)]); return marketAct({ type: 'evolve', player: Number(d.evolve), fodder: e ? fodderFor(V.state, e.fodder, E.playerOvr(V.state.players[Number(d.evolve)])).map(f => f.card) : [] }); }
     if (d.striptm) { const n = (V.state.teams || []).length; stripTeam = (stripTeam + Number(d.striptm) + n) % n; renderStrip(live(), layout); placeChrome(); return; }
     if (d.patch) { closePanel(); return showPatch(true); }
     if (d.act === 'run') { const i = Number(d.i); if (V.state.rooms[i].mgr) return openPanel('pole', i); quick({ type: 'run', i }); return; }
