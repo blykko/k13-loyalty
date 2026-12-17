@@ -114,10 +114,11 @@
   // Repères : équiper un joueur à fond ≈ 45 min de revenus, l'entraîner à 100 ≈ 35 min (+10 % par joueur en plus).
   // Les prix d'un joueur sont FIXÉS à son arrivée dans l'orga (achat au mercato, carte, déménagement) :
   // ils dépendent des revenus et de la taille du local à ce moment-là, puis ne bougent plus.
-  // Repères, en revenus du moment de l'arrivée : équiper à fond ≈ 2 h 15, entraîner à 100 ≈ 1 h 45 (+10 % par joueur en plus).
-  const SETUP_MIN = [0.3, 0.45, 0.66, 0.96, 1.35, 1.8, 2.4, 3.15, 4.05, 5.1];
-  const TRAIN_MIN = 0.12, TRAIN_MIN_R = 1.035;
-  const floorX = pIdx => 1 + 0.1 * Math.max(0, Number(pIdx) || 0);
+  // Repères, en revenus du moment de l'arrivée : équiper à fond ≈ 7 h, entraîner à 100 ≈ 5 h (+25 % par joueur en plus).
+  // Les derniers niveaux pèsent le plus (comme dans les idle games) : le max se mérite.
+  const SETUP_MIN = [0.5, 0.8, 1.3, 2, 3, 4.5, 6.5, 9.5, 14, 20];
+  const TRAIN_MIN = 0.08, TRAIN_MIN_R = 1.055;
+  const floorX = pIdx => 1 + 0.25 * Math.max(0, Number(pIdx) || 0);
   function pinPrices(s, p) {
     if (!p) return;
     if (!(p.ipx > 0)) p.ipx = Math.max(1, baseIps(s));
@@ -425,6 +426,9 @@
   function earn(s, amount) {
     if (!(amount > 0) || !Number.isFinite(amount)) return;
     s.coins += amount; s.earnedTotal += amount; s.runEarned = (s.runEarned || 0) + amount; if (s.runEarned > (s.peakRun || 0)) s.peakRun = s.runEarned;
+    // Missions « Gagne X pièces » : compteur à part. (Avant : earnedTotal - base. Après un déménagement, earnedTotal
+    // reste énorme, ex. 1e100, et y ajouter 1e9 ne change rien en calcul flottant : la mission restait à 0 pour toujours.)
+    for (const m of s.missions || []) if (m.kind === 'earn') m.got = (m.got || 0) + amount;
   }
   // Étoiles de réputation gagnées en déménageant maintenant (selon les pièces gagnées depuis le dernier déménagement)
   // +10 % de pièces par étoile ; étoiles = 5 × (nombre de zéros au-delà de 1 000 milliards) : chaque déménagement rapporte un peu plus
@@ -796,20 +800,37 @@
       const open = s.rooms.map((r, i) => ({ r, i })).filter(x => x.r.lvl > 0);
       const nextI = s.rooms.findIndex((r, i) => !r.lvl && unlocked(s, i));
       if (nextI > 0 && seq % 2 === 0) return { id: seq, kind: 'level', i: nextI, goal: 1, warp, gems };
-      const pick = open[seq % open.length];
-      const nb = nextMilestone(pick.r.lvl);
-      return { id: seq, kind: 'level', i: pick.i, goal: nb && nb - pick.r.lvl <= 30 ? nb : pick.r.lvl + 10, warp, gems };
+      const below = open.filter(x => x.r.lvl < MAX_LEVEL), pk = below.length ? below[seq % below.length] : null;
+      if (pk) { const nb2 = nextMilestone(pk.r.lvl); return { id: seq, kind: 'level', i: pk.i, goal: Math.min(MAX_LEVEL, nb2 && nb2 - pk.r.lvl <= 30 ? nb2 : pk.r.lvl + 10), warp, gems }; }
+      return { id: seq, kind: 'cups', goal: (s.stats.cups || 0) + 5, warp, gems };
     }
     const goal = Math.max(200, Math.round(incomePerSec(s, {}, 0) * 1200));
-    return { id: seq, kind: 'earn', goal, base: s.earnedTotal, warp, gems };
+    return { id: seq, kind: 'earn', goal, got: 0, warp, gems };
   }
-  function fillMissions(s) { while (s.missions.length < 3) s.missions.push(makeMission(s)); }
+  // Mission impossible à finir (pôle déjà au niveau max, joueur parti, pôle fermé…) : remplacée
+  function missionDead(s, m) {
+    if (m.kind === 'level') return m.goal > MAX_LEVEL || !s.rooms[m.i];
+    if (m.kind === 'setup') { const p = s.players[m.p || 0]; return !p || !(m.item in (p.setup || {})) || m.goal > SETUP_MAX; }
+    if (m.kind === 'gear') return !s.rooms[m.i] || !s.rooms[m.i].lvl || m.goal > GEAR_MAX;
+    return false;
+  }
+  function fixMissions(s) {
+    if (!Array.isArray(s.missions)) return;
+    const ips = incomePerSec(s, {}, 0);
+    for (const m of s.missions) {
+      // Anciennes missions « Gagne X pièces » : compteur à zéro et objectif recalé sur les revenus actuels
+      // (celles d'avant un déménagement visaient parfois des milliards de fois les revenus du moment)
+      if (m.kind === 'earn' && m.got == null) { m.got = 0; m.goal = Math.max(200, Math.round(ips * 1200)); delete m.base; }
+    }
+    s.missions = s.missions.filter(m => missionProgress(s, m) >= m.goal || !missionDead(s, m));
+  }
+  function fillMissions(s) { fixMissions(s); while (s.missions.length < 3) s.missions.push(makeMission(s)); }
   function missionProgress(s, m) {
     if (m.kind === 'level') return Math.min(m.goal, s.rooms[m.i]?.lvl || 0);
     if (m.kind === 'cups') return Math.min(m.goal, s.stats.cups || 0);
     if (m.kind === 'setup') return Math.min(m.goal, s.players[m.p || 0]?.setup[m.item] || 0);
     if (m.kind === 'gear') return Math.min(m.goal, s.rooms[m.i]?.gear[m.j] || 0);
-    if (m.kind === 'earn') return Math.min(m.goal, s.earnedTotal - m.base);
+    if (m.kind === 'earn') return Math.min(m.goal, Math.max(0, m.got != null ? m.got : s.earnedTotal - m.base));
     if (m.kind === 'top') return s.players.some(p => p.cups.some(c => c.place <= m.lim && c.t >= (m.since || 0))) ? 1 : 0;
     return 0;
   }

@@ -766,6 +766,47 @@ test('évolution des joueurs : cups + earnings, bronze → argent, plafond 95 ; 
   s.gems = 500; E.makeIcon(s, k); assert.equal(p.icon, true); assert.equal(s.gems, 100);
 });
 
+test('missions « Gagne X pièces » après un déménagement : elles avancent (plus bloquées à 0)', () => {
+  const E = require('../frontend/public/js/tycoon-engine.js');
+  const s = E.create(0); E.migrate(s, 0, 'Teyko');
+  s.rooms[0].lvl = 50; s.rooms[0].mgr = true;
+  // Situation réelle en prod : earnedTotal énorme (runs précédents), revenus actuels petits, 3 missions earn figées
+  s.earnedTotal = 8.5e101;
+  s.missions = [
+    { id: 90, kind: 'earn', goal: 4.65e9, base: 8.5e101, warp: 3, gems: 0 },
+    { id: 91, kind: 'earn', goal: 1.68e17, base: 8.5e101, warp: 3, gems: 0 },
+    { id: 92, kind: 'earn', goal: 1.45e27, base: 8.5e101, warp: 3, gems: 0 },
+  ];
+  assert.equal(E.missionProgress(s, s.missions[0]), 0, 'le bug : 0 pour toujours');
+  E.migrate(s, 0, 'Teyko');
+  const ips = E.incomePerSec(s, {}, 0);
+  for (const m of s.missions) { assert.equal(m.got, 0); assert.equal(m.goal, Math.max(200, Math.round(ips * 1200)), 'objectif recalé : 20 min de revenus actuels'); }
+  E.settle(s, 30 * 60 * 1000, {});
+  for (const m of s.missions) assert.equal(E.missionProgress(s, m), m.goal, 'terminée après 30 min de jeu');
+  const id = s.missions[0].id;
+  E.claimMission(s, id, 30 * 60 * 1000, {});
+  assert.ok(!s.missions.some(m => m.id === id) && s.missions.length === 3);
+  // Nouvelle mission earn : compteur propre
+  const fresh = s.missions.find(m => m.kind === 'earn' && m.id > 92);
+  if (fresh) { const g0 = E.missionProgress(s, fresh); E.settle(s, 31 * 60 * 1000, {}); assert.ok(E.missionProgress(s, fresh) > g0); }
+});
+
+test('missions impossibles remplacées (pôle au niveau max, joueur parti)', () => {
+  const E = require('../frontend/public/js/tycoon-engine.js');
+  const s = E.create(0); E.migrate(s, 0, 'x');
+  s.rooms.forEach((r, i) => { if (i < 3) { r.lvl = 1000; r.mgr = true; } });
+  s.missions = [
+    { id: 1, kind: 'level', i: 0, goal: 1010, warp: 3, gems: 0 },
+    { id: 2, kind: 'setup', p: 7, item: 'pc', goal: 2, warp: 3, gems: 0 },
+    { id: 3, kind: 'cups', goal: 999, warp: 3, gems: 0 },
+  ];
+  E.migrate(s, 0, 'x');
+  assert.ok(!s.missions.some(m => m.id === 1 || m.id === 2), 'missions impossibles retirées');
+  assert.ok(s.missions.some(m => m.id === 3) && s.missions.length === 3);
+  // Les nouvelles missions de niveau ne visent jamais au-delà du max
+  for (let k = 0; k < 200; k++) { const m = E.migrate(s, 0, 'x') && s.missions.at(-1); s.missions.pop(); E.migrate(s, 0, 'x'); for (const x of s.missions) if (x.kind === 'level') assert.ok(x.goal <= 1000); }
+});
+
 test('équilibrage : top 1 rare même au max, matériel plus cher quand le local grandit', () => {
   const t = E.create(0), p = t.players[0];
   for (const x of E.SETUP) p.setup[x.id] = 10;
