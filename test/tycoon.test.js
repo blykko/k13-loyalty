@@ -783,6 +783,8 @@ test('missions impossibles remplacées (pôle au niveau max, joueur parti)', () 
   assert.ok(s.missions.some(m => m.id === 3) && s.missions.length === 3);
   // Les nouvelles missions de niveau ne visent jamais au-delà du max
   for (let k = 0; k < 200; k++) { const m = E.migrate(s, 0, 'x') && s.missions.at(-1); s.missions.pop(); E.migrate(s, 0, 'x'); for (const x of s.missions) if (x.kind === 'level') assert.ok(x.goal <= 1000); }
+});
+
 test('équilibrage : top 1 rare même au max, matériel plus cher quand le local grandit', () => {
   const t = E.create(0), p = t.players[0];
   for (const x of E.SETUP) p.setup[x.id] = 10;

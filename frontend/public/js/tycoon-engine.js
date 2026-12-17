@@ -114,10 +114,11 @@
   // Repères : équiper un joueur à fond ≈ 45 min de revenus, l'entraîner à 100 ≈ 35 min (+10 % par joueur en plus).
   // Les prix d'un joueur sont FIXÉS à son arrivée dans l'orga (achat au mercato, carte, déménagement) :
   // ils dépendent des revenus et de la taille du local à ce moment-là, puis ne bougent plus.
-  // Repères, en revenus du moment de l'arrivée : équiper à fond ≈ 2 h 15, entraîner à 100 ≈ 1 h 45 (+10 % par joueur en plus).
-  const SETUP_MIN = [0.3, 0.45, 0.66, 0.96, 1.35, 1.8, 2.4, 3.15, 4.05, 5.1];
-  const TRAIN_MIN = 0.12, TRAIN_MIN_R = 1.035;
-  const floorX = pIdx => 1 + 0.1 * Math.max(0, Number(pIdx) || 0);
+  // Repères, en revenus du moment de l'arrivée : équiper à fond ≈ 7 h, entraîner à 100 ≈ 5 h (+25 % par joueur en plus).
+  // Les derniers niveaux pèsent le plus (comme dans les idle games) : le max se mérite.
+  const SETUP_MIN = [0.5, 0.8, 1.3, 2, 3, 4.5, 6.5, 9.5, 14, 20];
+  const TRAIN_MIN = 0.08, TRAIN_MIN_R = 1.055;
+  const floorX = pIdx => 1 + 0.25 * Math.max(0, Number(pIdx) || 0);
   function pinPrices(s, p) {
     if (!p) return;
     if (!(p.ipx > 0)) p.ipx = Math.max(1, baseIps(s));
