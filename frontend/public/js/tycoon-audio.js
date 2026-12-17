@@ -14,7 +14,7 @@
   const SAVE = (k, v) => { try { localStorage.setItem(k, v); } catch { /* */ } };
   const opts = { sfx: LS('k13-sfx') !== '0', music: LS('k13-music') !== '0' };
   let ctx = null, master, sfxBus, musicBus, musicOn = false, duckLvl = 1, noiseBuf = null;
-  const MUSIC_VOL = 0.45, SFX_VOL = 0.55;
+  const MUSIC_VOL = 0.5, SFX_VOL = 0.55;
 
   function init() {
     if (ctx) { if (ctx.state === 'suspended') ctx.resume().catch(() => {}); return true; }
@@ -97,28 +97,53 @@
     try { SFX[name](ctx.currentTime + 0.01, arg); } catch { /* */ }
   }
 
-  // ── Musique d'ambiance : boucle lo-fi douce générée (accords, basse, petit rythme feutré) ─────────
-  // 84 BPM, Fa maj7 → Mi m7 → Ré m7 → Do maj7 ; une petite mélodie varie au hasard pour ne pas lasser.
-  const BPM = 84, BEAT = 60 / BPM;
-  const PROG = [[53, 57, 60, 64], [52, 55, 59, 62], [50, 53, 57, 60], [48, 52, 55, 59]];
-  const SCALE = [72, 74, 76, 77, 79, 81, 84];
+  // ── Musique d'ambiance : électro/trap « hype » générée (façon menus de jeux de sport / battle royale) ─────
+  // 145 BPM en demi-tempo : kick + basse 808 qui glisse, clap sur le 3e temps, charleston rapide avec roulements,
+  // accords plaqués La m → Fa → Do → Sol et arpège en plucks. Boucle de 16 mesures : intro, drop, variante, montée.
+  const BPM = 145, BEAT = 60 / BPM, S16 = BEAT / 4;
+  const PROG = [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]];
   let nextBar = 0, bar = 0, timer = null;
+  const M = musicOpts => Object.assign({ bus: musicBus }, musicOpts);
+  const kick = (t, v = 0.55) => { tone(160, t, 0.32, M({ type: 'sine', vol: v, slide: 0.28, attack: 0.002 })); noise(t, 0.015, M({ vol: 0.08, from: 3000, to: 2000 })); };
+  const bass808 = (t, note, dur, glide) => { tone(N(note), t, dur, M({ type: 'sine', vol: 0.3, attack: 0.004, slide: glide || 0 })); tone(N(note + 12), t, dur * 0.6, M({ type: 'triangle', vol: 0.05, attack: 0.004 })); };
+  const clap = t => { for (const d of [0, 0.012, 0.024]) noise(t + d, 0.16, M({ vol: 0.12, from: 1700, to: 1000, q: 0.9 })); noise(t, 0.08, M({ vol: 0.06, from: 5000, to: 3000, type: 'highpass' })); };
+  const hat = (t, v = 0.045) => noise(t, 0.028, M({ vol: v, from: 9000, to: 11000, type: 'highpass' }));
+  const openHat = t => noise(t, 0.18, M({ vol: 0.03, from: 7000, to: 9000, type: 'highpass' }));
+  const pluck = (t, n, v = 0.05, cut = 2800) => { tone(N(n), t, 0.2, M({ type: 'sawtooth', vol: v, attack: 0.003, filter: cut, detune: -9 })); tone(N(n), t, 0.2, M({ type: 'sawtooth', vol: v * 0.8, attack: 0.003, filter: cut, detune: 9 })); };
+  const stab = (t, ch, v = 0.045, len = BEAT * 0.45) => ch.forEach(n => { tone(N(n + 12), t, len, M({ type: 'square', vol: v, attack: 0.004, filter: 2200 })); });
+  const pad = (t, ch, len) => ch.forEach((n, k) => tone(N(n), t, len, M({ type: 'sawtooth', vol: 0.035, attack: 0.25, release: len, filter: 1400, detune: k % 2 ? 10 : -10 })));
+  // Motifs sur 16 doubles-croches
+  const KICK = [0, 6, 10], KICK2 = [0, 3, 6, 10, 13];
+  const ARP = [0, 1, 2, 1, 2, 0, 1, 2, 0, 2, 1, 2, 0, 1, 2, 1];
   function scheduleBar(t) {
-    const ch = PROG[bar % PROG.length];
-    // Nappe : accord tenu, filtré, légèrement désaccordé
-    ch.forEach((n, k) => tone(N(n), t, BEAT * 4, { type: 'sawtooth', vol: 0.06, attack: 0.6, release: BEAT * 4.2, filter: 1100, detune: k % 2 ? 7 : -7, bus: musicBus }));
-    // Basse
-    tone(N(ch[0] - 12), t, BEAT * 1.8, { type: 'triangle', vol: 0.18, attack: 0.02, bus: musicBus });
-    tone(N(ch[0] - 12), t + BEAT * 2.5, BEAT * 1.2, { type: 'triangle', vol: 0.14, attack: 0.02, bus: musicBus });
-    // Rythme feutré : grosse caisse douce + charleston
-    for (let b = 0; b < 4; b++) {
-      if (b === 0 || b === 2) tone(90, t + b * BEAT, 0.25, { type: 'sine', vol: 0.22, slide: 0.45, bus: musicBus });
-      noise(t + b * BEAT + BEAT / 2, 0.05, { vol: 0.025, from: 7000, to: 9000, type: 'highpass', bus: musicBus });
-      if (b === 1 || b === 3) noise(t + b * BEAT, 0.12, { vol: 0.03, from: 1800, to: 1200, q: 0.8, bus: musicBus });
-    }
-    // Mélodie clairsemée (une bar sur deux)
-    if (bar % 2 === 1) {
-      for (let k = 0; k < 4; k++) if (Math.random() < 0.55) tone(N(SCALE[Math.floor(Math.random() * SCALE.length)]), t + k * BEAT + (Math.random() < 0.3 ? BEAT / 2 : 0), BEAT * 0.9, { type: 'triangle', vol: 0.045, attack: 0.01, bus: musicBus });
+    const sec = bar % 16, ch = PROG[bar % 4], root = ch[0] - 24;
+    const intro = sec < 4, build = sec === 15, drop2 = sec >= 12 && sec < 15;
+    if (intro) {
+      pad(t, ch, BEAT * 4);
+      for (let k = 0; k < 16; k += 2) hat(t + k * S16, k % 4 ? 0.02 : 0.035);
+      for (let k = 0; k < 16; k++) if (ARP[k] !== undefined && (k % 2 === 0 || sec >= 2)) pluck(t + k * S16, ch[ARP[k]] + 12, 0.035, 1200 + sec * 500);
+      if (sec === 3) for (let k = 12; k < 16; k++) clap(t + k * S16);
+    } else if (build) {
+      // Montée : roulement de clap qui accélère + souffle qui monte, sans kick
+      for (let k = 0; k < 16; k++) noise(t + k * S16, 0.06, M({ vol: 0.03 + k * 0.006, from: 1500, to: 1100, q: 0.8 }));
+      for (let k = 0; k < 8; k++) noise(t + BEAT * 2 + k * S16 / 2, 0.04, M({ vol: 0.06 + k * 0.01, from: 1800, to: 1200, q: 0.8 }));
+      noise(t, BEAT * 4, M({ vol: 0.05, from: 400, to: 9000, type: 'bandpass', q: 1.2 }));
+      pad(t, ch, BEAT * 4);
+      tone(N(root + 12), t, BEAT * 4, M({ type: 'sawtooth', vol: 0.03, attack: 1.2, slide: 2, filter: 3000 }));
+    } else {
+      // Drop
+      for (const k of (drop2 ? KICK2 : KICK)) kick(t + k * S16);
+      clap(t + 8 * S16);
+      // 808 : suit la fondamentale, glisse vers la mesure suivante
+      bass808(t, root, BEAT * 1.5); bass808(t + 6 * S16, root, BEAT * 0.9); bass808(t + 10 * S16, root + (sec % 2 ? 7 : 0), BEAT * 1.4, sec % 4 === 3 ? 1.5 : 0);
+      // Charleston : croches, triolets ou roulement en fin de mesure
+      for (let k = 0; k < 16; k += 2) hat(t + k * S16, k % 4 ? 0.03 : 0.05);
+      if (drop2) for (let k = 0; k < 6; k++) hat(t + BEAT * 3 + k * BEAT / 6, 0.03 + k * 0.004);
+      else for (let k = 0; k < 4; k++) hat(t + 14 * S16 + k * S16 / 2, 0.035);
+      openHat(t + 4 * S16); openHat(t + 12 * S16);
+      // Accords plaqués + arpège lead
+      stab(t, ch); stab(t + 3 * S16, ch, 0.03); stab(t + 6 * S16, ch, 0.035);
+      for (let k = 0; k < 16; k++) if (k % 2 === 0 || drop2) pluck(t + k * S16, ch[ARP[k]] + 24, drop2 ? 0.032 : 0.028, 3600);
     }
     bar++;
   }

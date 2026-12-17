@@ -851,9 +851,10 @@ test('packs : taux affichés respectés (100 000 tirages), carte garantie, pas d
   assert.ok(i99 / 1e5 < 0.15, `99 dans ${(i99 / 1000).toFixed(1)} % des Packs Icône`);
   const s = E.create(0);
   assert.throws(() => E.payPack(s, 'p85', 'gems'), /300 gemmes/);
-  assert.throws(() => E.payPack(s, 'p85', 'earn'), /40,000/);
+  assert.throws(() => E.payPack(s, 'p85', 'earn'), /45,000/);
   s.gems = 1000; E.payPack(s, 'p85', 'gems'); assert.equal(s.gems, 700);
-  s.earnings = 50000; E.payPack(s, 'p85', 'earn'); assert.equal(s.earnings, 10000);
+  s.earnings = 50000; E.payPack(s, 'p85', 'earn'); assert.equal(s.earnings, 5000);
+  assert.equal(E.packPrice(s, E.packOf('bronze'), 'gems'), 20, 'premier pack à 20 gemmes');
   assert.throws(() => E.payPack(s, 'icone', 'earn'), /2500 gemmes/, 'Pack Icône : gemmes seulement');
   s.bench = Array.from({ length: E.BENCH_MAX - 2 }, () => ({}));
   s.gems = 5000; assert.throws(() => E.payPack(s, 'p85', 'gems'), /Réserve pleine/);
@@ -954,20 +955,20 @@ test('fuzz : 100 000 actions au hasard, la partie reste toujours valide', () => 
   assert.ok(ok > 8000, `${ok} actions réussies`);
 });
 
-test('paliers des pôles : ×1,5 par grand palier, gemmes une seule fois par pôle', () => {
+test('paliers des pôles : ×1,25 par grand palier, gemmes une seule fois par pôle', () => {
   const E = require('../frontend/public/js/tycoon-engine.js');
   const s = E.create(0); E.migrate(s, 0, 'x');
   s.rooms[0].lvl = 99; s.coins = 1e300; s.gems = 0;
   const ips0 = E.incomePerSec(s, {}, 0);
   const r = E.act(s, { type: 'level', i: 0, k: 1 }, 0);
-  assert.deepEqual(r.tiers, [{ tier: 1, name: 'Bronze', gems: 3 }]);
-  assert.equal(s.gems, 3);
-  assert.ok(E.incomePerSec(s, {}, 0) / ips0 > 1.5, 'palier : production ×1,5 (en plus du ×2 de niveau)');
+  assert.deepEqual(r.tiers, [{ tier: 1, name: 'Bronze', gems: 1 }]);
+  assert.equal(s.gems, 1);
+  assert.ok(E.incomePerSec(s, {}, 0) / ips0 > 1.25, 'palier : production ×1,25 (en plus du ×2 de niveau)');
   E.act(s, { type: 'level', i: 0, k: 400 }, 0);
-  assert.equal(s.gems, 3 + 5 + 10, 'Argent et Or d\'un coup');
+  assert.equal(s.gems, 1 + 1 + 2, 'Argent et Or d\'un coup');
   // Déménagement simulé : le pôle repart à 0, les gemmes ne se regagnent pas
   s.rooms[0].lvl = 0; s.rooms[0].lvl = 99; E.act(s, { type: 'level', i: 0, k: 402 }, 0);
-  assert.equal(s.gems, 18, 'pas de gemmes en double');
+  assert.equal(s.gems, 4, 'pas de gemmes en double');
   assert.equal(E.tierOf(1000), 5); assert.equal(E.nextTier(260), 500); assert.equal(E.nextTier(1000), null);
 });
 
@@ -984,7 +985,7 @@ test('event du soir : 18 h 30 heure de Paris (hiver comme été), 5 cups sans ti
   for (let k = 0; k < E.EVENT_PLAYS; k++) { const r = E.playEventCup(s, t + k, { p: 0 }); assert.ok(r.evPoints >= 8 && r.evDay === '2026-12-17'); }
   assert.equal(E.tickets(p, t).n, 0, 'aucun ticket utilisé');
   assert.throws(() => E.playEventCup(s, t + 10, { p: 0 }), /5 cups/);
-  assert.equal(E.eventPoints(1), 120); assert.equal(E.eventRewardFor(1).icon, true); assert.equal(E.eventRewardFor(5).pack, 'legende'); assert.equal(E.eventRewardFor(5000).pack, 'or');
+  assert.equal(E.eventPoints(1), 120); assert.equal(E.eventRewardFor(1).pack, 'legende'); assert.equal(E.eventRewardFor(5).pack, 'p85'); assert.equal(E.eventRewardFor(500).pack, 'argent'); assert.equal(E.eventRewardFor(5000).pack, 'bronze');
 });
 
 test('divisions par jeu : équipe complète, formats bracket / ligue / lobby, tickets consommés', () => {
@@ -996,7 +997,8 @@ test('divisions par jeu : équipe complète, formats bracket / ligue / lobby, ti
   assert.equal(r.game, 'clutch'); const t = r.team;
   assert.equal(E.teamGame(s, t).size, 5); assert.equal(s.teams[t].seats, 5);
   assert.throws(() => E.playMatch(s, 0, { team: t }), /5 joueurs/);
-  for (let k = 0; k < 5; k++) E.addCardPlayer(s, { id: 500 + k, name: `C${k}`, ovr: 80 }, t, 0);
+  for (let k = 0; k < 5; k++) E.addCardPlayer(s, { id: 500 + k, name: `C${k}`, ovr: 80, game: 'clutch' }, t, 0);
+  assert.throws(() => E.addCardPlayer(s, { id: 599, name: 'DZ', ovr: 80 }, t, 0), /Drop Zone/);
   let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   const places = {};
   for (let k = 0; k < 400; k++) {
@@ -1014,7 +1016,7 @@ test('divisions par jeu : équipe complète, formats bracket / ligue / lobby, ti
   assert.equal(s.players[0].tickets, 3, 'le joueur Drop Zone n\'a rien joué');
   // Ligue et lobby
   const lg = E.act(s, { type: 'newteam', game: 'board' }, 0).team;
-  E.addCardPlayer(s, { id: 600, name: 'Solo', ovr: 75 }, lg, 0);
+  E.addCardPlayer(s, { id: 600, name: 'Solo', ovr: 75, game: 'board' }, lg, 0);
   const solo = s.players.length - 1;
   const m2 = E.playMatch(s, 0, { team: lg, p: solo, rnd });
   assert.equal(m2.teams, 8); assert.ok(m2.place >= 1 && m2.place <= 8);
@@ -1038,8 +1040,49 @@ test('serveur : event du soir (cups, classement, récompense en réserve) et mat
     Date.now = () => live + E.EVENT_MS;
     const v = await tycoon.action(uid, { type: 'evclaim' });
     assert.equal(v.result.claimed.length, 1); assert.equal(v.result.claimed[0].rank, 1);
-    assert.ok(v.result.claimed[0].cards[0].ovr >= 95, 'top 1 : une Icône');
+    assert.equal(v.result.claimed[0].cards.length, 5, 'top 1 : un Pack Légende');
+    assert.ok(Math.max(...v.result.claimed[0].cards.map(c => c.ovr)) >= 90);
     assert.ok(saved().bench.some(b => b.card === v.result.claimed[0].cards[0].id));
     await assert.rejects(() => tycoon.action(uid, { type: 'evclaim' }), /Aucune récompense/);
   } finally { Date.now = real; }
+});
+
+test('alchimie : même pays + rôles complémentaires avec un IGL = bonus de niveau en cup', () => {
+  const E = require('../frontend/public/js/tycoon-engine.js');
+  const s = E.create(0); E.migrate(s, 0, 'x');
+  assert.equal(E.chemistry(s, 0).bonus, 0, 'seul : pas d\'alchimie');
+  const add = (nat, role) => { const p = E.newPlayer(s.players.length, 0, `P${s.players.length}`); Object.assign(p, { nat, role, game: 'dropzone' }); s.players.push(p); };
+  add('fr', 'fragger'); add('fr', 'support'); add('fr', 'flex');
+  const full = E.chemistry(s, 0);
+  assert.equal(full.score, 100); assert.equal(full.bonus, E.CHEM_MAX);
+  s.players[0].role = 'fragger'; s.players[2].nat = 'de'; s.players[3].nat = 'br';
+  const low = E.chemistry(s, 0);
+  assert.ok(low.score < 50 && low.bonus < full.bonus && !low.igl, `alchimie faible : ${low.score}`);
+  // La cup utilise l'alchimie
+  const r = E.playCup(s, 0, { p: 0 });
+  assert.equal(r.chem, low.bonus);
+  // Traits stables d'une carte, Drop Zone par défaut, K13 = France
+  assert.deepEqual(E.cardTraits({ id: 42 }), E.cardTraits({ id: 42 }));
+  assert.equal(E.cardTraits({ id: 7 }).game, 'dropzone');
+  assert.equal(E.cardTraits({ id: 7, club: 'K13' }).nat, 'fr');
+});
+
+test('toute l\'équipe : manches jusqu\'au dernier ticket, jamais deux joueurs à la même place dans une cup', () => {
+  const E = require('../frontend/public/js/tycoon-engine.js');
+  const s = E.create(0); E.migrate(s, 0, 'x');
+  for (let k = 0; k < 4; k++) { const p = E.newPlayer(s.players.length, 0, `P${k}`); p.game = 'dropzone'; s.players.push(p); }
+  s.teams.push({ name: 'Clutch', seats: 5, game: 'clutch' });
+  const c = E.newPlayer(s.players.length, 0, 'Cl'); c.team = 1; c.game = 'clutch'; s.players.push(c);
+  let seed = 3; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const rounds = E.playSession(s, 0, { rnd, cupOf: () => 'open' });
+  assert.equal(rounds.length, E.TICKET_MAX, 'une manche par ticket');
+  assert.equal(rounds.flat().length, 5 * E.TICKET_MAX, '40 cups, plus de limite à 40');
+  for (const rd of rounds) assert.equal(new Set(rd.map(x => x.place)).size, rd.length, 'places toutes différentes');
+  assert.equal(E.tickets(c, 0).n, E.TICKET_MAX, 'le joueur Clutch garde ses tickets');
+  // Placement : un joueur ne va que dans une équipe de son jeu
+  s.bench = [{ ...E.newPlayer(0, 0, 'Bz'), card: 77, game: 'nitro', nat: 'fr', role: 'igl' }];
+  assert.throws(() => E.act(s, { type: 'place', card: 77 }, 0), /Nitro League/);
+  assert.equal(E.freeTeam(s, undefined, 'clutch'), 1);
+  assert.throws(() => E.act(s, { type: 'teamgame', team: 1, game: 'nitro' }, 0), /vide/);
+  assert.ok(E.gamePR(s.players, 'dropzone', 0) > 0); assert.equal(E.gamePR(s.players, 'clutch', 0), 0);
 });

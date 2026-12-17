@@ -51,7 +51,10 @@ function rollOvr() {
   return 90 + Math.floor(Math.random() * 5);                // légende 90-94
 }
 // ovrs : notes imposées (packs) ; owner : carte créée directement chez ce membre. Renvoie les ids créés.
-function generate(n, { min, max, ovrs, owner } = {}) {
+// Jeu des nouvelles cartes : surtout Drop Zone (le jeu de départ), les autres jeux pour les divisions
+const GAME_W = [['dropzone', 50], ['nitro', 12], ['board', 10], ['clutch', 10], ['lanes', 9], ['frontline', 9]];
+function rollGame() { let x = Math.random() * 100; for (const [g, w] of GAME_W) { if (x < w) return g; x -= w; } return 'dropzone'; }
+function generate(n, { min, max, ovrs, owner, game } = {}) {
   const used = new Set(dbAll('SELECT name FROM tycoon_cards').map(r => r.name.toLowerCase())), ids = [];
   for (let k = 0; k < n; k++) {
     let ovr = ovrs ? ovrs[k] : rollOvr();
@@ -59,7 +62,7 @@ function generate(n, { min, max, ovrs, owner } = {}) {
     // Profils : sniper, builder, editeur, cerveau, clutch… une stat forte, une faible
     const strong = Math.floor(Math.random() * 5), weak = (strong + 1 + Math.floor(Math.random() * 4)) % 5;
     const st = Object.fromEntries(E.CARD_STATS.map(([key], i) => [key, Math.max(30, Math.min(99, ovr + (i === strong ? 6 : i === weak ? -7 : Math.round(Math.random() * 6 - 3))))]));
-    const r = dbRun('INSERT INTO tycoon_cards (name, club, ovr, stats, owner_id) VALUES (?,?,?,?,?)', [inventName(used), '', ovr, JSON.stringify(st), owner || null]);
+    const r = dbRun('INSERT INTO tycoon_cards (name, club, ovr, stats, owner_id, game) VALUES (?,?,?,?,?,?)', [inventName(used), '', ovr, JSON.stringify(st), owner || null, (typeof game === 'function' ? game() : game) || rollGame()]);
     ids.push(r && r.lastInsertRowid !== undefined ? Number(r.lastInsertRowid) : dbGet('SELECT MAX(id) AS id FROM tycoon_cards').id);
   }
   return ovrs || owner ? ids : n;
@@ -110,7 +113,7 @@ const nameOf = id => { const u = dbGet('SELECT username, discord_username FROM u
 function list(userId) {
   seed();
   const rows = dbAll('SELECT c.*, u.username, u.discord_username FROM tycoon_cards c LEFT JOIN users u ON u.id=c.owner_id WHERE c.active=1 ORDER BY c.ovr DESC, c.id');
-  return rows.map(r => ({ ...parse(r), owner: r.owner_id ? (r.discord_username || r.username) : null, mine: r.owner_id === userId }));
+  return rows.map(r => ({ ...parse(r), ...E.cardTraits(r), owner: r.owner_id ? (r.discord_username || r.username) : null, mine: r.owner_id === userId }));
 }
 
 // Charge une partie et l'avance jusqu'à maintenant (mêmes bonus que le jeu)
@@ -168,7 +171,9 @@ async function act(userId, a = {}) {
     const s = await open(userId, now);
     const { pack, price, cur } = E.payPack(s, String(a.pack || ''), a.cur === 'gems' ? 'gems' : a.cur === 'earn' ? 'earn' : undefined);
     const ovrs = E.rollPack(pack);
-    const ids = generate(ovrs.length, { ovrs, owner: userId });
+    // 70 % des cartes sont d'un jeu que l'orga joue déjà (sinon : n'importe quel jeu)
+    const mine = [...new Set((s.teams || []).map(x => x.game || 'dropzone'))];
+    const ids = generate(ovrs.length, { ovrs, owner: userId, game: () => (Math.random() < 0.7 ? mine[Math.floor(Math.random() * mine.length)] : null) });
     const got = ids.map(id => card(id));
     for (const c2 of got) E.benchCard(s, c2, now);
     t.save(userId, s);
@@ -185,7 +190,7 @@ async function act(userId, a = {}) {
     const price = c.owner_id ? c.list_price : c.price;
     if (c.owner_id && !price) fail(`${c.name} n'est pas à vendre.`);
     const s = await open(userId, now);
-    const team = E.freeTeam(s, a.team);
+    const team = E.freeTeam(s, a.team, (c.game || 'dropzone'));
     // Pas de place libre : il va dans la réserve (s'il y a de la place)
     if (team < 0 && (s.bench || []).length >= E.BENCH_MAX) fail(`Aucune place libre et réserve pleine (${E.BENCH_MAX}) : libère une place ou vide ta réserve.`);
     if ((s.earnings || 0) < price) fail(`Il te faut ${E.usd(price)} d'earnings.`);
@@ -219,7 +224,7 @@ async function act(userId, a = {}) {
     if (a.price === null || a.price === undefined || a.price === '' || Number(a.price) === 0) {
       // Retiré de la vente : il reprend une place libre de son pays
       if (w.sale !== undefined) {
-        const box = w.box, team = E.freeTeam(box);
+        const box = w.box, team = E.freeTeam(box, undefined, box.forSale[w.sale].game || 'dropzone');
         const p = box.forSale.splice(w.sale, 1)[0];
         if (team >= 0) { p.team = team; p.id = box.players.length; box.players.push(p); }
         else { if (!Array.isArray(box.bench)) box.bench = []; box.bench.push(p); }
@@ -243,7 +248,7 @@ async function act(userId, a = {}) {
       w.box.forSale = [...(w.box.forSale || []), p];
       t.save(userId, s);
     }
-    dbRun('UPDATE tycoon_cards SET list_price=? WHERE id=?', [price, c.id]);
+    { const sold = (w.box.forSale || []).find(x => x.card === c.id); dbRun('UPDATE tycoon_cards SET list_price=?, game=COALESCE(?, game) WHERE id=?', [price, sold && sold.game || null, c.id]); }
     return { message: `${c.name} est en vente à ${E.usd(price)} : sa place est libre.` };
   }
 
@@ -305,7 +310,7 @@ async function adminRemoveCard(id) {
     // Joueur qui était en vente : il revient dans son équipe
     for (const box of [s, ...Object.values(s.lands || {})]) {
       const k = (box.forSale || []).findIndex(p => p.card === c.id);
-      if (k >= 0) { const [p] = box.forSale.splice(k, 1); delete p.card; p.team = Math.max(0, E.freeTeam(box)); p.id = box.players.length; box.players.push(p); }
+      if (k >= 0) { const [p] = box.forSale.splice(k, 1); delete p.card; const tm = E.freeTeam(box, undefined, p.game || 'dropzone'); if (tm >= 0) { p.team = tm; p.id = box.players.length; box.players.push(p); } else { if (!Array.isArray(box.bench)) box.bench = []; box.bench.push(p); } }
     }
     t.save(c.owner_id, s);
   }

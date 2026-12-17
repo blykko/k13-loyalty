@@ -12,6 +12,20 @@
 
   // Modèles : {0}, {1}… sont les parties qui changent (nombres, noms)
   const TPL = [
+    ['Pour un joueur {0} : achète-le au mercato ou place-le depuis ta réserve', 'For a {0} player: buy one on the market or place one from your reserve'],
+    ['Pas de place {0} : ira dans ta réserve', 'No {0} slot: goes to your reserve'],
+    ['Pas de place {0}', 'No {0} slot'],
+    ['Aucune place libre dans une équipe {0} : {1} ne joue qu\'à {2}.', 'No free slot in a {0} team: {1} only plays {2}.'],
+    ['{0} joue à {1} : place-le dans une équipe de ce jeu.', '{0} plays {1}: put them in a team for that game.'],
+    ['Alchimie {0}', 'Chemistry {0}'],
+    ['+{0} niveau en cup', '+{0} level in cups'],
+    ['Pays : {0}', 'Countries: {0}'],
+    ['Rôles : {0}', 'Roles: {0}'],
+    ['{0} manche(s) · {1} cash cups', '{0} round(s) · {1} cash cups'],
+    ['{0} cup(s) · {1} top 10', '{0} cup(s) · {1} top 10'],
+    ['Manche {0}', 'Round {0}'],
+    ['1 garanti {0}', '1 guaranteed {0}'],
+    ['{0} d\'Icône', '{0} Icon chance'],
     ['Tes joueurs Drop Zone · {0} cups gratuites chacun', 'Your Drop Zone players · {0} free cups each'],
     ['{0}/{1} cups d\'event', '{0}/{1} event cups'],
     ['ta place sur {0}', 'your rank out of {0}'],
@@ -167,6 +181,30 @@
 
   // Phrases et morceaux de phrase
   const D = {
+    // ── Un jeu par joueur, alchimie, résultats, packs
+    'Alchimie': 'Chemistry', 'Pas d\'IGL': 'No IGL', 'IGL ✓': 'IGL ✓',
+    'Il faut au moins 2 joueurs : même pays et rôles complémentaires = bonus en cup.': 'You need at least 2 players: same country and complementary roles = cup bonus.',
+    'IGL': 'IGL', 'Fragger': 'Fragger', 'Support': 'Support', 'Flex': 'Flex',
+    'France': 'France', 'Belgique': 'Belgium', 'Espagne': 'Spain', 'Allemagne': 'Germany', 'Royaume-Uni': 'United Kingdom', 'Suisse': 'Switzerland', 'Italie': 'Italy', 'Pays-Bas': 'Netherlands', 'Pologne': 'Poland', 'Maroc': 'Morocco', 'Suède': 'Sweden', 'Brésil': 'Brazil',
+    "Chaque joueur ne joue qu'à un seul jeu, et seulement dans une équipe de ce jeu.": 'Each player plays only one game, and only in a team for that game.',
+    'Alchimie : des coéquipiers du même pays et des rôles complémentaires (avec un IGL) jouent mieux en cup.': 'Chemistry: teammates from the same country with complementary roles (and an IGL) play better in cups.',
+    "Chaque joueur ne joue qu'à un seul jeu : une équipe change de jeu seulement quand elle est vide.": 'Each player plays only one game: a team can only change game when it is empty.',
+    'EN GAME': 'IN GAME', "Toute l'équipe Drop Zone joue ses tickets…": 'Your whole Drop Zone team is playing its tickets…',
+    'VICTOIRE ROYALE': 'VICTORY ROYALE', 'TOP 10': 'TOP 10', 'TOP 100': 'TOP 100', 'SESSION TERMINÉE': 'SESSION OVER',
+    'Tes joueurs': 'Your players', 'Manche par manche': 'Round by round', 'Continuer': 'Continue', 'fans': 'fans',
+    'Général': 'Overall', 'Fans': 'Fans', 'Personne ne joue encore à ce jeu.': 'Nobody plays this game yet.', 'Top 1': 'Top 1',
+    ': PR des 5 meilleurs joueurs de ce jeu.': ': PR of the 5 best players in this game.',
+    'Pack Bronze': 'Bronze Pack', 'Pack Argent': 'Silver Pack', 'Bronze': 'Bronze', 'Argent': 'Silver',
+    "👉 Glisse le doigt le long du haut du pack pour le déchirer": '👉 Swipe along the top of the pack to tear it open',
+    "Un Pack Légende (2 % d'Icône)": 'A Legend Pack (2% Icon chance)', 'Un Pack Or': 'A Gold Pack', 'Un Pack Argent': 'A Silver Pack', 'Un Pack Bronze (dès 1 cup jouée)': 'A Bronze Pack (after 1 cup played)',
+    'Top 1 : un Pack Légende.': 'Top 1: a Legend Pack.',
+    'Un jeu par joueur, alchimie et nouveaux packs': 'One game per player, chemistry and new packs', 'Un jeu par joueur': 'One game per player', 'Résultats': 'Results',
+    "Chaque joueur ne joue qu'à un seul jeu, dans une équipe de ce jeu. Les cash cups ont un onglet par jeu, et le classement aussi.": 'Each player plays only one game, in a team for that game. Cash cups have one tab per game, and so does the leaderboard.',
+    "Des coéquipiers du même pays et des rôles complémentaires (avec un IGL) donnent jusqu'à +8 de niveau en cup.": 'Teammates from the same country with complementary roles (and an IGL) give up to +8 level in cups.',
+    "Toute l'équipe joue tous ses tickets, manche par manche : jamais deux joueurs à la même place, et un récap complet.": 'The whole team plays all its tickets, round by round: never two players at the same place, plus a full recap.',
+    "Nouveaux Packs Bronze (20 gemmes) et Argent. Déchire le pack du bout du doigt pour l'ouvrir.": 'New Bronze (20 gems) and Silver Packs. Tear the pack open with your finger.',
+    'Niveaux 100, 250, 500, 750 et 1000 : production ×1,25 à chaque palier et quelques gemmes.': 'Levels 100, 250, 500, 750 and 1000: ×1.25 income at each tier, plus a few gems.',
+    'Tous les soirs à 18 h 30 : 1 h de cups spéciales, 5 cups gratuites par joueur et un classement. Top 1 : un Pack Légende ; tout le monde gagne au moins un pack.': 'Every evening at 6:30 pm: 1 hour of special cups, 5 free cups per player and a leaderboard. Top 1: a Legend Pack; everyone wins at least one pack.',
     // ── Events, paliers, divisions
     'Events': 'Events', 'Event du soir': 'Evening event', 'Défis': 'Challenges', 'Pass': 'Pass', 'Packs': 'Packs',
     'Nuit des Icônes': 'Icons Night', 'Rush des earnings': 'Earnings Rush', 'Duel des pros': 'Pro Duel', 'Soirée des légendes': 'Legends Night', 'Vendredi tout feu': 'Friday on Fire', 'Samedi XXL': 'XXL Saturday', 'Grande finale du dimanche': 'Sunday Grand Final',

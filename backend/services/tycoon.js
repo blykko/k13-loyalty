@@ -530,13 +530,14 @@ async function claimEvent(userId, s, now) {
   for (const r of rows) {
     const rank = 1 + dbGet('SELECT COUNT(*) AS n FROM tycoon_event_scores WHERE day=? AND (points>? OR (points=? AND COALESCE(best,999999)<?))', [r.day, r.points, r.points, r.best || 999999]).n;
     const rw = E.eventRewardFor(rank);
-    const ovrs = rw.icon ? [Math.min(99, 95 + Math.floor(Math.pow(Math.random(), 3) * 5))] : E.rollPack(E.packOf(rw.pack));
+    const ovrs = E.rollPack(E.packOf(rw.pack));
     if ((s.bench || []).length + ovrs.length > E.BENCH_MAX) throw new E.GameError(`Réserve pleine : libère ${ovrs.length} place(s) pour récupérer ta récompense d'event.`);
-    const ids = M.generate(ovrs.length, { ovrs, owner: userId });
+    const mine = [...new Set((s.teams || []).map(x => x.game || 'dropzone'))];
+    const ids = M.generate(ovrs.length, { ovrs, owner: userId, game: () => (Math.random() < 0.7 ? mine[Math.floor(Math.random() * mine.length)] : null) });
     const cards = ids.map(id => dbGet('SELECT * FROM tycoon_cards WHERE id=?', [id]));
     for (const c of cards) { E.benchCard(s, c, now); dbRun('INSERT INTO tycoon_transfers (card_id, from_id, to_id, price) VALUES (?,?,?,?)', [c.id, null, userId, 0]); }
     dbRun('UPDATE tycoon_event_scores SET claimed=1 WHERE day=? AND user_id=?', [r.day, userId]);
-    got.push({ day: r.day, rank, label: rw.label, cards: cards.map(c => ({ id: c.id, name: c.name, ovr: c.ovr })) });
+    got.push({ day: r.day, rank, label: rw.label, cards: cards.map(c => ({ id: c.id, name: c.name, ovr: c.ovr, game: c.game })) });
   }
   return { claimed: got };
 }
@@ -656,14 +657,11 @@ async function action(userId, a = {}) {
       break;
     }
     case 'cupall': {
-      // Toute l'équipe joue ses tickets, chacun dans sa cup (40 cups max d'un coup)
-      const results = [];
-      for (const [i, p] of s.players.entries()) {
-        if (E.teamGame(s, p.team || 0).format !== 'cups') continue; // les équipes des autres jeux gardent leurs tickets pour leurs matchs
-        while (results.length < 40 && E.tickets(p, now).n > 0) { results.push(E.playCup(s, now, { p: i, cup: E.defaultCup(p, now), hypeBonus: h.bonus, table: c.prTable })); if (passLive) s.pass.xp += 15; }
-      }
-      if (!results.length) throw new E.GameError('Plus de ticket : le prochain arrive bientôt.');
-      result = { results };
+      // Toute l'équipe Drop Zone joue tous ses tickets, manche par manche : les joueurs d'une même cup sont
+      // dans le même lobby (jamais deux fois la même place). Les autres jeux gardent leurs tickets pour leurs matchs.
+      const rounds = E.playSession(s, now, { hypeBonus: h.bonus, table: c.prTable, each: () => { if (passLive) s.pass.xp += 15; } });
+      if (!rounds.length) throw new E.GameError('Plus de ticket : le prochain arrive bientôt.');
+      result = { rounds, results: rounds.flat() };
       break;
     }
     case 'offer': {
@@ -912,7 +910,32 @@ function fixTrophies() {
     try { const s = JSON.parse(r.data); if (Array.isArray(s.players)) dbRun('UPDATE tycoon SET trophies=? WHERE user_id=?', [teamPR(s, now), r.user_id]); } catch {}
   }
 }
-function leaderboard(userId, limit = 25) {
+// Classement d'un jeu : PR des 5 meilleurs joueurs de ce jeu (recalculé toutes les 30 s)
+let gameBoards = { at: 0, by: {} };
+function gameLeaderboard(userId, game, limit = 25) {
+  const now = Date.now();
+  if (now - gameBoards.at > 30e3) {
+    const by = {};
+    for (const r of dbAll(`SELECT t.user_id, t.data, u.username, u.discord_username, u.discord_avatar, u.discord_id FROM tycoon t JOIN users u ON u.id=t.user_id`)) {
+      let d; try { d = JSON.parse(r.data); } catch { continue; }
+      if (!Array.isArray(d.players)) continue;
+      const ps = E.allPlayers(d);
+      for (const g of E.GAMES) {
+        const pr = E.gamePR(ps, g.id, now);
+        if (!pr) continue;
+        const mine = ps.filter(p => (p.game || 'dropzone') === g.id).sort((a, b) => E.prOf(b, now) - E.prOf(a, now));
+        (by[g.id] = by[g.id] || []).push({ user: r.user_id, name: r.discord_username || r.username, pr, star: mine[0] ? mine[0].name : null, n: mine.length, wins: mine.reduce((a, p) => a + (p.stats.wins || 0), 0),
+          outfit: d.cos?.eq?.outfit || 'outfit:k13', avatar: r.discord_id && r.discord_avatar ? `https://cdn.discordapp.com/avatars/${r.discord_id}/${r.discord_avatar}.png?size=64` : null });
+      }
+    }
+    for (const g of Object.keys(by)) by[g].sort((a, b) => b.pr - a.pr);
+    gameBoards = { at: now, by };
+  }
+  const list = gameBoards.by[game] || [], k = list.findIndex(x => x.user === userId);
+  return { ok: true, game, rank: k >= 0 ? k + 1 : null, top: list.slice(0, limit).map((x, n) => ({ pos: n + 1, me: x.user === userId, name: x.name, pr: x.pr, star: x.star, team: x.n, wins: x.wins, outfit: x.outfit, avatar: x.avatar })) };
+}
+function leaderboard(userId, limit = 25, game) {
+  if (game && E.GAMES.some(g => g.id === game)) return gameLeaderboard(userId, game, limit);
   fixTrophies();
   const rows = dbAll(`SELECT t.user_id, t.data, t.trophies AS pr, t.earned_total AS earnings, t.prestiges AS rating, u.username, u.discord_username, u.discord_avatar, u.discord_id
     FROM tycoon t JOIN users u ON u.id=t.user_id ORDER BY t.trophies DESC, t.earned_total DESC LIMIT ?`, [limit]);
@@ -944,4 +967,4 @@ function stats() {
   };
 }
 
-module.exports = { fansBoard, flashOffer, megaOffer, maybeMega, playMega, MEGA, BONUS, load, save, modsFor, hypeOf, state, action, leaderboard, settings, saveSettings, assets, setAsset, stats, cheat, adminGet, adminSave, adminUndo, sanitize, creditHype, k13Price, creditPurchase, refundPurchase, buyGems, grantRewards, bonusesOf, hypeWeek, HYPE_REASONS, DEFAULTS, _clearCache: () => { modsCache.clear(); rate.clear(); cache = null; assetsCache = null; } };
+module.exports = { gameLeaderboard, fansBoard, flashOffer, megaOffer, maybeMega, playMega, MEGA, BONUS, load, save, modsFor, hypeOf, state, action, leaderboard, settings, saveSettings, assets, setAsset, stats, cheat, adminGet, adminSave, adminUndo, sanitize, creditHype, k13Price, creditPurchase, refundPurchase, buyGems, grantRewards, bonusesOf, hypeWeek, HYPE_REASONS, DEFAULTS, _clearCache: () => { modsCache.clear(); rate.clear(); cache = null; assetsCache = null; } };

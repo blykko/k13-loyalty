@@ -297,6 +297,8 @@ function initDb() {
     `);
     // Offre éclair du Tycoon : quelle offre a été achetée (une fois par offre)
     if (!hasCol('tycoon_purchases', 'flash')) db.run('ALTER TABLE tycoon_purchases ADD COLUMN flash TEXT');
+    // Jeu du joueur d'une carte (Drop Zone, Nitro League…) : fixé à sa création, NULL = Drop Zone
+    if (!hasCol('tycoon_cards', 'game')) db.run('ALTER TABLE tycoon_cards ADD COLUMN game TEXT');
 
     // Économie v2 : tous les montants ×10 (une seule fois). Les proportions sont conservées,
     // personne ne change de rang ; l'historique est aussi converti pour le classement du mois.
