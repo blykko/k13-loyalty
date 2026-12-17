@@ -86,7 +86,7 @@
     const r = await api('GET', '/api/user/tycoon/assets');
     if (r.ok) { ASSETS = r.assets || {}; assetsV = V.assetsV; document.querySelectorAll('#tg [data-ico]').forEach(el => { el.innerHTML = I(el.dataset.ico); }); }
   }
-  function apply(r) { patchCheck(r); if (r.mega && r.mega.id !== megaShown && r.mega.endsAt > Date.now()) setTimeout(() => { if (V?.mega?.id === r.mega.id && $('tg-cupres').classList.contains('hidden')) showMega(r.mega); else megaPending = r.mega; }, 900); V = r; offset = r.now - Date.now(); for (const u of r.unlocked || []) celebrate(u); if (typeof updateBalance === 'function' && r.balance !== undefined) updateBalance(r.balance); }
+  function apply(r) { patchCheck(r); if (r.mega && r.mega.id !== megaShown && r.mega.endsAt > Date.now()) setTimeout(() => { if (V?.mega?.id === r.mega.id && $('tg-cupres').classList.contains('hidden')) showMega(r.mega); else megaPending = r.mega; }, 900); V = r; offset = r.now - Date.now(); for (const u of r.unlocked || []) celebrate(u); if (typeof updateBalance === 'function' && r.balance !== undefined) updateBalance(r.balance); if (window.K13Squad) setTimeout(() => window.K13Squad.render(), 0); }
   function celebrate(u) {
     S('notify');
     if (u.type === 'promo') { toast(`🎉 ${N(u.pr)} PR atteints : code -${u.value} % sur la boutique K13 → ${u.code}`, 'success'); boom(); }
@@ -142,6 +142,13 @@
 
   // ── Patch notes : affichées une fois à chaque mise à jour ──────────────────────────
   const PATCHNOTES = [
+    { id: '2026-12-19', title: 'Rosters par pays et coachs', items: [
+      ['🗺️', 'Rosters par pays et coachs', 'Chaque pays a un roster par jeu, avec le nombre de places du vrai format (Nitro League : 3, Clutch Protocol : 5…), plus une place de coach. Tout est ouvert : il suffit d\'y placer des joueurs.'],
+      ['🧩', 'Écran d\'équipe', 'Menu Équipe : glisse les cartes sur le terrain, vois l\'alchimie changer avant de lâcher, et achète au mercato sans changer d\'écran.'],
+      ['🃏', 'Nouvelles cartes', 'Bronze, Argent, Or, Légende, Icône et Coach : de nouveaux designs avec des reflets qui suivent le doigt.'],
+      ['🎁', 'Ouverture des packs', 'Déchire le pack, fais défiler tes cartes, et la meilleure a droit à son entrée : drapeau, rôle, note, puis la carte.'],
+      ['🌍', 'Classement mondial', 'Pour chaque jeu, le classement des meilleurs joueurs du monde, toutes orgas confondues.'],
+    ] },
     { id: '2026-12-18b', title: 'Un jeu par joueur, alchimie et nouveaux packs', items: [
       ['🎮', 'Un jeu par joueur', 'Chaque joueur ne joue qu\'à un seul jeu, dans une équipe de ce jeu. Les cash cups ont un onglet par jeu, et le classement aussi.'],
       ['⚗️', 'Alchimie', 'Des coéquipiers du même pays et des rôles complémentaires (avec un IGL) donnent jusqu\'à +8 de niveau en cup.'],
@@ -278,15 +285,18 @@
     if (!portrait) {
       // Étages de 12 pôles (6 colonnes × 2 rangées autour d'un couloir) : le local s'agrandit sans devenir une bande infinie
       const PER = 12, FH = 2 * H + CW, GAP = 60;
-      const GW = teams.some((_, t) => slotsOf(t) > 2) ? 660 : 440;
-      const floors = Math.max(Math.ceil(shown / PER), teams.length);
-      teams.forEach((_, t) => gamings.push({ x: 0, y: t * (FH + GAP), w: GW, h: FH, door: 'right', team: t }));
+      // Salles de jeu : seulement les rosters qui ont des joueurs (un roster par jeu, souvent vides)
+      const used = teams.map((_, t) => t).filter(t => E.teamPlayers(s, t).length);
+      if (!used.length) used.push(0);
+      const GW = used.some(t => slotsOf(t) > 2) ? 660 : 440;
+      const floors = Math.max(Math.ceil(shown / PER), used.length);
+      used.forEach((t, k) => gamings.push({ x: 0, y: k * (FH + GAP), w: GW, h: FH, door: 'right', team: t }));
       gaming = gamings[0];
       for (let k = 0; k < shown; k++) {
         const f = Math.floor(k / PER), w = k % PER, y0 = f * (FH + GAP);
         rooms.push({ x: GW + Math.floor(w / 2) * W, y: y0 + (w % 2 ? H + CW : 0), door: w % 2 ? 'top' : 'bottom' });
       }
-      for (let f = 0; f < floors; f++) { const n = Math.min(PER, shown - f * PER); corridors.push({ x: f ? GW - 60 : GW, y: f * (FH + GAP) + H, w: Math.ceil(n / 2) * W + (f ? 60 : 0), h: CW, dir: 'h' }); }
+      for (let f = 0; f < floors; f++) { const n = Math.min(PER, shown - f * PER); if (n <= 0) continue; corridors.push({ x: f ? GW - 60 : GW, y: f * (FH + GAP) + H, w: Math.ceil(n / 2) * W + (f ? 60 : 0), h: CW, dir: 'h' }); }
       // escalier entre les étages
       for (let f = 1; f < floors; f++) corridors.push({ x: GW - 60, y: (f - 1) * (FH + GAP) + H, w: 60, h: f * (FH + GAP) - (f - 1) * (FH + GAP) + CW, dir: 'v', stairs: true });
       bw = GW + Math.min(PER / 2, Math.ceil(shown / 2)) * W; bh = floors * FH + (floors - 1) * GAP;
@@ -653,7 +663,7 @@
     { kind: 'do', sel: '#tg-room-0 .tg-lvl', title: 'Améliore le studio', text: 'Touche « Niv. 1 » pour ouvrir le studio.', inPanel: { kind: 'pole', sel: '#pp-buy', text: 'Touche « Améliorer » : plus de viewers, plus de pièces à chaque live. Monte-le au niveau 3.' }, wait: s => (E.cost(s, 0, 1) > s.coins ? `Attends d'avoir ${F(E.cost(s, 0, 1))} pièces (relance le live en attendant).` : ''), done: s => s.rooms[0].lvl >= 3 || s.rooms[0].mgr },
     { kind: 'do', sel: '#tg-room-0 .tg-mgr', title: 'Recrute un manager', text: 'Touche le bouton du staff : un manager relance le live tout seul, même quand tu n\'es pas là.', inPanel: { kind: 'pole', sel: '#pp-staff', text: 'Recrute-le ici. Ton QG tournera même quand tu dors.' }, wait: s => (E.ROOMS[0].mgr > s.coins ? `Il coûte ${F(E.ROOMS[0].mgr)} pièces : améliore et relance le studio en attendant.` : ''), done: s => s.rooms[0].mgr },
     { kind: 'info', sel: '.tg-hud', title: 'Tes ressources', text: 'En haut : tes pièces (et ce qu\'elles rapportent par seconde), tes gemmes 💎 et le PR de ton meilleur joueur.' },
-    { kind: 'do', sel: '#tg-cupbtn', title: 'Ta première cup', text: 'Ton joueur a des tickets 🎟️ (1 toutes les 15 min). Touche « Cash cup » pour lancer sa première cup.', inPanel: { kind: 'cup', sel: '#tp-cupall', text: 'Touche ce bouton : tes joueurs jouent une cup chacun et gagnent du PR et des earnings.' }, done: s => s.stats.cups > 0 },
+    { kind: 'do', sel: '#tg-cupbtn', title: 'Ta première cup', text: 'Ton joueur a des tickets 🎟️ (1 toutes les 15 min). Touche « Cash cup » pour lancer sa première cup.', inPanel: { kind: 'cup', sel: '#tp-cupall, [data-match]', text: 'Touche ce bouton : tes joueurs jouent et gagnent du PR et des earnings.' }, done: s => s.stats.cups > 0 },
     { kind: 'info', sel: '.tg-player', title: 'Ton joueur', text: 'Touche-le pour acheter son setup (souris, écran, PC…) et l\'entraîner. Plus il est fort, mieux il se classe en cup.' },
     { kind: 'do', sel: '.tg-plotbtn', title: 'Agrandis ton local', text: 'Ouvre un 2e pôle : chaque pôle rapporte des pièces en plus.', wait: s => (E.cost(s, 1, 1) > s.coins ? `Il faut ${F(E.cost(s, 1, 1))} pièces : ton studio les gagne tout seul.` : ''), done: s => s.rooms[1].lvl > 0 },
     { kind: 'info', sel: '.tg-dock', title: 'Le menu', text: 'Équipe (joueurs et divisions), Packs, Events (event du soir, défis, pass) et Boutique. Les boutons sur les côtés : coffre du jour, classement, mercato…' },
@@ -668,6 +678,8 @@
     const d0 = TUTO[st];
     // Dans une fenêtre : le tuto ne continue que si l'étape s'y passe (ex. bouton Améliorer du studio)
     const inP = panel && d0?.inPanel && panel.kind === d0.inPanel.kind;
+    if (!s.startGame && !(s.stats.cups > 0) && !tuto.chose && window.K13Squad && !panel) { tuto.chose = true; setTimeout(() => window.K13Squad.open(), 600); }
+    if (window.K13Squad && window.K13Squad.isOpen()) return hide();
     if (st >= E.TUTO_DONE || (panel && !inP) || !$('tg-cupres').classList.contains('hidden') || !$('tg-offer').classList.contains('hidden')) return hide();
     const d = inP ? { ...d0, ...d0.inPanel } : d0;
     if (!d) return tutoStep(E.TUTO_DONE);
@@ -704,6 +716,7 @@
   // ── Panneaux ─────────────────────────────────────────────────────────────────────
   function openPanel(kind, arg) { track('panel', { kind }); openPanel_(kind, arg); }
   function openPanel_(kind, arg) {
+    if (kind === 'team' && window.K13Squad) { closePanel(); return window.K13Squad.open(typeof arg === 'string' ? arg : undefined); }
     if (kind === 'defis' || kind === 'missions' || kind === 'pass') { evTab = kind === 'pass' ? 'pass' : 'defis'; kind = 'events'; } else if (kind === 'events' && typeof arg === 'string') evTab = arg;
     if (kind === 'events' && evTab === 'event') resync();
     if (kind === 'top') topTab = typeof arg === 'string' ? arg : 'pr';
@@ -855,7 +868,8 @@
     const p = s.players[k]; if (!p) return '';
     const t = now(), pr = E.prOf(p, t), cup = E.cupFor(pr), R = E.ratingOf(p);
     const hist = [...p.cups].reverse().slice(0, 6);
-    return `<div class="tp-player"><div class="tp-face${p.icon ? ' icon' : ''}">${A.portrait({ ...lookOf(s, p), bg: p.icon ? '#fde68a' : '#ffe9a8' }, 92)}</div>
+    E.ensureTraits(p);
+    return `<div class="tp-player"><div class="tp-face tp-facecard">${window.K13Cards.card({ id: p.card || k + 1, name: p.name, ovr: E.playerOvr(p), nat: p.nat, role: p.role, game: p.game, look: p.look }, { w: 104, cls: 'hov mini' })}</div>
         <div class="tp-player-main"><div class="tp-name"><b>${esc(p.name)}</b><button class="tp-ico" data-rename="${k}" title="Renommer">✏️</button></div>
           <div class="tp-renamebox hidden" id="tp-renamebox"><input id="tp-rename" maxlength="16" value="${esc(p.name)}"/><button class="tp-btn green" id="tp-renameok" data-p="${k}">OK</button></div>
           <span class="tp-chip">Accès jusqu'à : ${esc(cup.name)}</span>
@@ -894,7 +908,8 @@
     if (g.format === 'cups') return '';
     const ready = E.lineup(s, ti, t, g.size).length, gs = (s.gameStats || {})[g.id];
     const fmt = g.format === 'bracket' ? `${g.teams} équipes · BO${g.bo}` : g.format === 'league' ? `${g.teams} équipes · BO${g.bo} · 7 matchs` : `${g.lobby} joueurs`;
-    return `<div class="tp-matchbox" style="--c:${g.color}"><div><b>${FMT_LBL[g.format]} · ${fmt}</b><small><span>${ready}/${g.size} joueur(s) prêt(s), 1 ticket chacun.</span>${gs ? ` <span>${gs.played} tournois · ${gs.wins} titre(s) · meilleur : #${gs.best}</span>` : ''}</small></div><button class="tp-btn gold" data-match="${ti}" ${ready >= g.size ? '' : 'disabled'}>Jouer</button></div>`;
+    const subs = Math.max(0, g.size - ready);
+    return `<div class="tp-matchbox" style="--c:${g.color}"><div><b>${FMT_LBL[g.format]} · ${fmt}</b><small><span>${ready}/${g.size} joueur(s) prêt(s), 1 ticket chacun.</span>${subs && ready ? ` <span>${subs} place(s) vide(s) : un joueur libre (niveau 20) complète l'équipe.</span>` : ''}${gs ? ` <span>${gs.played} tournois · ${gs.wins} titre(s) · meilleur : #${gs.best}</span>` : ''}</small></div><button class="tp-btn gold" data-match="${ti}" ${ready >= 1 ? '' : 'disabled'}>Jouer</button></div>`;
   }
   async function playMatchUI(ti) {
     const box = $('tg-cupres'), s = live(), g = E.teamGame(s, ti);
@@ -913,7 +928,7 @@
       <div class="tp-cupplace">#${N(m.place)}<small>/${m.teams}</small></div><div class="tp-cupsub">${head}</div>${path}
       <div class="tp-cupgains"><div>${I('pr')}<b>+${N(m.pr)}</b><small>PR / joueur</small></div><div>${I('usd')}<b>${m.prize ? E.usd(m.prize) : '$0'}</b><small>earnings</small></div><div>${I('coin')}<b>+${F(m.coins)}</b><small>pièces</small></div><div><b>+${N(m.fans)}</b><small>fans</small></div></div>
       <div class="tp-cuptotal"><span>Niveau moyen ${m.rating}</span> · ${m.players.map(esc).join(', ')}</div>
-      <div class="tp-row2"><button class="tp-btn" data-cupok="1">OK</button>${E.lineup(r.state, ti, r.now, g.size).length >= g.size ? `<button class="tp-btn gold" data-match="${ti}">Rejouer</button>` : ''}</div></div>`;
+      <div class="tp-row2"><button class="tp-btn" data-cupok="1">OK</button>${E.lineup(r.state, ti, r.now, g.size).length >= 1 ? `<button class="tp-btn gold" data-match="${ti}">Rejouer</button>` : ''}</div></div>`;
     S(m.place === 1 ? 'top1' : m.place <= m.teams / 4 ? 'win' : 'lose');
     if (m.place === 1) boom();
   }
@@ -951,15 +966,15 @@
   const cupSelect = (s, k) => { const p = s.players[k], pr = E.prOf(p, now()), cur = E.defaultCup(p, now());
     return `<select class="tp-sel" data-cupsel="${k}">${E.CUPS.map(c => `<option value="${c.id}" ${c.id === cur ? 'selected' : ''} ${pr >= c.minPR ? '' : 'disabled'}>${esc(c.name)} · PR ×${String(c.mult).replace('.', ',')}${pr >= c.minPR ? '' : ` (${E.prFmt(c.minPR)} PR)`}</option>`).join('')}</select>`; };
   let cupGame = 'dropzone';
-  const myGames = s => E.GAMES.filter(g => g.id === 'dropzone' || (s.teams || []).some(t => (t.game || 'dropzone') === g.id));
+  const myGames = s => { const used = new Set(s.players.map(p => p.game || 'dropzone')); const l = E.GAMES.filter(g => used.has(g.id)); return l.length ? l : [E.GAMES[0]]; };
   function cupHTML(s) {
     const t = now(), games = myGames(s);
-    if (!games.some(g => g.id === cupGame)) cupGame = 'dropzone';
+    if (!games.some(g => g.id === cupGame)) cupGame = games[0].id;
     const g = E.gameOf(cupGame);
     const tabs = games.length > 1 ? `<div class="tp-tabs tp-gtabs">${games.map(x => `<button data-cupgame="${x.id}" class="${x.id === cupGame ? 'on' : ''}" style="--c:${x.color}"><span>${x.emoji}</span> <span>${esc(x.name)}</span></button>`).join('')}</div>` : '';
     const head = `<div class="tp-ghead" style="--c:${g.color}"><span>${g.emoji}</span><div><b>${esc(g.name)}</b><small>${esc(g.genre)} · ${esc(g.desc)}</small></div><button class="tp-btn" data-open="top" data-arg="${g.id}">🏆</button></div>`;
     if (g.format !== 'cups') {
-      const teams = (s.teams || []).map((tm, ti) => ({ tm, ti })).filter(x => (x.tm.game || 'dropzone') === g.id);
+      const teams = (s.teams || []).map((tm, ti) => ({ tm, ti })).filter(x => (x.tm.game || 'dropzone') === g.id && E.teamPlayers(s, x.ti).length);
       return `${tabs}${head}${teams.map(({ tm, ti }) => `<div class="tp-teambox"><div class="tp-teamhead"><b>${esc(tm.name)}</b><small>${E.teamPlayers(s, ti).length}/${E.PLAYER_MAX}</small></div>${chemHTML(s, ti)}${matchBox(s, ti, t)}
         <div class="tp-roster">${E.teamPlayers(s, ti).map(p => { const tk = E.tickets(p, t); return `<div class="tp-pcard cup">${A.portrait({ ...lookOf(s, p), bg: '#ffe9a8' }, 44)}<span><b>${esc(p.name)} · ${E.prFmt(E.prOf(p, t))} PR</b><small>${traitTag(p)} ${tk.n}/${E.TICKET_MAX} ${I('ticket')}${tk.next ? ` · prochain dans ${mins(tk.next - t)}` : ''}</small></span></div>`; }).join('')}</div></div>`).join('')}`;
     }
@@ -1213,75 +1228,21 @@
       <div class="tp-cardface">${A.portrait({ ...A.worker(c.id * 7 + c.name.length), shirt: r === 'icone' ? '#d4a017' : '#475569', shirt2: '#0f172a', bg: 'transparent' }, 64)}</div><i class="tp-cardname">${esc(c.name)}</i><i class="tp-cardtr">${E.gameOf(c.game).emoji} ${E.natOf(E.cardTraits(c).nat).flag} ${E.roleOf(E.cardTraits(c).role).emoji}</i></div>`;
   }
   let revT = [];
+  // Ouverture : tycoon-pack.js (déchirure, pile de cartes, entrée de la meilleure carte, récap)
   function revealPack(id, cards) {
     const pk = E.packOf(id) || { name: 'Pack', id, min: 80, n: cards.length };
-    revT.forEach(clearTimeout); revT = [];
-    let el = $('tg-packrev');
-    if (!el) { el = document.createElement('div'); el.id = 'tg-packrev'; el.className = 'tg-modal tg-packrev'; $('tg').appendChild(el); }
-    const sorted = [...cards].sort((a, b) => a.ovr - b.ovr), best = sorted[sorted.length - 1], br = E.cardRarity(best.ovr);
-    const big = best.ovr >= 85;
-    el.className = 'tg-modal tg-packrev';
-    el.innerHTML = `<div class="tp-stage"><i class="tp-beams"></i>
-      <div class="tp-tear" id="tp-tear"><div class="tp-pkwrap"><div class="tp-pkbody">${packArt(pk, 'big')}</div><div class="tp-pkcap">${packArt(pk, 'big')}</div><div class="tp-tearline"><i></i><em></em></div><i class="tp-pkburst ${br}"></i></div><small class="tp-taphint">👉 Glisse le doigt le long du haut du pack pour le déchirer</small></div>
-      <div class="tp-walk hidden"><i class="tp-flare"></i><div class="tp-walkovr"><b>?</b><small></small></div></div>
-      <div class="tp-revrow hidden${sorted.length === 1 ? ' solo' : ''}">${sorted.map((c, k) => `<div class="tp-rev${c === best && big ? ' best' : ''}" style="--d:${k}"><div class="tp-revin"><div class="tp-revback"><span>K13</span></div>${cardFace(c, 'tp-revfront')}</div></div>`).join('')}</div>
-      <div class="tp-revbtns hidden"></div>
-      <button class="tp-skip" data-revskip="1">Passer ›</button></div>`;
-    el.classList.remove('hidden'); window.K13Audio?.duck(true);
-    const stage = el.querySelector('.tp-stage'), row = el.querySelector('.tp-revrow'), walk = el.querySelector('.tp-walk');
-    let step = 0;
-    const later = (fn, ms) => revT.push(setTimeout(fn, ms));
-    const finish = () => {
-      revT.forEach(clearTimeout); revT = [];
-      el.querySelector('.tp-tear').classList.add('hidden'); walk.classList.add('hidden');
-      row.classList.remove('hidden'); row.querySelectorAll('.tp-rev').forEach(x => x.classList.add('on'));
-      el.querySelector('.tp-skip').classList.add('hidden');
-      const again = lastPack && E.packOf(lastPack.id), pr = again && E.packPrice(V.state, again, lastPack.cur), can = again && E.packWallet(V.state, lastPack.cur) >= pr && (V.state.bench || []).length + again.n <= E.BENCH_MAX;
-      const btns = el.querySelector('.tp-revbtns');
-      btns.innerHTML = `${again ? `<button class="tp-big ${can ? 'gold pulse' : ''}" data-revagain="1" ${can ? '' : 'disabled'}><span>Ouvrir un autre ${esc(again.name)}</span><b>${curLbl(lastPack.cur, pr)}</b></button>` : ''}
-        <div class="tp-revsub"><button class="tp-btn" data-revteam="1">Voir ma réserve</button><button class="tp-btn" data-revclose="1">Fermer</button></div>`;
-      btns.classList.remove('hidden');
-      track('pack_end', { id, best: best.ovr, again: !!can });
-    };
-    const flip = k => { const it = row.querySelectorAll('.tp-rev')[k]; if (it) { it.classList.add('on'); vib(15); S('flip'); if (k === sorted.length - 1 && !big) S('reveal', br); } };
-    const tearEl = el.querySelector('.tp-tear');
-    const run = () => {
-      if (step) return; step = 1;
-      tearEl.classList.add('torn'); tearEl.style.setProperty('--p', 1); vib([30, 40, 60]); S('tear');
-      later(() => {
-        el.querySelector('.tp-tear').classList.add('hidden');
-        stage.classList.add(`r-${br}`); S('tear');
-        if (big) {
-          // Entrée de la meilleure carte : le rayon annonce la rareté, la note grimpe, puis la carte apparaît
-          walk.classList.remove('hidden'); walk.className = `tp-walk ${br}`;
-          const o = walk.querySelector('b'), lbl = walk.querySelector('small');
-          lbl.textContent = br === 'icone' ? '★ ICÔNE ★' : RAR_LBL[br];
-          let v = 70; o.textContent = v;
-          const tick = () => { v = Math.min(best.ovr, v + 1); o.textContent = v; vib(8); S('tick', v - 70); if (v < best.ovr) later(tick, 60 + (v - 70) * 6); else { S('reveal', br); later(showRow, 900); } };
-          later(tick, 700);
-        } else showRow();
-      }, 900);
-    };
-    const showRow = () => {
-      walk.classList.add('hidden'); row.classList.remove('hidden');
-      sorted.forEach((c, k) => later(() => { flip(k); if (k === sorted.length - 1) { if (big) boom(); later(finish, 900); } }, 250 + k * (k === sorted.length - 1 ? 500 : 380)));
-    };
-    // Déchirer le pack (façon TCG Pocket) : glisser le long du haut ; la lumière suit le doigt
-    let tearOn = false, lo = 1, hi = 0, lastTick = 0;
-    const tearAt = e => { const r = tearEl.querySelector('.tp-pkwrap').getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); };
-    tearEl.onpointerdown = e => { if (step) return; tearOn = true; tearEl.setPointerCapture?.(e.pointerId); lo = hi = tearAt(e); tearEl.classList.add('tearing'); };
-    tearEl.onpointermove = e => {
-      if (!tearOn || step) return;
-      const x = tearAt(e); lo = Math.min(lo, x); hi = Math.max(hi, x);
-      const p = Math.max(0, hi - lo) / 0.85;
-      tearEl.style.setProperty('--p', Math.min(1, p)); tearEl.style.setProperty('--x', x);
-      if (p - lastTick > 0.12) { lastTick = p; vib(6); S('tick', Math.round(p * 20)); }
-      if (p >= 1) { tearOn = false; run(); }
-    };
-    tearEl.onpointerup = tearEl.onpointercancel = () => { if (step) return; tearOn = false; tearEl.classList.remove('tearing'); if (hi - lo < 0.04) { tearEl.classList.add('nudge'); later(() => tearEl.classList.remove('nudge'), 500); } };
-    el.querySelector('.tp-skip').onclick = finish;
+    window.K13Audio?.duck(true);
+    const again = lastPack && E.packOf(lastPack.id), pr = again && E.packPrice(V.state, again, lastPack.cur);
+    const can = !!(again && E.packWallet(V.state, lastPack.cur) >= pr && (V.state.bench || []).length + again.n <= E.BENCH_MAX);
+    window.K13Pack.open({
+      pack: pk, cards, S,
+      again: again ? { label: `Ouvrir un autre ${again.name}`, price: curLbl(lastPack.cur, pr), can, go: () => { track('pack_again', { id: lastPack.id }); openPack(lastPack.id, lastPack.cur); } } : null,
+      onTeam: best => { closePanel(); window.K13Squad && window.K13Squad.open(best && best.game); },
+      onClose: () => { window.K13Audio?.duck(false); if (panel?.kind === 'shop') renderPanel(true); },
+      onEnd: best => track('pack_end', { id, best: best.ovr, again: can }),
+    });
   }
-  const closeReveal = () => { $('tg-packrev')?.classList.add('hidden'); window.K13Audio?.duck(false); };
+  const closeReveal = () => { window.K13Pack?.close(); $('tg-packrev')?.classList.add('hidden'); window.K13Audio?.duck(false); };
   // Réserve : joueurs possédés sans place (packs, achats sans place libre, retirés de la vente)
   function benchHTML(s) {
     const b = s.bench || []; if (!b.length) return '';
@@ -1311,9 +1272,9 @@
       const price = c.owner ? c.list_price : c.price;
       act = `<button class="tp-btn gold" data-mkbuy="${c.id}" ${slot && earn >= price ? '' : 'disabled'}>Acheter ${E.usd(price)}</button>${!slot ? '<small>Équipes et réserve pleines</small>' : tm < 0 ? `<small>Pas de place ${esc(E.gameOf(c.game).name)} : ira dans ta réserve</small>` : earn < price ? `<small>Il manque ${E.usd(price - earn)}</small>` : ''}`;
     }
-    return `<div class="tp-fut ${c.rarity}"><div class="tp-futtop"><div><b class="tp-futovr">${c.ovr}</b><small>${esc(RAR_LBL[c.rarity] || '')}</small>${c.club ? `<i>${esc(c.club)}</i>` : ''}</div><div class="tp-futface">${face}</div></div>
-      <div class="tp-futname">${esc(c.name)}</div><div class="tp-futtraits">${gameTag(c.game)} ${traitTag({ ...c, card: c.id, nat: c.nat, role: c.role })}</div><div class="tp-futstats">${stats}</div>
-      <div class="tp-futown">${c.mine ? (c.list_price ? `Dans ton orga · en vente ${E.usd(c.list_price)}` : onBench(s, c.id) ? 'Dans ta réserve' : 'Dans ton orga') : c.owner ? `Chez ${esc(c.owner)}` : 'Libre'}</div>${c.mine && !c.list_price && onBench(s, c.id) ? `<button class="tp-btn green" data-place="${c.id}" ${E.freeSeats(s) ? '' : 'disabled'}>Placer dans une équipe</button>` : ''}${act}</div>`;
+    void stats; void face;
+    return `<div class="tp-fut2">${window.K13Cards.card(c, { w: 150, cls: 'hov' })}<div class="tp-futtraits">${gameTag(c.game)}</div>
+      <div class="tp-futown">${c.mine ? (c.list_price ? `Dans ton orga · en vente ${E.usd(c.list_price)}` : onBench(s, c.id) ? 'Dans ta réserve' : 'Dans ton orga') : c.owner ? `Chez ${esc(c.owner)}` : 'Libre'}</div>${c.mine && !c.list_price && onBench(s, c.id) ? `<button class="tp-btn green" data-open="team" data-arg="${esc(c.game || 'dropzone')}">Placer dans une équipe</button>` : ''}${act}</div>`;
   }
   async function renderMarket(reload = true) {
     const body = $('tg-mbody');
@@ -1374,18 +1335,31 @@
       <p class="tp-note">Classement des fans par pays : dans « Classement ».</p>`;
   }
   let topTab = 'pr', topLand = null;
+  let topSub = 'players';
+  // Classement mondial des joueurs d'un jeu (toutes orgas)
+  async function renderPlayersBoard(gm) {
+    const r = await api('GET', `/api/user/tycoon/players-board?game=${gm}`);
+    if (!r.ok || panel?.kind !== 'top' || topTab !== gm || topSub !== 'players') return;
+    const row = x => `<div class="tp-li tracker${x.me ? ' me' : ''}"><span class="tp-pos">${['🥇', '🥈', '🥉'][x.pos - 1] || x.pos}</span>
+      <span class="tp-li-main">${window.K13Cards.flag(x.nat || 'fr', 22)}<span><b>${esc(x.name)}</b><small><span>${esc(x.org || '')}</span> · <span>${x.ovr}</span> · <span>${esc(E.roleOf(x.role).name)}</span></small></span></span><b>${E.prFmt(x.pr)}</b><b>${N(x.wins || 0)}</b></div>`;
+    const mineOut = r.mine.filter(x => x.pos > r.top.length);
+    $('tg-mbody').innerHTML = `${topTabs()}${subTabs()}<div class="tp-tracker-h"><span>#</span><span>Joueur</span><span>PR</span><span>Titres</span></div><div class="tp-list">${r.top.map(row).join('') || '<p class="tp-note">Personne ne joue encore à ce jeu.</p>'}</div>
+      ${mineOut.length ? `<h4>Tes joueurs</h4><div class="tp-list">${mineOut.map(row).join('')}</div>` : ''}<p class="tp-note"><span>${N(r.total)} joueurs classés dans le monde.</span></p>`;
+  }
+  const subTabs = () => `<div class="tp-tabs small"><button data-topsub="players" class="${topSub === 'players' ? 'on' : ''}">Joueurs du monde</button><button data-topsub="orgs" class="${topSub === 'orgs' ? 'on' : ''}">Orgas</button></div>`;
   async function renderTop() {
     if (topTab === 'fans') return renderFans();
+    if (topTab !== 'pr' && topSub === 'players') { $('tg-mbody').innerHTML = `${topTabs()}${subTabs()}<p class="tp-note">Chargement…</p>`; return renderPlayersBoard(topTab); }
     $('tg-mbody').innerHTML = '<p class="tp-note">Chargement…</p>';
     const gm = topTab !== 'pr' ? topTab : null;
     const r = await api('GET', `/api/user/tycoon/leaderboard${gm ? `?game=${gm}` : ''}`);
     if (!r.ok || panel?.kind !== 'top') return;
-    $('tg-mbody').innerHTML = `${topTabs()}<div class="tp-tracker-h"><span>#</span><span>Orga</span><span>PR (top 5)</span><span>${gm ? 'Top 1' : 'Earnings'}</span></div><div class="tp-list">${r.top.map(x => `<div class="tp-li tracker${x.me ? ' me' : ''}"><span class="tp-pos">${['🥇', '🥈', '🥉'][x.pos - 1] || x.pos}</span>
+    $('tg-mbody').innerHTML = `${topTabs()}${gm ? subTabs() : ''}<div class="tp-tracker-h"><span>#</span><span>Orga</span><span>PR (top 5)</span><span>${gm ? 'Top 1' : 'Earnings'}</span></div><div class="tp-list">${r.top.map(x => `<div class="tp-li tracker${x.me ? ' me' : ''}"><span class="tp-pos">${['🥇', '🥈', '🥉'][x.pos - 1] || x.pos}</span>
       <span class="tp-li-main">${x.avatar ? `<img class="tp-av" src="${esc(x.avatar)}" alt=""/>` : ''}<span><b>${esc(x.name)}</b><small>${x.star ? `${esc(x.star)} · ` : ''}${gm ? '' : `niveau ${x.rating} · `}${x.team || 1} joueur(s)</small></span></span><b>${E.prFmt(x.pr)}</b>${gm ? `<b>${N(x.wins || 0)}</b>` : `<b class="usd">${E.usd(x.earnings)}</b>`}</div>`).join('') || '<p class="tp-note">Personne ne joue encore à ce jeu.</p>'}</div>
       ${r.rank && r.rank > r.top.length ? `<p class="tp-note">Ta place : ${r.rank}e</p>` : ''}`;
   }
 
-  const topTabs = () => `<div class="tp-tabs tp-gtabs"><button data-toptab="pr" class="${topTab === 'pr' ? 'on' : ''}">Général</button>${E.GAMES.map(g => `<button data-toptab="${g.id}" class="${topTab === g.id ? 'on' : ''}" title="${esc(g.name)}" style="--c:${g.color}">${g.emoji}</button>`).join('')}<button data-toptab="fans" class="${topTab === 'fans' ? 'on' : ''}">Fans</button></div>${topTab !== 'pr' && topTab !== 'fans' ? `<p class="tp-note">${E.gameOf(topTab).emoji} <b>${esc(E.gameOf(topTab).name)}</b> : PR des 5 meilleurs joueurs de ce jeu.</p>` : ''}`;
+  const topTabs = () => `<div class="tp-tabs tp-gtabs"><button data-toptab="pr" class="${topTab === 'pr' ? 'on' : ''}">Général</button>${E.GAMES.map(g => `<button data-toptab="${g.id}" class="${topTab === g.id ? 'on' : ''}" title="${esc(g.name)}" style="--c:${g.color}">${g.emoji}</button>`).join('')}<button data-toptab="fans" class="${topTab === 'fans' ? 'on' : ''}">Fans</button></div>${topTab !== 'pr' && topTab !== 'fans' ? `<p class="tp-note">${E.gameOf(topTab).emoji} <b>${esc(E.gameOf(topTab).name)}</b>  : ${topSub === 'players' ? 'les meilleurs joueurs du monde, toutes orgas confondues.' : 'PR des 5 meilleurs joueurs de chaque orga.'}</p>` : ''}`;
   async function renderFans() {
     const land = topLand || V.state.land || 'fr';
     $('tg-mbody').innerHTML = `${topTabs()}<p class="tp-note">Chargement…</p>`;
@@ -1495,7 +1469,7 @@
     if (t.tagName === 'BUTTON') S('tap');
     if (d.page) { closePanel(); return; }
     if (t.id === 'tg-mclose' || d.act === 'close') return closePanel();
-    if (d.open) { if (d.mkgo) mkTab = d.mkgo; if (d.tab) { if (d.open === 'top') topTab = d.tab; else shopTab = d.tab; } closeOffer(); $('tg-cupres').classList.add('hidden'); return openPanel(d.open, d.i !== undefined ? Number(d.i) : d.arg !== undefined ? ((d.open === 'events' || d.open === 'top') ? d.arg : Number(d.arg)) : undefined); }
+    if (d.open) { if (d.mkgo) mkTab = d.mkgo; if (d.tab) { if (d.open === 'top') topTab = d.tab; else shopTab = d.tab; } closeOffer(); $('tg-cupres').classList.add('hidden'); return openPanel(d.open, d.i !== undefined ? Number(d.i) : d.arg !== undefined ? ((d.open === 'events' || d.open === 'top' || d.open === 'team') ? d.arg : Number(d.arg)) : undefined); }
     if (d.player !== undefined) return openPanel('player', Number(d.player));
     if (d.setlang) return window.setLang?.(d.setlang);
     if (d.evolve !== undefined) { const e = E.evoInfo(V.state.players[Number(d.evolve)]); return marketAct({ type: 'evolve', player: Number(d.evolve), fodder: e ? fodderFor(V.state, e.fodder).map(f => f.card) : [] }); }
@@ -1555,6 +1529,7 @@
     if (t.id === 'tp-recruit') { if (quick({ type: 'recruit', team: Number(t.dataset.team) })) { boom(); toast('🪑 Place débloquée ! Choisis ton joueur au mercato.', 'success'); openPanel('market'); draw(); } return; }
     if (d.cup !== undefined) return playCup(Number(d.cup));
     if (d.evcup !== undefined) return playCup(Number(d.evcup), true);
+    if (d.topsub) { topSub = d.topsub; return renderTop(); }
     if (d.cupgame) { cupGame = d.cupgame; renderPanel(true); return; }
     if (d.evtab) { evTab = d.evtab; if (evTab === 'defis' && typeof loadAll === 'function') loadAll().catch(() => {}); if (evTab === 'event') resync(); renderPanel(true); $('tg-mbody').scrollTop = 0; return; }
     if (t.id === 'tp-evclaim') { t.disabled = true; call({ type: 'evclaim' }).then(r => { if (!r) { t.disabled = false; return; } const cards = r.result.claimed.flatMap(c => c.cards); track('event_claim', { n: cards.length, best: Math.max(...cards.map(c => c.ovr)) }); boom(); S('top1'); toast(`🎁 ${r.result.claimed.map(c => `#${N(c.rank)} : ${c.label}`).join(' · ')} → ${cards.map(c => `${c.ovr} ${c.name}`).join(', ')} en réserve`, 'success'); renderPanel(true); }); return; }
@@ -1711,6 +1686,19 @@
   window.addEventListener('resize', () => { resetBox(); if (V && $('page-tycoon')?.classList.contains('active')) { cam.fitted = false; draw(true); } });
   if (window.ResizeObserver) new ResizeObserver(() => resetBox()).observe(document.getElementById('tg') || document.body);
 
+  // Pont pour l'écran d'équipe (tycoon-squad.js)
+  if (window.K13Squad) window.K13Squad.init({
+    get V() { return V; }, live, now, quick, api, soft, S, track, boom, toast: (m, t) => toast(m, t),
+    openPanel: (k, a) => (k === 'shop' ? window.Tycoon.panel('shop', a) : openPanel(k, a)),
+    async marketCall(a) {
+      clearTimeout(Q.t);
+      for (let k = 0; k < 60 && (Q.busy || Q.list.length); k++) { if (!Q.busy) await flush(); else await sleep(80); }
+      const r = await api('POST', '/api/user/tycoon/market', a);
+      if (!r.ok) { soft(r.message || 'Action impossible.'); return null; }
+      apply(r); draw(); mkCards = r.market.cards; toast(r.market.message, 'success');
+      return r;
+    },
+  });
   window.Tycoon = {
     async open() {
       api('GET', '/api/user/jersey').then(j => { if (j.ok) jersey = j; });

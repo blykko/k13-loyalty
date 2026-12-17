@@ -1145,3 +1145,24 @@ test('classement mondial des joueurs d\'un jeu', async () => {
   assert.ok(r.mine.length >= 1 && r.mine[0].me && r.mine[0].pos >= 1);
   assert.ok(r.top.every((x, k) => k === 0 || r.top[k - 1].pr >= x.pr), 'trié par PR');
 });
+
+test('mercato : acheter un joueur directement à une position, un coach va à la place de coach', async () => {
+  const E = require('../frontend/public/js/tycoon-engine.js');
+  const M = require('../backend/services/tycoon-market');
+  const s = saved(); s.earnings = 1e9; s.players = s.players.filter(p => !p.card); s.bench = []; s.teams.forEach(t => delete t.coach); put(s);
+  const free = M.list(uid).filter(x => !x.owner_id && x.ovr < 80);
+  const a = free[0], c = free[1];
+  db.dbRun("UPDATE tycoon_cards SET game='nitro', coach=0 WHERE id=?", [a.id]);
+  db.dbRun("UPDATE tycoon_cards SET game='nitro', coach=1 WHERE id=?", [c.id]);
+  const nt = E.teamIdxOf(saved(), 'nitro');
+  await M.act(uid, { type: 'buy', card: a.id, team: nt, slot: 2 });
+  let me = saved();
+  const p = me.players.find(x => x.card === a.id);
+  assert.equal(p.team, nt, JSON.stringify({ teams: me.teams.map(t => t.game), p: [p.team, p.slot, p.game] }));
+  await M.act(uid, { type: 'buy', card: c.id });
+  me = saved();
+  assert.equal(me.teams[nt].coach.card, c.id, 'coach nommé directement'); assert.equal(me.teams[nt].coach.role, 'coach');
+  // Le coach se revend comme une carte
+  await M.act(uid, { type: 'release', card: c.id });
+  assert.ok(!saved().teams[nt].coach);
+});

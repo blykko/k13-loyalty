@@ -1,0 +1,49 @@
+/* K13 Tycoon — cartes de joueurs (voir js/tycoon-cards.js) */
+.kc{--w:150px;--mx:.5;--my:.5;--rx:0deg;--ry:0deg;position:relative;width:var(--w);font-size:calc(var(--w) / 10);perspective:calc(var(--w) * 6);flex:none;-webkit-user-select:none;user-select:none}
+.kc-in{position:relative;width:100%;aspect-ratio:100/140;transform:rotateX(var(--rx)) rotateY(var(--ry));transform-style:preserve-3d;transition:transform .35s cubic-bezier(.2,.8,.2,1);filter:drop-shadow(0 .35em .5em rgba(0,0,0,.35))}
+.kc.hot .kc-in{transition:transform .06s linear}
+.kc-frame{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.kc-top{position:absolute;left:8.5%;top:8%;width:24%;display:flex;flex-direction:column;align-items:center;gap:.12em;color:var(--ink);z-index:2}
+.kc-ovr{font-family:'Lilita One',sans-serif;font-weight:400;font-size:3em;line-height:.9;letter-spacing:-.02em}
+.kc-pos{font-style:normal;font-weight:900;font-size:.95em;letter-spacing:.04em;line-height:1}
+.kc-top .kflag{width:2.2em;height:1.47em;margin-top:.25em;box-shadow:0 .08em .2em rgba(0,0,0,.3);border-radius:.15em}
+.kc-face{position:absolute;right:5%;top:6.5%;width:64%;aspect-ratio:1;z-index:1}
+.kc-face svg{width:100%;height:100%;filter:drop-shadow(0 .2em .25em rgba(0,0,0,.35))}
+.kc-tier{position:absolute;left:0;right:0;top:53%;text-align:center;font-size:.62em;font-weight:900;letter-spacing:.32em;color:var(--sub);z-index:2}
+.kc-name{position:absolute;left:8%;right:8%;top:57%;text-align:center;font-family:'Lilita One',sans-serif;font-weight:400;font-size:1.32em;line-height:1.15;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;z-index:2;padding-bottom:.18em;border-bottom:.06em solid color-mix(in srgb,var(--ink) 30%,transparent)}
+.kc-stats{position:absolute;left:14%;right:12%;top:68.3%;font-size:.86em;line-height:1.08;display:grid;grid-template-columns:1fr 1fr;grid-auto-flow:column;grid-template-rows:repeat(3,auto);column-gap:.5em;row-gap:.05em;z-index:2;color:var(--ink)}
+.kc-stats::after{content:'';position:absolute;left:47%;top:.15em;bottom:.15em;width:.05em;background:color-mix(in srgb,var(--ink) 28%,transparent)}
+.kc-stats span{display:flex;align-items:baseline;gap:.3em;white-space:nowrap}
+.kc-stats span:nth-child(n+4){padding-left:.35em}
+.kc-stats b{font-family:'Lilita One',sans-serif;font-weight:400;font-size:1.05em;min-width:1.15em;text-align:right}
+.kc-stats i{font-style:normal;font-weight:800;font-size:.62em;opacity:.8;letter-spacing:.03em}
+.kc-stats .kc-g b{font-family:inherit;font-size:.85em;text-align:center}
+.kc-coachline{position:absolute;left:10%;right:10%;top:70%;text-align:center;color:var(--ink);z-index:2;display:flex;flex-direction:column;align-items:center}
+.kc-coachline b{font-family:'Lilita One',sans-serif;font-weight:400;font-size:1.9em;line-height:1}
+.kc-coachline span{font-size:.7em;font-weight:800;opacity:.85}
+/* Couleurs du texte par rareté */
+.kc.t-bronze{--ink:#3b1d0c;--sub:#6b3a1c}
+.kc.t-argent{--ink:#1e2733;--sub:#4b5563}
+.kc.t-or{--ink:#3a2a05;--sub:#7a5a06}
+.kc.t-legende{--ink:#e8fffb;--sub:#5eead4}
+.kc.t-icone{--ink:#fff7d6;--sub:#ffd76a}
+.kc.t-coach{--ink:#f5f0ff;--sub:#c4b5fd}
+.kc.t-icone .kc-ovr,.kc.t-icone .kc-name{background:linear-gradient(180deg,#fffbe6 20%,#ffd76a 60%,#e8b931);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 .06em 0 rgba(0,0,0,.45))}
+.kc.t-legende .kc-ovr,.kc.t-legende .kc-name{text-shadow:0 0 .35em rgba(45,212,191,.75)}
+.kc.t-coach .kc-ovr{text-shadow:0 0 .35em rgba(167,139,250,.8)}
+/* Reflets : holo (arc-en-ciel) + éclat, découpés à la forme de la carte */
+.kc-holo,.kc-glare,.kc-shine{position:absolute;inset:0;pointer-events:none;clip-path:polygon(9% 0,37% 0,41% 2.29%,59% 2.29%,63% 0,91% 0,100% 5%,100% 84.29%,92% 90%,62% 95%,50% 100%,38% 95%,8% 90%,0 84.29%,0 5%);z-index:3}
+.kc-holo{opacity:0;mix-blend-mode:color-dodge;transition:opacity .3s;background:repeating-linear-gradient(115deg,#ff5f6d 0%,#ffc371 8%,#47f5a3 16%,#3ec5ff 24%,#b46bff 32%,#ff5f6d 40%);background-size:300% 300%;background-position:calc(var(--mx) * 100%) calc(var(--my) * 100%)}
+.kc-glare{opacity:0;mix-blend-mode:overlay;transition:opacity .3s;background:radial-gradient(circle at calc(var(--mx) * 100%) calc(var(--my) * 100%),rgba(255,255,255,.9) 0%,rgba(255,255,255,.25) 22%,transparent 55%)}
+.kc.hot .kc-glare{opacity:.85}
+.kc.hot.t-argent .kc-holo{opacity:.18}.kc.hot.t-or .kc-holo{opacity:.25}.kc.hot.t-legende .kc-holo{opacity:.4}.kc.hot.t-icone .kc-holo{opacity:.5}.kc.hot.t-coach .kc-holo{opacity:.3}
+.kc.fx.t-icone .kc-holo{opacity:.22}.kc.fx.t-legende .kc-holo{opacity:.16}
+.kc-shine{background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.55) 47%,rgba(255,255,255,.08) 53%,transparent 62%);background-size:250% 100%;animation:kcShine 3.6s ease-in-out infinite;mix-blend-mode:overlay}
+@keyframes kcShine{0%,55%{background-position:120% 0}100%{background-position:-120% 0}}
+.kc.t-icone .kc-in{filter:drop-shadow(0 0 .6em rgba(255,215,106,.45)) drop-shadow(0 .35em .5em rgba(0,0,0,.4))}
+.kc.t-legende .kc-in{filter:drop-shadow(0 0 .55em rgba(45,212,191,.45)) drop-shadow(0 .35em .5em rgba(0,0,0,.4))}
+/* Variantes */
+.kc.dim{filter:grayscale(.85) brightness(.85);opacity:.7}
+.kc.pick .kc-in{outline:none;filter:drop-shadow(0 0 .45em #fff) drop-shadow(0 0 .9em #7c5cff)}
+.kflag{display:inline-block;vertical-align:-.15em;border-radius:2px}
+@media (prefers-reduced-motion:reduce){.kc-shine{animation:none}.kc-in{transition:none}}

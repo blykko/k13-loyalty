@@ -442,8 +442,8 @@ function refundPurchase(charge) {
   return { status: 'refunded' };
 }
 
-const QUICK = new Set(['seen', 'tuto', 'level', 'run', 'runall', 'hire', 'ability', 'setup', 'train', 'equip', 'gear', 'recruit', 'rename', 'cuppref', 'newteam', 'teamname', 'teamgame', 'place', 'bench']);
-const quickAct = x => ({ type: x.type, i: x.i === undefined ? undefined : Number(x.i), j: x.j === undefined ? undefined : Number(x.j), p: x.p === undefined ? undefined : Number(x.p), k: x.k, id: x.id, name: x.name, step: x.step, cup: x.cup, team: x.team === undefined || x.team === null ? undefined : Number(x.team), max: x.max === true, card: x.card === undefined ? undefined : Number(x.card), game: x.game === undefined ? undefined : String(x.game).slice(0, 20) });
+const QUICK = new Set(['seen', 'tuto', 'level', 'run', 'runall', 'hire', 'ability', 'setup', 'train', 'equip', 'gear', 'recruit', 'rename', 'cuppref', 'newteam', 'teamname', 'teamgame', 'place', 'bench', 'slot', 'coach', 'uncoach', 'startgame']);
+const quickAct = x => ({ type: x.type, i: x.i === undefined ? undefined : Number(x.i), j: x.j === undefined ? undefined : Number(x.j), p: x.p === undefined ? undefined : Number(x.p), k: x.k, id: x.id, name: x.name, step: x.step, cup: x.cup, team: x.team === undefined || x.team === null ? undefined : Number(x.team), max: x.max === true, card: x.card === undefined ? undefined : Number(x.card), game: x.game === undefined ? undefined : String(x.game).slice(0, 20), slot: x.slot === undefined || x.slot === null ? undefined : Number(x.slot) });
 const rate = new Map();
 function tooFast(userId) {
   const now = Date.now(), r = rate.get(userId) || { at: now, n: 0 };
@@ -921,9 +921,9 @@ function gameLeaderboard(userId, game, limit = 25) {
       const ps = E.allPlayers(d);
       for (const g of E.GAMES) {
         const pr = E.gamePR(ps, g.id, now);
-        if (!pr) continue;
         const mine = ps.filter(p => (p.game || 'dropzone') === g.id).sort((a, b) => E.prOf(b, now) - E.prOf(a, now));
         for (const p of mine) (players[g.id] = players[g.id] || []).push({ user: r.user_id, org: r.discord_username || r.username, name: p.name, pr: E.prOf(p, now), ovr: E.playerOvr(p), nat: E.ensureTraits(p).nat, role: p.role, card: p.card || null, cups: p.stats.cups || 0, wins: p.stats.wins || 0 });
+        if (!pr) continue;
         (by[g.id] = by[g.id] || []).push({ user: r.user_id, name: r.discord_username || r.username, pr, star: mine[0] ? mine[0].name : null, n: mine.length, wins: mine.reduce((a, p) => a + (p.stats.wins || 0), 0),
           outfit: d.cos?.eq?.outfit || 'outfit:k13', avatar: r.discord_id && r.discord_avatar ? `https://cdn.discordapp.com/avatars/${r.discord_id}/${r.discord_avatar}.png?size=64` : null });
       }

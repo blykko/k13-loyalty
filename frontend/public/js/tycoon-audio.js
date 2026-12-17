@@ -85,6 +85,12 @@
     tear(t) { noise(t, 0.35, { vol: 0.25, from: 1500, to: 8000, q: 0.7 }); tone(N(48), t, 0.6, { type: 'sine', vol: 0.25, slide: 0.5 }); },
     flip(t) { noise(t, 0.12, { vol: 0.1, from: 2500, to: 6000, q: 2 }); },
     tick(t, k = 0) { tone(N(72 + Math.min(24, k)), t, 0.06, { type: 'square', vol: 0.035, filter: 4000 }); },
+    // Ouverture pro : montée, impacts, souffle, étincelles
+    riser(t, dur = 1.4) { noise(t, dur, { vol: 0.09, from: 300, to: 9000, type: 'bandpass', q: 1.4 }); tone(N(48), t, dur, { type: 'sawtooth', vol: 0.04, slide: 4, filter: 2500 }); },
+    impact(t, k = 1) { tone(90, t, 0.9, { type: 'sine', vol: 0.45 * k, slide: 0.3 }); noise(t, 0.35, { vol: 0.16 * k, from: 2500, to: 200, type: 'lowpass' }); noise(t, 0.08, { vol: 0.1 * k, from: 7000, to: 9000, type: 'highpass' }); },
+    whoosh(t) { noise(t, 0.4, { vol: 0.12, from: 600, to: 5000, q: 0.9 }); },
+    sparkle(t) { for (let k = 0; k < 6; k++) tone(N(96 + ((k * 7) % 12)), t + k * 0.045, 0.12, { type: 'sine', vol: 0.03 }); },
+    slam(t, rar = 'or') { SFX.impact(t, 1.2); const r = { or: 76, legende: 81, icone: 84, argent: 74, bronze: 72 }[rar] || 76; [r - 12, r - 5, r].forEach(n => tone(N(n), t, 1.2, { type: 'sawtooth', vol: 0.045, filter: 3500 })); },
     reveal(t, rar = 'or') {
       const chords = { bronze: [60, 64, 67], argent: [62, 66, 69, 74], or: [64, 68, 71, 76], legende: [65, 69, 72, 77, 81], icone: [67, 71, 74, 79, 83, 86] };
       const ch = chords[rar] || chords.or, big = rar === 'legende' || rar === 'icone';

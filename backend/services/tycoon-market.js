@@ -106,7 +106,7 @@ function refill() {
 function parse(row) {
   if (!row) return null;
   let stats = {}; try { stats = JSON.parse(row.stats || '{}'); } catch {}
-  return { id: row.id, name: row.name, club: row.club || '', ovr: row.ovr, stats, rarity: row.rarity || E.cardRarity(row.ovr), price: row.price > 0 ? row.price : E.cardPrice(row.ovr), owner_id: row.owner_id || null, list_price: row.list_price || null, active: !!row.active };
+  return { id: row.id, name: row.name, club: row.club || '', ovr: row.ovr, stats, rarity: row.rarity || E.cardRarity(row.ovr), price: row.price > 0 ? row.price : E.cardPrice(row.ovr), owner_id: row.owner_id || null, list_price: row.list_price || null, active: !!row.active, game: row.game || 'dropzone', coach: row.coach ? 1 : 0 };
 }
 const card = id => parse(dbGet('SELECT * FROM tycoon_cards WHERE id=?', [Number(id)]));
 const nameOf = id => { const u = dbGet('SELECT username, discord_username FROM users WHERE id=?', [id]); return u ? u.discord_username || u.username : '?'; };
@@ -212,7 +212,7 @@ async function act(userId, a = {}) {
     }
     s.earnings -= price;
     let p;
-    if (team >= 0) p = E.addCardPlayer(s, c, team, now, moved);
+    if (team >= 0) { p = E.addCardPlayer(s, c, team, now, moved); if (a.slot !== undefined && a.slot !== null && a.slot !== '') try { E.moveSlot(s, p.id, Number(a.slot)); } catch { /* position inconnue : on garde la première libre */ } }
     else { p = moved ? JSON.parse(JSON.stringify(moved)) : E.benchCard(s, c, now); if (moved) { delete p.ipx; delete p.psx; delete p.slot; p.team = 0; p.card = c.id; Object.assign(p, { game: c.game || p.game || 'dropzone' }); if (c.coach) p.role = 'coach'; s.bench.push(p); } }
     if (c.coach) { const ti = E.teamIdxOf(s, c.game || 'dropzone'); if (ti >= 0 && !s.teams[ti].coach) E.setCoach(s, c.id); }
     t.save(userId, s);

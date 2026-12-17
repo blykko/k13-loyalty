@@ -10,6 +10,9 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@700;800&family=Lilita+One&family=Nunito:wght@700;800;900&display=swap">
   <link rel="stylesheet" href="/css/app.css"/>
   <link rel="stylesheet" href="/css/tycoon.css"/>
+  <link rel="stylesheet" href="/css/tycoon-cards.css"/>
+  <link rel="stylesheet" href="/css/tycoon-squad.css"/>
+  <link rel="stylesheet" href="/css/tycoon-pack.css"/>
   <script>try{var d=localStorage.getItem('k13-dark');if(d==='1'||(d===null&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('dark')}catch(e){}</script>
 </head>
 <body>
@@ -215,7 +218,7 @@
         <div class="tg-zoom"><button id="tg-zin" aria-label="Zoomer" data-tip="Zoomer">＋</button><button id="tg-zfit" aria-label="Tout voir" data-tip="Voir tout le local">⤢</button><button id="tg-zout" aria-label="Dézoomer" data-tip="Dézoomer">－</button></div>
       </div>
       <nav class="tg-dock">
-        <button data-open="team" data-tip="Ton équipe : joueurs, divisions, réserve"><span data-ico="team"></span><small>Équipe</small><i class="tg-dot hidden" id="dot-team"></i></button>
+        <button data-open="team" data-tip="Tes équipes : un roster par jeu, réserve et mercato"><span data-ico="team"></span><small>Équipe</small><i class="tg-dot hidden" id="dot-team"></i></button>
         <button data-open="shop" data-tab="packs" data-tip="Packs : tire des joueurs, jusqu'aux Icônes"><span data-ico="pack"></span><small>Packs</small><i class="tg-dot hidden" id="dot-packs"></i></button>
         <button class="tg-cupbtn" id="tg-cupbtn" data-tip="Cash cups : tes joueurs gagnent du PR et des earnings"><span data-ico="cup"></span><b>CASH CUP</b><em id="tg-cupn">0</em></button>
         <button class="tg-evbtn" data-open="events" data-tip="Event du soir à 18 h 30, défis et pass saison"><span data-ico="event"></span><small>Events</small><i class="tg-dot hidden" id="dot-defis"></i><i class="tg-evpill hidden" id="tg-evpill"></i></button>
@@ -284,6 +287,9 @@
 <script src="/js/tycoon-engine.js"></script>
 <script src="/js/tycoon-art.js"></script>
 <script src="/js/tycoon-audio.js"></script>
+<script src="/js/tycoon-cards.js"></script>
+<script src="/js/tycoon-squad.js"></script>
+<script src="/js/tycoon-pack.js"></script>
 <script src="/js/tycoon.js"></script>
 </body>
 </html>
