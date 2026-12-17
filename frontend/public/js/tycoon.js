@@ -951,7 +951,7 @@
       <div class="tp-worldprev">${A.landmark ? `<svg viewBox="-95 -240 190 250" width="110" height="140">${A.landmark((s.moves || 0) + 1, 0, 0)}</svg>` : ''}<small>Nouveau décor, nouveau monument, nouveau bonus</small></div>
       <p class="tp-note">Ton local devient trop petit : déménage dans une nouvelle ville, avec un plus grand local. Tes pôles, leur staff, leurs équipements, tes pièces et le setup et l'entraînement de tes joueurs repartent de zéro (ils gardent leur PR), mais tes étoiles multiplient tes pièces pour toujours (chaque nouvelle étoile compte un peu moins que la précédente).</p>
       <div class="tp-tracker"><div>${I('star')}<b>${s.rep || 0} → ${(s.rep || 0) + g}</b><small>étoiles</small></div><div><b>×${E.repMult(s.rep).toFixed(2).replace('.', ',')} → ×${E.repMult((s.rep || 0) + g).toFixed(2).replace('.', ',')}</b><small>pièces</small></div><div>${I('team')}<b>Gardés</b><small>joueurs et PR</small></div></div>
-      <p class="tp-note">Plus tu gagnes de pièces avant de déménager, plus tu reçois d'étoiles. ${g < 1 ? `Il faut avoir gagné ${F(E.moveNeed(s))} pièces dans cette ville (tu en es à ${F(s.runEarned || 0)}).` : `Le prochain déménagement demandera ${F(E.moveNeed({ moves: (s.moves || 0) + 1 }))} pièces.`}</p>
+      <p class="tp-note"><span>Plus tu gagnes de pièces avant de déménager, plus tu reçois d'étoiles.</span> <span>${g < 1 ? `Il faut avoir gagné ${F(E.moveNeed(s))} pièces dans cette ville (tu en es à ${F(s.runEarned || 0)}).` : `Le prochain déménagement demandera ${F(E.moveNeed({ moves: (s.moves || 0) + 1 }))} pièces.`}</span></p>
       <button class="tp-big gold" id="tp-move" ${g >= 1 ? '' : 'disabled'}><span>Déménager</span><b>+${g} ★</b></button>`;
   }
   function passHTML() {
@@ -1048,7 +1048,7 @@
           <div class="tp-pkodds">${RAR_ORDER.filter(r => pk.odds[r]).map(r => `<span class="${r}">${RAR_LBL[r]} <b>${pct(pk.odds[r])}</b></span>`).join('')}</div>
           <div class="tp-pkbtns">${btns}</div>${full ? '<small class="tp-pkwarn">Réserve pleine</small>' : ''}</div>`;
       }).join('')}</div>
-      <p class="tp-note">Les joueurs tirés arrivent dans ta <b>réserve</b> (menu Équipe) : place-les, sacrifie-les pour faire évoluer un joueur, vends-les au mercato ou revends-les au jeu. Les taux sont ceux de chaque carte ; la carte garantie remplace la moins bonne du pack. Une <b>Icône</b> (95+) touche +50 % d'earnings en cup.</p>`;
+      <p class="tp-note">Les joueurs tirés arrivent dans ta réserve (menu Équipe) : place-les, sacrifie-les pour faire évoluer un joueur, vends-les au mercato ou revends-les au jeu. Les taux sont ceux de chaque carte ; la carte garantie remplace la moins bonne du pack. Une Icône (95+) touche +50 % d'earnings en cup.</p>`;
   }
   let packBusy = false, lastPack = null;
   async function openPack(id, cur) {
@@ -1208,7 +1208,7 @@
     const fod = fodderFor(s, e.fodder), okC = e.have >= e.need, okF = fod.length >= e.fodder, okE = (s.earnings || 0) >= e.cost;
     return `<div class="tp-evo ${r}"><div class="tp-evohead">${chip(ovr, r)}<span class="tp-evoarrow">→</span>${chip(e.to, e.rTo)}<div><b>Évolution${e.rTo !== e.rFrom ? ` : devient ${esc(RAR_LBL[e.rTo])}` : ''}</b><small>+${E.EVO_STEP} de note, ses prix de setup et d'entraînement ne changent pas.</small></div></div>
       <div class="tp-evoreq"><span>${okC ? '✅' : '⏳'} Cups jouées depuis la dernière évolution : <b>${Math.min(e.have, e.need)}/${e.need}</b></span><div class="tp-bar"><i style="width:${Math.min(100, e.have / e.need * 100)}%"></i></div></div>
-      <div class="tp-evoreq"><span>${okF ? '✅' : '🪑'} Sacrifier ${e.fodder} joueurs de ta réserve${fod.length ? ` : ${fod.map(f => `<i class="tp-ovr ${E.cardRarity(f.ovr || 60)}">${f.ovr || '?'}</i> ${esc(f.name)}`).join(', ')}` : ''}</span>${okF ? '' : `<small> (il t'en manque ${e.fodder - fod.length} : <a href="#" data-open="shop" data-tab="packs">ouvre des packs</a>)</small>`}</div>
+      <div class="tp-evoreq"><span>${okF ? '✅' : '🪑'} <span>Sacrifier ${e.fodder} joueurs de ta réserve</span></span>${fod.length ? `<span class="tp-evofod">${fod.map(f => `<i class="tp-ovr ${E.cardRarity(f.ovr || 60)}">${f.ovr || '?'}</i> ${esc(f.name)}`).join(' ')}</span>` : ''}${okF ? '' : `<small class="tp-evomiss"><span>Il en manque ${e.fodder - fod.length}.</span> <a href="#" data-open="shop" data-tab="packs">Ouvrir des packs</a></small>`}</div>
       <button class="tp-big green" data-evolve="${k}" ${okC && okF && okE ? '' : 'disabled'}><span>Faire évoluer</span><b>${E.usd(e.cost)}</b></button></div>`;
   }
   // ── Pays : un QG par pays (sa monnaie, ses équipes, ses joueurs, ses fans) ──
@@ -1554,7 +1554,7 @@
       }, 45000);
     },
     close() { clearInterval(loop); clearInterval(sync); loop = sync = null; closePanel(); closeOffer(); },
-    panel(kind, tab) { if (V) { if (tab) shopTab = tab; openPanel(kind); } else pendingPanel = [kind, tab]; },
+    panel(kind, tab) { if (V) { if (typeof tab === 'number') return openPanel(kind, tab); if (tab) shopTab = tab; openPanel(kind); } else pendingPanel = [kind, tab]; },
     resync: () => resync(),
     // Amène un élément du plan au centre de l'écran (tests, tuto)
     reveal(sel) { const el = document.querySelector(sel); if (!el) return false; const b = el.getBoundingClientRect(), root = $('tg').getBoundingClientRect(); cam.y += (root.top + root.height / 2) - (b.top + b.height / 2); if (!layout?.portrait) cam.x += (root.left + root.width / 2) - (b.left + b.width / 2); applyCam(); return true; },
