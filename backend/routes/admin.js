@@ -690,6 +690,10 @@ router.post('/impersonate/stop', (req, res) => {
 
 // ── Mercato du Tycoon : cartes de joueurs ─────────────────────────────────────
 // Stats du jeu (page Tycoon de l'admin)
+router.get('/tycoon/journey/:id', (req, res) => {
+  try { res.json({ ok: true, ...require('../services/tycoon-analytics').journey(Number(req.params.id), Math.min(24 * 14, Number(req.query.hours) || 48)) }); }
+  catch (e) { res.status(500).json({ ok: false, message: e.message }); }
+});
 router.get('/tycoon/analytics', (req, res) => {
   try { res.json({ ok: true, ...require('../services/tycoon-analytics').analytics(Math.min(60, Math.max(7, int(req.query.days) || 14))) }); }
   catch (e) { console.error('[Tycoon] stats :', e); res.status(500).json({ ok: false, message: e.message }); }

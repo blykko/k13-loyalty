@@ -203,7 +203,34 @@ async function loadAnalytics() {
       <div><div class="section-title">Offres : ${O.shown} vues, ${O.clicked} clics (${O.shown ? Math.round(O.clicked / O.shown * 100) : 0} %) · mega ${O.megaBought}/${O.megaShown} achetées · éclair ${O.flashBought}</div>${hbars(r.offerShow)}</div>
       <div><div class="section-title">Ventes par prix</div>${hbars(S.byPrice, S.count)}</div>
       <div><div class="section-title">⚠️ Comptes à surveiller (24 h)</div>${(r.suspects || []).map(x => `<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;margin:3px 0"><span>${esc(x.name)}</span><span class="muted">${Math.round(x.minutes / 60)} h actives · ${Math.round(x.longest / 60 * 10) / 10} h sans pause</span><button class="btn-sm" type="button" onclick="openTycoonEditor(${x.id})">Voir</button></div>`).join('') || '<p class="muted">Personne ne joue anormalement longtemps.</p>'}<p class="muted" style="font-size:11px">Plus de 12 h actives sur 24 h, ou plus de 4 h d'affilée sans pause : souvent un script ou un agent IA qui joue à la place du joueur.</p></div>
+      <div><div class="section-title">Entonnoir d'achat (joueurs uniques, période)</div>${hbars(r.funnel || [], (r.funnel || [])[0]?.[1] || 1)}</div>
+      <div><div class="section-title">Packs : ${r.packs?.opened || 0} ouverts par ${r.packs?.buyers || 0} joueurs · ${r.packs?.again || 0} « encore un » · ${r.packs?.fails || 0} refus (pas assez)</div>${hbars(r.packs?.by || [])}</div>
+      <div><div class="section-title">Boutons les plus touchés (fenêtre › action)</div>${hbars(r.taps || [])}</div>
+      <div><div class="section-title">Parcours d'un joueur</div>
+        <div class="toolbar"><select class="fi" id="tya-jr-user">${(r.recent || []).map(p => `<option value="${p.id}">${esc(p.name)} · vu ${new Date(p.seen).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</option>`).join('')}</select>
+        <select class="fi" id="tya-jr-h" style="max-width:110px"><option value="6">6 h</option><option value="48" selected>48 h</option><option value="168">7 jours</option></select>
+        <button class="btn-sm" type="button" onclick="loadJourney()">Voir</button></div>
+        <div id="tya-journey" style="max-height:420px;overflow:auto;font-size:12.5px;margin-top:8px"></div></div>
       <div><div class="section-title">Plus gros payeurs</div>${S.top.map(x => `<div style="display:flex;justify-content:space-between;font-size:13px;margin:3px 0"><span>${esc(x.name)}</span><b>${eur(x.cents)}</b></div>`).join('') || '<p class="muted">Aucun achat.</p>'}</div>
     </div>`;
 }
-document.addEventListener('change', e => { if (e.target.id === 'tya-an-days') loadAnalytics(); });
+document.addEventListener('change', e => { if (e.target.id === 'tya-an-days') loadAnalytics(); if (e.target.id === 'tya-jr-user' || e.target.id === 'tya-jr-h') loadJourney(); });
+// Parcours : chaque action du joueur, groupée par session, la plus récente en haut
+const JR_LBL = { session: '▶️ Ouvre le jeu', beat: null, panel: '🪟 Ouvre', tap: '👆', tuto: '🎓 Tuto', offer_show: '💡 Voit l\'offre', offer_click: '💰 Clique l\'offre', buy_click: '💳 Clique « acheter »', cup: '🏆 Cup', move: '🚚 Déménage', bonus: '🎁 Bonus', patch: '📰 Nouveautés', pack_open: '🎴 Ouvre un pack', pack_fail: '⛔ Pack refusé', pack_end: '🎴 Fin d\'ouverture', pack_again: '🔁 Rouvre un pack', error: '⚠️ Erreur' };
+async function loadJourney() {
+  const id = el('tya-jr-user')?.value, h = el('tya-jr-h')?.value || 48, box = el('tya-journey');
+  if (!id || !box) return;
+  box.innerHTML = '<p class="muted">Chargement…</p>';
+  const r = await api('GET', `/api/admin/tycoon/journey/${id}?hours=${h}`);
+  if (!r.ok) { box.innerHTML = `<p class="muted">${esc(r.message || 'Indisponible')}</p>`; return; }
+  const fmt = d => { if (!d) return ''; return Object.entries(d).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => `${k}=${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · '); };
+  let sess = null, beats = 0;
+  const rows = [];
+  for (const e of r.events) {
+    if (e.name === 'beat') { beats++; continue; }
+    if (e.session !== sess) { sess = e.session; rows.push(`<div style="margin:10px 0 4px;font-weight:700;border-top:1px solid #334155;padding-top:6px">Session ${esc(String(sess || '?').slice(0, 6))}</div>`); }
+    rows.push(`<div style="display:flex;gap:8px"><span class="muted" style="min-width:92px">${new Date(e.at).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span><span>${esc(JR_LBL[e.name] || e.name)} <span class="muted">${esc(fmt(e.data))}</span></span></div>`);
+  }
+  const paid = r.buys.map(b => `<div>💶 ${(b.cents / 100).toFixed(2).replace('.', ',')} € (${b.gems} gemmes) · ${new Date(b.at).toLocaleString('fr-FR')}</div>`).join('');
+  box.innerHTML = `${paid ? `<div style="margin-bottom:6px">${paid}</div>` : ''}<p class="muted">${r.events.length - beats} actions, ${beats} min de jeu actives sur la période.</p>${rows.join('') || '<p class="muted">Aucune action sur la période.</p>'}`;
+}

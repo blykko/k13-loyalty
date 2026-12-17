@@ -119,7 +119,24 @@ function analytics(days = 14) {
     return { id, name: p?.name || `#${id}`, minutes: ts.length, longest: Math.round(best / 60e3), cups: p?.cups || 0 };
   }).filter(x => x.minutes >= 12 * 60 || x.longest >= 4 * 60).sort((a, b) => b.minutes - a.minutes);
 
+  // ── Parcours : boutons les plus touchés, entonnoir d'achat, packs ──
+  const inP = ev.filter(e => e.at >= from), J = e => { try { return JSON.parse(e.data) || {}; } catch { return {}; } };
+  const tapsM = {};
+  for (const e of inP.filter(x => x.name === 'tap')) { const d = J(e), k = `${d.p || '?'} › ${d.a}${d.v && d.v.length < 14 && !/^\d+$/.test(d.v) ? ` (${d.v})` : ''}`; tapsM[k] = (tapsM[k] || 0) + 1; }
+  const taps = Object.entries(tapsM).sort((a, b) => b[1] - a[1]).slice(0, 25);
+  const usersWith = pred => new Set(inP.filter(pred).map(e => e.user_id)).size;
+  const paidIds = new Set(buys.filter(b => sqlTime(b.created_at) >= from).map(b => b.user_id));
+  const funnel = [
+    ['A ouvert le jeu', usersWith(e => e.name === 'session')],
+    ['A ouvert la boutique', usersWith(e => e.name === 'panel' && /shop/.test(e.data || ''))],
+    ['A cliqué sur un achat', usersWith(e => e.name === 'buy_click' || e.name === 'offer_click')],
+    ['A payé', paidIds.size],
+  ];
+  const packEv = inP.filter(e => e.name === 'pack_open'), packM = {};
+  for (const e of packEv) { const d = J(e), k = `${d.id} (${d.cur === 'gems' ? 'gemmes' : 'earnings'})`; packM[k] = (packM[k] || 0) + 1; }
+  const packs = { opened: packEv.length, buyers: new Set(packEv.map(e => e.user_id)).size, again: inP.filter(e => e.name === 'pack_again').length, fails: inP.filter(e => e.name === 'pack_fail').length, by: Object.entries(packM).sort((a, b) => b[1] - a[1]) };
   return {
+    taps, funnel, packs, recent: [...players].sort((a, b) => b.seen - a.seen).slice(0, 60).map(p => ({ id: p.id, name: p.name, seen: p.seen })),
     since: ev.length ? ev[0].at : null, days, suspects,
     totals: {
       players: players.length, active24h: players.filter(p => p.seen > now - DAY).length, active7d: players.filter(p => p.seen > now - 7 * DAY).length,
@@ -130,4 +147,12 @@ function analytics(days = 14) {
   };
 }
 
-module.exports = { analytics };
+// Parcours d'un joueur : ses dernières actions, dans l'ordre
+function journey(userId, hours = 48) {
+  const now = Date.now();
+  const ev = dbAll('SELECT name, data, session, at FROM tycoon_events WHERE user_id=? AND at>=? ORDER BY at DESC LIMIT 600', [Number(userId), now - hours * 3600e3]);
+  const buys = dbAll("SELECT amount_cents, gems, created_at FROM tycoon_purchases WHERE user_id=? AND status='paid' ORDER BY id DESC LIMIT 50", [Number(userId)]);
+  return { events: ev.map(e => ({ at: e.at, name: e.name, session: e.session, data: (() => { try { return JSON.parse(e.data); } catch { return null; } })() })), buys: buys.map(b => ({ at: sqlTime(b.created_at), cents: b.amount_cents, gems: b.gems })) };
+}
+
+module.exports = { analytics, journey };

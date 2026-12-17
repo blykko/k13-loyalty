@@ -312,7 +312,7 @@
     if (!(s.stats.cups > 0)) z = Math.max(z, 2.6); // la toute première cup de l'orga se passe très bien (top 50)
     const place = Math.max(1, Math.min(cup.players, Math.ceil(cup.players * (1 - phi(z)))));
     const pr = Math.round(lookup(table, place) * cup.mult * (1 + hypeBonus));
-    const prize = lookup(cup.prize, place);
+    const prize = Math.round(lookup(cup.prize, place) * ((p.ovr || 0) >= 95 ? ICON_PRIZE_X : 1));
     p.tickets--; if (p.tickets === TICKET_MAX - 1) p.ticketAt = now;
     p.cups.push({ t: now, cup: cup.id, place, pr, prize });
     if (p.cups.length > PR_CUPS) p.cups = p.cups.slice(-PR_CUPS);
@@ -489,7 +489,9 @@
   const roomIdx = (s, x) => { const i = Number(x); if (!Number.isInteger(i) || !s.rooms[i]) fail('Pôle inconnu.'); return i; };
   // ── Mercato : cartes de joueurs façon FIFA (note /99 → talent de départ) ──────────
   const CARD_STATS = [['vis', 'VIS', 'Visée'], ['con', 'CON', 'Construction'], ['edt', 'EDT', 'Edit'], ['qi', 'QI', 'Game sense'], ['clt', 'CLT', 'Clutch']];
-  const cardRarity = ovr => (ovr >= 90 ? 'legende' : ovr >= 80 ? 'or' : ovr >= 70 ? 'argent' : 'bronze');
+  // Icônes (95+) : cartes spéciales, seulement dans les packs (Pack Icône, rare dans le Pack Légende)
+  const cardRarity = ovr => (ovr >= 95 ? 'icone' : ovr >= 90 ? 'legende' : ovr >= 80 ? 'or' : ovr >= 70 ? 'argent' : 'bronze');
+  const ICON_PRIZE_X = 1.5; // une Icône touche +50 % d'earnings en cup
   // Note /99 → talent de départ : 58 → 4 (comme une recrue), 97 → 14 (un peu mieux que les meilleures recrues, pas plus)
   const cardTalent = ovr => Math.max(4, Math.min(14, Math.round(4 + (Number(ovr) - 58) / 4)));
   // Prix : 62 ≈ $32, 80 ≈ $290, 89 ≈ $870 ; les légendes (90+) coûtent bien plus, puisqu'un bronze peut évoluer jusqu'à 95 :
@@ -497,45 +499,50 @@
   const cardPrice = ovr => { const o = Number(ovr), base = 25 * Math.pow(1.13, o - 60); return Math.max(10, Math.round(o >= 90 ? base * 5 * Math.pow(1.25, o - 90) : base)); };
   // ── Packs (façon FIFA) : des joueurs tirés au hasard, rangés dans la réserve ─────────
   // Taux affichés dans la boutique. Une carte « garantie » est tirée au-dessus du seuil du pack.
-  const RAR_RANGE = { bronze: [58, 69], argent: [70, 79], or: [80, 89], legende: [90, 94] };
+  const RAR_RANGE = { bronze: [58, 69], argent: [70, 79], or: [80, 89], legende: [90, 94], icone: [95, 99] };
+  // Pas de pack en pièces : les packs coûtent cher en earnings (à gagner en cup) ou quelques gemmes.
   const PACKS = [
-    { id: 'classic', name: 'Pack Classique', n: 3, cur: 'coins', mins: 15, odds: { bronze: 0.70, argent: 0.25, or: 0.045, legende: 0.005 } },
-    { id: 'or', name: 'Pack Or', n: 3, cur: 'earn', price: 1500, min: 80, odds: { bronze: 0.45, argent: 0.40, or: 0.14, legende: 0.01 } },
-    { id: 'p85', name: 'Pack 85+', n: 3, cur: 'gems', price: 200, min: 85, odds: { bronze: 0.35, argent: 0.45, or: 0.18, legende: 0.02 } },
-    { id: 'legende', name: 'Pack Légende', n: 5, cur: 'gems', price: 800, min: 90, odds: { bronze: 0.22, argent: 0.45, or: 0.30, legende: 0.03 } },
+    { id: 'or', name: 'Pack Or', n: 3, min: 80, price: { earn: 8000, gems: 120 }, odds: { bronze: 0.40, argent: 0.42, or: 0.165, legende: 0.0145, icone: 0.0005 } },
+    { id: 'p85', name: 'Pack 85+', n: 3, min: 85, price: { earn: 40000, gems: 300 }, odds: { bronze: 0.30, argent: 0.45, or: 0.22, legende: 0.028, icone: 0.002 } },
+    { id: 'legende', name: 'Pack Légende', n: 5, min: 90, price: { earn: 200000, gems: 900 }, odds: { bronze: 0.20, argent: 0.44, or: 0.31, legende: 0.045, icone: 0.005 } },
+    { id: 'icone', name: 'Pack Icône', n: 1, min: 95, max: 99, price: { gems: 2500 }, odds: { icone: 1 } },
   ];
   const BENCH_MAX = 30;
   const packOf = id => PACKS.find(x => x.id === id);
   // Prix : pièces = quelques minutes de revenus (au moins 5 000), sinon prix fixe en earnings ou gemmes
-  const packPrice = (s, pk) => (pk.cur === 'coins' ? Math.max(5000, Math.round(pk.mins * 60 * baseIps(s))) : pk.price);
-  const packWallet = (s, pk) => (pk.cur === 'coins' ? s.coins || 0 : pk.cur === 'earn' ? s.earnings || 0 : s.gems || 0);
+  const packPrice = (s, pk, cur) => (pk.price || {})[cur || packCurs(pk)[0]];
+  const packCurs = pk => Object.keys(pk.price || {});
+  const packWallet = (s, cur) => (cur === 'earn' ? s.earnings || 0 : s.gems || 0);
   // Notes tirées : rnd() dans [0, 1[ (Math.random côté serveur, suite fixée dans les tests)
   function rollPack(pk, rnd = Math.random) {
     const one = () => {
       let x = rnd(), r = 'bronze';
-      for (const k of ['legende', 'or', 'argent', 'bronze']) { if (x < pk.odds[k]) { r = k; break; } x -= pk.odds[k]; }
+      for (const k of ['icone', 'legende', 'or', 'argent', 'bronze']) { const o = pk.odds[k] || 0; if (x < o) { r = k; break; } x -= o; }
       const [lo, hi] = RAR_RANGE[r];
-      return lo + Math.floor(rnd() * (hi - lo + 1));
+      // Légendes et Icônes : les plus hautes notes sont plus rares
+      return lo + Math.floor((r === 'legende' || r === 'icone' ? Math.pow(rnd(), 2) : rnd()) * (hi - lo + 1));
     };
-    const out = Array.from({ length: pk.n }, one);
+    const out = pk.n === 1 && pk.min ? [pk.min] : Array.from({ length: pk.n }, one);
     if (pk.min) {
       // La carte garantie remplace la moins bonne ; les hautes notes sont bien plus rares (courbe au cube)
-      const g = Math.min(94, pk.min + Math.floor(Math.pow(rnd(), 3) * (95 - pk.min)));
+      const top = pk.max || 94, g = Math.min(top, pk.min + Math.floor(Math.pow(rnd(), 3) * (top + 1 - pk.min)));
       const k = out.indexOf(Math.min(...out));
       if (out[k] < g) out[k] = g;
     }
     return out.sort((a, b) => a - b); // la meilleure carte en dernier (révélée à la fin)
   }
   // Paie le pack (vérifie la place en réserve) : le serveur crée ensuite les cartes et appelle benchCard
-  function payPack(s, id) {
+  function payPack(s, id, cur) {
     const pk = packOf(id);
     if (!pk) fail('Pack inconnu.');
+    cur = cur && packCurs(pk).includes(cur) ? cur : packCurs(pk)[0];
     if (!Array.isArray(s.bench)) s.bench = [];
     if (s.bench.length + pk.n > BENCH_MAX) fail(`Réserve pleine (${BENCH_MAX} joueurs max) : place, vends ou revends des joueurs d'abord.`);
-    const price = packPrice(s, pk);
-    if (packWallet(s, pk) < price) fail(pk.cur === 'coins' ? 'Pas assez de pièces.' : pk.cur === 'earn' ? `Il te faut ${usd(price)} d'earnings.` : `Il te faut ${price} gemmes.`);
-    if (pk.cur === 'coins') s.coins -= price; else if (pk.cur === 'earn') s.earnings -= price; else s.gems -= price;
-    return { pack: pk, price };
+    const price = packPrice(s, pk, cur);
+    if (packWallet(s, cur) < price) fail(cur === 'earn' ? `Il te faut ${usd(price)} d'earnings.` : `Il te faut ${price} gemmes.`);
+    if (cur === 'earn') s.earnings -= price; else s.gems -= price;
+    s.packsOpened = (s.packsOpened || 0) + 1;
+    return { pack: pk, price, cur };
   }
   // Joueur d'une carte rangé dans la réserve (pas encore à une place : ses prix seront fixés quand il sera placé)
   function benchCard(s, card, now) {
@@ -560,23 +567,31 @@
   // ── Évolution des joueurs : un bronze peut devenir argent, or, puis légende ──────────
   // Chaque évolution : +4 de note (= +1 de talent), demande des cups jouées par ce joueur depuis la
   // précédente et des earnings. Plafond 95 : les légendes K13 (Pruzen 97…) restent au-dessus.
-  const EVO_STEP = 4, EVO_MAX = 95, ICON_GEMS = 400;
+  // Plafond 94 : les Icônes (95+) ne s'obtiennent que dans les packs. Chaque évolution sacrifie des cartes de la réserve
+  // (2, puis 3, 4…), comme les défis de création d'équipe de FIFA : les packs servent aussi à ça.
+  const EVO_STEP = 4, EVO_MAX = 94, ICON_GEMS = 400;
   const ovrFromTalent = t => Math.round(58 + ((t || 4) - 4) * 4);
   const playerOvr = p => (p.ovr > 0 ? p.ovr : ovrFromTalent(p.talent));
   function evoInfo(p) {
     const from = playerOvr(p);
     if (from >= EVO_MAX) return null;
     const to = Math.min(EVO_MAX, from + EVO_STEP), n = p.evoN || 0;
-    return { from, to, rFrom: cardRarity(from), rTo: cardRarity(to), need: 15 + 10 * n, have: Math.max(0, (p.stats.cups || 0) - (p.evoAt || 0)), cost: Math.max(20, Math.round(cardPrice(to) * 0.6)) };
+    return { from, to, rFrom: cardRarity(from), rTo: cardRarity(to), need: 20 + 15 * n, have: Math.max(0, (p.stats.cups || 0) - (p.evoAt || 0)), cost: Math.max(50, Math.round(cardPrice(to) * 1.2)), fodder: 2 + n };
   }
   // Applique l'évolution au joueur (la carte du mercato, elle, est mise à jour côté serveur)
-  function evolve(s, idx) {
+  // fodder : ids de cartes de la réserve sacrifiées (renvoyées par la fonction, le serveur les libère)
+  function evolve(s, idx, fodder = []) {
     const p = s.players[idx];
     if (!p) fail('Joueur inconnu.');
     const e = evoInfo(p);
     if (!e) fail(`${p.name} est déjà au maximum (${EVO_MAX}).`);
     if (e.have < e.need) fail(`${p.name} doit encore jouer ${e.need - e.have} cup(s) avant d'évoluer.`);
     if ((s.earnings || 0) < e.cost) fail(`Il te faut ${usd(e.cost)} d'earnings.`);
+    const ids = [...new Set((fodder || []).map(Number))].filter(id => (s.bench || []).some(b => b.card === id));
+    if (ids.length < e.fodder) fail(`Il faut sacrifier ${e.fodder} joueurs de ta réserve (tu en as choisi ${ids.length}).`);
+    const used = ids.slice(0, e.fodder);
+    s.bench = s.bench.filter(b => !used.includes(b.card));
+    e.used = used;
     s.earnings -= e.cost;
     p.ovr = e.to; p.talent = cardTalent(e.to);
     p.evoN = (p.evoN || 0) + 1; p.evoAt = p.stats.cups || 0;
@@ -973,7 +988,7 @@
   return {
     ROOMS, SETUP, SETUP_MAX, TRAIN, CUPS, PR_TABLE, PR_CUPS, cupName, cupsFor, prDropNext, defaultCup, PR_MAX, PR_DAYS, TICKET_MS, TICKET_MAX, SPEED_AT, PROFIT_AT, FURNI_AT, MAX_LEVEL, SHIFT_MS, ABILITY, GameError,
     GEAR_MAX, GEAR_X, gearCost, stageX, HQ_X, SETUP_HOURS, repGain, moveNeed, WORLDS, worldName, WORLD_PERKS, worldPerk, REP_X, repMult, PLAYER_MAX, TEAM_MAX, TEAMS_NEW, newTeamInfo, teamPlayers, seatsOf, totalSeats, freeSeats, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, TUTO_DONE, COUNTRIES, CITIES, LAND_MOVES, LAND_NEED, landNeed, landRec, landMoves, LAND_KEYS, landOf, landUnlocked, bestEarned, allPlayers, switchLand, decayFans, ASSET_SLOTS, CARD_STATS, cardRarity, cardTalent, cardPrice, EVO_STEP, EVO_MAX, ICON_GEMS, ovrFromTalent, playerOvr, evoInfo, evolve, makeIcon, freeTeam, addCardPlayer, removePlayer, newPlayer,
-    VERSION, migrate, create, clone, settle, act, playCup, cupFor, prOf, tickets, syncTickets, rating, setupCost, setupTierName, trainCost, trainMax, SETUP_MIN, pinPrices, PACKS, BENCH_MAX, RAR_RANGE, packOf, packPrice, packWallet, rollPack, payPack, benchCard, placeFromBench,
+    VERSION, migrate, create, clone, settle, act, playCup, cupFor, prOf, tickets, syncTickets, rating, setupCost, setupTierName, trainCost, trainMax, SETUP_MIN, pinPrices, PACKS, BENCH_MAX, RAR_RANGE, packOf, packPrice, packCurs, packWallet, ICON_PRIZE_X, rollPack, payPack, benchCard, placeFromBench,
     cost, maxBuy, nextMilestone, unlocked, furniture, cycle, payout, ratePerSec, incomePerSec, globalMult, gearMult, working,
     fillMissions, missionProgress, missionLabel, claimMission, warp, earn,
     COSMETICS, COS_BY_ID, DEFAULT_EQ, buyCosmetic, grantCosmetic, dailyShop, PASS_TIERS, PASS_XP, PASS_REWARDS, passTier, passNeed, claimPass,

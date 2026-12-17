@@ -27,6 +27,16 @@
   const SID = Math.random().toString(36).slice(2, 10);
   const evq = [];
   function track(name, data) { evq.push({ name, data, at: Date.now(), session: SID }); if (evq.length >= 15) flushEvents(); }
+  // Parcours des joueurs : chaque bouton touché (le type d'action, la fenêtre ouverte), pour voir où ils vont,
+  // ce qu'ils cherchent et où ils bloquent (admin → Tycoon → Parcours). Rien de personnel n'est envoyé.
+  let lastTap = '', lastTapAt = 0;
+  function tapLog(el, d) {
+    const key = Object.keys(d)[0] || el.tagName.toLowerCase(), val = String(d[key] ?? '').slice(0, 24);
+    const id = `${key}:${val}`, now = Date.now();
+    if (id === lastTap && now - lastTapAt < 800) return;
+    lastTap = id; lastTapAt = now;
+    track('tap', { a: key, v: val, p: panel?.kind || 'map', dis: el.disabled ? 1 : undefined });
+  }
   function flushEvents(beacon) {
     if (!evq.length) return;
     const body = JSON.stringify({ events: evq.splice(0, 40) });
@@ -126,9 +136,11 @@
 
   // ── Patch notes : affichées une fois à chaque mise à jour ──────────────────────────
   const PATCHNOTES = [
-    { id: '2026-12-15', title: 'Les packs arrivent', items: [
-      ['🎁', 'Packs', 'Boutique → Packs : tire des joueurs au hasard (Classique, Or, 85+, Légende). Les taux sont affichés sur chaque pack.'],
+    { id: '2026-12-17', title: 'Les packs arrivent', items: [
+      ['🎁', 'Packs', 'Boutique → Packs : tire des joueurs au hasard (Or, 85+, Légende et Icône), en earnings ou en gemmes. Les taux sont affichés sur chaque pack.'],
       ['🪑', 'Réserve', 'Les joueurs tirés vont dans ta réserve (menu Équipe) : place-les, vends-les au mercato ou revends-les au jeu.'],
+      ['★', 'Icônes', 'Cartes spéciales 95+, seulement dans les packs : +50 % d\'earnings en cup.'],
+      ['⬆️', 'Évolution', 'Faire évoluer un joueur demande maintenant de sacrifier des joueurs de ta réserve.'],
       ['💸', 'Mercato', 'Plus de place libre ? Le joueur acheté attend dans ta réserve.'],
     ] },
     { id: '2026-12-14', title: 'Équilibrage et performances', items: [
@@ -1018,45 +1030,109 @@
       <div class="tp-ladder">${V.rewards.map(r => `<div class="tp-rung${r.done ? ' done' : ''}"><span class="tp-rung-lvl">${E.prFmt(r.pr)}</span><span>${text(r)}<div class="tp-bar"><i style="width:${Math.min(100, best / r.pr * 100)}%"></i></div></span><span>${r.done ? '✅' : '🔒'}</span></div>`).join('')}</div>
       ${codes ? `<h4>Mes codes</h4>${codes}<p class="tp-note">À saisir au paiement sur la boutique K13 (« Ajouter un code promo »).</p>` : ''}`;
   }
-  // ── Packs : joueurs tirés au hasard (taux affichés), rangés dans la réserve ────────
-  const pct = x => `${(x * 100).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} %`;
-  const packCur = (s, pk) => { const pr = E.packPrice(s, pk); return pk.cur === 'coins' ? `${F(pr)} ${I('coin')}` : pk.cur === 'earn' ? E.usd(pr) : `${N(pr)} ${I('gem')}`; };
+  // ── Packs : façon FIFA (taux affichés), cartes rangées dans la réserve ─────────────
+  const pct = x => `${(x * 100).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} %`;
+  const curLbl = (cur, pr) => (cur === 'earn' ? `${I('usd')} ${E.usd(pr)}` : `${N(pr)} ${I('gem')}`);
+  const RAR_ORDER = ['icone', 'legende', 'or', 'argent', 'bronze'];
+  function packArt(pk, size = '') {
+    return `<div class="tp-pkart ${pk.id} ${size}"><i class="tp-pkshine"></i><span class="tp-pkbrand">K13</span><b>${pk.min}+</b><small>${pk.n === 1 ? '1 joueur' : `${pk.n} joueurs`}</small></div>`;
+  }
   function packsHTML(s) {
     const n = (s.bench || []).length;
     return `<div class="tp-gembal">${I('gem')} ${N(s.gems)} · ${I('usd')} ${E.usd(s.earnings || 0)} · 🪑 Réserve ${n}/${E.BENCH_MAX}</div>
       <div class="tp-packs">${E.PACKS.map(pk => {
-        const price = E.packPrice(s, pk), full = n + pk.n > E.BENCH_MAX, poor = E.packWallet(s, pk) < price;
-        return `<div class="tp-pk ${pk.id}"><div class="tp-pkart"><span>K13</span><b>${pk.min ? `${pk.min}+` : pk.n}</b><small>${pk.n} joueurs</small></div>
-          <b class="tp-pkname">${esc(pk.name)}</b><small>${pk.n} joueurs${pk.min ? ` · 1 garanti ${pk.min}+` : ''}</small>
-          <div class="tp-pkodds">${['legende', 'or', 'argent', 'bronze'].map(r => `<span class="${r}">${RAR_LBL[r]} <b>${pct(pk.odds[r])}</b></span>`).join('')}</div>
-          <button class="tp-btn gold" data-openpack="${pk.id}" ${full || poor ? 'disabled' : ''}>${packCur(s, pk)}</button>${full ? '<small class="tp-pkwarn">Réserve pleine</small>' : ''}</div>`;
+        const full = n + pk.n > E.BENCH_MAX;
+        const btns = E.packCurs(pk).map(cur => { const pr = E.packPrice(s, pk, cur); return `<button class="tp-btn ${cur === 'gems' ? 'gold' : 'green'}" data-openpack="${pk.id}" data-cur="${cur}" ${full || E.packWallet(s, cur) < pr ? 'disabled' : ''}>${curLbl(cur, pr)}</button>`; }).join('');
+        return `<div class="tp-pk ${pk.id}">${packArt(pk)}
+          <b class="tp-pkname">${esc(pk.name)}</b><small>${pk.n === 1 ? '1 joueur' : `${pk.n} joueurs`} · 1 garanti ${pk.min}+</small>
+          <div class="tp-pkodds">${RAR_ORDER.filter(r => pk.odds[r]).map(r => `<span class="${r}">${RAR_LBL[r]} <b>${pct(pk.odds[r])}</b></span>`).join('')}</div>
+          <div class="tp-pkbtns">${btns}</div>${full ? '<small class="tp-pkwarn">Réserve pleine</small>' : ''}</div>`;
       }).join('')}</div>
-      <p class="tp-note">Les joueurs tirés arrivent dans ta <b>réserve</b> (menu Équipe) : place-les sur une place libre, vends-les au mercato au prix que tu veux, ou revends-les au jeu. Les taux sont ceux de chaque carte ; la carte garantie remplace la moins bonne du pack.</p>`;
+      <p class="tp-note">Les joueurs tirés arrivent dans ta <b>réserve</b> (menu Équipe) : place-les, sacrifie-les pour faire évoluer un joueur, vends-les au mercato ou revends-les au jeu. Les taux sont ceux de chaque carte ; la carte garantie remplace la moins bonne du pack. Une <b>Icône</b> (95+) touche +50 % d'earnings en cup.</p>`;
   }
-  let packBusy = false;
-  async function openPack(id) {
+  let packBusy = false, lastPack = null;
+  async function openPack(id, cur) {
     if (packBusy) return; packBusy = true;
     clearTimeout(Q.t);
     for (let k = 0; k < 60 && (Q.busy || Q.list.length); k++) { if (!Q.busy) await flush(); else await sleep(80); }
-    const r = await api('POST', '/api/user/tycoon/market', { type: 'pack', pack: id });
+    const r = await api('POST', '/api/user/tycoon/market', { type: 'pack', pack: id, cur });
     packBusy = false;
-    if (!r.ok) return soft(r.message || 'Pack impossible à ouvrir.');
+    if (!r.ok) {
+      track('pack_fail', { id, cur, why: String(r.message || '').slice(0, 60) });
+      if (/gemmes/.test(r.message || '')) { soft(r.message); return openPanel('shop', 'gems'); }
+      return soft(r.message || 'Pack impossible à ouvrir.');
+    }
     apply(r); draw(); mkCards = r.market.cards;
-    track('pack_open', { id });
-    revealPack(id, r.market.pack.cards);
+    lastPack = { id, cur };
+    const cards = r.market.pack.cards;
+    track('pack_open', { id, cur, best: Math.max(...cards.map(c => c.ovr)) });
+    revealPack(id, cards);
     if (panel?.kind === 'shop') renderPanel(true);
   }
-  // Révélation façon FIFA : cartes retournées une à une, la meilleure en dernier
+  // ── Ouverture : le pack tremble, se déchire, puis chaque carte se révèle ; la meilleure a droit à son entrée
+  // (rayon de la couleur de sa rareté, note qui grimpe, puis la carte) comme les « walkouts » de FIFA ─────────
+  const vib = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch { /* */ } };
+  function cardFace(c, cls = '') {
+    const r = E.cardRarity(c.ovr);
+    return `<div class="tp-card ${r} ${cls}">${r === 'icone' ? '<i class="tp-holo"></i>' : ''}<span class="tp-cardovr">${c.ovr}</span><span class="tp-cardrar">${r === 'icone' ? '★ ICÔNE' : esc(RAR_LBL[r])}</span>
+      <div class="tp-cardface">${A.portrait({ ...A.worker(c.id * 7 + c.name.length), shirt: r === 'icone' ? '#d4a017' : '#475569', shirt2: '#0f172a', bg: 'transparent' }, 64)}</div><i class="tp-cardname">${esc(c.name)}</i></div>`;
+  }
+  let revT = [];
   function revealPack(id, cards) {
-    const pk = E.packOf(id) || { name: 'Pack' };
+    const pk = E.packOf(id) || { name: 'Pack', id, min: 80, n: cards.length };
+    revT.forEach(clearTimeout); revT = [];
     let el = $('tg-packrev');
     if (!el) { el = document.createElement('div'); el.id = 'tg-packrev'; el.className = 'tg-modal tg-packrev'; $('tg').appendChild(el); }
-    const best = Math.max(...cards.map(c => c.ovr));
-    el.innerHTML = `<div class="tp-revbox"><h3>${esc(pk.name)}</h3><div class="tp-revrow">${cards.map((c, k) => `<div class="tp-rev${c.ovr === best && c.ovr >= 80 ? ' best' : ''}" style="--d:${k}"><div class="tp-revin"><div class="tp-revback"><span>K13</span></div><div class="tp-revfront ${E.cardRarity(c.ovr)}"><b>${c.ovr}</b><small>${esc(RAR_LBL[E.cardRarity(c.ovr)])}</small><div class="tp-futface">${A.portrait({ ...A.worker(c.id * 7 + c.name.length), shirt: '#475569', shirt2: '#0f172a', bg: 'transparent' }, 56)}</div><i>${esc(c.name)}</i></div></div></div>`).join('')}</div>
-      <div class="tp-revbtns"><button class="tp-big gold" data-revteam="1"><span>Voir ma réserve</span></button><button class="tp-btn" data-revclose="1">Fermer</button></div></div>`;
+    const sorted = [...cards].sort((a, b) => a.ovr - b.ovr), best = sorted[sorted.length - 1], br = E.cardRarity(best.ovr);
+    const big = best.ovr >= 85;
+    el.className = 'tg-modal tg-packrev';
+    el.innerHTML = `<div class="tp-stage"><i class="tp-beams"></i>
+      <div class="tp-tear">${packArt(pk, 'big')}<small class="tp-taphint">Touche pour ouvrir</small></div>
+      <div class="tp-walk hidden"><i class="tp-flare"></i><div class="tp-walkovr"><b>?</b><small></small></div></div>
+      <div class="tp-revrow hidden${sorted.length === 1 ? ' solo' : ''}">${sorted.map((c, k) => `<div class="tp-rev${c === best && big ? ' best' : ''}" style="--d:${k}"><div class="tp-revin"><div class="tp-revback"><span>K13</span></div>${cardFace(c, 'tp-revfront')}</div></div>`).join('')}</div>
+      <div class="tp-revbtns hidden"></div>
+      <button class="tp-skip" data-revskip="1">Passer ›</button></div>`;
     el.classList.remove('hidden');
-    const items = [...el.querySelectorAll('.tp-rev')];
-    items.forEach((it, k) => setTimeout(() => { it.classList.add('on'); if (k === items.length - 1 && best >= 85) boom(); }, 450 + k * (k === items.length - 1 ? 700 : 450)));
+    const stage = el.querySelector('.tp-stage'), row = el.querySelector('.tp-revrow'), walk = el.querySelector('.tp-walk');
+    let step = 0;
+    const later = (fn, ms) => revT.push(setTimeout(fn, ms));
+    const finish = () => {
+      revT.forEach(clearTimeout); revT = [];
+      el.querySelector('.tp-tear').classList.add('hidden'); walk.classList.add('hidden');
+      row.classList.remove('hidden'); row.querySelectorAll('.tp-rev').forEach(x => x.classList.add('on'));
+      el.querySelector('.tp-skip').classList.add('hidden');
+      const again = lastPack && E.packOf(lastPack.id), pr = again && E.packPrice(V.state, again, lastPack.cur), can = again && E.packWallet(V.state, lastPack.cur) >= pr && (V.state.bench || []).length + again.n <= E.BENCH_MAX;
+      const btns = el.querySelector('.tp-revbtns');
+      btns.innerHTML = `${again ? `<button class="tp-big ${can ? 'gold pulse' : ''}" data-revagain="1" ${can ? '' : 'disabled'}><span>Ouvrir un autre ${esc(again.name)}</span><b>${curLbl(lastPack.cur, pr)}</b></button>` : ''}
+        <div class="tp-revsub"><button class="tp-btn" data-revteam="1">Voir ma réserve</button><button class="tp-btn" data-revclose="1">Fermer</button></div>`;
+      btns.classList.remove('hidden');
+      track('pack_end', { id, best: best.ovr, again: !!can });
+    };
+    const flip = k => { const it = row.querySelectorAll('.tp-rev')[k]; if (it) { it.classList.add('on'); vib(15); } };
+    const run = () => {
+      if (step) return; step = 1;
+      stage.classList.add('opening'); vib([30, 40, 30]);
+      later(() => {
+        el.querySelector('.tp-tear').classList.add('hidden');
+        stage.classList.add(`r-${br}`);
+        if (big) {
+          // Entrée de la meilleure carte : le rayon annonce la rareté, la note grimpe, puis la carte apparaît
+          walk.classList.remove('hidden'); walk.className = `tp-walk ${br}`;
+          const o = walk.querySelector('b'), lbl = walk.querySelector('small');
+          lbl.textContent = br === 'icone' ? '★ ICÔNE ★' : RAR_LBL[br];
+          let v = 70; o.textContent = v;
+          const tick = () => { v = Math.min(best.ovr, v + 1); o.textContent = v; vib(8); if (v < best.ovr) later(tick, 60 + (v - 70) * 6); else later(showRow, 900); };
+          later(tick, 700);
+        } else showRow();
+      }, 900);
+    };
+    const showRow = () => {
+      walk.classList.add('hidden'); row.classList.remove('hidden');
+      sorted.forEach((c, k) => later(() => { flip(k); if (k === sorted.length - 1) { if (big) boom(); later(finish, 900); } }, 250 + k * (k === sorted.length - 1 ? 500 : 380)));
+    };
+    el.querySelector('.tp-tear').onclick = run;
+    later(run, 2200); // s'ouvre tout seul si on ne touche pas
+    el.querySelector('.tp-skip').onclick = finish;
   }
   const closeReveal = () => $('tg-packrev')?.classList.add('hidden');
   // Réserve : joueurs possédés sans place (packs, achats sans place libre, retirés de la vente)
@@ -1070,7 +1146,7 @@
   }
   // ── Mercato : cartes uniques façon FIFA, achat / vente en earnings ───────────────
   let mkTab = 'free', mkCards = null, mkBusy = false, mkRar = 'all', mkSort = 'ovr', mkShow = 24;
-  const RAR_LBL = { legende: 'Légende', or: 'Or', argent: 'Argent', bronze: 'Bronze' };
+  const RAR_LBL = { icone: 'Icône', legende: 'Légende', or: 'Or', argent: 'Argent', bronze: 'Bronze' };
   const onBench = (s, id) => (s.bench || []).some(p => p.card === id);
   function futCard(c, s) {
     const stats = E.CARD_STATS.map(([k, l]) => `<span><b>${c.stats[k] ?? '–'}</b>${l}</span>`).join('');
@@ -1123,13 +1199,17 @@
     if (panel?.kind === 'player') openPanel('player', panel.arg); else renderMarket(false);
   }
   // Évolution d'un joueur (bronze → argent → or → légende) et version Icône
+  // Cartes sacrifiées pour une évolution : les plus faibles de la réserve
+  const fodderFor = (s, n) => [...(s.bench || [])].sort((a, b) => (a.ovr || 0) - (b.ovr || 0)).slice(0, n);
   function evoHTML(s, k) {
     const p = s.players[k], ovr = E.playerOvr(p), r = E.cardRarity(ovr), e = E.evoInfo(p);
     const chip = (o, rr) => `<span class="tp-evochip ${rr}">${o}<small>${esc(RAR_LBL[rr])}</small></span>`;
-    return `<div class="tp-evo ${r}${p.icon ? ' icon' : ''}"><div class="tp-evohead">${chip(ovr, r)}<div><b>${p.icon ? '✨ Icône · ' : ''}${esc(RAR_LBL[r])}</b><small>${e ? `Prochaine évolution : ${e.from} → ${e.to}${e.rTo !== e.rFrom ? ` (devient ${esc(RAR_LBL[e.rTo])})` : ''}` : `Note maximale (${E.EVO_MAX}) : seules les légendes K13 sont au-dessus.`}</small></div></div>
-      ${e ? `<div class="tp-evoreq"><span>Cups jouées depuis la dernière évolution : <b>${Math.min(e.have, e.need)}/${e.need}</b></span><div class="tp-bar"><i style="width:${Math.min(100, e.have / e.need * 100)}%"></i></div></div>
-      <button class="tp-big green" data-evolve="${k}" ${e.have >= e.need && (s.earnings || 0) >= e.cost ? '' : 'disabled'}><span>Faire évoluer</span><b>${E.usd(e.cost)}</b></button>` : ''}
-      ${p.icon ? '' : `<button class="tp-btn gold tp-iconbtn" data-icon="${k}">✨ Version Icône · ${E.ICON_GEMS} ${I('gem')}</button><small class="tp-note">Carte dorée et aura : purement esthétique, ne change pas le niveau.</small>`}</div>`;
+    if (!e) return `<div class="tp-evo ${r}"><div class="tp-evohead">${chip(ovr, r)}<div><b>${esc(RAR_LBL[r])}</b><small>${r === 'icone' ? 'Icône : +50 % d\'earnings en cup.' : `Note maximale par évolution (${E.EVO_MAX}). Les Icônes (95+) s'obtiennent dans les packs.`}</small></div></div></div>`;
+    const fod = fodderFor(s, e.fodder), okC = e.have >= e.need, okF = fod.length >= e.fodder, okE = (s.earnings || 0) >= e.cost;
+    return `<div class="tp-evo ${r}"><div class="tp-evohead">${chip(ovr, r)}<span class="tp-evoarrow">→</span>${chip(e.to, e.rTo)}<div><b>Évolution${e.rTo !== e.rFrom ? ` : devient ${esc(RAR_LBL[e.rTo])}` : ''}</b><small>+${E.EVO_STEP} de note, ses prix de setup et d'entraînement ne changent pas.</small></div></div>
+      <div class="tp-evoreq"><span>${okC ? '✅' : '⏳'} Cups jouées depuis la dernière évolution : <b>${Math.min(e.have, e.need)}/${e.need}</b></span><div class="tp-bar"><i style="width:${Math.min(100, e.have / e.need * 100)}%"></i></div></div>
+      <div class="tp-evoreq"><span>${okF ? '✅' : '🪑'} Sacrifier ${e.fodder} joueurs de ta réserve${fod.length ? ` : ${fod.map(f => `<i class="tp-ovr ${E.cardRarity(f.ovr || 60)}">${f.ovr || '?'}</i> ${esc(f.name)}`).join(', ')}` : ''}</span>${okF ? '' : `<small> (il t'en manque ${e.fodder - fod.length} : <a href="#" data-open="shop" data-tab="packs">ouvre des packs</a>)</small>`}</div>
+      <button class="tp-big green" data-evolve="${k}" ${okC && okF && okE ? '' : 'disabled'}><span>Faire évoluer</span><b>${E.usd(e.cost)}</b></button></div>`;
   }
   // ── Pays : un QG par pays (sa monnaie, ses équipes, ses joueurs, ses fans) ──
   const fansFmt = n => N(Math.round(n || 0));
@@ -1242,13 +1322,13 @@
     const t = e.target.closest('button, a, [data-act], [data-open], [data-player]');
     if (!t || t.dataset.level !== undefined) return;
     const d = t.dataset;
+    tapLog(t, d);
     if (d.page) { closePanel(); return; }
     if (t.id === 'tg-mclose' || d.act === 'close') return closePanel();
     if (d.open) { if (d.mkgo) mkTab = d.mkgo; if (d.tab) { if (d.open === 'top') topTab = d.tab; else shopTab = d.tab; } closeOffer(); $('tg-cupres').classList.add('hidden'); return openPanel(d.open, d.i !== undefined ? Number(d.i) : d.arg !== undefined ? Number(d.arg) : undefined); }
     if (d.player !== undefined) return openPanel('player', Number(d.player));
     if (d.setlang) return window.setLang?.(d.setlang);
-    if (d.evolve !== undefined) return marketAct({ type: 'evolve', player: Number(d.evolve) });
-    if (d.icon !== undefined) { if ((V.state.gems || 0) < E.ICON_GEMS) { soft(`Il te faut ${E.ICON_GEMS} gemmes.`); return openPanel('shop', 'gems'); } return marketAct({ type: 'icon', player: Number(d.icon) }); }
+    if (d.evolve !== undefined) { const e = E.evoInfo(V.state.players[Number(d.evolve)]); return marketAct({ type: 'evolve', player: Number(d.evolve), fodder: e ? fodderFor(V.state, e.fodder).map(f => f.card) : [] }); }
     if (d.striptm) { const n = (V.state.teams || []).length; stripTeam = (stripTeam + Number(d.striptm) + n) % n; renderStrip(live(), layout); placeChrome(); return; }
     if (d.patch) { closePanel(); return showPatch(true); }
     if (d.act === 'run') { const i = Number(d.i); if (V.state.rooms[i].mgr) return openPanel('pole', i); quick({ type: 'run', i }); return; }
@@ -1271,7 +1351,8 @@
     if (d.toptab) { topTab = d.toptab; return renderTop(); }
     if (d.topland) { topLand = d.topland; return renderFans(); }
     if (d.mktab) { mkTab = d.mktab; mkShow = 24; return renderMarket(false); }
-    if (d.openpack) return openPack(d.openpack);
+    if (d.openpack) return openPack(d.openpack, d.cur);
+    if (d.revagain) { if (lastPack) { track('pack_again', lastPack); return openPack(lastPack.id, lastPack.cur); } return; }
     if (d.revclose) return closeReveal();
     if (d.revteam) { closeReveal(); return openPanel('team'); }
     if (d.place) { if (quick({ type: 'place', card: Number(d.place) })) { boom(); toast('🪑 Joueur placé ! Ses prix de setup et d\'entraînement sont fixés.', 'success'); mkCards = null; renderPanel(true); draw(); } return; }

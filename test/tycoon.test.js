@@ -745,25 +745,28 @@ test('admin : envoyer un bonus volant ou une offre à un membre', () => {
   if (old === undefined) delete process.env.STRIPE_SECRET_KEY; else process.env.STRIPE_SECRET_KEY = old;
 });
 
-test('évolution des joueurs : cups + earnings, bronze → argent, plafond 95 ; version Icône en gemmes', () => {
+test('évolution des joueurs : cups + earnings + cartes sacrifiées, plafond 94 (les Icônes viennent des packs)', () => {
   const E = require('../frontend/public/js/tycoon-engine.js');
   const s = E.create(Date.now(), 'Moi');
   E.addCardPlayer(s, { id: 950, name: 'Bronzo', ovr: 66 }, 0, Date.now());
   const k = s.players.length - 1, p = s.players[k];
   assert.equal(E.playerOvr(p), 66); assert.equal(E.cardRarity(66), 'bronze');
   let e = E.evoInfo(p);
-  assert.deepEqual([e.from, e.to, e.rTo, e.need], [66, 70, 'argent', 15]);
+  assert.deepEqual([e.from, e.to, e.rTo, e.need, e.fodder], [66, 70, 'argent', 20, 2]);
   s.earnings = 1e6;
-  assert.throws(() => E.evolve(s, k), /encore jouer 15 cup/);
-  p.stats.cups = 15;
-  const t0 = p.talent; E.evolve(s, k);
-  assert.equal(E.playerOvr(p), 70); assert.equal(p.talent, t0 + 1); assert.equal(E.evoInfo(p).need, 25, 'la suivante demande plus de cups');
-  p.ovr = 93; p.stats.cups = 999; E.evolve(s, k);
-  assert.equal(p.ovr, 95); assert.equal(E.evoInfo(p), null, 'plafond 95');
-  // joueur maison : note déduite du talent
-  assert.equal(E.playerOvr({ talent: 4 }), 58);
-  s.gems = 10; assert.throws(() => E.makeIcon(s, k), /400 gemmes/);
-  s.gems = 500; E.makeIcon(s, k); assert.equal(p.icon, true); assert.equal(s.gems, 100);
+  assert.throws(() => E.evolve(s, k), /encore jouer 20 cup/);
+  p.stats.cups = 20;
+  assert.throws(() => E.evolve(s, k, []), /sacrifier 2 joueurs/);
+  E.benchCard(s, { id: 960, name: 'F1', ovr: 60 }, 0); E.benchCard(s, { id: 961, name: 'F2', ovr: 61 }, 0); E.benchCard(s, { id: 962, name: 'F3', ovr: 85 }, 0);
+  const t0 = p.talent, r = E.evolve(s, k, [960, 961]);
+  assert.deepEqual(r.used, [960, 961]); assert.deepEqual(s.bench.map(b => b.card), [962], 'cartes sacrifiées retirées de la réserve');
+  assert.equal(E.playerOvr(p), 70); assert.equal(p.talent, t0 + 1);
+  e = E.evoInfo(p); assert.equal(e.need, 35); assert.equal(e.fodder, 3, 'la suivante demande plus');
+  assert.ok(e.cost >= Math.round(E.cardPrice(74) * 1.2));
+  p.ovr = 92; p.stats.cups = 9999; for (let n = 0; n < 5; n++) E.benchCard(s, { id: 970 + n, name: `G${n}`, ovr: 60 }, 0);
+  E.evolve(s, k, s.bench.map(b => b.card));
+  assert.equal(p.ovr, 94); assert.equal(E.evoInfo(p), null, 'plafond 94 : pas d\'Icône par évolution');
+  assert.equal(E.cardRarity(95), 'icone'); assert.equal(E.playerOvr({ talent: 4 }), 58);
 });
 
 test('missions « Gagne X pièces » après un déménagement : elles avancent (plus bloquées à 0)', () => {
@@ -820,47 +823,50 @@ test('équilibrage : top 1 rare même au max, matériel plus cher quand le local
   assert.ok(E.setupCost(E.SETUP[0], 1, s, 0) > c6 * 1e9, 'à 14 pôles, ×10^10');
 });
 
-test('packs : taux affichés respectés (100 000 tirages), carte garantie, prix', () => {
+test('packs : taux affichés respectés (100 000 tirages), carte garantie, pas de pack en pièces', () => {
   const E = require('../frontend/public/js/tycoon-engine.js');
-  let seed = 12345; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  let a = 12345; const rnd = () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   for (const pk of E.PACKS) {
     const sum = Object.values(pk.odds).reduce((a, b) => a + b, 0);
     assert.ok(Math.abs(sum - 1) < 1e-9, `${pk.id} : les taux font 100 %`);
-    const cnt = { bronze: 0, argent: 0, or: 0, legende: 0 }; let N = 0, guarOk = true;
+    assert.ok(!('coins' in pk.price), `${pk.id} : jamais en pièces`);
+    const cnt = {}; let N = 0, guarOk = true;
     for (let k = 0; k < 100000; k++) {
       const o = E.rollPack(pk, rnd);
       assert.equal(o.length, pk.n);
-      if (pk.min && Math.max(...o) < pk.min) guarOk = false;
-      assert.ok(o.every(x => x >= 58 && x <= 94), 'notes 58 à 94 (95+ réservé aux légendes K13)');
-      // les cartes non garanties suivent les taux affichés
-      const free = pk.min ? o.slice(0, -1) : o;
-      if (!pk.min) for (const x of free) { cnt[E.cardRarity(x)]++; N++; }
+      if (Math.max(...o) < pk.min) guarOk = false;
+      assert.ok(o.every(x => x >= 58 && x <= 99));
+      for (const x of o.slice(0, -1)) { cnt[E.cardRarity(x)] = (cnt[E.cardRarity(x)] || 0) + 1; N++; }
     }
     assert.ok(guarOk, `${pk.id} : toujours une carte ${pk.min}+`);
-    if (!pk.min) for (const r of Object.keys(cnt)) assert.ok(Math.abs(cnt[r] / N - pk.odds[r]) < 0.01, `${pk.id} ${r} : ${(cnt[r] / N * 100).toFixed(2)} % pour ${pk.odds[r] * 100} % annoncés`);
+    // Tirage de chaque carte (sans la garantie) : fidèle aux taux affichés
+    const c2 = {}; let n2 = 0;
+    for (let k = 0; k < 100000; k++) for (const x of E.rollPack({ n: 1, odds: pk.odds }, rnd)) { c2[E.cardRarity(x)] = (c2[E.cardRarity(x)] || 0) + 1; n2++; }
+    for (const [r, o] of Object.entries(pk.odds)) assert.ok(Math.abs((c2[r] || 0) / n2 - o) < 0.006, `${pk.id} ${r} : ${((c2[r] || 0) / n2 * 100).toFixed(2)} % pour ${o * 100} %`);
   }
-  // Taux de la carte garantie : les très hautes notes restent rares
-  const leg = E.packOf('legende'); let hi = 0;
-  for (let k = 0; k < 100000; k++) if (Math.max(...E.rollPack(leg, rnd)) >= 93) hi++;
-  assert.ok(hi / 100000 < 0.25, `93+ dans ${(hi / 1000).toFixed(1)} % des Packs Légende`);
-  // Prix : en pièces, quelques minutes de revenus
-  const s = E.create(0); s.rooms.forEach((r, i) => { if (i < 6) { r.lvl = 500; r.mgr = true; } });
-  const ips = E.incomePerSec(s, {}, 0), cl = E.packOf('classic');
-  assert.ok(Math.abs(E.packPrice(s, cl) / ips / 60 - cl.mins) < 0.01);
-  assert.throws(() => E.payPack(s, 'p85'), /200 gemmes/);
-  s.gems = 1000; E.payPack(s, 'p85'); assert.equal(s.gems, 800);
+  // Icônes rares : Pack Légende ≈ 2,5 % de chances d'en avoir une ; Pack Icône toujours, et 99 très rare
+  let ic = 0, i99 = 0;
+  for (let k = 0; k < 100000; k++) { if (E.rollPack(E.packOf('legende'), rnd).some(x => x >= 95)) ic++; if (E.rollPack(E.packOf('icone'), rnd)[0] === 99) i99++; }
+  assert.ok(ic / 1e5 > 0.015 && ic / 1e5 < 0.04, `Icône dans ${(ic / 1000).toFixed(2)} % des Packs Légende`);
+  assert.ok(i99 / 1e5 < 0.15, `99 dans ${(i99 / 1000).toFixed(1)} % des Packs Icône`);
+  const s = E.create(0);
+  assert.throws(() => E.payPack(s, 'p85', 'gems'), /300 gemmes/);
+  assert.throws(() => E.payPack(s, 'p85', 'earn'), /40,000/);
+  s.gems = 1000; E.payPack(s, 'p85', 'gems'); assert.equal(s.gems, 700);
+  s.earnings = 50000; E.payPack(s, 'p85', 'earn'); assert.equal(s.earnings, 10000);
+  assert.throws(() => E.payPack(s, 'icone', 'earn'), /2500 gemmes/, 'Pack Icône : gemmes seulement');
   s.bench = Array.from({ length: E.BENCH_MAX - 2 }, () => ({}));
-  assert.throws(() => E.payPack(s, 'p85'), /Réserve pleine/);
-  assert.equal(s.gems, 800, 'rien payé si la réserve est pleine');
+  s.gems = 5000; assert.throws(() => E.payPack(s, 'p85', 'gems'), /Réserve pleine/);
+  assert.equal(s.gems, 5000, 'rien payé si la réserve est pleine');
   assert.throws(() => E.payPack(s, 'nope'), /Pack inconnu/);
 });
 
 test('packs et réserve : ouverture, placer, mettre en réserve, vendre et revendre depuis la réserve', async () => {
   const E = require('../frontend/public/js/tycoon-engine.js');
   const M = require('../backend/services/tycoon-market');
-  const s0 = saved(); s0.gems = 2000; s0.bench = []; s0.forSale = []; s0.earnings = 0; s0.teams[0].seats = s0.players.length; put(s0);
+  const s0 = saved(); s0.gems = 2100; s0.bench = []; s0.forSale = []; s0.earnings = 0; s0.teams[0].seats = s0.players.length; put(s0);
   const nCards = db.dbGet('SELECT COUNT(*) AS n FROM tycoon_cards').n;
-  const r = await M.act(uid, { type: 'pack', pack: 'legende' });
+  const r = await M.act(uid, { type: 'pack', pack: 'legende', cur: 'gems' });
   assert.equal(r.pack.cards.length, 5);
   assert.ok(Math.max(...r.pack.cards.map(c => c.ovr)) >= 90, 'une légende garantie');
   assert.equal(db.dbGet('SELECT COUNT(*) AS n FROM tycoon_cards').n, nCards + 5, 'cartes neuves');
@@ -905,7 +911,7 @@ test('packs et réserve : ouverture, placer, mettre en réserve, vendre et reven
   assert.ok(rb.bench && saved().bench.some(p => p.card === free.id));
   // Pas assez de gemmes
   me = saved(); me.gems = 10; put(me);
-  await assert.rejects(() => M.act(uid, { type: 'pack', pack: 'legende' }), /800 gemmes/);
+  await assert.rejects(() => M.act(uid, { type: 'pack', pack: 'legende', cur: 'gems' }), /900 gemmes/);
   assert.equal(saved().bench.length, me.bench.length, 'rien n\'arrive sans payer');
 });
 

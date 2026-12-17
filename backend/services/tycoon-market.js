@@ -145,31 +145,35 @@ function takeOut(w) {
 async function act(userId, a = {}) {
   seed();
   const now = Date.now(), t = T();
-  if (a.type === 'evolve' || a.type === 'icon') {
+  if (a.type === 'evolve') {
     const s = await open(userId, now), k = Number(a.player), p = s.players[k];
     if (!p) fail('Joueur inconnu.');
-    if (a.type === 'icon') { E.makeIcon(s, k); t.save(userId, s); return { message: `✨ ${p.name} passe en version Icône !` }; }
     // Joueur du mercato : sa carte évolue aussi (sa note et sa valeur suivent s'il est revendu)
     const c = p.card ? card(p.card) : null;
     if (c) p.ovr = c.ovr;
-    const e = E.evolve(s, k);
+    const e = E.evolve(s, k, Array.isArray(a.fodder) ? a.fodder.slice(0, 20) : []);
+    // Cartes sacrifiées : elles quittent l'orga et repartent au mercato
+    for (const id of e.used || []) {
+      dbRun('UPDATE tycoon_cards SET owner_id=NULL, list_price=NULL WHERE id=? AND owner_id=?', [id, userId]);
+      dbRun('INSERT INTO tycoon_transfers (card_id, from_id, to_id, price) VALUES (?,?,NULL,?)', [id, userId, 0]);
+    }
     if (c) {
       const st = Object.fromEntries(Object.entries(c.stats || {}).map(([key, v]) => [key, Math.min(99, v + E.EVO_STEP)]));
       dbRun('UPDATE tycoon_cards SET ovr=?, stats=? WHERE id=?', [e.to, JSON.stringify(st), c.id]);
     }
     t.save(userId, s);
-    return { message: e.rTo !== e.rFrom ? `🎉 ${p.name} passe ${({ argent: 'Argent', or: 'Or', legende: 'Légende' })[e.rTo] || e.rTo} : ${e.to} !` : `⬆️ ${p.name} évolue : ${e.from} → ${e.to}`, evolved: e };
+    return { message: e.rTo !== e.rFrom ? `🎉 ${p.name} passe ${({ argent: 'Argent', or: 'Or', legende: 'Légende', icone: 'Icône' })[e.rTo] || e.rTo} : ${e.to} !` : `⬆️ ${p.name} évolue : ${e.from} → ${e.to}`, evolved: e };
   }
   if (a.type === 'pack') {
     const s = await open(userId, now);
-    const { pack, price } = E.payPack(s, String(a.pack || ''));
+    const { pack, price, cur } = E.payPack(s, String(a.pack || ''), a.cur === 'gems' ? 'gems' : a.cur === 'earn' ? 'earn' : undefined);
     const ovrs = E.rollPack(pack);
     const ids = generate(ovrs.length, { ovrs, owner: userId });
     const got = ids.map(id => card(id));
     for (const c2 of got) E.benchCard(s, c2, now);
     t.save(userId, s);
     for (const c2 of got) dbRun('INSERT INTO tycoon_transfers (card_id, from_id, to_id, price) VALUES (?,?,?,?)', [c2.id, null, userId, 0]);
-    try { dbRun('INSERT INTO tycoon_events (user_id, name, data, session, at) VALUES (?,?,?,?,?)', [userId, 'pack_open', JSON.stringify({ pack: pack.id, cur: pack.cur, price, ovrs }), '', now]); } catch (e) { console.warn('[Tycoon] pack_open :', e.message); }
+    try { dbRun('INSERT INTO tycoon_events (user_id, name, data, session, at) VALUES (?,?,?,?,?)', [userId, 'pack_open', JSON.stringify({ pack: pack.id, cur, price, ovrs }), '', now]); } catch (e) { console.warn('[Tycoon] pack_open :', e.message); }
     const best = got.reduce((a2, b2) => (b2.ovr > a2.ovr ? b2 : a2));
     return { message: `${pack.name} : ${got.length} joueurs dans ta réserve (meilleur : ${best.name}, ${best.ovr})`, pack: { id: pack.id, cards: got } };
   }
