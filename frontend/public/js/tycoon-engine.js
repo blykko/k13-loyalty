@@ -78,6 +78,11 @@
   const PROFIT_AT = Array.from({ length: 36 }, (_, k) => 125 + k * 25);
   const ALL_AT = [25, 50, 100, 200, 300];
   const MAX_LEVEL = 1000;
+  // Grands paliers d'un pôle (façon Idle Miner) : ×1,5 de production chacun, des gemmes la première fois (une
+  // seule fois par pôle, même après un déménagement ou dans un autre pays), et une étoile de plus sur la carte.
+  const TIER_AT = [100, 250, 500, 750, 1000];
+  const TIER_NAMES = ['Bronze', 'Argent', 'Or', 'Platine', 'Diamant'];
+  const TIER_X = 1.5, TIER_GEMS = [3, 5, 10, 15, 25];
   const FURNI_AT = [1, 10, 25, 50, 100, 150, 200, 300, 400, 600, 800, 1000]; // le pôle se remplit à ces niveaux
   const SHIFT_MS = 10e3;
   const ABILITY = { x: 3, ms: 5 * 60e3, cooldown: 60 * 60e3 };
@@ -146,7 +151,7 @@
 
   // ── L'équipe : jusqu'à 5 joueurs ─────────────────────────────────────────────────
   // Plusieurs équipes (5 max) de 5 joueurs max chacune
-  const PLAYER_MAX = 5, TEAM_MAX = 5;
+  const PLAYER_MAX = 5, TEAM_MAX = 7;
   // ── Pays : chaque pays est une partie à part (local, pièces de sa couleur, équipes, joueurs, déménagements, fans) ──
   // Ce qui est commun au compte : gemmes, skins, pass, boost acheté, tuto, offres.
   const COUNTRIES = [
@@ -199,7 +204,7 @@
     return { land: id, fresh: !saved };
   }
   const TUTO_DONE = 99;
-  const TEAMS_NEW = [{ cost: 0, poles: 0 }, { cost: 5e7, poles: 5 }, { cost: 5e12, poles: 10 }, { cost: 5e17, poles: 16 }, { cost: 5e22, poles: 22 }];
+  const TEAMS_NEW = [{ cost: 0, poles: 0 }, { cost: 5e7, poles: 5 }, { cost: 5e12, poles: 10 }, { cost: 5e17, poles: 16 }, { cost: 5e22, poles: 22 }, { cost: 5e27, poles: 28 }, { cost: 5e32, poles: 34 }];
   // Recruter le joueur n : coût en pièces et nombre de pôles ouverts nécessaires ; talent de départ
   const RECRUIT = [
     { cost: 0, poles: 0, talent: 4 },
@@ -298,10 +303,10 @@
   const phi = z => 0.5 * (1 + Math.tanh(0.7978845608 * (z + 0.044715 * z * z * z)));
   const playerIdx = (s, x) => { const i = Number(x || 0); if (!Number.isInteger(i) || !s.players[i]) fail('Joueur inconnu.'); return i; };
   // Une cup : la place dépend du niveau du joueur face au niveau du tournoi, avec du hasard (comme en vrai)
-  function playCup(s, now, { p: pi = 0, cup: cupId, rnd = Math.random, hypeBonus = 0, table = PR_TABLE } = {}) {
+  function playCup(s, now, { p: pi = 0, cup: cupId, rnd = Math.random, hypeBonus = 0, table = PR_TABLE, free = false } = {}) {
     const i = playerIdx(s, pi), p = s.players[i];
     syncTickets(p, now);
-    if (p.tickets < 1) fail(`${p.name} n'a plus de ticket : le prochain arrive bientôt.`);
+    if (!free && p.tickets < 1) fail(`${p.name} n'a plus de ticket : le prochain arrive bientôt.`);
     const pr0 = prOf(p, now), R = ratingOf(p);
     const cup = cupId ? CUPS.find(c => c.id === cupId) : cupFor(pr0);
     if (!cup) fail('Cup inconnue.');
@@ -313,7 +318,7 @@
     const place = Math.max(1, Math.min(cup.players, Math.ceil(cup.players * (1 - phi(z)))));
     const pr = Math.round(lookup(table, place) * cup.mult * (1 + hypeBonus));
     const prize = Math.round(lookup(cup.prize, place) * ((p.ovr || 0) >= 95 ? ICON_PRIZE_X : 1));
-    p.tickets--; if (p.tickets === TICKET_MAX - 1) p.ticketAt = now;
+    if (!free) { p.tickets--; if (p.tickets === TICKET_MAX - 1) p.ticketAt = now; }
     p.cups.push({ t: now, cup: cup.id, place, pr, prize });
     if (p.cups.length > PR_CUPS) p.cups = p.cups.slice(-PR_CUPS);
     p.earnings += prize; s.earnings += prize;
@@ -333,6 +338,127 @@
     const fans = Math.round((place === 1 ? 400 : place <= 10 ? 90 : place <= 100 ? 20 : place <= 1000 ? 4 : 1) * cup.mult);
     s.fans = (s.fans || 0) + fans; s.lastPlay = now;
     return { p: i, name: p.name, cup: cup.id, cupName: cup.name, mult: cup.mult, players: cup.players, place, pr, prize, coins, fans, prTotal: pr1, prDelta: pr1 - pr0, rating: R };
+  }
+
+  // ── Esport Tycoon : une division par jeu ─────────────────────────────────────────────
+  // Chaque équipe joue à un jeu. Drop Zone (battle royale) garde les cash cups individuelles ; les autres jeux
+  // se jouent en équipe complète, chacun avec son format. Noms inventés (pas de licence d'éditeur).
+  const GAMES = [
+    { id: 'dropzone', name: 'Drop Zone', genre: 'Battle royale', size: 1, format: 'cups', emoji: '🪂', color: '#7c5cff', desc: 'Grandes cups à classement : chaque joueur joue seul, des milliers d\'adversaires.' },
+    { id: 'nitro', name: 'Nitro League', genre: 'Foot en voiture', size: 3, format: 'bracket', teams: 32, bo: 5, emoji: '🚗', color: '#0ea5e9', poles: 5, desc: 'Tournoi à élimination en BO5, à 3 contre 3.' },
+    { id: 'board', name: 'Board Brawl', genre: 'Auto-battler', size: 1, format: 'lobby', lobby: 8, emoji: '♟️', color: '#f59e0b', poles: 7, desc: 'Lobbys de 8 joueurs : il faut finir dans le top 4.' },
+    { id: 'clutch', name: 'Clutch Protocol', genre: 'FPS tactique', size: 5, format: 'bracket', teams: 64, bo: 3, emoji: '🎯', color: '#ef4444', poles: 10, desc: 'Gros bracket en BO3, à 5 contre 5 : la cohésion paie.' },
+    { id: 'lanes', name: 'Lanes of Valor', genre: 'MOBA', size: 5, format: 'league', teams: 8, bo: 3, emoji: '🛡️', color: '#22c55e', poles: 16, desc: 'Ligue de 8 équipes en BO3 : la régularité sur 7 matchs.' },
+    { id: 'frontline', name: 'Frontline Ops', genre: 'FPS', size: 5, format: 'bracket', teams: 16, bo: 5, emoji: '💥', color: '#64748b', poles: 22, desc: 'Bracket court en BO5 : chaque série est une finale.' },
+  ];
+  const gameOf = id => GAMES.find(g => g.id === id) || GAMES[0];
+  const teamGame = (s, t) => gameOf((s.teams[t] || {}).game);
+  const gameUnlocked = (s, g) => openPoles(s) >= (g.poles || 0);
+  // Probabilité de gagner une série au meilleur des n manches, à partir de la chance de gagner une manche
+  function bestOf(p, n) {
+    const need = Math.ceil(n / 2); let tot = 0;
+    const C = (a, b) => { let r = 1; for (let k = 1; k <= b; k++) r = r * (a - b + k) / k; return r; };
+    for (let lost = 0; lost < need; lost++) tot += C(need - 1 + lost, lost) * Math.pow(p, need) * Math.pow(1 - p, lost);
+    return tot;
+  }
+  // Joueurs alignés : les meilleurs de l'équipe qui ont encore un ticket
+  function lineup(s, t, now, size) {
+    return s.players.map((p, i) => ({ p, i })).filter(x => (x.p.team || 0) === t && tickets(x.p, now).n > 0).sort((a, b) => ratingOf(b.p) - ratingOf(a.p)).slice(0, size);
+  }
+  function playMatch(s, now, { team: t = 0, p: pi, rnd = Math.random, hypeBonus = 0, table = PR_TABLE } = {}) {
+    if (!s.teams[t]) fail('Équipe inconnue.');
+    const g = teamGame(s, t);
+    if (g.format === 'cups') fail('Cette équipe joue à Drop Zone : lance ses cash cups.');
+    let line = lineup(s, t, now, g.size);
+    if (g.size === 1 && pi !== undefined) { const x = line.find(l => l.i === Number(pi)) || null; line = x ? [x] : []; }
+    if (line.length < g.size) fail(g.size === 1 ? 'Ce joueur n\'a plus de ticket.' : `Il faut ${g.size} joueurs avec un ticket dans l'équipe (${line.length} prêts).`);
+    const R = line.reduce((a, x) => a + ratingOf(x.p), 0) / line.length;
+    const prAvg = line.reduce((a, x) => a + prOf(x.p, now), 0) / line.length;
+    const cup = cupFor(prAvg) || CUPS[0], D = cup.diff;
+    const win1 = opp => phi(1.6 * Math.tanh((R - opp) / 18) + gauss(rnd) * 0.35);
+    let place, N, rounds = [];
+    if (g.format === 'bracket') {
+      N = g.teams; const total = Math.round(Math.log2(N)); let r = 0;
+      for (; r < total; r++) {
+        const opp = D - 6 + r * (12 / Math.max(1, total - 1)), pS = bestOf(win1(opp), g.bo), won = rnd() < pS;
+        const games = Math.ceil(g.bo / 2), score = won ? `${games}-${Math.floor(rnd() * games)}` : `${Math.floor(rnd() * games)}-${games}`;
+        rounds.push({ r: total - r, won, score });
+        if (!won) break;
+      }
+      place = r >= total ? 1 : N / Math.pow(2, r + 1) + 1;
+    } else if (g.format === 'league') {
+      N = g.teams; let wins = 0;
+      for (let m = 0; m < N - 1; m++) { const opp = D - 8 + (m % 4) * 5, won = rnd() < bestOf(win1(opp), g.bo); if (won) wins++; rounds.push({ m: m + 1, won }); }
+      let better = 0; for (let k = 0; k < N - 1; k++) { let w = 0; for (let m = 0; m < N - 1; m++) if (rnd() < 0.5) w++; if (w > wins || (w === wins && rnd() < 0.5)) better++; }
+      place = better + 1; rounds.unshift({ wins, losses: N - 1 - wins });
+    } else {
+      N = g.lobby; const z = 1.9 * Math.tanh((R - D) / 20) + gauss(rnd) * 0.9;
+      place = Math.max(1, Math.min(N, Math.ceil(N * (1 - phi(z)))));
+    }
+    // Récompenses : comme une cup du même niveau, à la place équivalente ; earnings partagés entre les joueurs
+    const eq = Math.max(1, Math.ceil(place / N * Math.min(cup.players, 200)));
+    const prize = Math.round(lookup(cup.prize, eq) * (1 + 0.25 * (g.size - 1)));
+    const pr = Math.round(lookup(table, eq) * cup.mult * (1 + hypeBonus));
+    for (const { p } of line) {
+      syncTickets(p, now); p.tickets--; if (p.tickets === TICKET_MAX - 1) p.ticketAt = now;
+      p.cups.push({ t: now, cup: cup.id, place: eq, pr, prize: Math.round(prize / line.length), game: g.id });
+      if (p.cups.length > PR_CUPS) p.cups = p.cups.slice(-PR_CUPS);
+      p.earnings += Math.round(prize / line.length);
+      p.stats.cups = (p.stats.cups || 0) + 1; if (place === 1) p.stats.wins = (p.stats.wins || 0) + 1;
+      const pr1 = prOf(p, now); p.stats.peakPR = Math.max(p.stats.peakPR || 0, pr1); s.stats.peakPR = Math.max(s.stats.peakPR || 0, pr1);
+    }
+    s.earnings += prize;
+    s.stats.cups = (s.stats.cups || 0) + 1; if (place === 1) s.stats.wins = (s.stats.wins || 0) + 1; if (place <= Math.max(1, N / 8)) s.stats.top10 = (s.stats.top10 || 0) + 1;
+    if (!s.gameStats) s.gameStats = {};
+    const gs = s.gameStats[g.id] = s.gameStats[g.id] || { played: 0, wins: 0, best: null };
+    gs.played++; if (place === 1) gs.wins++; gs.best = Math.min(gs.best || Infinity, place);
+    const minutes = place === 1 ? 30 : place <= N / 4 ? 12 : place <= N / 2 ? 5 : 2;
+    const coins = warp(s, minutes * 60, now, {});
+    const fans = Math.round((place === 1 ? 300 : place <= N / 4 ? 60 : 10) * cup.mult);
+    s.fans = (s.fans || 0) + fans; s.lastPlay = now;
+    return { game: g.id, gameName: g.name, format: g.format, team: t, teamName: s.teams[t].name, players: line.map(x => x.p.name), teams: N, place, rounds, prize, pr, coins, fans, cupName: cup.name, rating: Math.round(R), opp: Math.round(D) };
+  }
+
+  // ── Event du soir : chaque jour à 18 h 30 (heure de Paris), pendant 1 h ─────────────────
+  // Cup spéciale sans ticket (5 par joueur), des points selon la place, un classement de toutes les orgas.
+  const EVENT_H = 18, EVENT_M = 30, EVENT_MS = 3600e3, EVENT_PLAYS = 5;
+  const EVENT_THEMES = ['Nuit des Icônes', 'Rush des earnings', 'Duel des pros', 'Soirée des légendes', 'Vendredi tout feu', 'Samedi XXL', 'Grande finale du dimanche'];
+  // Décalage horaire de Paris à un instant donné (gère l'heure d'été), sans dépendre du fuseau de l'appareil
+  function parisOffset(t) {
+    try {
+      const f = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      const p = Object.fromEntries(f.formatToParts(new Date(t)).map(x => [x.type, x.value]));
+      return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - Math.floor(t / 1000) * 1000;
+    } catch { return 3600e3; }
+  }
+  // { day: 'AAAA-MM-JJ', start, end, live, next } : l'event du jour (ou le prochain s'il est passé)
+  function eventInfo(now) {
+    const off = parisOffset(now), local = new Date(now + off);
+    const startOf = d => { const base = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), EVENT_H, EVENT_M); return base - parisOffset(base - off); };
+    let start = startOf(local);
+    if (now >= start + EVENT_MS) start = startOf(new Date(local.getTime() + 86400e3));
+    const d = new Date(start + parisOffset(start));
+    const day = d.toISOString().slice(0, 10);
+    return { day, start, end: start + EVENT_MS, live: now >= start && now < start + EVENT_MS, theme: EVENT_THEMES[(d.getUTCDay() + 6) % 7] };
+  }
+  const eventPoints = place => (place === 1 ? 120 : place <= 10 ? 60 : place <= 100 ? 30 : place <= 1000 ? 15 : 8);
+  const EVENT_REWARDS = [
+    { rank: 1, label: 'Une Icône (95+)', icon: true },
+    { rank: 10, label: 'Un Pack Légende', pack: 'legende' },
+    { rank: 100, label: 'Un Pack 85+', pack: 'p85' },
+    { rank: Infinity, label: 'Un Pack Or (dès 1 cup jouée)', pack: 'or' },
+  ];
+  const eventRewardFor = rank => EVENT_REWARDS.find(r => rank <= r.rank);
+  const evPlays = (p, day) => (p.ev && p.ev.day === day ? p.ev.n : 0);
+  function playEventCup(s, now, { p: pi = 0, rnd = Math.random, hypeBonus = 0, table = PR_TABLE } = {}) {
+    const ev = eventInfo(now);
+    if (!ev.live) fail('L\'event n\'a pas commencé : rendez-vous à 18 h 30.');
+    const i = playerIdx(s, pi), p = s.players[i];
+    if (evPlays(p, ev.day) >= EVENT_PLAYS) fail(`${p.name} a joué ses ${EVENT_PLAYS} cups de l'event.`);
+    const r = playCup(s, now, { p: i, cup: defaultCup(p, now), rnd, hypeBonus, table, free: true });
+    p.ev = { day: ev.day, n: evPlays(p, ev.day) + 1 };
+    r.evPoints = eventPoints(r.place); r.evDay = ev.day; r.evLeft = EVENT_PLAYS - p.ev.n;
+    return r;
   }
 
   // ── État ───────────────────────────────────────────────────────────────────────
@@ -415,7 +541,17 @@
     return m;
   }
   const gearMult = (r, s) => Math.pow(worldPerk(s).gearX || GEAR_X, (r.gear || []).reduce((a, b) => a + b, 0));
-  const roomMult = (s, i) => Math.pow(2, countAt(s.rooms[i].lvl, PROFIT_AT)) * gearMult(s.rooms[i], s);
+  const tierOf = lvl => countAt(lvl, TIER_AT);
+  const nextTier = lvl => TIER_AT.find(x => x > lvl) || null;
+  const roomMult = (s, i) => Math.pow(2, countAt(s.rooms[i].lvl, PROFIT_AT)) * Math.pow(TIER_X, tierOf(s.rooms[i].lvl)) * gearMult(s.rooms[i], s);
+  // Gemmes des paliers atteints pour la première fois (renvoie [{ tier, gems }])
+  function tierRewards(s, i) {
+    if (!Array.isArray(s.tierBest)) s.tierBest = [];
+    const t = tierOf(s.rooms[i].lvl), had = s.tierBest[i] || 0, got = [];
+    for (let k = had; k < t; k++) { s.gems = (s.gems || 0) + TIER_GEMS[k]; got.push({ tier: k + 1, name: TIER_NAMES[k], gems: TIER_GEMS[k] }); }
+    if (t > had) s.tierBest[i] = t;
+    return got;
+  }
   function payout(s, i, mods, t) { return ROOMS[i].rev * s.rooms[i].lvl * roomMult(s, i) * globalMult(s, mods, t); }
   function ratePerSec(s, i, mods, t) { return s.rooms[i].lvl ? payout(s, i, mods, t) / cycle(s, i) : 0; }
   function incomePerSec(s, mods, t, onlyManaged = false) {
@@ -648,7 +784,8 @@
         if (c > s.coins * (1 + 1e-9)) fail('Pas assez de pièces.');
         s.coins = Math.max(0, s.coins - c);
         p.lvl += k;
-        return { levels: k, lvl: p.lvl };
+        const tiers = tierRewards(s, i);
+        return tiers.length ? { levels: k, lvl: p.lvl, tiers } : { levels: k, lvl: p.lvl };
       }
       case 'run': {
         const i = roomIdx(s, a.i), p = s.rooms[i];
@@ -722,10 +859,20 @@
         if (!t) fail(`Maximum ${TEAM_MAX} équipes.`);
         if (openPoles(s) < t.poles) fail(`Ouvre ${t.poles} pôles pour créer une nouvelle équipe.`);
         if (t.cost > s.coins) fail('Pas assez de pièces.');
+        const g = gameOf(a.game || 'dropzone');
+        if (!gameUnlocked(s, g)) fail(`${g.name} se débloque à ${g.poles} pôles ouverts.`);
         s.coins -= t.cost;
-        const name = cleanName(a.name) || `K13 ${['Fortnite', 'Académie', 'Brawl Stars', 'Rocket League', 'Valorant'][s.teams.length] || `Équipe ${s.teams.length + 1}`}`;
-        s.teams.push({ name, seats: 1 });
-        return { team: s.teams.length - 1, name };
+        const name = cleanName(a.name) || `K13 ${g.name.length > 12 ? g.name.split(' ')[0] : g.name}`;
+        s.teams.push({ name, seats: Math.min(PLAYER_MAX, g.size), game: g.id });
+        return { team: s.teams.length - 1, name, game: g.id };
+      }
+      case 'teamgame': {
+        const t = Number(a.team), g = gameOf(a.game);
+        if (!s.teams[t]) fail('Équipe inconnue.');
+        if (!gameUnlocked(s, g)) fail(`${g.name} se débloque à ${g.poles} pôles ouverts.`);
+        if (teamPlayers(s, t).some(p => (p.stats.cups || 0) > 0 && (s.teams[t].game || 'dropzone') !== g.id) && s.teams[t].gameAt && now - s.teams[t].gameAt < 864e5) fail('Une équipe ne change de jeu qu\'une fois par jour.');
+        s.teams[t].game = g.id; s.teams[t].gameAt = now;
+        return { team: t, game: g.id };
       }
       case 'teamname': {
         const t = Number(a.team), n = cleanName(a.name);
@@ -986,7 +1133,7 @@
   const prFmt = n => Math.round(n).toLocaleString('fr-FR');
 
   return {
-    ROOMS, SETUP, SETUP_MAX, TRAIN, CUPS, PR_TABLE, PR_CUPS, cupName, cupsFor, prDropNext, defaultCup, PR_MAX, PR_DAYS, TICKET_MS, TICKET_MAX, SPEED_AT, PROFIT_AT, FURNI_AT, MAX_LEVEL, SHIFT_MS, ABILITY, GameError,
+    ROOMS, SETUP, SETUP_MAX, TRAIN, CUPS, PR_TABLE, PR_CUPS, cupName, cupsFor, prDropNext, defaultCup, PR_MAX, PR_DAYS, TICKET_MS, TICKET_MAX, SPEED_AT, PROFIT_AT, TIER_AT, TIER_NAMES, TIER_X, TIER_GEMS, tierOf, nextTier, tierRewards, eventInfo, eventPoints, EVENT_REWARDS, EVENT_THEMES, eventRewardFor, evPlays, playEventCup, EVENT_PLAYS, EVENT_MS, GAMES, gameOf, teamGame, gameUnlocked, bestOf, lineup, playMatch, FURNI_AT, MAX_LEVEL, SHIFT_MS, ABILITY, GameError,
     GEAR_MAX, GEAR_X, gearCost, stageX, HQ_X, SETUP_HOURS, repGain, moveNeed, WORLDS, worldName, WORLD_PERKS, worldPerk, REP_X, repMult, PLAYER_MAX, TEAM_MAX, TEAMS_NEW, newTeamInfo, teamPlayers, seatsOf, totalSeats, freeSeats, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, TUTO_DONE, COUNTRIES, CITIES, LAND_MOVES, LAND_NEED, landNeed, landRec, landMoves, LAND_KEYS, landOf, landUnlocked, bestEarned, allPlayers, switchLand, decayFans, ASSET_SLOTS, CARD_STATS, cardRarity, cardTalent, cardPrice, EVO_STEP, EVO_MAX, ICON_GEMS, ovrFromTalent, playerOvr, evoInfo, evolve, makeIcon, freeTeam, addCardPlayer, removePlayer, newPlayer,
     VERSION, migrate, create, clone, settle, act, playCup, cupFor, prOf, tickets, syncTickets, rating, setupCost, setupTierName, trainCost, trainMax, SETUP_MIN, pinPrices, PACKS, BENCH_MAX, RAR_RANGE, packOf, packPrice, packCurs, packWallet, ICON_PRIZE_X, rollPack, payPack, benchCard, placeFromBench,
     cost, maxBuy, nextMilestone, unlocked, furniture, cycle, payout, ratePerSec, incomePerSec, globalMult, gearMult, working,

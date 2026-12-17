@@ -442,8 +442,8 @@ function refundPurchase(charge) {
   return { status: 'refunded' };
 }
 
-const QUICK = new Set(['seen', 'tuto', 'level', 'run', 'runall', 'hire', 'ability', 'setup', 'train', 'equip', 'gear', 'recruit', 'rename', 'cuppref', 'newteam', 'teamname', 'place', 'bench']);
-const quickAct = x => ({ type: x.type, i: x.i === undefined ? undefined : Number(x.i), j: x.j === undefined ? undefined : Number(x.j), p: x.p === undefined ? undefined : Number(x.p), k: x.k, id: x.id, name: x.name, step: x.step, cup: x.cup, team: x.team === undefined || x.team === null ? undefined : Number(x.team), max: x.max === true, card: x.card === undefined ? undefined : Number(x.card) });
+const QUICK = new Set(['seen', 'tuto', 'level', 'run', 'runall', 'hire', 'ability', 'setup', 'train', 'equip', 'gear', 'recruit', 'rename', 'cuppref', 'newteam', 'teamname', 'teamgame', 'place', 'bench']);
+const quickAct = x => ({ type: x.type, i: x.i === undefined ? undefined : Number(x.i), j: x.j === undefined ? undefined : Number(x.j), p: x.p === undefined ? undefined : Number(x.p), k: x.k, id: x.id, name: x.name, step: x.step, cup: x.cup, team: x.team === undefined || x.team === null ? undefined : Number(x.team), max: x.max === true, card: x.card === undefined ? undefined : Number(x.card), game: x.game === undefined ? undefined : String(x.game).slice(0, 20) });
 const rate = new Map();
 function tooFast(userId) {
   const now = Date.now(), r = rate.get(userId) || { at: now, n: 0 };
@@ -500,6 +500,47 @@ const starterTaken = (userId, s, c) => s.cos.owned.includes(c.starter.cos);
 
 // Version du site (le jeu affiche « mise à jour dispo » quand elle change)
 const APP_VERSION = (() => { try { return require('fs').readFileSync(require('path').join(__dirname, '../../VERSION'), 'utf8').split('|')[0].trim() || String(Date.now()); } catch { return String(Date.now()); } })();
+// Un joueur d'une équipe d'un autre jeu ne joue pas les cash cups Drop Zone
+function noTeamGame(s, pi) {
+  const p = s.players[pi]; if (!p) return;
+  const g = E.teamGame(s, p.team || 0);
+  if (g.format !== 'cups') throw new E.GameError(`${p.name} joue à ${g.name} : lance un match de son équipe.`);
+}
+// ── Event du soir : classement, récompenses ─────────────────────────────────────
+const evCache = new Map();
+function eventView(userId, now) {
+  const ev = E.eventInfo(now), key = ev.day;
+  let top = evCache.get(key);
+  if (!top || now - top.at > 8000) {
+    top = { at: now, list: dbAll(`SELECT e.user_id, e.points, e.cups, COALESCE(u.discord_username, u.username) AS name FROM tycoon_event_scores e LEFT JOIN users u ON u.id=e.user_id WHERE e.day=? ORDER BY e.points DESC, e.best ASC, e.at ASC LIMIT 10`, [key]) };
+    evCache.set(key, top); if (evCache.size > 5) evCache.delete(evCache.keys().next().value);
+  }
+  const me = dbGet('SELECT points, cups, best FROM tycoon_event_scores WHERE day=? AND user_id=?', [key, userId]);
+  const rank = me ? 1 + dbGet('SELECT COUNT(*) AS n FROM tycoon_event_scores WHERE day=? AND (points>? OR (points=? AND COALESCE(best,999999)<?))', [key, me.points, me.points, me.best || 999999]).n : null;
+  const total = dbGet('SELECT COUNT(*) AS n FROM tycoon_event_scores WHERE day=?', [key]).n;
+  const pending = dbAll('SELECT day FROM tycoon_event_scores WHERE user_id=? AND claimed=0 AND cups>0 AND day<>? ORDER BY day', [userId, ev.live ? key : '']).filter(r => r.day < key || (r.day === key && !ev.live && now >= ev.end));
+  return { ...ev, plays: E.EVENT_PLAYS, me: me ? { ...me, rank } : null, total, top: top.list.map(r => ({ name: r.name || 'Orga', points: r.points, me: r.user_id === userId })), pending: pending.map(r => r.day), rewards: E.EVENT_REWARDS.map(r => ({ rank: r.rank === Infinity ? null : r.rank, label: r.label })) };
+}
+async function claimEvent(userId, s, now) {
+  const ev = E.eventInfo(now);
+  const rows = dbAll('SELECT day, points, best FROM tycoon_event_scores WHERE user_id=? AND claimed=0 AND cups>0 ORDER BY day', [userId]).filter(r => r.day < ev.day || (r.day === ev.day && !ev.live && now >= ev.end));
+  if (!rows.length) throw new E.GameError('Aucune récompense d\'event à récupérer.');
+  const M = require('./tycoon-market');
+  const got = [];
+  for (const r of rows) {
+    const rank = 1 + dbGet('SELECT COUNT(*) AS n FROM tycoon_event_scores WHERE day=? AND (points>? OR (points=? AND COALESCE(best,999999)<?))', [r.day, r.points, r.points, r.best || 999999]).n;
+    const rw = E.eventRewardFor(rank);
+    const ovrs = rw.icon ? [Math.min(99, 95 + Math.floor(Math.pow(Math.random(), 3) * 5))] : E.rollPack(E.packOf(rw.pack));
+    if ((s.bench || []).length + ovrs.length > E.BENCH_MAX) throw new E.GameError(`Réserve pleine : libère ${ovrs.length} place(s) pour récupérer ta récompense d'event.`);
+    const ids = M.generate(ovrs.length, { ovrs, owner: userId });
+    const cards = ids.map(id => dbGet('SELECT * FROM tycoon_cards WHERE id=?', [id]));
+    for (const c of cards) { E.benchCard(s, c, now); dbRun('INSERT INTO tycoon_transfers (card_id, from_id, to_id, price) VALUES (?,?,?,?)', [c.id, null, userId, 0]); }
+    dbRun('UPDATE tycoon_event_scores SET claimed=1 WHERE day=? AND user_id=?', [r.day, userId]);
+    got.push({ day: r.day, rank, label: rw.label, cards: cards.map(c => ({ id: c.id, name: c.name, ovr: c.ovr })) });
+  }
+  return { claimed: got };
+}
+
 function view(userId, s, b, h, passLive, extra = {}) {
   const c = settings(), now = Date.now();
   const pr = E.prOf(s, now);
@@ -507,6 +548,7 @@ function view(userId, s, b, h, passLive, extra = {}) {
     ok: true, version: APP_VERSION, state: s, now, bonuses: b, mods: modsFor(b, c, h.bonus),
     hype: { ...h, sources: hypeSources(userId) },
     pr, cup: E.cupFor(pr), nextCup: E.CUPS.find(x => x.minPR > pr) || null, rating: E.rating(s), tickets: { n: E.teamTickets(s, now) },
+    event: (() => { try { return eventView(userId, now); } catch (e) { console.warn('[Tycoon] event :', e.message); return null; } })(),
     prTable: c.prTable, k13: k13Shop(userId, s, b, h),
     assetsV: assets().v,
     chestReady: s.chestDay !== T.parisDate(), chestGems: c.chestGems, chestMinutes: c.chestMinutes,
@@ -585,8 +627,30 @@ async function action(userId, a = {}) {
       E.settle(s, now, mods);
       break;
     }
+    case 'match': {
+      // Jeux d'équipe (Nitro League, Clutch Protocol…) : toute l'équipe joue un tournoi dans le format du jeu
+      result = E.playMatch(s, now, { team: Number(a.team) || 0, p: a.p === undefined ? undefined : Number(a.p), hypeBonus: h.bonus, table: c.prTable });
+      if (passLive) s.pass.xp += 15 * result.players.length;
+      break;
+    }
+    case 'evcup': {
+      const p = Number(a.p) || 0;
+      noTeamGame(s, p);
+      result = E.playEventCup(s, now, { p, hypeBonus: h.bonus, table: c.prTable });
+      dbRun(`INSERT INTO tycoon_event_scores (day, user_id, points, cups, best, at) VALUES (?,?,?,?,?,?)
+             ON CONFLICT(day, user_id) DO UPDATE SET points=points+excluded.points, cups=cups+1, best=MIN(COALESCE(best, 999999), excluded.best), at=excluded.at`,
+        [result.evDay, userId, result.evPoints, 1, result.place, now]);
+      evCache.clear();
+      if (passLive) s.pass.xp += 15;
+      break;
+    }
+    case 'evclaim': {
+      result = await claimEvent(userId, s, now);
+      break;
+    }
     case 'cup': {
       const p = Number(a.p) || 0;
+      noTeamGame(s, p);
       result = E.playCup(s, now, { p, cup: a.cup || E.defaultCup(s.players[p] || s.players[0], now), hypeBonus: h.bonus, table: c.prTable });
       if (passLive) s.pass.xp += 15;
       break;
@@ -595,6 +659,7 @@ async function action(userId, a = {}) {
       // Toute l'équipe joue ses tickets, chacun dans sa cup (40 cups max d'un coup)
       const results = [];
       for (const [i, p] of s.players.entries()) {
+        if (E.teamGame(s, p.team || 0).format !== 'cups') continue; // les équipes des autres jeux gardent leurs tickets pour leurs matchs
         while (results.length < 40 && E.tickets(p, now).n > 0) { results.push(E.playCup(s, now, { p: i, cup: E.defaultCup(p, now), hypeBonus: h.bonus, table: c.prTable })); if (passLive) s.pass.xp += 15; }
       }
       if (!results.length) throw new E.GameError('Plus de ticket : le prochain arrive bientôt.');

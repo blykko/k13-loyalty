@@ -264,6 +264,11 @@ function initDb() {
       );
       CREATE INDEX IF NOT EXISTS ix_tycoon_events_at ON tycoon_events(at);
       CREATE INDEX IF NOT EXISTS ix_tycoon_events_user ON tycoon_events(user_id, at);
+      -- Event du soir (18 h 30) : points de chaque orga par jour, récompenses récupérées ou non
+      CREATE TABLE IF NOT EXISTS tycoon_event_scores (
+        day TEXT NOT NULL, user_id INTEGER NOT NULL, points INTEGER NOT NULL DEFAULT 0, cups INTEGER NOT NULL DEFAULT 0,
+        best INTEGER, claimed INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, user_id)
+      );
       -- Mercato du Tycoon : chaque carte existe en un seul exemplaire (owner_id NULL = libre au mercato du jeu)
       CREATE TABLE IF NOT EXISTS tycoon_cards (
         id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, club TEXT NOT NULL DEFAULT '', ovr INTEGER NOT NULL,
@@ -421,6 +426,7 @@ function initDb() {
     // Les statistiques du jeu (tycoon_events) grossissaient sans limite : on garde 60 jours.
     const prune = (vacuum) => {
       try {
+        db.run('DELETE FROM tycoon_event_scores WHERE at < ?', [Date.now() - 60 * 86400000]);
         db.run('DELETE FROM tycoon_events WHERE at < ?', [Date.now() - 60 * 86400000]);
         const n = db.getRowsModified();
         if (n) console.log(`[DB] ${n} anciennes statistiques du jeu supprimées`);

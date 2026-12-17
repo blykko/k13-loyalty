@@ -953,3 +953,93 @@ test('fuzz : 100 000 actions au hasard, la partie reste toujours valide', () => 
   }
   assert.ok(ok > 8000, `${ok} actions réussies`);
 });
+
+test('paliers des pôles : ×1,5 par grand palier, gemmes une seule fois par pôle', () => {
+  const E = require('../frontend/public/js/tycoon-engine.js');
+  const s = E.create(0); E.migrate(s, 0, 'x');
+  s.rooms[0].lvl = 99; s.coins = 1e300; s.gems = 0;
+  const ips0 = E.incomePerSec(s, {}, 0);
+  const r = E.act(s, { type: 'level', i: 0, k: 1 }, 0);
+  assert.deepEqual(r.tiers, [{ tier: 1, name: 'Bronze', gems: 3 }]);
+  assert.equal(s.gems, 3);
+  assert.ok(E.incomePerSec(s, {}, 0) / ips0 > 1.5, 'palier : production ×1,5 (en plus du ×2 de niveau)');
+  E.act(s, { type: 'level', i: 0, k: 400 }, 0);
+  assert.equal(s.gems, 3 + 5 + 10, 'Argent et Or d\'un coup');
+  // Déménagement simulé : le pôle repart à 0, les gemmes ne se regagnent pas
+  s.rooms[0].lvl = 0; s.rooms[0].lvl = 99; E.act(s, { type: 'level', i: 0, k: 402 }, 0);
+  assert.equal(s.gems, 18, 'pas de gemmes en double');
+  assert.equal(E.tierOf(1000), 5); assert.equal(E.nextTier(260), 500); assert.equal(E.nextTier(1000), null);
+});
+
+test('event du soir : 18 h 30 heure de Paris (hiver comme été), 5 cups sans ticket, points selon la place', () => {
+  const E = require('../frontend/public/js/tycoon-engine.js');
+  const w = E.eventInfo(Date.parse('2026-12-17T17:10:00Z'));
+  assert.equal(new Date(w.start).toISOString(), '2026-12-17T17:30:00.000Z'); assert.equal(w.live, false);
+  assert.equal(E.eventInfo(Date.parse('2026-12-17T17:31:00Z')).live, true);
+  assert.equal(E.eventInfo(Date.parse('2026-12-17T18:31:00Z')).day, '2026-12-18', 'après la fin : le prochain');
+  assert.equal(new Date(E.eventInfo(Date.parse('2026-07-01T10:00:00Z')).start).toISOString(), '2026-07-01T16:30:00.000Z', 'heure d\'été');
+  const s = E.create(0); E.migrate(s, 0, 'x');
+  const t = Date.parse('2026-12-17T17:40:00Z'), p = s.players[0]; p.tickets = 0; p.ticketAt = t;
+  assert.throws(() => E.playEventCup(s, Date.parse('2026-12-17T12:00:00Z'), { p: 0 }), /18 h 30/);
+  for (let k = 0; k < E.EVENT_PLAYS; k++) { const r = E.playEventCup(s, t + k, { p: 0 }); assert.ok(r.evPoints >= 8 && r.evDay === '2026-12-17'); }
+  assert.equal(E.tickets(p, t).n, 0, 'aucun ticket utilisé');
+  assert.throws(() => E.playEventCup(s, t + 10, { p: 0 }), /5 cups/);
+  assert.equal(E.eventPoints(1), 120); assert.equal(E.eventRewardFor(1).icon, true); assert.equal(E.eventRewardFor(5).pack, 'legende'); assert.equal(E.eventRewardFor(5000).pack, 'or');
+});
+
+test('divisions par jeu : équipe complète, formats bracket / ligue / lobby, tickets consommés', () => {
+  const E = require('../frontend/public/js/tycoon-engine.js');
+  const s = E.create(0); E.migrate(s, 0, 'x');
+  s.coins = 1e60; s.rooms.forEach((r, i) => { if (i < 12) r.lvl = 50; });
+  assert.throws(() => E.act(s, { type: 'newteam', game: 'frontline' }, 0), /22 pôles/);
+  const r = E.act(s, { type: 'newteam', game: 'clutch' }, 0);
+  assert.equal(r.game, 'clutch'); const t = r.team;
+  assert.equal(E.teamGame(s, t).size, 5); assert.equal(s.teams[t].seats, 5);
+  assert.throws(() => E.playMatch(s, 0, { team: t }), /5 joueurs/);
+  for (let k = 0; k < 5; k++) E.addCardPlayer(s, { id: 500 + k, name: `C${k}`, ovr: 80 }, t, 0);
+  let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const places = {};
+  for (let k = 0; k < 400; k++) {
+    s.players.forEach(p => { p.tickets = E.TICKET_MAX; });
+    const m = E.playMatch(s, 0, { team: t, rnd });
+    assert.equal(m.teams, 64); assert.ok(m.place >= 1 && m.place <= 33); assert.equal(m.players.length, 5);
+    places[m.place] = (places[m.place] || 0) + 1;
+  }
+  assert.ok(places[1] > 0 && places[1] < 120, `titres : ${places[1]} sur 400`);
+  assert.ok(places[33] > 0, 'on peut perdre dès le premier tour');
+  // Tickets : un par joueur aligné
+  s.players.forEach(p => { p.tickets = 3; p.ticketAt = 0; });
+  E.playMatch(s, 0, { team: t, rnd });
+  assert.deepEqual(E.teamPlayers(s, t).map(p => p.tickets), [2, 2, 2, 2, 2]);
+  assert.equal(s.players[0].tickets, 3, 'le joueur Drop Zone n\'a rien joué');
+  // Ligue et lobby
+  const lg = E.act(s, { type: 'newteam', game: 'board' }, 0).team;
+  E.addCardPlayer(s, { id: 600, name: 'Solo', ovr: 75 }, lg, 0);
+  const solo = s.players.length - 1;
+  const m2 = E.playMatch(s, 0, { team: lg, p: solo, rnd });
+  assert.equal(m2.teams, 8); assert.ok(m2.place >= 1 && m2.place <= 8);
+  assert.throws(() => E.playMatch(s, 0, { team: 0 }), /Drop Zone/);
+  assert.equal(E.bestOf(0.5, 5).toFixed(3), '0.500'); assert.ok(E.bestOf(0.6, 5) > E.bestOf(0.6, 3));
+  assert.ok(s.gameStats.clutch.played >= 401);
+});
+
+test('serveur : event du soir (cups, classement, récompense en réserve) et match d\'équipe', async () => {
+  const E = require('../frontend/public/js/tycoon-engine.js');
+  const s0 = saved(); s0.bench = []; s0.players.forEach(p => { p.tickets = 5; p.team = 0; }); put(s0);
+  const real = Date.now;
+  const live = E.eventInfo(real()).start + 60e3;
+  Date.now = () => live;
+  try {
+    const r = await tycoon.action(uid, { type: 'evcup', p: 0 });
+    assert.ok(r.result.evPoints > 0);
+    assert.equal(r.event.live, true); assert.equal(r.event.me.cups, 1); assert.equal(r.event.me.rank, 1);
+    assert.ok(r.event.top.some(x => x.me));
+    await assert.rejects(() => tycoon.action(uid, { type: 'evclaim' }), /Aucune récompense/);
+    Date.now = () => live + E.EVENT_MS;
+    const v = await tycoon.action(uid, { type: 'evclaim' });
+    assert.equal(v.result.claimed.length, 1); assert.equal(v.result.claimed[0].rank, 1);
+    assert.ok(v.result.claimed[0].cards[0].ovr >= 95, 'top 1 : une Icône');
+    assert.ok(saved().bench.some(b => b.card === v.result.claimed[0].cards[0].id));
+    await assert.rejects(() => tycoon.action(uid, { type: 'evclaim' }), /Aucune récompense/);
+  } finally { Date.now = real; }
+});
