@@ -301,6 +301,10 @@ function initDb() {
     if (!hasCol('tycoon_cards', 'game')) db.run('ALTER TABLE tycoon_cards ADD COLUMN game TEXT');
     // Carte de coach (place de coach d'un roster) : environ 1 carte sur 10
     if (!hasCol('tycoon_cards', 'coach')) db.run('ALTER TABLE tycoon_cards ADD COLUMN coach INTEGER NOT NULL DEFAULT 0');
+    // Vrais joueurs pros : nationalité et rôle fixés sur la carte, pro = 1
+    if (!hasCol('tycoon_cards', 'nat')) db.run('ALTER TABLE tycoon_cards ADD COLUMN nat TEXT');
+    if (!hasCol('tycoon_cards', 'role')) db.run('ALTER TABLE tycoon_cards ADD COLUMN role TEXT');
+    if (!hasCol('tycoon_cards', 'pro')) db.run('ALTER TABLE tycoon_cards ADD COLUMN pro INTEGER NOT NULL DEFAULT 0');
 
     // Économie v2 : tous les montants ×10 (une seule fois). Les proportions sont conservées,
     // personne ne change de rang ; l'historique est aussi converti pour le classement du mois.

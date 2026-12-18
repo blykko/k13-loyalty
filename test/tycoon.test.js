@@ -514,7 +514,7 @@ test('mercato : carte unique, achat au jeu, revente entre membres en earnings, l
   assert.ok(cards.length >= M.START && cards[0].ovr >= 95, 'beaucoup de joueurs, les K13 en tête');
   assert.ok(cards.filter(x => x.ovr >= 95).every(x => x.club === 'K13'), 'les 95+ restent aux vrais K13');
   assert.deepEqual(cards.filter(x => x.club === 'K13').map(x => x.name).sort(), ['Firen', 'Freqs', 'Pruzen', 'Zuki']);
-  assert.equal(new Set(cards.map(x => x.name.toLowerCase())).size, cards.length, 'pseudos uniques');
+  assert.equal(new Set(cards.map(x => `${x.game}:${x.name.toLowerCase()}`)).size, cards.length, 'pseudos uniques (par jeu)');
   const c = cards.find(x => !x.owner_id && x.ovr < 70);
   // Achat au jeu
   db.dbRun("UPDATE tycoon_cards SET game='dropzone', coach=0 WHERE id=?", [c.id]);
@@ -871,7 +871,7 @@ test('packs et réserve : ouverture, placer, mettre en réserve, vendre et reven
   const r = await M.act(uid, { type: 'pack', pack: 'legende', cur: 'gems' });
   assert.equal(r.pack.cards.length, 5);
   assert.ok(Math.max(...r.pack.cards.map(c => c.ovr)) >= 90, 'une légende garantie');
-  assert.equal(db.dbGet('SELECT COUNT(*) AS n FROM tycoon_cards').n, nCards + 5, 'cartes neuves');
+  assert.equal(db.dbGet('SELECT COUNT(*) AS n FROM tycoon_cards').n + r.pack.cards.filter(c => c.pro).length, nCards + 5, 'cartes neuves (ou pros pris au mercato)');
   for (const c of r.pack.cards) db.dbRun("UPDATE tycoon_cards SET game='dropzone', coach=0 WHERE id=?", [c.id]);
   let me = saved(); me.bench.forEach(p => { p.game = 'dropzone'; p.role = 'flex'; }); put(me); me = saved();
   assert.equal(me.gems, 1200); assert.equal(me.bench.length, 5);
@@ -1200,4 +1200,33 @@ test('équilibrage : packs en earnings ≈ 1,3 à 2,2 × la valeur moyenne des c
   }
   const fin = E.CUPS.find(c => c.id === 'final');
   assert.equal(E.lookup ? E.lookup(fin.prize, fin.players) : 0, 0, 'les derniers de la finale ne touchent rien');
+});
+
+test('vrais joueurs pros : une carte chacun, nationalité et rôle fixés, packs Or+ sans changer de rareté', async () => {
+  const E = require('../frontend/public/js/tycoon-engine.js');
+  const M = require('../backend/services/tycoon-market');
+  const P = require('../backend/services/tycoon-pros');
+  M.list(uid);
+  const pros = db.dbAll('SELECT * FROM tycoon_cards WHERE pro=1');
+  assert.equal(pros.length, P.LIST.length, 'tous les pros sont au mercato');
+  for (const g of E.GAMES) assert.ok(P.LIST.filter(p => p.game === g.id).length >= 15, `assez de pros en ${g.name}`);
+  assert.ok(P.LIST.every(p => p.ovr >= 80 && p.ovr <= 94), 'les 95+ restent aux K13');
+  assert.ok(P.LIST.every(p => E.NATIONS.some(n => n.id === p.nat) && E.ROLES.some(r => r.id === p.role)), 'pays et rôles connus');
+  const faker = db.dbGet("SELECT * FROM tycoon_cards WHERE pro=1 AND name='Faker'");
+  const tr = E.cardTraits(faker);
+  assert.equal(tr.nat, 'kr'); assert.equal(tr.game, 'lanes'); assert.equal(tr.role, 'fragger');
+  // Les pays des pros ne sont jamais tirés pour un joueur inventé
+  const kr = Array.from({ length: 2000 }, (_, k) => E.traitsFor(`x${k}`).nat).filter(n => n === 'kr').length;
+  assert.equal(kr, 0);
+  // Seed relancé : pas de doublon
+  M._seed(); assert.equal(db.dbGet('SELECT COUNT(*) AS n FROM tycoon_cards WHERE pro=1').n, P.LIST.length);
+  // Pack : les pros pris gardent la rareté tirée
+  const before = db.dbGet('SELECT COUNT(*) AS n FROM tycoon_cards WHERE pro=1 AND owner_id=?', [uid]).n;
+  const ids = M.generate(6, { ovrs: [85, 86, 87, 91, 92, 83], owner: uid });
+  const got = ids.map(id => db.dbGet('SELECT * FROM tycoon_cards WHERE id=?', [id]));
+  [85, 86, 87, 91, 92, 83].forEach((o, k) => assert.equal(E.cardRarity(got[k].ovr), E.cardRarity(o)));
+  assert.ok(db.dbGet('SELECT COUNT(*) AS n FROM tycoon_cards WHERE pro=1 AND owner_id=?', [uid]).n > before, 'des pros sortent des packs');
+  // Bronze / argent : jamais de pro
+  const low = M.generate(4, { ovrs: [60, 65, 72, 78], owner: uid }).map(id => db.dbGet('SELECT pro FROM tycoon_cards WHERE id=?', [id]).pro);
+  assert.deepEqual(low, [0, 0, 0, 0]);
 });

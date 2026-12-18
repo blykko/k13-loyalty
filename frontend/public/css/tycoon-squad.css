@@ -150,6 +150,7 @@ body.sq-open .tg-dock,body.sq-open .tg-side,body.sq-open .tg-hud{visibility:hidd
   .sq-side{padding:8px}
   .sq-list{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:80px;overflow-x:auto;overflow-y:hidden;align-content:stretch;align-items:start;gap:8px;padding-bottom:4px}
   .sq-item .kc{--w:78px!important;touch-action:pan-x}
+  .sq-list:has(.sq-none){display:block}
   .sq-item .kc .kc-stats,.sq-item .kc .kc-tier,.sq-item .kc .kc-coachline{display:none}
   .sq-item .kc .kc-name{top:64%;font-size:1.55em}
   .sq-iinfo{font-size:10.5px;max-width:80px}
@@ -179,7 +180,8 @@ body.sq-open .tg-dock,body.sq-open .tg-side,body.sq-open .tg-hud{visibility:hidd
   .sq-main{display:flex;flex-direction:column;flex:none;min-height:0}
   .sq-left{flex:none}
   .sq-pitch{flex:none;height:max(330px,calc(100vh - 400px));height:max(330px,calc(100dvh - 400px))}
-  .sq-side{flex:none;height:236px}
+  .sq-side{flex:none;height:auto}
+  .sq-list{min-height:150px}
 }
 @media (max-height:560px) and (min-width:821px){
   .sq-main{display:grid;grid-template-columns:minmax(0,1fr) 340px;align-items:start}

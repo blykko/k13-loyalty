@@ -53,12 +53,27 @@ function rollOvr() {
 // ovrs : notes imposées (packs) ; owner : carte créée directement chez ce membre. Renvoie les ids créés.
 // Jeux tirés à parts égales (packs, mercato, récompenses)
 const GAME_W = [['dropzone', 100 / 6], ['nitro', 100 / 6], ['board', 100 / 6], ['clutch', 100 / 6], ['lanes', 100 / 6], ['frontline', 100 / 6]];
-const COACH_RATE = 0.1;
+const COACH_RATE = 0.1, PRO_MIN = 80;
+const PROS = require('./tycoon-pros');
 function rollGame() { let x = Math.random() * 100; for (const [g, w] of GAME_W) { if (x < w) return g; x -= w; } return 'dropzone'; }
+// Carte d'un vrai joueur pro encore libre, proche de la note tirée (packs Or et mieux) : il quitte le mercato
+// et va chez le membre. Le jeu est tiré à parts égales ; à défaut, un pro libre d'un autre jeu.
+function takePro(ovr, owner, game) {
+  if (!owner || ovr < PRO_MIN) return null;
+  // Même rareté que la carte tirée (un pack Or ne donne jamais une légende)
+  const g = game || rollGame(), rar = E.cardRarity(ovr), q = 'SELECT id, ovr, game FROM tycoon_cards WHERE pro=1 AND active=1 AND owner_id IS NULL AND list_price IS NULL AND ovr BETWEEN ? AND ?';
+  const ok = dbAll(q, [ovr - 2, ovr + 2]).filter(c => E.cardRarity(c.ovr) === rar);
+  const pick = l => (l.length ? l[Math.floor(Math.random() * l.length)] : null);
+  const r = pick(ok.filter(c => c.game === g)) || (game ? null : pick(ok));
+  if (!r) return null;
+  dbRun('UPDATE tycoon_cards SET owner_id=? WHERE id=?', [owner, r.id]);
+  return r.id;
+}
 function generate(n, { min, max, ovrs, owner, game } = {}) {
   const used = new Set(dbAll('SELECT name FROM tycoon_cards').map(r => r.name.toLowerCase())), ids = [];
   for (let k = 0; k < n; k++) {
     let ovr = ovrs ? ovrs[k] : rollOvr();
+    if (ovrs && owner) { const pid = takePro(ovr, owner, typeof game === 'function' ? game() : game); if (pid) { ids.push(pid); continue; } }
     if (!ovrs && (min || max)) { const lo = Math.max(40, min || 58), hi = Math.max(lo, Math.min(94, max || 94)); ovr = lo + Math.floor(Math.random() * (hi - lo + 1)); }
     // Profils : sniper, builder, editeur, cerveau, clutch… une stat forte, une faible
     const strong = Math.floor(Math.random() * 5), weak = (strong + 1 + Math.floor(Math.random() * 4)) % 5;
@@ -81,9 +96,23 @@ function seed() {
     if (same) dbRun('UPDATE tycoon_cards SET name=? WHERE id=?', [inventName(new Set(dbAll('SELECT name FROM tycoon_cards').map(r => r.name.toLowerCase()))), same.id]);
     dbRun('INSERT INTO tycoon_cards (name, club, ovr, stats) VALUES (?,?,?,?)', [name, club, ovr, JSON.stringify(Object.fromEntries(E.CARD_STATS.map(([k], i) => [k, st[i]])))]);
   }
+  seedPros();
   const total = dbGet('SELECT COUNT(*) AS n FROM tycoon_cards WHERE active=1').n;
   if (total < START) generate(START - total);
   fixTalents();
+}
+// Vrais joueurs pros : une carte chacun (pseudo + jeu), créée si elle manque ; une carte inventée au même pseudo
+// dans le même jeu est renommée. Les notes / nationalités / rôles suivent la liste (sans toucher au propriétaire).
+function seedPros() {
+  let used = null;
+  for (const p of PROS.LIST) {
+    const st = JSON.stringify(Object.fromEntries(E.CARD_STATS.map(([k], i) => [k, p.stats[i]])));
+    const mine = dbGet('SELECT id, ovr, nat, role FROM tycoon_cards WHERE pro=1 AND game=? AND lower(name)=lower(?)', [p.game, p.name]);
+    if (mine) { if (mine.ovr !== p.ovr || mine.nat !== p.nat || mine.role !== p.role) dbRun('UPDATE tycoon_cards SET ovr=?, nat=?, role=?, stats=? WHERE id=?', [p.ovr, p.nat, p.role, st, mine.id]); continue; }
+    const same = dbGet("SELECT id FROM tycoon_cards WHERE pro=0 AND COALESCE(club,'')<>'K13' AND lower(name)=lower(?)", [p.name]);
+    if (same) { used = used || new Set(dbAll('SELECT name FROM tycoon_cards').map(r => r.name.toLowerCase())); dbRun('UPDATE tycoon_cards SET name=? WHERE id=?', [inventName(used), same.id]); }
+    dbRun('INSERT INTO tycoon_cards (name, club, ovr, stats, game, coach, nat, role, pro) VALUES (?,?,?,?,?,0,?,?,1)', [p.name, '', p.ovr, st, p.game, p.nat, p.role]);
+  }
 }
 // Les joueurs du mercato déjà achetés prennent le talent de leur carte selon la règle actuelle
 function fixTalents() {
@@ -106,7 +135,7 @@ function refill() {
 function parse(row) {
   if (!row) return null;
   let stats = {}; try { stats = JSON.parse(row.stats || '{}'); } catch {}
-  return { id: row.id, name: row.name, club: row.club || '', ovr: row.ovr, stats, rarity: row.rarity || E.cardRarity(row.ovr), price: row.price > 0 ? row.price : E.cardPrice(row.ovr), owner_id: row.owner_id || null, list_price: row.list_price || null, active: !!row.active, game: row.game || 'dropzone', coach: row.coach ? 1 : 0 };
+  return { id: row.id, name: row.name, club: row.club || '', ovr: row.ovr, stats, rarity: row.rarity || E.cardRarity(row.ovr), price: row.price > 0 ? row.price : E.cardPrice(row.ovr), owner_id: row.owner_id || null, list_price: row.list_price || null, active: !!row.active, game: row.game || 'dropzone', coach: row.coach ? 1 : 0, ...(row.nat ? { nat: row.nat } : {}), ...(row.role ? { role: row.role } : {}), pro: row.pro ? 1 : 0 };
 }
 const card = id => parse(dbGet('SELECT * FROM tycoon_cards WHERE id=?', [Number(id)]));
 const nameOf = id => { const u = dbGet('SELECT username, discord_username FROM users WHERE id=?', [id]); return u ? u.discord_username || u.username : '?'; };

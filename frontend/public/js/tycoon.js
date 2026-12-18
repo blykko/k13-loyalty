@@ -142,6 +142,12 @@
 
   // ── Patch notes : affichées une fois à chaque mise à jour ──────────────────────────
   const PATCHNOTES = [
+    { id: '2026-12-20', title: 'Les vrais pros arrivent', items: [
+      ['🌍', 'Vrais joueurs pros', 'Plus de 230 vrais pros des 6 jeux (pseudo, pays et rôle) arrivent au mercato. Chacun n\'existe qu\'en un seul exemplaire.'],
+      ['🎁', 'Dans les packs', 'Les packs Or, 85+ et Légende peuvent sortir un vrai pro, de la même couleur que la carte tirée.'],
+      ['🏳️', 'Nouveaux pays', 'Corée, États-Unis, Chine, Brésil… Aligne des pros du même pays pour l\'alchimie.'],
+      ['✨', 'Affichage', 'Fenêtres et offres qui ne sont plus coupées, sur téléphone en paysage aussi.'],
+    ] },
     { id: '2026-12-19b', title: 'Mercato dans tes équipes et packs rééquilibrés', items: [
       ['🧩', 'Tout au même endroit', 'Menu Équipe : réserve, mercato et tes ventes au même endroit. Touche un joueur pour le vendre ou le revendre au jeu.'],
       ['👑', 'Fondateur', 'Ton fondateur peut aller en réserve et jouer à n\'importe quel jeu.'],
@@ -1635,7 +1641,7 @@
       ${m.value > m.price * 1.5 ? `<div class="tp-megatag">×${(m.value / m.price).toFixed(1).replace('.0', '').replace('.', ',')} de valeur</div>` : ''}
       ${m.coins ? `<div class="tp-megacoins"><small>Tu as ${F(have)}</small><b>+${F(m.coins)}</b><span>${have > 0 ? `soit ×${N(Math.max(2, Math.round(m.coins / have)))} tes pièces` : 'pièces d\'un coup'}</span></div>` : `<div class="tp-offer-ico">${I('chest', 'big')}</div>`}<b class="tp-offer-t">${esc(m.name)}</b><small class="tp-megawhy">${esc(m.why)}</small>
       <ul>${flashPerks(m).map(x => `<li>${esc(x)}</li>`).join('')}</ul>
-      <div class="tp-megaprice"><small>Vaut ${eur(m.value)} au prix des gemmes</small><b>${eur(m.price)}</b></div>
+      <div class="tp-megaprice"><small><span>Vaut</span> ${eur(m.value)} <span>au prix des gemmes</span></small><b>${eur(m.price)}</b></div>
       <button class="tp-big gold" data-offer="${m.id}"><span>J'en profite</span><b>${eur(m.price)}</b></button>
       <button class="tp-later" data-later="1">Non merci</button></div>`;
     box.classList.remove('hidden');
@@ -1709,6 +1715,13 @@
     },
   });
   window.Tycoon = {
+    // Aperçus pour les tests d'affichage
+    _preview: {
+      patch: () => showPatch(true),
+      mega: () => showMega({ id: 'test', name: 'Jackpot de pièces', why: "Un coup d'accélérateur énorme, maintenant.", price: 4.99, value: 19.99, coins: 1e9, perks: [], gems: 500, reason: 'test', endsAt: Date.now() + 9e5 }),
+      offer: () => showOffer({ id: 'test', flash: true, endsAt: Date.now() + 3e5, icon: 'gem', title: 'Offre éclair', perks: ['500 gemmes', '×2 pendant 24 h', 'Skin exclusif'], price: '2,99 €' }),
+      delivered: () => showDelivered([{ title: 'Offre éclair', lines: ['+500 gemmes', '×2 pendant 24 h'] }]),
+    },
     async open() {
       api('GET', '/api/user/jersey').then(j => { if (j.ok) jersey = j; });
       const root = $('tg');

@@ -536,7 +536,7 @@ async function claimEvent(userId, s, now) {
     const cards = ids.map(id => dbGet('SELECT * FROM tycoon_cards WHERE id=?', [id]));
     for (const c of cards) { E.benchCard(s, c, now); dbRun('INSERT INTO tycoon_transfers (card_id, from_id, to_id, price) VALUES (?,?,?,?)', [c.id, null, userId, 0]); }
     dbRun('UPDATE tycoon_event_scores SET claimed=1 WHERE day=? AND user_id=?', [r.day, userId]);
-    got.push({ day: r.day, rank, label: rw.label, cards: cards.map(c => ({ id: c.id, name: c.name, ovr: c.ovr, game: c.game })) });
+    got.push({ day: r.day, rank, label: rw.label, cards: cards.map(c => ({ id: c.id, name: c.name, ovr: c.ovr, game: c.game, coach: c.coach ? 1 : 0, ...(c.nat ? { nat: c.nat, role: c.role } : {}), pro: c.pro ? 1 : 0 })) });
   }
   return { claimed: got };
 }

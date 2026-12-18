@@ -230,6 +230,12 @@
     { id: 'de', flag: '🇩🇪', name: 'Allemagne', w: 8 }, { id: 'gb', flag: '🇬🇧', name: 'Royaume-Uni', w: 8 }, { id: 'ch', flag: '🇨🇭', name: 'Suisse', w: 6 },
     { id: 'it', flag: '🇮🇹', name: 'Italie', w: 6 }, { id: 'pt', flag: '🇵🇹', name: 'Portugal', w: 5 }, { id: 'nl', flag: '🇳🇱', name: 'Pays-Bas', w: 5 },
     { id: 'pl', flag: '🇵🇱', name: 'Pologne', w: 5 }, { id: 'ma', flag: '🇲🇦', name: 'Maroc', w: 4 }, { id: 'se', flag: '🇸🇪', name: 'Suède', w: 4 }, { id: 'br', flag: '🇧🇷', name: 'Brésil', w: 3 },
+    // Pays des vrais joueurs pros seulement (jamais tirés pour un joueur inventé : poids 0)
+    ...[['us', '🇺🇸', 'États-Unis'], ['ca', '🇨🇦', 'Canada'], ['kr', '🇰🇷', 'Corée du Sud'], ['cn', '🇨🇳', 'Chine'], ['jp', '🇯🇵', 'Japon'],
+      ['dk', '🇩🇰', 'Danemark'], ['no', '🇳🇴', 'Norvège'], ['gr', '🇬🇷', 'Grèce'], ['si', '🇸🇮', 'Slovénie'], ['ro', '🇷🇴', 'Roumanie'],
+      ['rs', '🇷🇸', 'Serbie'], ['lv', '🇱🇻', 'Lettonie'], ['lt', '🇱🇹', 'Lituanie'], ['ru', '🇷🇺', 'Russie'], ['tr', '🇹🇷', 'Turquie'],
+      ['sa', '🇸🇦', 'Arabie saoudite'], ['au', '🇦🇺', 'Australie'], ['id', '🇮🇩', 'Indonésie'], ['my', '🇲🇾', 'Malaisie'], ['sg', '🇸🇬', 'Singapour']]
+      .map(([id, flag, name]) => ({ id, flag, name, w: 0 })),
   ];
   const ROLES = [
     { id: 'igl', name: 'IGL', emoji: '🧠', desc: 'Le leader : il annonce les stratégies' },
@@ -246,7 +252,8 @@
     for (const n of NATIONS) { if (x < n.w) { nat = n.id; break; } x -= n.w; }
     return { nat, role: ROLES[hash(`role-${seed}`) % ROLES.length].id };
   }
-  const cardTraits = c => ({ ...traitsFor(`c${c.id}`), ...(c && c.club === 'K13' ? { nat: 'fr' } : {}), ...(c && c.coach ? { role: 'coach' } : {}), game: (c && c.game) || 'dropzone' });
+  // Nationalité / rôle enregistrés sur la carte (vrais joueurs pros) ; sinon tirés de l'id de la carte
+  const cardTraits = c => ({ ...traitsFor(`c${c.id}`), ...(c && c.club === 'K13' ? { nat: 'fr' } : {}), ...(c && c.nat ? { nat: c.nat } : {}), ...(c && c.role ? { role: c.role } : {}), ...(c && c.coach ? { role: 'coach' } : {}), game: (c && c.game) || 'dropzone' });
   function ensureTraits(p) {
     if (p.nat && p.role) return p;
     const t = p.card > 0 ? traitsFor(`c${p.card}`) : p.founder || (p.id === 0 && !p.card) ? { nat: 'fr', role: 'igl' } : traitsFor(`${p.name}-${p.id}`);
