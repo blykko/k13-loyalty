@@ -743,7 +743,7 @@ test('admin : envoyer un bonus volant ou une offre à un membre', () => {
   if (old === undefined) delete process.env.STRIPE_SECRET_KEY; else process.env.STRIPE_SECRET_KEY = old;
 });
 
-test('évolution des joueurs : cups + earnings + cartes sacrifiées, plafond 94 (les Icônes viennent des packs)', () => {
+test('évolution des joueurs : cups + earnings + cartes sacrifiées, plafond 98', () => {
   const E = require('../frontend/public/js/tycoon-engine.js');
   const s = E.create(Date.now(), 'Moi');
   E.addCardPlayer(s, { id: 950, name: 'Bronzo', ovr: 66 }, 0, Date.now());
@@ -762,9 +762,9 @@ test('évolution des joueurs : cups + earnings + cartes sacrifiées, plafond 94 
   assert.equal(E.playerOvr(p), 70); assert.equal(p.talent, t0 + 1);
   e = E.evoInfo(p); assert.equal(e.need, 35); assert.equal(e.fodder, 3, 'la suivante demande plus');
   assert.ok(e.cost >= Math.round(E.cardPrice(74) * 1.2));
-  p.ovr = 92; p.stats.cups = 9999; for (let n = 0; n < 5; n++) E.benchCard(s, { id: 970 + n, name: `G${n}`, ovr: 91 }, 0);
+  p.ovr = 96; p.stats.cups = 9999; s.earnings = 1e9; for (let n = 0; n < 6; n++) E.benchCard(s, { id: 970 + n, name: `G${n}`, ovr: 96 }, 0);
   E.evolve(s, k, s.bench.map(b => b.card));
-  assert.equal(p.ovr, 94); assert.equal(E.evoInfo(p), null, 'plafond 94 : pas d\'Icône par évolution');
+  assert.equal(p.ovr, 98); assert.equal(E.evoInfo(p), null, 'plafond 98');
   assert.equal(E.cardRarity(95), 'icone'); assert.equal(E.playerOvr({ talent: 4 }), 58);
 });
 

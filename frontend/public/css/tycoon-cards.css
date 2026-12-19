@@ -10,9 +10,9 @@
 .kc-face{position:absolute;right:5%;top:6.5%;width:64%;aspect-ratio:1;z-index:1}
 .kc-face svg{width:100%;height:100%;filter:drop-shadow(0 .2em .25em rgba(0,0,0,.35))}
 .kc-tier{position:absolute;left:0;right:0;top:53%;text-align:center;font-size:.62em;font-weight:900;letter-spacing:.32em;color:var(--sub);z-index:2}
-.kc-name{position:absolute;left:8%;right:8%;top:57%;text-align:center;font-family:'Lilita One',sans-serif;font-weight:400;font-size:1.32em;line-height:1.15;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;z-index:2;padding-bottom:.18em;border-bottom:.06em solid color-mix(in srgb,var(--ink) 30%,transparent)}
+.kc-name{position:absolute;left:8%;right:8%;top:57%;text-align:center;font-family:'Lilita One',sans-serif;font-weight:400;font-size:1.32em;line-height:1.15;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;z-index:2;padding-bottom:.18em;border-bottom:.06em solid rgba(0,0,0,0);border-bottom:.06em solid color-mix(in srgb,var(--ink) 30%,transparent)}
 .kc-stats{position:absolute;left:14%;right:12%;top:68.3%;font-size:.86em;line-height:1.08;display:grid;grid-template-columns:1fr 1fr;grid-auto-flow:column;grid-template-rows:repeat(3,auto);column-gap:.5em;row-gap:.05em;z-index:2;color:var(--ink)}
-.kc-stats::after{content:'';position:absolute;left:47%;top:.15em;bottom:.15em;width:.05em;background:color-mix(in srgb,var(--ink) 28%,transparent)}
+.kc-stats::after{content:'';position:absolute;left:47%;top:.15em;bottom:.15em;width:.05em;background:rgba(0,0,0,0);background:color-mix(in srgb,var(--ink) 28%,transparent)}
 .kc-stats span{display:flex;align-items:baseline;gap:.3em;white-space:nowrap}
 .kc-stats span:nth-child(n+4){padding-left:.35em}
 .kc-stats b{font-family:'Lilita One',sans-serif;font-weight:400;font-size:1.05em;min-width:1.15em;text-align:right}
@@ -47,3 +47,4 @@
 .kc.pick .kc-in{outline:none;filter:drop-shadow(0 0 .45em #fff) drop-shadow(0 0 .9em #7c5cff)}
 .kflag{display:inline-block;vertical-align:-.15em;border-radius:2px}
 @media (prefers-reduced-motion:reduce){.kc-shine{animation:none}.kc-in{transition:none}}
+.calm .kc-shine{animation:none!important}

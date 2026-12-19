@@ -904,10 +904,9 @@
   }
   // ── Évolution des joueurs : un bronze peut devenir argent, or, puis légende ──────────
   // Chaque évolution : +4 de note (= +1 de talent), demande des cups jouées par ce joueur depuis la
-  // précédente et des earnings. Plafond 95 : les légendes K13 (Pruzen 97…) restent au-dessus.
-  // Plafond 94 : les Icônes (95+) ne s'obtiennent que dans les packs. Chaque évolution sacrifie des cartes de la réserve
-  // (2, puis 3, 4…), comme les défis de création d'équipe de FIFA : les packs servent aussi à ça.
-  const EVO_STEP = 4, EVO_MAX = 94, ICON_GEMS = 400;
+  // précédente et des earnings. Tous les joueurs peuvent monter jusqu'à 98 (la note des GOAT : Faker, zen…).
+  // Chaque évolution sacrifie des cartes de la réserve de la même couleur (2, puis 3, 4…), comme les défis de FIFA.
+  const EVO_STEP = 4, EVO_MAX = 98, ICON_GEMS = 400;
   const RAR_NAME = { bronze: 'Bronze', argent: 'Argent', or: 'Or', legende: 'Légende', icone: 'Icône' };
   const ovrFromTalent = t => Math.round(58 + ((t || 4) - 4) * 4);
   const playerOvr = p => (p.ovr > 0 ? p.ovr : ovrFromTalent(p.talent));

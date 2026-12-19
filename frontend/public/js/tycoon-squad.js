@@ -152,7 +152,7 @@
       list = m.length ? m.map(c => `<div class="sq-item">${K.card(c, { w, cls: 'hov', attrs: `data-sqsale="${c.id}"` })}<button class="sq-price sale" data-sqsale="${c.id}">${E.usd(c.list_price)}</button><span class="sq-iinfo"><span>En vente</span></span></div>`).join('')
         : `<p class="sq-none"><span>Aucun joueur en vente.</span> <span>Touche un joueur (terrain ou réserve) puis « Vendre ».</span></p>`;
     }
-    el.innerHTML = `${tabs}<div class="sq-list${side !== 'club' ? ' mk' : ''}" id="sq-list">${list}</div><p class="sq-earn"><span>Earnings : <b>${E.usd(s.earnings || 0)}</b></span></p>`;
+    el.innerHTML = `${tabs}<div class="sq-list${side !== 'club' ? ' mk' : ''}${list.includes('sq-none') ? ' isempty' : ''}" id="sq-list">${list}</div><p class="sq-earn"><span>Earnings : <b>${E.usd(s.earnings || 0)}</b></span></p>`;
   }
   async function loadMarket(force) {
     if (!force && market && Date.now() - marketAt < 30e3) return renderSide();

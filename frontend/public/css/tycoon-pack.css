@@ -17,7 +17,7 @@
 /* Le pack */
 .kp-packwrap{display:flex;flex-direction:column;align-items:center;gap:22px;perspective:900px;cursor:ew-resize;padding:30px;animation:kpDrop .55s cubic-bezier(.2,1.4,.4,1) both}
 .kp-packwrap.gone{position:absolute;animation:kpSink .5s ease-in forwards;pointer-events:none}
-.kp-pack{--rx:0deg;--ry:0deg;--mx:.5;--p:0;--x:0;position:relative;width:min(230px,56vw,calc((100dvh - 190px) * .69));aspect-ratio:10/14.5;border-radius:16px;container-type:inline-size;transform:rotateX(var(--rx)) rotateY(var(--ry));transition:transform .2s ease-out;transform-style:preserve-3d;filter:drop-shadow(0 30px 40px rgba(0,0,0,.6)) drop-shadow(0 0 30px rgba(var(--c),.25));animation:kpFloat 3.2s ease-in-out infinite}
+.kp-pack{--rx:0deg;--ry:0deg;--mx:.5;--p:0;--x:0;position:relative;width:min(230px,56vw,calc((100vh - 190px) * .69));width:min(230px,56vw,calc((100dvh - 190px) * .69));aspect-ratio:10/14.5;border-radius:16px;container-type:inline-size;transform:rotateX(var(--rx)) rotateY(var(--ry));transition:transform .2s ease-out;transform-style:preserve-3d;filter:drop-shadow(0 30px 40px rgba(0,0,0,.6)) drop-shadow(0 0 30px rgba(var(--c),.25));animation:kpFloat 3.2s ease-in-out infinite}
 .kp-pack.tearing{animation:kpTremble .09s linear infinite}
 .kp-pack.nudge{animation:kpNudge .45s ease}
 .kp-pfoil{position:absolute;inset:0;border-radius:16px;background:linear-gradient(160deg,var(--p1) 0%,var(--p2) 45%,var(--p3) 100%);box-shadow:inset 0 0 0 3px rgba(255,255,255,.35),inset 0 0 40px rgba(0,0,0,.35)}
@@ -25,11 +25,11 @@
 .kp-pfoil::after{content:'';position:absolute;inset:0;border-radius:16px;background:repeating-linear-gradient(45deg,rgba(255,255,255,.06) 0 2px,transparent 2px 9px)}
 .kp-pholo{position:absolute;inset:0;border-radius:16px;mix-blend-mode:color-dodge;opacity:.35;background:linear-gradient(115deg,transparent 20%,#ff5f6d 30%,#ffc371 38%,#47f5a3 46%,#3ec5ff 54%,#b46bff 62%,transparent 72%);background-size:250% 100%;background-position:calc(var(--mx) * 100%) 0}
 .kp-pshine{position:absolute;inset:0;border-radius:16px;background:linear-gradient(105deg,transparent 38%,rgba(255,255,255,.6) 48%,transparent 58%);background-size:300% 100%;animation:kpShine 2.8s ease-in-out infinite;mix-blend-mode:overlay}
-.kp-plogo{position:absolute;left:0;right:0;top:24%;text-align:center;font-family:'Lilita One',sans-serif;font-size:13cqw;letter-spacing:1.7cqw;color:rgba(255,255,255,.95);text-shadow:0 2px 0 rgba(0,0,0,.35)}
-.kp-pbig{position:absolute;left:0;right:0;top:36%;text-align:center;font-family:'Lilita One',sans-serif;font-size:34cqw;line-height:1;color:#fff;text-shadow:0 4px 0 rgba(0,0,0,.35),0 0 30px rgba(255,255,255,.4)}
-.kp-pbig.word{font-size:19cqw;top:42%}
-.kp-pname{position:absolute;left:0;right:0;top:66%;text-align:center;font-weight:900;font-size:6.5cqw;letter-spacing:1.3cqw;color:rgba(255,255,255,.95)}
-.kp-pn{position:absolute;left:0;right:0;bottom:9%;text-align:center;font-size:5.2cqw;font-weight:800;letter-spacing:.9cqw;opacity:.85}
+.kp-plogo{position:absolute;left:0;right:0;top:24%;text-align:center;font-family:'Lilita One',sans-serif;font-size:29.9px;font-size:13cqw;letter-spacing:3.9px;letter-spacing:1.7cqw;color:rgba(255,255,255,.95);text-shadow:0 2px 0 rgba(0,0,0,.35)}
+.kp-pbig{position:absolute;left:0;right:0;top:36%;text-align:center;font-family:'Lilita One',sans-serif;font-size:78.2px;font-size:34cqw;line-height:1;color:#fff;text-shadow:0 4px 0 rgba(0,0,0,.35),0 0 30px rgba(255,255,255,.4)}
+.kp-pbig.word{font-size:43.7px;font-size:19cqw;top:42%}
+.kp-pname{position:absolute;left:0;right:0;top:66%;text-align:center;font-weight:900;font-size:14.9px;font-size:6.5cqw;letter-spacing:3.0px;letter-spacing:1.3cqw;color:rgba(255,255,255,.95)}
+.kp-pn{position:absolute;left:0;right:0;bottom:9%;text-align:center;font-size:12.0px;font-size:5.2cqw;font-weight:800;letter-spacing:2.1px;letter-spacing:.9cqw;opacity:.85}
 /* Haut du pack (déchirable) et ligne de lumière */
 .kp-pcap{position:absolute;left:0;right:0;top:0;height:16%;border-radius:16px 16px 0 0;background:linear-gradient(180deg,rgba(255,255,255,.35),rgba(255,255,255,.08));border-bottom:2px dashed rgba(255,255,255,.55);transform-origin:100% 100%;transition:transform .6s cubic-bezier(.3,.7,.2,1),opacity .6s}
 .kp-pcap span{position:absolute;left:8%;right:8%;top:42%;height:3px;border-radius:3px;background:repeating-linear-gradient(90deg,rgba(255,255,255,.7) 0 6px,transparent 6px 12px)}

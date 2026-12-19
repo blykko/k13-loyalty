@@ -14,7 +14,10 @@
   const coin = (cx, cy, r = 8) => `<g class="tg-coinico"><circle cx="${cx}" cy="${cy}" r="${r}" fill="#ffc93c" stroke="#2a2040" stroke-width="${Math.max(1.2, r / 5)}"/><circle cx="${cx}" cy="${cy}" r="${r * 0.6}" fill="#ffe27a" stroke="#e0a100" stroke-width="${r / 6}"/></g>`;
   // Largeur approximative d'un texte Lilita (pour placer la pièce juste après)
   const textW = (s, size) => String(s).length * size * 0.52;
-  const txt = (x, y, s, size, fill = '#fff', extra = '') => `<text x="${x}" y="${y}" font-size="${size}" fill="${fill}" text-anchor="middle" font-family="Lilita One, Nunito, sans-serif" ${extra}>${esc(s)}</text>`;
+  // Emojis dans un texte SVG : jamais de contour dessus (Safari / iPad les transforme en taches grises)
+  const EMO = /(\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*|[\u{1F1E6}-\u{1F1FF}]{2})/gu;
+  const emoSafe = t => esc(t).replace(EMO, m => `<tspan stroke="none" stroke-width="0">${m}</tspan>`);
+  const txt = (x, y, s, size, fill = '#fff', extra = '') => `<text x="${x}" y="${y}" font-size="${size}" fill="${fill}" text-anchor="middle" font-family="Lilita One, Nunito, sans-serif" ${extra}>${emoSafe(s)}</text>`;
 
   const THEMES = {
     'theme:base': { wall: '#f6efe2', wallTop: '#fffaf1', side: '#d8c7ad', mixTo: '#ffffff', tint: 0.72, corridor: '#ece3d1', lawn: '#8ed36b', lawn2: '#7cc35a', dark: false },
