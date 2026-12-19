@@ -17,8 +17,11 @@ const { addPoints, logPoints } = require('./challenges');
 const T = require('./time');
 
 const HYPE_REASONS = ['challenge', 'daily', 'gift', 'referral', 'community'];
+// Réseaux du jeu (façon Geometry Dash) : suivre / rejoindre = des gemmes, une fois par réseau. Lien vide = caché.
+const SOCIALS = ['tiktok', 'x', 'instagram', 'youtube', 'twitch', 'discord'];
 const DEFAULTS = {
   enabled: true,
+  socials: { tiktok: '', x: '', instagram: '', youtube: '', twitch: '', discord: '' }, socialGems: 10,
   hypeFull: 25000, hypeMax: 0.25, // Hype des 7 derniers jours pour le bonus maximum
   chestMinutes: 30, chestGems: 5, chestGemChance: 0.1, // les gemmes sont rares : 1 coffre sur 10 en donne
   prTable: E.PR_TABLE, // PR de base (×1) par place, modifiable dans l'admin
@@ -66,6 +69,7 @@ function settings() {
   if (!(saved.v >= 4)) saved = {}; // réglages d'une ancienne version : on repart des défauts
   return (cache = {
     ...DEFAULTS, ...saved,
+    socials: { ...DEFAULTS.socials, ...(saved.socials || {}) },
     gemShop: { ...DEFAULTS.gemShop, ...(saved.gemShop || {}) }, exchange: { ...DEFAULTS.exchange, ...(saved.exchange || {}) },
     sponsor: { ...DEFAULTS.sponsor, ...(saved.sponsor || {}) }, pass: { ...DEFAULTS.pass, ...(saved.pass || {}) }, starter: { ...DEFAULTS.starter, ...(saved.starter || {}) },
     packs: Array.isArray(saved.packs) ? saved.packs : DEFAULTS.packs,
@@ -90,6 +94,8 @@ function saveSettings(input) {
     for (let k = 1; k < t.length; k++) if (t[k][0] === t[k - 1][0] || t[k][1] > t[k - 1][1]) throw new Error('Tableau de PR : places différentes et PR qui baissent avec la place');
     out.prTable = t;
   }
+  if (input.socials) for (const k of SOCIALS) { const u = String(input.socials[k] || '').trim(); if (u && !/^https:\/\/[^\s"<>]{4,300}$/.test(u)) throw new Error(`Lien ${k} : https://… attendu`); out.socials[k] = u; }
+  if (input.socialGems !== undefined) out.socialGems = Math.min(1000, Math.round(num(input.socialGems, cur.socialGems)));
   if (input.enabled !== undefined) out.enabled = !!input.enabled;
   if (input.gemsForSale !== undefined) out.gemsForSale = !!input.gemsForSale;
   if (input.hypeFull !== undefined) out.hypeFull = Math.max(1, num(input.hypeFull, cur.hypeFull));
@@ -552,6 +558,7 @@ function view(userId, s, b, h, passLive, extra = {}) {
     prTable: c.prTable, k13: k13Shop(userId, s, b, h),
     assetsV: assets().v,
     chestReady: s.chestDay !== T.parisDate(), chestGems: c.chestGems, chestMinutes: c.chestMinutes,
+    socials: SOCIALS.filter(k => c.socials[k]).map(k => ({ id: k, url: c.socials[k], done: (s.socials || []).includes(k) })), socialGems: c.socialGems,
     gemShop: c.gemShop, exchange: { ...c.exchange, today: exchangedToday(userId) },
     packs: c.gemsForSale && process.env.STRIPE_SECRET_KEY ? c.packs : [],
     starter: c.gemsForSale && process.env.STRIPE_SECRET_KEY && !starterTaken(userId, s, c) ? c.starter : null,
@@ -631,6 +638,23 @@ async function action(userId, a = {}) {
       // Jeux d'équipe (Nitro League, Clutch Protocol…) : toute l'équipe joue un tournoi dans le format du jeu
       result = E.playMatch(s, now, { team: Number(a.team) || 0, p: a.p === undefined ? undefined : Number(a.p), hypeBonus: h.bonus, table: c.prTable });
       if (passLive) s.pass.xp += 15 * result.players.length;
+      break;
+    }
+    case 'social': {
+      // Suivre un réseau du jeu : +X gemmes, une seule fois par réseau (comme dans Geometry Dash, sans vérification)
+      const id = String(a.id || '');
+      if (!SOCIALS.includes(id) || !c.socials[id]) throw new E.GameError('Réseau inconnu.');
+      if (!Array.isArray(s.socials)) s.socials = [];
+      if (s.socials.includes(id)) throw new E.GameError('Déjà récupéré.');
+      s.socials.push(id); s.gems = (s.gems || 0) + c.socialGems;
+      result = { gems: c.socialGems, id };
+      break;
+    }
+    case 'matchall': {
+      // Tous les tickets de l'équipe d'un coup : les tournois s'enchaînent, un seul écran de résultats
+      const list = E.playMatches(s, now, { team: Number(a.team) || 0, hypeBonus: h.bonus, table: c.prTable });
+      if (passLive) s.pass.xp += 15 * list.reduce((t, m) => t + m.players.length, 0);
+      result = { matches: list };
       break;
     }
     case 'evcup': {

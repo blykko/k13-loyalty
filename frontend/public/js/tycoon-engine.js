@@ -32,13 +32,13 @@
     ['podcast', 'Studio podcast', '🎙️', 'stream', 'Malik', 'Animateur', ['Micros podcast', 'Table de mixage', 'Fond lumineux']],
     ['analyse', 'Salle d\'analyse', '📊', 'coaching', 'Jade', 'Analyste', ['Écrans de stats', 'Logiciel d\'analyse', 'Tableau des adversaires']],
     ['photo', 'Studio photo', '📸', 'youtube', 'Yanis', 'Photographe', ['Appareil photo', 'Flashs', 'Fond studio']],
-    ['academie', 'Académie K13', '🎓', 'coaching', 'Camille', 'Formatrice', ['Postes élèves', 'Vidéoprojecteur', 'Bibliothèque de VOD']],
+    ['academie', 'Académie', '🎓', 'coaching', 'Camille', 'Formatrice', ['Postes élèves', 'Vidéoprojecteur', 'Bibliothèque de VOD']],
     ['presse', 'Salle de presse', '📰', 'spons', 'Rayan', 'Attaché de presse', ['Pupitre', 'Mur de logos', 'Caméras presse']],
     ['vr', 'Salle VR', '🥽', 'lan', 'Zoé', 'Animatrice VR', ['Casques VR', 'Tapis de jeu', 'Écran géant']],
     ['sport', 'Salle de sport', '🏋️', 'coaching', 'Bilal', 'Préparateur physique', ['Tapis de course', 'Haltères', 'Coin récup']],
     ['boutique2', 'Flagship store', '🛍️', 'merch', 'Lina', 'Responsable boutique', ['Vitrines', 'Cabines d\'essayage', 'Caisse connectée']],
     ['tv', 'Plateau TV', '📡', 'youtube', 'Hugo B.', 'Régisseur', ['Régie', 'Caméras plateau', 'Décor LED']],
-    ['arena', 'Arène K13', '🏟️', 'lan', 'Inès B.', 'Directrice de l\'arène', ['Scène géante', 'Écrans géants', 'Tribunes']],
+    ['arena', 'Arène', '🏟️', 'lan', 'Inès B.', 'Directrice de l\'arène', ['Scène géante', 'Écrans géants', 'Tribunes']],
   ];
   const ROMAN = ['', ' II', ' III', ' IV', ' V', ' VI', ' VII', ' VIII', ' IX', ' X'];
   const XCOLORS = ['#f97316', '#84cc16', '#06b6d4', '#a855f7', '#e11d48', '#0ea5e9', '#10b981', '#eab308', '#6366f1', '#ec4899'];
@@ -97,7 +97,7 @@
     { id: 'headset', name: 'Casque', emoji: '🎧', base: 300, w: 1.1, tiers: ['Écouteurs', 'Casque gaming', 'Casque 7.1', 'Intras pro'] },
     { id: 'screen', name: 'Écran', emoji: '🖥️', base: 700, w: 1.6, tiers: ['Écran 60 Hz', 'Écran 144 Hz', 'Écran 240 Hz', 'Écran 360 Hz', 'Écran 540 Hz'] },
     { id: 'pc', name: 'PC', emoji: '💻', base: 2000, w: 1.8, tiers: ['Vieux PC', 'PC gamer', 'PC haut de gamme', 'PC de compétition'] },
-    { id: 'led', name: 'Ambiance', emoji: '💡', base: 500, w: 0.5, tiers: ['Lampe', 'Bandeau LED', 'LED RGB', 'Néon K13'] },
+    { id: 'led', name: 'Ambiance', emoji: '💡', base: 500, w: 0.5, tiers: ['Lampe', 'Bandeau LED', 'LED RGB', 'Néon perso'] },
     { id: 'mic', name: 'Micro et cam', emoji: '🎙️', base: 1200, w: 0.4, tiers: ['Micro du casque', 'Micro USB', 'Micro + webcam', 'Micro studio + cam 4K'] },
   ];
   const SETUP_MAX = 10;
@@ -254,7 +254,7 @@
     return { nat, role: ROLES[hash(`role-${seed}`) % ROLES.length].id };
   }
   // Nationalité / rôle enregistrés sur la carte (vrais joueurs pros) ; sinon tirés de l'id de la carte
-  const cardTraits = c => ({ ...traitsFor(`c${c.id}`), ...(c && c.club === 'K13' ? { nat: 'fr' } : {}), ...(c && c.nat ? { nat: c.nat } : {}), ...(c && c.role ? { role: c.role } : {}), ...(c && c.coach ? { role: 'coach' } : {}), game: (c && c.game) || 'dropzone' });
+  const cardTraits = c => ({ ...traitsFor(`c${c.id}`), ...(c && c.nat ? { nat: c.nat } : {}), ...(c && c.role ? { role: c.role } : {}), ...(c && c.coach ? { role: 'coach' } : {}), game: (c && c.game) || 'dropzone' });
   function ensureTraits(p) {
     if (p.nat && p.role) return p;
     const t = p.card > 0 ? traitsFor(`c${p.card}`) : p.founder || (p.id === 0 && !p.card) ? { nat: 'fr', role: 'igl' } : traitsFor(`${p.name}-${p.id}`);
@@ -321,7 +321,7 @@
     5: { pos: [[50, 19], [15, 48], [85, 48], [30, 80], [70, 80]], links: [[0, 1], [0, 2], [1, 2], [1, 3], [2, 4], [3, 4]] },
   };
   const formationOf = t => FORMATIONS[gameOf((t || {}).game).seats];
-  const defaultTeams = () => GAMES.map(g => ({ game: g.id, name: `K13 ${g.name.split(' ')[0]}` }));
+  const defaultTeams = () => GAMES.map(g => ({ game: g.id, name: `${g.name.split(' ')[0]} Squad` }));
   const teamIdxOf = (s, game) => (s.teams || []).findIndex(t => t.game === game);
   // Note d'un coach → bonus de niveau de tout le roster en cup (+1 à +5)
   const coachLevel = c => (c ? Math.round((1 + Math.max(0, Math.min(1, ((c.ovr || 60) - 50) / 49)) * 4) * 10) / 10 : 0);
@@ -333,7 +333,7 @@
   // Remet chaque pays au format « un roster par jeu » : les joueurs gardent leur jeu ; ceux qui dépassent
   // les places de leur roster vont en réserve (le fondateur, sans carte, garde toujours sa place).
   function toRosters(s) {
-    const old = Array.isArray(s.teams) && s.teams.length ? s.teams : [{ name: 'K13 Esport', game: 'dropzone' }];
+    const old = Array.isArray(s.teams) && s.teams.length ? s.teams : [{ name: 'Drop Squad', game: 'dropzone' }];
     const ok = old.length === GAMES.length && GAMES.every((g, k) => old[k] && old[k].game === g.id);
     for (const p of s.players) if (!p.game) p.game = (old[p.team || 0] || {}).game || 'dropzone';
     if (!Array.isArray(s.bench)) s.bench = [];
@@ -342,7 +342,7 @@
       s.teams.forEach((_, k) => { const ps = teamPlayers(s, k), used = new Set(); for (const p of ps) { if (!(p.slot >= 0) || used.has(p.slot)) p.slot = undefined; else used.add(p.slot); } for (const p of ps) if (p.slot === undefined) p.slot = freeSlot(s, k); });
       return false;
     }
-    const teams = GAMES.map(g => { const o = old.find(t => (t.game || 'dropzone') === g.id); return { game: g.id, name: (o && o.name) || `K13 ${g.name.split(' ')[0]}`, ...(o && o.coach ? { coach: o.coach } : {}) }; });
+    const teams = GAMES.map(g => { const o = old.find(t => (t.game || 'dropzone') === g.id); return { game: g.id, name: (o && o.name) || `${g.name.split(' ')[0]} Squad`, ...(o && o.coach ? { coach: o.coach } : {}) }; });
     const keep = new Set();
     GAMES.forEach((g, k) => {
       const ps = s.players.filter(p => p.game === g.id).sort((a, b) => (a.card > 0 ? 1 : 0) - (b.card > 0 ? 1 : 0) || ratingOf(b) - ratingOf(a));
@@ -518,8 +518,9 @@
     if (g.size === 1 && pi !== undefined) { const x = line.find(l => l.i === Number(pi)) || null; line = x ? [x] : []; }
     if (!line.length) fail(g.size === 1 ? 'Ce joueur n\'a plus de ticket.' : 'Aucun joueur de ce roster n\'a de ticket.');
     // Places vides : un joueur libre (niveau 20) complète l'équipe
-    const subs = g.size - line.length, SUB_R = 20;
-    const chem = chemistry(s, t), R = (line.reduce((a, x) => a + ratingOf(x.p), 0) + subs * SUB_R) / g.size + chem.bonus + chem.coach;
+    // Places vides : pas bloquant, mais -4 de niveau par place vide (un remplaçant fait le nombre)
+    const subs = g.size - line.length, SUB_MALUS = 4;
+    const chem = chemistry(s, t), R = line.reduce((a, x) => a + ratingOf(x.p), 0) / line.length - subs * SUB_MALUS + chem.bonus + chem.coach;
     const prAvg = line.reduce((a, x) => a + prOf(x.p, now), 0) / line.length;
     const cup = cupFor(prAvg) || CUPS[0], D = cup.diff;
     // Même difficulté et même PR que les cups Drop Zone : on tire une place « virtuelle » dans une cup du même niveau
@@ -568,6 +569,18 @@
     const fans = Math.round((place === 1 ? 300 : place <= N / 4 ? 60 : 10) * cup.mult);
     s.fans = (s.fans || 0) + fans; s.lastPlay = now;
     return { game: g.id, gameName: g.name, format: g.format, team: t, teamName: s.teams[t].name, players: line.map(x => x.p.name), teams: N, place, rounds, prize, pr, coins, fans, cupName: cup.name, rating: Math.round(R), opp: Math.round(D), chem: chem.bonus, coach: chem.coach, subs };
+  }
+
+  // Tous les tickets d'une équipe d'un coup (les matchs s'enchaînent jusqu'à ce qu'il n'y ait plus de ticket)
+  function playMatches(s, now, opts = {}) {
+    const out = [];
+    for (let k = 0; k < TICKET_MAX * 2; k++) {
+      const g = teamGame(s, opts.team || 0);
+      if (!lineup(s, opts.team || 0, now, g.size).length) break;
+      out.push(playMatch(s, now, opts));
+    }
+    if (!out.length) fail('Aucun joueur de ce roster n\'a de ticket.');
+    return out;
   }
 
   // ── Event du soir : chaque jour à 18 h 30 (heure de Paris), pendant 1 h ─────────────────
@@ -662,7 +675,9 @@
     for (const p of s.players) { if (p.cups.length > PR_CUPS) p.cups = p.cups.slice(-PR_CUPS); }
     for (const k of Object.keys(DEFAULT_EQ)) if (!s.cos.eq[k]) s.cos.eq[k] = DEFAULT_EQ[k];
     for (const id of Object.values(DEFAULT_EQ)) if (!s.cos.owned.includes(id)) s.cos.owned.push(id);
-    if (!Array.isArray(s.teams) || !s.teams.length) s.teams = [{ name: 'K13 Esport' }];
+    if (!Array.isArray(s.teams) || !s.teams.length) s.teams = [{ name: 'Drop Squad' }];
+    // Plus de nom K13 par défaut (jeu esport général) : « K13 Drop » → « Drop Squad »
+    for (const t of s.teams) { const m = /^K13 (\S+)$/.exec(t.name || ''); if (m) t.name = m[1] === 'Esport' ? 'Drop Squad' : `${m[1]} Squad`; }
     if (!Array.isArray(s.forSale)) s.forSale = [];
     for (const t of s.teams) if (!t.game) t.game = 'dropzone';
     if (!Array.isArray(s.bench)) s.bench = [];
@@ -1221,7 +1236,7 @@
 
   // ── Skins (cosmétiques uniquement) ───────────────────────────────────────────
   const COSMETICS = [
-    { id: 'outfit:k13', kind: 'outfit', name: 'Hoodie K13', rarity: 'commun', src: 'base', colors: ['#1eaaa9', '#0d2b26'] },
+    { id: 'outfit:k13', kind: 'outfit', name: 'Hoodie turquoise', rarity: 'commun', src: 'base', colors: ['#1eaaa9', '#0d2b26'] },
     { id: 'outfit:nuit', kind: 'outfit', name: 'Nuit blanche', rarity: 'rare', src: 'shop', gems: 450, colors: ['#1f1b3a', '#7c3aed'] },
     { id: 'outfit:rouge', kind: 'outfit', name: 'Rush rouge', rarity: 'rare', src: 'shop', gems: 450, colors: ['#dc2626', '#1f2937'] },
     { id: 'outfit:camo', kind: 'outfit', name: 'Camo', rarity: 'rare', src: 'shop', gems: 600, colors: ['#4d7c0f', '#365314'] },
@@ -1238,7 +1253,7 @@
     { id: 'theme:neon', kind: 'theme', name: 'Néon city', rarity: 'épique', src: 'shop', gems: 1500, colors: ['#111827', '#22d3ee'] },
     { id: 'theme:cyber', kind: 'theme', name: 'Cyber violet', rarity: 'épique', src: 'pass', colors: ['#2e1065', '#ec4899'] },
     { id: 'theme:or', kind: 'theme', name: 'Palace', rarity: 'légendaire', src: 'shop', gems: 3000, colors: ['#fef3c7', '#d97706'] },
-    { id: 'theme:k13', kind: 'theme', name: 'K13 Turquoise', rarity: 'épique', src: 'pass', colors: ['#0d2b26', '#21d4c6'] },
+    { id: 'theme:k13', kind: 'theme', name: 'Turquoise', rarity: 'épique', src: 'pass', colors: ['#0d2b26', '#21d4c6'] },
     { id: 'neon:cyan', kind: 'neon', name: 'Cyan', rarity: 'commun', src: 'base', colors: ['#22d3ee'] },
     { id: 'neon:rose', kind: 'neon', name: 'Rose', rarity: 'commun', src: 'shop', gems: 250, colors: ['#f472b6'] },
     { id: 'neon:vert', kind: 'neon', name: 'Vert', rarity: 'commun', src: 'shop', gems: 250, colors: ['#4ade80'] },
@@ -1250,7 +1265,7 @@
     { id: 'mascot:robot', kind: 'mascot', name: 'Robot', rarity: 'épique', src: 'shop', gems: 1300, colors: ['#94a3b8'] },
     { id: 'mascot:renard', kind: 'mascot', name: 'Renard', rarity: 'épique', src: 'pass', colors: ['#ea580c'] },
     { id: 'mascot:dragon', kind: 'mascot', name: 'Dragon', rarity: 'légendaire', src: 'pass', colors: ['#16a34a'] },
-    { id: 'mascot:k13', kind: 'mascot', name: 'Mascotte K13', rarity: 'légendaire', src: 'pr', colors: ['#21d4c6'] },
+    { id: 'mascot:k13', kind: 'mascot', name: 'Mascotte turquoise', rarity: 'légendaire', src: 'pr', colors: ['#21d4c6'] },
   ];
   const COS_BY_ID = Object.fromEntries(COSMETICS.map(c => [c.id, c]));
   const DEFAULT_EQ = { outfit: 'outfit:k13', theme: 'theme:base', neon: 'neon:cyan', mascot: 'mascot:none' };
@@ -1310,7 +1325,7 @@
   const ASSET_SLOTS = [
     ...[['coin', 'Pièce 🪙'], ['gem', 'Gemme 💎'], ['pr', 'PR 🏆'], ['usd', 'Earnings 💵'], ['ticket', 'Ticket 🎟️'], ['hype', 'Hype ⚡'], ['boost', 'Boost 🚀'],
       ['chest', 'Coffre 🎁'], ['team', 'Équipe 👥'], ['missions', 'Missions 🎯'], ['pass', 'Pass 🎫'], ['shop', 'Boutique 🛍️'], ['rewards', 'Récompenses 🏷️'], ['top', 'Classement 🏆'],
-      ['cup', 'Cash cup'], ['logo', 'Logo K13']].map(([k, l]) => ({ key: `icon:${k}`, group: 'Icônes', label: l })),
+      ['cup', 'Cash cup'], ['logo', 'Logo']].map(([k, l]) => ({ key: `icon:${k}`, group: 'Icônes', label: l })),
     { key: 'room:gaming', group: 'Salles (fond)', label: 'Salle de jeu' },
     ...ROOMS.slice(0, 18).map(r => ({ key: `room:${r.id}`, group: 'Salles (fond)', label: r.name })),
     ...ROOMS.slice(0, 18).map(r => ({ key: `staff:${r.id}`, group: 'Staff (portrait)', label: `${r.mgrName} · ${r.mgrRole}` })),
@@ -1331,7 +1346,7 @@
   const prFmt = n => Math.round(n).toLocaleString('fr-FR');
 
   return {
-    ROOMS, SETUP, SETUP_MAX, TRAIN, CUPS, PR_TABLE, PR_CUPS, cupName, cupsFor, prDropNext, defaultCup, PR_MAX, PR_DAYS, TICKET_MS, TICKET_MAX, SPEED_AT, PROFIT_AT, TIER_AT, TIER_NAMES, TIER_X, TIER_GEMS, tierOf, nextTier, tierRewards, eventInfo, eventPoints, EVENT_REWARDS, EVENT_THEMES, eventRewardFor, evPlays, playEventCup, EVENT_PLAYS, EVENT_MS, GAMES, gameOf, FOUNDER_CARD, RAR_NAME, lookup, FORMATIONS, formationOf, defaultTeams, teamIdxOf, coachLevel, freeSlot, toRosters, moveSlot, setCoach, unsetCoach, COACH_ROLE, gameOfPlayer, gamePR, NATIONS, ROLES, natOf, roleOf, traitsFor, cardTraits, ensureTraits, chemistry, CHEM_MAX, playSession, SESSION_MAX, teamGame, gameUnlocked, bestOf, lineup, playMatch, FURNI_AT, MAX_LEVEL, SHIFT_MS, ABILITY, GameError,
+    ROOMS, SETUP, SETUP_MAX, TRAIN, CUPS, PR_TABLE, PR_CUPS, cupName, cupsFor, prDropNext, defaultCup, PR_MAX, PR_DAYS, TICKET_MS, TICKET_MAX, SPEED_AT, PROFIT_AT, TIER_AT, TIER_NAMES, TIER_X, TIER_GEMS, tierOf, nextTier, tierRewards, eventInfo, eventPoints, EVENT_REWARDS, EVENT_THEMES, eventRewardFor, evPlays, playEventCup, EVENT_PLAYS, EVENT_MS, GAMES, gameOf, FOUNDER_CARD, RAR_NAME, lookup, FORMATIONS, formationOf, defaultTeams, teamIdxOf, coachLevel, freeSlot, toRosters, moveSlot, setCoach, unsetCoach, COACH_ROLE, gameOfPlayer, gamePR, NATIONS, ROLES, natOf, roleOf, traitsFor, cardTraits, ensureTraits, chemistry, CHEM_MAX, playSession, SESSION_MAX, teamGame, gameUnlocked, bestOf, lineup, playMatch, playMatches, FURNI_AT, MAX_LEVEL, SHIFT_MS, ABILITY, GameError,
     GEAR_MAX, GEAR_X, gearCost, stageX, HQ_X, SETUP_HOURS, repGain, moveNeed, WORLDS, worldName, WORLD_PERKS, worldPerk, REP_X, repMult, PLAYER_MAX, TEAM_MAX, TEAMS_NEW, newTeamInfo, teamPlayers, seatsOf, totalSeats, freeSeats, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, TUTO_DONE, COUNTRIES, CITIES, LAND_MOVES, LAND_NEED, landNeed, landRec, landMoves, LAND_KEYS, landOf, landUnlocked, bestEarned, allPlayers, switchLand, decayFans, ASSET_SLOTS, CARD_STATS, cardRarity, cardTalent, cardPrice, EVO_STEP, EVO_MAX, ICON_GEMS, ovrFromTalent, playerOvr, evoInfo, evolve, makeIcon, freeTeam, addCardPlayer, removePlayer, newPlayer,
     VERSION, migrate, create, clone, settle, act, playCup, cupFor, prOf, tickets, syncTickets, rating, setupCost, setupTierName, trainCost, trainMax, SETUP_MIN, pinPrices, PACKS, BENCH_MAX, RAR_RANGE, packOf, packPrice, packCurs, packWallet, ICON_PRIZE_X, rollPack, payPack, benchCard, placeFromBench,
     cost, maxBuy, nextMilestone, unlocked, furniture, cycle, payout, ratePerSec, incomePerSec, globalMult, gearMult, working,

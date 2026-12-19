@@ -518,3 +518,4 @@ button.nav-avatar{border:none;padding:0}
 #app .nav{display:none!important}
 .tgl-lang button{color:#2a2040}
 .tgl-legal{margin:12px 0 0;font-size:12px}.tgl-legal a{color:#6b6280}
+.tgl-emblem{display:flex;align-items:center;justify-content:center;font-size:40px;background:linear-gradient(135deg,#7c5cff,#ff9f1c)}

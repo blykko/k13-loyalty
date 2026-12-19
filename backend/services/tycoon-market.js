@@ -1,27 +1,18 @@
 'use strict';
 /**
- * Mercato du K13 Tycoon : des cartes de joueurs façon FIFA (note /99, 5 stats), chacune en UN seul exemplaire.
- *  - Libre : n'importe qui l'achète au jeu, au prix de la carte.
- *  - Possédée : le joueur est dans l'orga du membre (il garde ses cups, son PR, son entraînement).
- *    Le membre peut la mettre en vente à son prix ; un autre membre l'achète, le vendeur touche le prix moins 5 %.
- *  - Libérer : le joueur repart au mercato du jeu, le membre récupère 50 % du prix de la carte.
+ * Cartes et mercato du Tycoon : des cartes de vrais joueurs façon FIFA (note /98, 5 stats), plusieurs exemplaires possibles.
+ *  - Les cartes viennent des packs et des récompenses ; le jeu ne vend aucune carte.
+ *  - Mercato entre joueurs : un membre met sa carte en vente à son prix, un autre l'achète, le vendeur touche le prix moins 5 %.
+ *  - Vente rapide : la carte disparaît, le membre récupère 50 % de sa valeur.
  * Tout se paie en earnings ($) du jeu : aucune gemme ni argent réel ne passe d'un membre à l'autre.
- * Le mercato ne se vide jamais : s'il reste moins de FREE_MIN joueurs libres, de nouveaux joueurs inventés arrivent
- * (surtout bronze / argent, quelques or, de rares légendes ; les 95+ restent réservés aux vrais joueurs K13).
  */
 const E = require('../../frontend/public/js/tycoon-engine');
 const { dbGet, dbAll, dbRun } = require('../models/db');
 
 // Mise en vente : prix libre entre $1 et $100 000 000 (c'est le marché qui décide)
 const TAX = 0.05, RELEASE = 0.5, LIST_MIN = 0.5, LIST_MAX = 50, PRICE_MIN = 1, PRICE_MAX = 1e8;
-const START = 150, FREE_MIN = 25, REFILL = 20;
 const T = () => require('./tycoon');
 
-// Joueurs K13 (cartes du club, à part des pros ; l'admin les modifie dans l'onglet Tycoon)
-const SEED = [
-  ['Pruzen', 'K13', 97, [98, 96, 97, 95, 99]], ['Firen', 'K13', 96, [95, 97, 96, 96, 95]],
-  ['Zuki', 'K13', 95, [97, 94, 95, 93, 96]], ['Freqs', 'K13', 95, [94, 96, 97, 94, 93]],
-];
 // Secours si la base des pros était vide : pseudo inventé
 const SYL = ['ka', 'ry', 'zo', 'mi', 'lu', 'xe', 'no', 'va', 'ti', 'ro', 'ky', 'za', 'fe', 'do', 'ra', 'si', 'ny', 'pa', 'qu', 've', 'jo', 'ze', 'ma', 'li'];
 function inventName(used) {
@@ -101,14 +92,15 @@ let seeded = false;
 function seed() {
   if (seeded) return; seeded = true;
   seedPros();
-  // Joueurs K13 : créés s'ils n'existent pas encore
-  for (const [name, club, ovr, st] of SEED) {
-    if (dbGet("SELECT id FROM tycoon_cards WHERE club='K13' AND lower(name)=lower(?)", [name])) continue;
-    dbRun('INSERT INTO tycoon_cards (name, club, ovr, stats) VALUES (?,?,?,?)', [name, club, ovr, JSON.stringify(Object.fromEntries(E.CARD_STATS.map(([k], i) => [k, st[i]])))]);
-  }
   migrateToPros();
-  const free = dbGet('SELECT COUNT(*) AS n FROM tycoon_cards WHERE active=1 AND owner_id IS NULL').n;
-  if (free < START) generate(START - free);
+  // v3 : plus de mercato du jeu ni de cartes K13 : les cartes libres disparaissent, les K13 deviennent des pros
+  if (!dbGet('SELECT value FROM app_settings WHERE key=?', ['tycoon_market_v3'])) {
+    dbRun("UPDATE tycoon_cards SET active=0 WHERE owner_id IS NULL");
+    dbRun("UPDATE tycoon_cards SET club='' WHERE club='K13'");
+    dbRun("DELETE FROM app_settings WHERE key=?", [MIGRATION]);
+    migrateToPros();
+    dbRun('INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)', ['tycoon_market_v3', String(Date.now())]);
+  }
   fixTalents();
 }
 // Une fois : toutes les cartes deviennent des exemplaires de vrais pros (même jeu, même rareté, note la plus proche).
@@ -167,12 +159,6 @@ function fixTalents() {
     } catch (e) { console.warn('[Tycoon] Mercato, talent :', e.message); }
   }
 }
-// Après chaque achat : s'il reste peu de joueurs libres, une nouvelle vague arrive
-function refill() {
-  const free = dbGet('SELECT COUNT(*) AS n FROM tycoon_cards WHERE active=1 AND owner_id IS NULL').n;
-  if (free < FREE_MIN) { generate(REFILL); console.log(`[Tycoon] Mercato : ${REFILL} nouveaux joueurs (il en restait ${free} libres)`); }
-}
-
 function parse(row) {
   if (!row) return null;
   let stats = {}; try { stats = JSON.parse(row.stats || '{}'); } catch {}
@@ -183,7 +169,8 @@ const nameOf = id => { const u = dbGet('SELECT username, discord_username FROM u
 
 function list(userId) {
   seed();
-  const rows = dbAll('SELECT c.*, u.username, u.discord_username FROM tycoon_cards c LEFT JOIN users u ON u.id=c.owner_id WHERE c.active=1 ORDER BY c.ovr DESC, c.id');
+  // Le mercato : les cartes mises en vente par les joueurs, et les tiennes
+  const rows = dbAll('SELECT c.*, u.username, u.discord_username FROM tycoon_cards c LEFT JOIN users u ON u.id=c.owner_id WHERE c.active=1 AND c.owner_id IS NOT NULL AND (c.list_price IS NOT NULL OR c.owner_id=?) ORDER BY c.ovr DESC, c.id', [userId]);
   return rows.map(r => ({ ...parse(r), ...E.cardTraits(r), owner: r.owner_id ? (r.discord_username || r.username) : null, mine: r.owner_id === userId }));
 }
 
@@ -229,9 +216,9 @@ async function act(userId, a = {}) {
     const c = p.card ? card(p.card) : null;
     if (c) p.ovr = c.ovr;
     const e = E.evolve(s, k, Array.isArray(a.fodder) ? a.fodder.slice(0, 20) : []);
-    // Cartes sacrifiées : elles quittent l'orga et repartent au mercato
+    // Cartes sacrifiées : elles disparaissent
     for (const id of e.used || []) {
-      dbRun('UPDATE tycoon_cards SET owner_id=NULL, list_price=NULL WHERE id=? AND owner_id=?', [id, userId]);
+      dbRun('UPDATE tycoon_cards SET owner_id=NULL, list_price=NULL, active=0 WHERE id=? AND owner_id=?', [id, userId]);
       dbRun('INSERT INTO tycoon_transfers (card_id, from_id, to_id, price) VALUES (?,?,NULL,?)', [id, userId, 0]);
     }
     if (c) {
@@ -259,8 +246,10 @@ async function act(userId, a = {}) {
 
   if (a.type === 'buy') {
     if (c.owner_id === userId) fail('Ce joueur est déjà dans ton orga.');
-    const price = c.owner_id ? c.list_price : c.price;
-    if (c.owner_id && !price) fail(`${c.name} n'est pas à vendre.`);
+    // Mercato entre joueurs seulement : le jeu ne vend plus de cartes (elles viennent des packs)
+    if (!c.owner_id) fail(`${c.name} n'est plus en vente.`);
+    const price = c.list_price;
+    if (!price) fail(`${c.name} n'est pas à vendre.`);
     const s = await open(userId, now);
     // Un coach va en réserve (puis à la place de coach de son roster si elle est libre)
     const team = c.coach ? -1 : E.freeTeam(s, a.team, (c.game || 'dropzone'));
@@ -286,8 +275,7 @@ async function act(userId, a = {}) {
     t.save(userId, s);
     dbRun('UPDATE tycoon_cards SET owner_id=?, list_price=NULL WHERE id=?', [userId, c.id]);
     dbRun('INSERT INTO tycoon_transfers (card_id, from_id, to_id, price) VALUES (?,?,?,?)', [c.id, c.owner_id, userId, price]);
-    if (c.owner_id) notifySale(c, c.owner_id, userId, price);
-    refill();
+    notifySale(c, c.owner_id, userId, price);
     return team >= 0 ? { message: `${p.name} rejoint ${s.teams[team].name} !`, player: s.players.length - 1 } : { message: `${p.name} t'a rejoint : il attend dans ta réserve (pas de place libre).`, bench: true };
   }
 
@@ -333,9 +321,10 @@ async function act(userId, a = {}) {
     const back = Math.floor(c.price * RELEASE);
     box.earnings = (box.earnings || 0) + back;
     t.save(userId, s);
-    dbRun('UPDATE tycoon_cards SET owner_id=NULL, list_price=NULL WHERE id=?', [c.id]);
+    // Vente rapide : la carte disparaît (elle ne repart pas dans un mercato du jeu)
+    dbRun('UPDATE tycoon_cards SET owner_id=NULL, list_price=NULL, active=0 WHERE id=?', [c.id]);
     dbRun('INSERT INTO tycoon_transfers (card_id, from_id, to_id, price) VALUES (?,?,NULL,?)', [c.id, userId, back]);
-    return { message: `${c.name} repart au mercato : +${E.usd(back)}.` };
+    return { message: `${c.name} : vente rapide, +${E.usd(back)}.` };
   }
   fail('Action inconnue.');
 }
@@ -434,4 +423,4 @@ function adminGenerate(n, opts = {}) {
   return { generated: generate(k, { min: Number(opts.min) || undefined, max: Math.min(94, Number(opts.max) || 94) }) };
 }
 
-module.exports = { _rollGame: rollGame, _pickPro: pickPro, list, act, generate, adminPros, adminSavePro, adminList, adminSaveCard, adminRemoveCard, adminGenerate, START, FREE_MIN, TAX, RELEASE, LIST_MIN, LIST_MAX, _seed: () => { seeded = false; prosSeeded = false; seed(); } };
+module.exports = { _rollGame: rollGame, _pickPro: pickPro, list, act, generate, adminPros, adminSavePro, adminList, adminSaveCard, adminRemoveCard, adminGenerate, TAX, RELEASE, LIST_MIN, LIST_MAX, _seed: () => { seeded = false; prosSeeded = false; seed(); } };

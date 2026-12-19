@@ -143,10 +143,10 @@
       }).join('') : `<p class="sq-none"><span>Aucun joueur ${onlyGame ? esc(g.name) + ' ' : ''}en réserve.</span> <button class="sq-link" data-sqside="market">Voir le mercato</button> <button class="sq-link" data-sq="packs">Ouvrir un pack</button></p>`;
     } else if (!market) list = '<p class="sq-none">Chargement du mercato…</p>';
     else if (side === 'market') {
-      const m = market.filter(c => !c.mine && (c.owner_id ? c.list_price : c.price) && (!onlyGame || (c.game || 'dropzone') === game) && rOk(c)).map(c => ({ ...c, price: c.owner_id ? c.list_price : c.price })).sort(sorter).slice(0, 80);
+      const m = market.filter(c => !c.mine && c.owner_id && c.list_price && (!onlyGame || (c.game || 'dropzone') === game) && rOk(c)).map(c => ({ ...c, price: c.owner_id ? c.list_price : c.price })).sort(sorter).slice(0, 80);
       const earn = s.earnings || 0;
-      list = m.length ? m.map(c => `<div class="sq-item">${K.card(c, { w, cls: 'hov', attrs: `data-drag="m" data-card="${c.id}"` })}<button class="sq-price${earn >= c.price ? '' : ' poor'}" data-sqbuy="${c.id}">${E.usd(c.price)}</button><span class="sq-iinfo"><span>${c.owner ? esc(c.owner) : 'Libre'}</span></span></div>`).join('')
-        : `<p class="sq-none">Aucun joueur ${onlyGame ? esc(g.name) + ' ' : ''}à vendre pour l'instant.</p>`;
+      list = m.length ? m.map(c => `<div class="sq-item">${K.card(c, { w, cls: 'hov', attrs: `data-drag="m" data-card="${c.id}"` })}<button class="sq-price${earn >= c.price ? '' : ' poor'}" data-sqbuy="${c.id}">${E.usd(c.price)}</button><span class="sq-iinfo"><span>${esc(c.owner || '')}</span></span></div>`).join('')
+        : `<p class="sq-none">Aucun joueur ${onlyGame ? esc(g.name) + ' ' : ''}à vendre pour l'instant : les cartes en vente par les autres joueurs apparaissent ici.</p>`;
     } else {
       const m = market.filter(c => c.mine && c.list_price && (!onlyGame || (c.game || 'dropzone') === game) && rOk(c)).sort(sorter);
       list = m.length ? m.map(c => `<div class="sq-item">${K.card(c, { w, cls: 'hov', attrs: `data-sqsale="${c.id}"` })}<button class="sq-price sale" data-sqsale="${c.id}">${E.usd(c.list_price)}</button><span class="sq-iinfo"><span>En vente</span></span></div>`).join('')
@@ -227,7 +227,7 @@
       <div class="sq-sbtns col"><button class="sq-btn gold" data-sqb="place" data-card="${card}" ${can ? '' : 'disabled'}>${d.coach ? 'Nommer coach' : can ? `Placer dans ${esc(g.name)}` : 'Roster complet'}</button>${card > 0 ? sellBtns(card, d.ovr) : ''}<button class="sq-btn" data-sq="sheetx">Fermer</button></div>`);
   }
   // Vendre : mise en vente entre membres (prix libre) ou revente au jeu (50 % du prix)
-  const sellBtns = (card, ovr) => `<button class="sq-btn" data-sqsell="${card}" data-ovr="${ovr}">Vendre au mercato</button><button class="sq-btn" data-sqrel="${card}">Revendre au jeu (+${E.usd(Math.floor(E.cardPrice(ovr) / 2))})</button>`;
+  const sellBtns = (card, ovr) => `<button class="sq-btn" data-sqsell="${card}" data-ovr="${ovr}">Vendre au mercato</button><button class="sq-btn" data-sqrel="${card}">Vente rapide (+${E.usd(Math.floor(E.cardPrice(ovr) / 2))})</button>`;
   function sellSheet(card, ovr) {
     const s = S(), b = (s.bench || []).find(p => p.card === card) || s.players.find(p => p.card === card);
     const c = market && market.find(x => x.id === card), base = c ? c.price : E.cardPrice(ovr);

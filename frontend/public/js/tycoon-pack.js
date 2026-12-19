@@ -68,7 +68,7 @@
     return `<div class="kp-pack" style="--p1:${c[0]};--p2:${c[1]};--p3:${c[2]}">
       <div class="kp-pfoil"></div><i class="kp-pholo"></i><i class="kp-pshine"></i>
       <div class="kp-pcap"><span></span></div>
-      <div class="kp-plogo">K13</div><div class="kp-pbig${pk.min ? '' : ' word'}">${esc(big)}</div><div class="kp-pname">${esc(pk.name.toUpperCase())}</div>
+      <div class="kp-plogo">PRO</div><div class="kp-pbig${pk.min ? '' : ' word'}">${esc(big)}</div><div class="kp-pname">${esc(pk.name.toUpperCase())}</div>
       <div class="kp-pn">${pk.n} ${pk.n > 1 ? 'JOUEURS' : 'JOUEUR'}</div>
       <div class="kp-tear"><i></i></div>
     </div>`;
@@ -149,7 +149,7 @@
     const pw = el.querySelector('#kp-packwrap'); pw.classList.add('gone'); later(() => pw.classList.add('hidden'), 520);
     const p = el.querySelector('#kp-pile'), w = cardW();
     // Les cartes non vues sont de dos ; la meilleure reste en dernier
-    p.innerHTML = st.cards.map((c, k) => `<div class="kp-pc" data-k="${k}" style="--k:${st.cards.length - 1 - k};--w:${w}px"><div class="kp-back"><b>K13</b><small>${k + 1}/${st.cards.length}</small></div></div>`).reverse().join('') + `<p class="kp-ptip"><span>Touche ou glisse pour voir la carte suivante</span></p>`;
+    p.innerHTML = st.cards.map((c, k) => `<div class="kp-pc" data-k="${k}" style="--k:${st.cards.length - 1 - k};--w:${w}px"><div class="kp-back"><b>PRO</b><small>${k + 1}/${st.cards.length}</small></div></div>`).reverse().join('') + `<p class="kp-ptip"><span>Touche ou glisse pour voir la carte suivante</span></p>`;
     p.classList.remove('hidden');
     later(() => showTop(st), 450);
     let sx = 0, sy = 0, down = false;
@@ -163,7 +163,7 @@
     if (isBest && st.walkout) return walkout(st);
     const slot = el.querySelector(`.kp-pc[data-k="${st.idx}"]`); if (!slot) return;
     const r = rarOf(c), w = cardW();
-    slot.innerHTML = K.card(c, { w, fx: true, cls: 'kp-face' }) + `<div class="kp-back"><b>K13</b></div>`;
+    slot.innerHTML = K.card(c, { w, fx: true, cls: 'kp-face' }) + `<div class="kp-back"><b>PRO</b></div>`;
     slot.classList.add('flip', `g-${r}`);
     sfx('flip'); later(() => { sfx('reveal', r); if (r !== 'bronze') { const b = el.getBoundingClientRect(), rr = slot.getBoundingClientRect(); emit(rr.left - b.left + rr.width / 2, rr.top - b.top + rr.height / 2, r === 'argent' ? 25 : 60, { col: COL[r], speed: 7, decay: 0.03 }); } }, 180);
     if (isBest) later(() => summary(st), 1500);

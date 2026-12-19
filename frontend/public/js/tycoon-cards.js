@@ -139,7 +139,7 @@
         ${frame(t, id)}
         <div class="kc-top"><b class="kc-ovr">${ovr}</b><i class="kc-pos">${esc(coach ? 'COACH' : POS[role.id] || role.name.slice(0, 3).toUpperCase())}</i>${flag(tr.nat || 'fr', 30, 'kc-flag')}</div>
         <div class="kc-face">${portrait}</div>
-        <div class="kc-tier"><span>${T.label}</span>${c.club === 'K13' ? '<span> · K13</span>' : ''}</div>
+        <div class="kc-tier"><span>${T.label}</span></div>
         <div class="kc-name">${esc(c.name || '')}</div>
         ${stats}
         <i class="kc-holo"></i><i class="kc-glare"></i>${t === 'legende' || t === 'icone' ? '<i class="kc-shine"></i>' : ''}

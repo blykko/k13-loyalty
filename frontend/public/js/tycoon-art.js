@@ -91,7 +91,7 @@
   // Déco propre au pays, posée autour du local
   function landDeco(kind, x, y, k) {
     const g = b => `<g transform="translate(${x} ${y})">${b}</g>`;
-    if (kind === 'neon') { const c = ['#ec4899', '#22d3ee', '#a855f7', '#facc15'][k % 4], l = ['PC방', 'GG', '24H', 'K13'][k % 4]; return g(`${shadow(0, 2, 24, 5)}<rect x="-4" y="-50" width="8" height="50" fill="#334155" stroke="${OL}" stroke-width="3"/>${rr(-30, -84, 60, 36, 8, '#1e1b2e')}<text x="0" y="-58" font-size="17" text-anchor="middle" font-family="Lilita One, sans-serif" fill="${c}" style="filter:drop-shadow(0 0 5px ${c})" class="tg-glow">${l}</text>`); }
+    if (kind === 'neon') { const c = ['#ec4899', '#22d3ee', '#a855f7', '#facc15'][k % 4], l = ['PC방', 'GG', '24H', 'PRO'][k % 4]; return g(`${shadow(0, 2, 24, 5)}<rect x="-4" y="-50" width="8" height="50" fill="#334155" stroke="${OL}" stroke-width="3"/>${rr(-30, -84, 60, 36, 8, '#1e1b2e')}<text x="0" y="-58" font-size="17" text-anchor="middle" font-family="Lilita One, sans-serif" fill="${c}" style="filter:drop-shadow(0 0 5px ${c})" class="tg-glow">${l}</text>`); }
     if (kind === 'lantern') { const c = ['#ef4444', '#f97316', '#facc15'][k % 3]; return g(`<path d="M-26 -70 Q0 -60 26 -70" stroke="${OL}" stroke-width="2" fill="none"/>${[-16, 16].map(dx => `<g transform="translate(${dx} -60)"><path d="M0 0 V6" stroke="${OL}" stroke-width="2"/><ellipse cx="0" cy="18" rx="10" ry="13" fill="${c}" stroke="${OL}" stroke-width="2.5" class="tg-glow"/><rect x="-5" y="29" width="10" height="4" fill="${OL}"/></g>`).join('')}<path d="M-28 0 V-72 M28 0 V-72" stroke="#7c2d12" stroke-width="5"/>`); }
     if (kind === 'torii') return g(`${shadow(0, 2, 34, 6)}<rect x="-24" y="-62" width="7" height="62" fill="#dc2626" stroke="${OL}" stroke-width="2.5"/><rect x="17" y="-62" width="7" height="62" fill="#dc2626" stroke="${OL}" stroke-width="2.5"/><path d="M-36 -66 Q0 -76 36 -66 L33 -58 H-33Z" fill="#1f2937" stroke="${OL}" stroke-width="2.5"/><rect x="-28" y="-50" width="56" height="6" fill="#dc2626" stroke="${OL}" stroke-width="2.5"/>`);
     if (kind === 'road') { const c = ['#facc15', '#ef4444', '#3b82f6'][k % 3]; return g(`${shadow(0, 4, 30, 6)}${rr(-30, -22, 60, 22, 8, c)}${rr(-18, -36, 36, 16, 6, c)}<rect x="-14" y="-33" width="12" height="10" rx="2" fill="#bfe6ff"/><rect x="2" y="-33" width="12" height="10" rx="2" fill="#bfe6ff"/><circle cx="-18" cy="0" r="7" fill="#1f2937" stroke="${OL}" stroke-width="2.5"/><circle cx="18" cy="0" r="7" fill="#1f2937" stroke="${OL}" stroke-width="2.5"/>${k % 3 === 0 ? rr(-8, -44, 16, 8, 3, '#111827') + txt(0, -38, 'TAXI', 6, '#facc15') : ''}`); }
@@ -237,7 +237,7 @@
     const c = { 'mascot:chat': '#f97316', 'mascot:robot': '#94a3b8', 'mascot:renard': '#ea580c', 'mascot:dragon': '#16a34a', 'mascot:k13': '#21d4c6' }[id];
     if (!c) return '';
     const ears = id === 'mascot:robot' ? `<rect x="-2" y="-40" width="4" height="10" fill="${OL}"/><circle cx="0" cy="-42" r="4" fill="#ef4444"/>` : id === 'mascot:dragon' ? `<path d="M-12 -30 l-6 -12 l10 6Z M12 -30 l6 -12 l-10 6Z" fill="${c}" stroke="${OL}" stroke-width="2.5"/>` : `<path d="M-14 -24 l-4 -16 l12 8Z M14 -24 l4 -16 l-12 8Z" fill="${c}" stroke="${OL}" stroke-width="2.5"/>`;
-    return `<g class="tg-pet" style="--x:${x}px;--y:${y}px"><g transform="scale(${sc})">${shadow(0, 2, 16, 5)}<ellipse cx="0" cy="-10" rx="16" ry="12" fill="${c}" stroke="${OL}" stroke-width="3"/>${ears}<circle cx="0" cy="-24" r="14" fill="${c}" stroke="${OL}" stroke-width="3"/><circle cx="-5" cy="-25" r="2.4" fill="${OL}"/><circle cx="5" cy="-25" r="2.4" fill="${OL}"/>${id === 'mascot:k13' ? txt(0, -6, 'K13', 9, '#fff') : ''}</g></g>`;
+    return `<g class="tg-pet" style="--x:${x}px;--y:${y}px"><g transform="scale(${sc})">${shadow(0, 2, 16, 5)}<ellipse cx="0" cy="-10" rx="16" ry="12" fill="${c}" stroke="${OL}" stroke-width="3"/>${ears}<circle cx="0" cy="-24" r="14" fill="${c}" stroke="${OL}" stroke-width="3"/><circle cx="-5" cy="-25" r="2.4" fill="${OL}"/><circle cx="5" cy="-25" r="2.4" fill="${OL}"/>${id === 'mascot:k13' ? txt(0, -6, 'GG', 9, '#fff') : ''}</g></g>`;
   }
 
   // ── Une salle : sol, murs, nom ───────────────────────────────────────────────────
@@ -277,7 +277,7 @@
     let back = '', mid = '', front = '';
     // Décor commun selon les paliers atteints
     // Mur du fond : plaque du nom à gauche, objet du pôle au centre-droit (x 228), poster K13 à droite (x 302)
-    if (f >= 2) back += poster(302, 30, 'K13', '#0d2b26', '#21d4c6', 40, 30);
+    if (f >= 2) back += poster(302, 30, 'GG', '#0d2b26', '#21d4c6', 40, 30);
     if (f >= 9) back += neonSign(302, 30, '★', neon);
     if (f >= 1) mid += plant(28, 236, 0.8);
     if (f >= 4) mid += rug(170, 180, 190, 70, mix(def.color, '#ffffff', 0.35));
@@ -302,7 +302,7 @@
       work.push({ y: 176, s: standing(232, 176, coach) });
       for (let n = 1; n < people; n++) { const [x, y] = [[92, 150], [110, 212]][n - 1]; sit(n, x, y); work[work.length - 1].s += laptop(x, y - 2); }
     } else if (kind === 'youtube') {
-      back += `<rect x="190" y="12" width="84" height="44" fill="${g[2] ? '#fde68a' : '#e5e7eb'}" stroke="${OL}" stroke-width="3"/>${g[2] ? txt(232, 42, 'K13 TV', 17, '#b45309') : ''}`;
+      back += `<rect x="190" y="12" width="84" height="44" fill="${g[2] ? '#fde68a' : '#e5e7eb'}" stroke="${OL}" stroke-width="3"/>${g[2] ? txt(232, 42, 'GG TV', 17, '#b45309') : ''}`;
       work.push({ y: 150, s: standing(170, 150, worker(i * 3, { shirt: '#ef4444', shirt2: '#7f1d1d', wave: true })) });
       mid += tripodCam(170, 226);
       if (g[0]) mid += tripodCam(80, 214);
@@ -345,7 +345,7 @@
     const { w, h, th, players, outfit, neon, wins, mascotId, recruit } = o;
     const ids = o.ids || players.map((_, k) => k);
     const floor = th.dark ? '#1b1838' : '#3a3358';
-    let back = `${windowW(70, 30, 74, 30, th.dark)}${neonSign(w / 2, 44, String(o.teamName || 'K13 ESPORT').toUpperCase().slice(0, 16), neon)}`;
+    let back = `${windowW(70, 30, 74, 30, th.dark)}${neonSign(w / 2, 44, String(o.teamName || 'ESPORT').toUpperCase().slice(0, 16), neon)}`;
     if (w > 500) back += windowW(w - 70, 30, 74, 30, th.dark);
     else back += poster(w - 56, 30, 'GG', '#7c3aed');
     const nT = Math.min(6, wins || 0);
@@ -389,7 +389,7 @@
     if (recruit) {
       const [x, y] = pos[players.length];
       const SC = SC0;
-      items.push({ y, s: `<g class="tg-recruit${recruit.free ? ' free' : ''}" data-open="${recruit.free ? 'market' : 'recruit'}" data-arg="${o.team || 0}" style="cursor:pointer" transform="translate(${x} ${y}) scale(${SC}) translate(${-x} ${-y})">${desk(x, y, 112, '#e9e3f5', '#cfc6e6')}${chairBack(x, y, 1)}
+      items.push({ y, s: `<g class="tg-recruit${recruit.free ? ' free' : ''}" data-open="${recruit.free ? 'team' : 'recruit'}" data-arg="${recruit.free ? (recruit.game || 'dropzone') : (o.team || 0)}" style="cursor:pointer" transform="translate(${x} ${y}) scale(${SC}) translate(${-x} ${-y})">${desk(x, y, 112, '#e9e3f5', '#cfc6e6')}${chairBack(x, y, 1)}
         <g class="tg-bob">${rr(x - 62, y - 70, 124, 46, 14, recruit.free ? '#f59e0b' : recruit.ok ? '#3ccf4e' : '#8b84a6')}${txt(x, y - 50, recruit.title || '+ Place', 17, '#fff')}${recruit.coin ? `${txt(x - 7, y - 32, recruit.label, 12, '#fff')}${coin(x - 7 + textW(recruit.label, 12) / 2 + 9, y - 36, 6)}` : txt(x, y - 32, recruit.label, 12, '#fff')}</g></g>` });
     }
     items.sort((a, b) => a.y - b.y);
@@ -428,7 +428,7 @@
   const S = (body, vb = 48) => `<svg class="tg-svgi" viewBox="0 0 ${vb} ${vb}" aria-hidden="true">${body}</svg>`;
   const o = `stroke="${OL}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"`;
   const ICONS = {
-    pack: S(`<rect x="14" y="5" width="26" height="36" rx="5" fill="#a855f7" ${o} transform="rotate(12 27 23)"/><rect x="8" y="8" width="26" height="36" rx="5" fill="#ffd23f" ${o}/><path d="M12 14 H30" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".8"/><text x="21" y="33" text-anchor="middle" font-size="12" font-family="Lilita One,sans-serif" fill="${OL}">K13</text>`),
+    pack: S(`<rect x="14" y="5" width="26" height="36" rx="5" fill="#a855f7" ${o} transform="rotate(12 27 23)"/><rect x="8" y="8" width="26" height="36" rx="5" fill="#ffd23f" ${o}/><path d="M12 14 H30" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".8"/><text x="21" y="33" text-anchor="middle" font-size="12" font-family="Lilita One,sans-serif" fill="${OL}">PRO</text>`),
     event: S(`<circle cx="24" cy="26" r="17" fill="#fff" ${o}/><path d="M24 26 V15 M24 26 L31 30" stroke="${OL}" stroke-width="3.5" stroke-linecap="round"/><path d="M19 4 H29 M24 4 V9" stroke="${OL}" stroke-width="3" stroke-linecap="round"/><path d="M34 6 C40 9 44 16 43 22 C39 18 37 14 34 6Z" fill="#ff5a36" ${o}/>`),
     market: S(`<path d="M9 9 H28 a3 3 0 0 1 3 3 V40 a3 3 0 0 1 -3 3 H9 a3 3 0 0 1 -3 -3 V12 a3 3 0 0 1 3 -3Z" fill="#ffc93c" ${o}/><text x="18" y="22" text-anchor="middle" font-size="11" font-family="Lilita One, sans-serif" fill="${OL}">99</text><circle cx="18" cy="31" r="5" fill="#fff" ${o}/><path d="M24 15 H39 a3 3 0 0 1 3 3 V38 a3 3 0 0 1 -3 3 H32" fill="#38d3f5" ${o}/><path d="M37 22 v12 M34 25 h4.5 a2 2 0 0 1 0 4 h-3 a2 2 0 0 0 0 4 h4.5" fill="none" stroke="${OL}" stroke-width="2.4" stroke-linecap="round"/>`),
     coin: S(`<circle cx="24" cy="24" r="19" fill="#ffc93c" ${o}/><circle cx="24" cy="24" r="13" fill="#ffe27a" stroke="#e0a100" stroke-width="2.5"/><path d="M24 15 l3 6.2 6.8 .8 -5 4.6 1.4 6.7 -6.2 -3.5 -6.2 3.5 1.4 -6.7 -5 -4.6 6.8 -.8z" fill="#f59e0b"/><path d="M12 17 a14 14 0 0 1 8 -7" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" opacity=".8"/>`),

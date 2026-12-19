@@ -26,6 +26,9 @@ async function loadTycoonAdmin() {
     + num('tya-promoDays', c.promoDays, 'Validité des codes promo (jours)') + num('tya-offline', c.offlineHours, 'Heures hors ligne') + num('tya-offlineJ', c.jerseyOfflineHours, 'Heures hors ligne avec le maillot');
   el('tya-general').innerHTML += `<div class="fg"><label class="fl" for="tya-hypeFull">Hype sur 7 jours pour le bonus maximum</label><input class="fi" type="number" id="tya-hypeFull" value="${c.hypeFull}"/></div>
     <div class="fg"><label class="fl" for="tya-hypeMax">Bonus Hype maximum (0,25 = +25 % de PR et de pièces)</label><input class="fi" type="number" step="0.05" id="tya-hypeMax" value="${c.hypeMax}"/></div>
+    <div class="card-title" style="margin-top:12px">Réseaux du jeu (+gemmes une fois par réseau, lien vide = caché)</div>
+    ${['tiktok', 'x', 'instagram', 'youtube', 'twitch', 'discord'].map(k => `<div class="fg"><label class="fl" for="tya-soc-${k}">${({ tiktok: 'TikTok', x: 'X', instagram: 'Instagram', youtube: 'YouTube', twitch: 'Twitch', discord: 'Discord (invitation)' })[k]}</label><input class="fi" id="tya-soc-${k}" placeholder="https://…" value="${esc((c.socials || {})[k] || '')}"/></div>`).join('')}
+    <div class="fg"><label class="fl" for="tya-socGems">Gemmes par réseau</label><input class="fi" type="number" id="tya-socGems" value="${c.socialGems ?? 10}"/></div>
     <div class="card-title" style="margin-top:12px">Pass saison</div>
     <div class="fg"><label class="fl">Identifiant (changer = nouvelle saison, tout le monde repart du palier 0)</label><input class="fi" id="tya-passId" value="${esc(c.pass.id)}"/></div>
     <div class="fg"><label class="fl">Nom</label><input class="fi" id="tya-passName" value="${esc(c.pass.name)}"/></div>
@@ -117,6 +120,7 @@ document.addEventListener('click', async e => {
       rewards: readRewards(),
       packs: [...document.querySelectorAll('[data-pack]')].map(row => ({ gems: Number(row.querySelector('[data-f=gems]').value), price: Math.round(Number(row.querySelector('[data-f=price]').value) * 100), tag: row.querySelector('[data-f=tag]').value })),
       sponsor: { name: v('tya-spName'), url: v('tya-spUrl'), logo: v('tya-spLogo') },
+      socials: Object.fromEntries(['tiktok', 'x', 'instagram', 'youtube', 'twitch', 'discord'].map(k => [k, v(`tya-soc-${k}`).trim()])), socialGems: Number(v('tya-socGems')),
     };
     const r = await api('POST', '/api/admin/tycoon', body);
     toast(r.ok ? 'Réglages du Tycoon enregistrés ✅' : r.message, r.ok ? 'success' : 'error');

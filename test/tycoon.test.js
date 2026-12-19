@@ -248,6 +248,19 @@ test.before(async () => {
 test.after(() => { db.dbFlush(); fs.rmSync(tmp, { recursive: true, force: true }); });
 const saved = () => JSON.parse(db.dbGet('SELECT data FROM tycoon WHERE user_id=?', [uid]).data);
 const put = s => { db.dbRun('UPDATE tycoon SET data=? WHERE user_id=?', [JSON.stringify(s), uid]); tycoon._clearCache(); };
+// Une carte mise en vente par un autre membre (le mercato n'a que des cartes de joueurs)
+async function listedCard({ ovr = 65, game = 'dropzone', coach = 0, price = 900 } = {}) {
+  const E = require('../frontend/public/js/tycoon-engine.js'), M = require('../backend/services/tycoon-market');
+  let u = db.dbGet("SELECT id FROM users WHERE username='vendeur'");
+  if (!u) { db.dbRun("INSERT INTO users (username, points) VALUES ('vendeur', 0)"); u = db.dbGet("SELECT id FROM users WHERE username='vendeur'"); await tycoon.state(u.id); }
+  const id = M.generate(1, { ovrs: [ovr], owner: u.id, game })[0];
+  db.dbRun('UPDATE tycoon_cards SET coach=?, game=? WHERE id=?', [coach, game, id]);
+  const so = JSON.parse(db.dbGet('SELECT data FROM tycoon WHERE user_id=?', [u.id]).data); so.bench = [];
+  E.benchCard(so, { ...db.dbGet('SELECT * FROM tycoon_cards WHERE id=?', [id]), coach }, Date.now());
+  db.dbRun('UPDATE tycoon SET data=? WHERE user_id=?', [JSON.stringify(so), u.id]); tycoon._clearCache();
+  await M.act(u.id, { type: 'list', card: id, price });
+  return { id, ovr: db.dbGet('SELECT ovr FROM tycoon_cards WHERE id=?', [id]).ovr };
+}
 const activity = (n, reason = 'challenge') => db.dbRun("INSERT INTO points_log (user_id, delta, reason, label) VALUES (?,?,?,'test')", [uid, n, reason]);
 
 test('serveur : partie, actions vérifiées, coffre = bonus quotidien + jeu', async () => {
@@ -510,14 +523,16 @@ test('mercato : carte unique, achat au jeu, revente entre membres en earnings, l
   db.dbRun("INSERT INTO users (username, points) VALUES ('acheteur', 0)");
   const uid2 = db.dbGet("SELECT id FROM users WHERE username='acheteur'").id;
   await tycoon.state(uid2);
-  const cards = M.list(uid);
-  assert.ok(cards.length >= M.START && cards[0].ovr >= 95, 'beaucoup de joueurs, les K13 en tête');
-  assert.ok(cards.filter(x => x.ovr >= 95).every(x => x.club === 'K13'), 'les 95+ restent aux vrais K13');
-  assert.deepEqual(cards.filter(x => x.club === 'K13').map(x => x.name).sort(), ['Firen', 'Freqs', 'Pruzen', 'Zuki']);
-  assert.ok(cards.filter(x => x.club !== 'K13').every(x => x.pro && x.nat), 'que des vrais joueurs');
-  const c = cards.find(x => !x.owner_id && x.ovr < 70);
-  // Achat au jeu
-  db.dbRun("UPDATE tycoon_cards SET game='dropzone', coach=0 WHERE id=?", [c.id]);
+  // Le jeu ne vend aucune carte : le mercato, ce sont les cartes que les joueurs mettent en vente
+  assert.ok(M.list(uid).every(x => x.owner_id), 'pas de carte du jeu au mercato');
+  assert.ok(!db.dbGet("SELECT COUNT(*) AS n FROM tycoon_cards WHERE club='K13' AND active=1").n, 'plus de cartes K13');
+  const so = JSON.parse(db.dbGet('SELECT data FROM tycoon WHERE user_id=?', [uid2]).data);
+  const cid = M.generate(1, { ovrs: [65], owner: uid2, game: 'dropzone' })[0];
+  db.dbRun('UPDATE tycoon_cards SET coach=0 WHERE id=?', [cid]);
+  E.benchCard(so, { ...db.dbGet('SELECT * FROM tycoon_cards WHERE id=?', [cid]), coach: 0 }, Date.now()); db.dbRun('UPDATE tycoon SET data=? WHERE user_id=?', [JSON.stringify(so), uid2]);
+  await M.act(uid2, { type: 'list', card: cid, price: 900 });
+  const c = { ...M.list(uid).find(x => x.id === cid), price: 900 };
+  assert.ok(c && c.pro && c.nat, 'que des vrais joueurs');
   const s = saved(); s.earnings = 1e9; s.players = s.players.slice(0, 1);
   for (const k of [1, 2]) s.players.push({ ...E.newPlayer(k, 0, `F${k}`), card: -50 - k, team: 0, slot: k, game: 'dropzone' });
   put(s);
@@ -556,16 +571,10 @@ test('mercato : carte unique, achat au jeu, revente entre membres en earnings, l
   assert.ok(moved && moved.cups.length === 1, 'il part avec ses cups (son PR)');
   assert.equal(buyer.earnings, 1e6 - c.price * 2);
   assert.equal(M.list(uid2).find(x => x.id === c.id).mine, true);
-  // Libérer : retour au mercato du jeu, 50 % du prix
+  // Vente rapide : la carte disparaît, 50 % de sa valeur
   await M.act(uid2, { type: 'release', card: c.id });
-  assert.equal(M.list(uid).find(x => x.id === c.id).owner_id, null);
-  // Le mercato se recharge quand il reste peu de joueurs libres
-  db.dbRun('UPDATE tycoon_cards SET owner_id=? WHERE owner_id IS NULL AND id IN (SELECT id FROM tycoon_cards WHERE owner_id IS NULL LIMIT (SELECT COUNT(*) - 5 FROM tycoon_cards WHERE owner_id IS NULL))', [uid2]);
-  const cheap = M.list(uid).find(x => !x.owner_id);
-  const s9 = saved(); s9.earnings = 1e9; put(s9);
-  await M.act(uid, { type: 'buy', card: cheap.id });
-  assert.ok(M.list(uid).filter(x => !x.owner_id).length >= M.FREE_MIN - 10, 'nouvelle vague de joueurs');
-  assert.equal(M.adminGenerate(10, { min: 80, max: 85 }).generated, 10);
+  assert.equal(db.dbGet('SELECT active FROM tycoon_cards WHERE id=?', [c.id]).active, 0);
+  assert.ok(!M.list(uid).some(x => x.id === c.id));
   // Admin : créer / modifier / supprimer une carte
   const nc = M.adminSaveCard({ name: 'TestPro', ovr: 91, stats: { vis: 95 } });
   assert.equal(nc.rarity, 'legende');
@@ -908,8 +917,7 @@ test('packs et réserve : ouverture, placer, mettre en réserve, vendre et reven
   assert.ok(!me.bench.some(p => p.card === other.id));
   assert.equal(me.earnings, earn0 + Math.floor(E.cardPrice(other.ovr) / 2));
   // Achat au mercato sans place libre : va en réserve
-  const free = M.list(uid).find(x => !x.owner_id && x.ovr < 70);
-  db.dbRun("UPDATE tycoon_cards SET game='dropzone', coach=0 WHERE id=?", [free.id]);
+  const free = await listedCard({ ovr: 65 });
   me.earnings = 1e9; put(me);
   const rb = await M.act(uid, { type: 'buy', card: free.id });
   assert.ok(rb.bench && saved().bench.some(p => p.card === free.id));
@@ -1084,7 +1092,7 @@ test('alchimie : liens du terrain (même pays), rôles avec IGL, coach ; bonus d
   // Traits stables d'une carte, Drop Zone par défaut, K13 = France, coach
   assert.deepEqual(E.cardTraits({ id: 42 }), E.cardTraits({ id: 42 }));
   assert.equal(E.cardTraits({ id: 7 }).game, 'dropzone');
-  assert.equal(E.cardTraits({ id: 7, club: 'K13' }).nat, 'fr');
+  assert.equal(E.cardTraits({ id: 7, nat: 'fr' }).nat, 'fr');
   assert.equal(E.cardTraits({ id: 7, coach: 1 }).role, 'coach');
   // Coach depuis la réserve
   s.bench = [{ ...E.newPlayer(0, 0, 'Coach2'), card: 77, ovr: 70, game: 'nitro', nat: 'fr', role: 'coach' }];
@@ -1120,12 +1128,12 @@ test('toute l\'équipe : manches jusqu\'au dernier ticket, jamais deux joueurs �
 test('migration vers les rosters : 5 joueurs Drop Zone → 3 dans le roster, 2 en réserve ; premier jeu au choix', () => {
   const E = require('../frontend/public/js/tycoon-engine.js');
   const s = E.create(0);
-  s.teams = [{ name: 'K13 Esport', seats: 5 }];
+  s.teams = [{ name: 'Mon Orga', seats: 5 }];
   for (let k = 1; k < 5; k++) { const p = E.newPlayer(k, 0, `C${k}`); p.card = 100 + k; p.train = k * 10; s.players.push(p); }
   s.players.forEach(p => { delete p.game; delete p.slot; p.team = 0; });
   s.stats.cups = 10;
   E.migrate(s, 0, 'x');
-  assert.equal(s.teams.length, 6); assert.equal(s.teams[0].name, 'K13 Esport');
+  assert.equal(s.teams.length, 6); assert.equal(s.teams[0].name, 'Mon Orga');
   assert.equal(E.teamPlayers(s, 0).length, 3); assert.equal(s.bench.length, 2);
   assert.ok(s.players.some(p => p.founder && p.card < 0), 'le fondateur garde sa place');
   assert.deepEqual(E.teamPlayers(s, 0).map(p => p.slot).sort(), [0, 1, 2]);
@@ -1151,10 +1159,7 @@ test('mercato : acheter un joueur directement à une position, un coach va à la
   const E = require('../frontend/public/js/tycoon-engine.js');
   const M = require('../backend/services/tycoon-market');
   const s = saved(); s.earnings = 1e9; s.players = s.players.filter(p => !p.card); s.bench = []; s.teams.forEach(t => delete t.coach); put(s);
-  const free = M.list(uid).filter(x => !x.owner_id && x.ovr < 80);
-  const a = free[0], c = free[1];
-  db.dbRun("UPDATE tycoon_cards SET game='nitro', coach=0 WHERE id=?", [a.id]);
-  db.dbRun("UPDATE tycoon_cards SET game='nitro', coach=1 WHERE id=?", [c.id]);
+  const a = await listedCard({ ovr: 72, game: 'nitro' }), c = await listedCard({ ovr: 74, game: 'nitro', coach: 1 });
   const nt = E.teamIdxOf(saved(), 'nitro');
   await M.act(uid, { type: 'buy', card: a.id, team: nt, slot: 2 });
   let me = saved();
@@ -1261,4 +1266,26 @@ test('migration : les anciennes cartes inventées deviennent de vrais joueurs, c
   assert.ok(all.some(p => p.card === cid && p.name === c.name), 'le joueur suit sa carte');
   assert.ok(!all.some(p => p.name === 'Sanscarte' || p.name === 'Kazooo'), 'plus de joueur inventé : ' + all.map(p => p.name + '/' + p.card).join(','));
   assert.ok(all.filter(p => !p.founder).every(p => p.card > 0), 'chaque joueur a sa carte');
+});
+
+test('jeu esport général : plus de noms K13, tournois en équipe enchaînés, réseaux', async () => {
+  const E = require('../frontend/public/js/tycoon-engine.js');
+  const s = E.create(0, 'x'); E.migrate(s, 0, 'x');
+  assert.ok(s.teams.every(t => !/K13/.test(t.name)), 'équipes sans K13');
+  const old = E.create(0, 'x'); old.teams = [{ name: 'K13 Drop', game: 'dropzone' }, { name: 'K13 Nitro', game: 'nitro' }]; E.migrate(old, 0, 'x');
+  assert.deepEqual(old.teams.slice(0, 2).map(t => t.name), ['Drop Squad', 'Nitro Squad']);
+  assert.ok(E.ROOMS.every(r => !/K13/.test(r.name)));
+  // Tous les tickets d'un coup : les tournois s'enchaînent tant qu'il reste des tickets
+  const nt = E.teamIdxOf(s, 'nitro');
+  E.addCardPlayer(s, { id: 801, name: 'Un', ovr: 80, game: 'nitro' }, nt, 0);
+  const list = E.playMatches(s, 0, { team: nt });
+  assert.equal(list.length, E.TICKET_MAX); assert.throws(() => E.playMatches(s, 0, { team: nt }), /ticket/);
+  // Réseaux : +gemmes une seule fois, lien vide = caché
+  tycoon.saveSettings({ socials: { tiktok: 'https://www.tiktok.com/@jeu', x: '' }, socialGems: 10 }); tycoon._clearCache();
+  const g0 = saved().gems || 0;
+  await tycoon.action(uid, { type: 'social', id: 'tiktok' });
+  assert.equal(saved().gems, g0 + 10);
+  await assert.rejects(() => tycoon.action(uid, { type: 'social', id: 'tiktok' }), /Déjà/);
+  await assert.rejects(() => tycoon.action(uid, { type: 'social', id: 'x' }), /inconnu/);
+  assert.throws(() => tycoon.saveSettings({ socials: { x: 'javascript:alert(1)' } }), /https/);
 });
