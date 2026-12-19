@@ -275,6 +275,12 @@ function initDb() {
         stats TEXT NOT NULL DEFAULT '{}', rarity TEXT, price REAL, owner_id INTEGER, list_price REAL, active INTEGER NOT NULL DEFAULT 1,
         created_at TEXT NOT NULL DEFAULT (datetime('now'))
       );
+      -- Vrais joueurs pros (base de toutes les cartes ; une carte = un exemplaire, plusieurs exemplaires possibles)
+      CREATE TABLE IF NOT EXISTS tycoon_pros (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, game TEXT NOT NULL, nat TEXT NOT NULL, role TEXT NOT NULL,
+        ovr INTEGER NOT NULL, rank INTEGER, region TEXT, stats TEXT NOT NULL DEFAULT '{}', active INTEGER NOT NULL DEFAULT 1,
+        edited INTEGER NOT NULL DEFAULT 0
+      );
       CREATE TABLE IF NOT EXISTS tycoon_transfers (
         id INTEGER PRIMARY KEY AUTOINCREMENT, card_id INTEGER NOT NULL, from_id INTEGER, to_id INTEGER, price REAL NOT NULL,
         created_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -305,6 +311,7 @@ function initDb() {
     if (!hasCol('tycoon_cards', 'nat')) db.run('ALTER TABLE tycoon_cards ADD COLUMN nat TEXT');
     if (!hasCol('tycoon_cards', 'role')) db.run('ALTER TABLE tycoon_cards ADD COLUMN role TEXT');
     if (!hasCol('tycoon_cards', 'pro')) db.run('ALTER TABLE tycoon_cards ADD COLUMN pro INTEGER NOT NULL DEFAULT 0');
+    if (!hasCol('tycoon_cards', 'pro_id')) db.run('ALTER TABLE tycoon_cards ADD COLUMN pro_id INTEGER');
 
     // Économie v2 : tous les montants ×10 (une seule fois). Les proportions sont conservées,
     // personne ne change de rang ; l'historique est aussi converti pour le classement du mois.

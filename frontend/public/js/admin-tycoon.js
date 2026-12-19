@@ -4,7 +4,7 @@ LOADERS.tycoon = loadTycoonAdmin;
 let tya = null;
 
 async function loadTycoonAdmin() {
-  loadCardsAdmin(); loadAnalytics();
+  loadCardsAdmin(); loadProsAdmin(); loadAnalytics();
   const r = await api('GET', '/api/admin/tycoon');
   if (!r.ok) return toast(r.message, 'error');
   tya = r;
@@ -139,7 +139,7 @@ async function loadCardsAdmin() {
     <td><input class="fi" data-cf="price" type="number" min="0" value="${c.autoPrice ? '' : c.price}" placeholder="auto ${c.price}" style="min-width:0;width:90px"/></td>
     <td class="muted">${c.owner ? esc(c.owner) + (c.list_price ? ` · en vente $${c.list_price}` : '') : 'Libre'}</td>
     <td><div class="actions"><button class="btn-sm" type="button" data-card-save="${c.id}">Enregistrer</button><button class="btn-sm" type="button" data-card-del="${c.id}" style="color:var(--red)">✕</button></div></td></tr>`;
-  el('tya-cards').innerHTML = `<p class="muted" style="font-size:12px;margin:0 0 8px">Chaque carte existe en un seul exemplaire. Note /99 → talent de départ du joueur (58 = +4 comme une recrue, 97 = +14). Prix vide = automatique selon la note. Les membres revendent entre eux en earnings ($), le jeu prend 5 %. Avant d'ajouter un vrai joueur (K13, pro Fortnite), demande-lui son accord pour utiliser son pseudo.</p>
+  el('tya-cards').innerHTML = `<p class="muted" style="font-size:12px;margin:0 0 8px">Les cartes des joueurs K13 (club K13). Note /99 → talent de départ. Prix vide = automatique selon la note. Le bouton Générer ajoute au mercato des exemplaires de vrais joueurs (liste en dessous).</p>
     <div class="toolbar"><span class="muted" style="font-size:13px">${TYA_CARDS.filter(c => c.active).length} cartes · ${TYA_CARDS.filter(c => c.active && !c.owner).length} libres. Générer</span><input class="fi" id="tya-gen-n" type="number" value="50" style="min-width:0;width:70px"/><span class="muted" style="font-size:13px">joueurs inventés, note de</span><input class="fi" id="tya-gen-min" type="number" value="58" style="min-width:0;width:60px"/><span class="muted" style="font-size:13px">à</span><input class="fi" id="tya-gen-max" type="number" value="94" style="min-width:0;width:60px"/><button class="btn-sm" type="button" id="tya-gen">Générer</button></div>
     <div style="overflow-x:auto;max-height:520px;overflow-y:auto"><table class="tbl"><thead><tr><th>Pseudo</th><th>Club</th><th>Note</th>${CARD_STATS.map(([, l]) => `<th>${l}</th>`).join('')}<th>Prix $</th><th>Propriétaire</th><th></th></tr></thead>
     <tbody>${TYA_CARDS.map(row).join('')}${row({ id: 'new', name: '', club: '', ovr: 75, stats: {}, autoPrice: true, price: 'auto', active: true, owner: null })}</tbody></table></div>`;
@@ -234,3 +234,68 @@ async function loadJourney() {
   const paid = r.buys.map(b => `<div>💶 ${(b.cents / 100).toFixed(2).replace('.', ',')} € (${b.gems} gemmes) · ${new Date(b.at).toLocaleString('fr-FR')}</div>`).join('');
   box.innerHTML = `${paid ? `<div style="margin-bottom:6px">${paid}</div>` : ''}<p class="muted">${r.events.length - beats} actions, ${beats} min de jeu actives sur la période.</p>${rows.join('') || '<p class="muted">Aucune action sur la période.</p>'}`;
 }
+
+// ── Vrais joueurs : pays, rôle, note, actif (chaque modif touche tous les exemplaires du joueur) ──
+const PROA = { q: '', game: '', nat: '', edited: false, page: 0, data: null };
+const TE = () => window.TycoonEngine;
+const flagOf = id => (window.K13Cards ? K13Cards.flag(id, 22) : id);
+async function loadProsAdmin() {
+  const box = el('tya-pros'); if (!box || !TE()) return;
+  const qs = new URLSearchParams({ q: PROA.q, game: PROA.game, nat: PROA.nat, page: PROA.page, ...(PROA.edited ? { edited: 1 } : {}) });
+  const r = await api('GET', `/api/admin/tycoon/pros?${qs}`);
+  if (!r.ok) return toast(r.message, 'error');
+  PROA.data = r;
+  const E = TE(), nats = [...E.NATIONS].sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+  const opt = (list, v) => list.map(([id, l]) => `<option value="${id}" ${id === v ? 'selected' : ''}>${esc(l)}</option>`).join('');
+  const G = E.GAMES.map(g => [g.id, `${g.emoji} ${g.name}`]), N = nats.map(n => [n.id, n.name]), R = E.ROLES.map(x => [x.id, x.name || x.id]);
+  const rar = o => ({ icone: 'Icône', legende: 'Légende', or: 'Or', argent: 'Argent', bronze: 'Bronze' })[E.cardRarity(o)];
+  const row = p => `<tr data-pro="${p.id}" style="${p.active ? '' : 'opacity:.45'}">
+    <td style="white-space:nowrap"><span data-pflag>${flagOf(p.nat)}</span> <input class="fi" data-pf="name" value="${esc(p.name)}" maxlength="16" style="min-width:0;width:120px"/></td>
+    <td><select class="fi" data-pf="game" style="min-width:0;width:150px">${opt(G, p.game)}</select></td>
+    <td><select class="fi" data-pf="nat" style="min-width:0;width:150px">${opt(N, p.nat)}</select></td>
+    <td><select class="fi" data-pf="role" style="min-width:0;width:110px">${opt(R, p.role)}</select></td>
+    <td><input class="fi" data-pf="ovr" type="number" min="40" max="98" value="${p.ovr}" style="min-width:0;width:62px"/> <small class="muted" data-prar>${rar(p.ovr)}</small></td>
+    <td style="text-align:center"><input type="checkbox" data-pf="active" ${p.active ? 'checked' : ''} title="Dans les packs et le mercato"/></td>
+    <td class="muted" style="font-size:12px;white-space:nowrap">${p.rank ? '#' + p.rank : '—'}${p.region ? ' · ' + esc(p.region) : ''}<br>${p.copies} carte(s)${p.edited ? ' · <b style="color:var(--accent)">modifié</b>' : ''}</td>
+    <td data-pst style="width:22px"></td></tr>`;
+  const pages = Math.max(1, Math.ceil(r.total / r.per));
+  const counts = E.GAMES.map(g => `${g.emoji} ${r.games[g.id] || 0}`).join(' · ');
+  box.innerHTML = `<p class="muted" style="font-size:12px;margin:0 0 8px">Toutes les cartes du jeu sont de vrais joueurs (Fortnite Tracker pour Drop Zone, rosters Liquipedia pour les autres). Une carte = un exemplaire : il peut y avoir plusieurs fois le même joueur. Change le pays, le rôle ou la note : c'est enregistré tout de suite et appliqué à tous ses exemplaires (la note seulement pour ceux qui n'ont pas évolué). Décoché = ne sort plus des packs ni du mercato. ${counts}</p>
+    <div class="toolbar" style="flex-wrap:wrap;gap:6px">
+      <input class="fi" id="proa-q" placeholder="Rechercher un pseudo…" value="${esc(PROA.q)}" style="min-width:0;width:180px"/>
+      <select class="fi" id="proa-game" style="min-width:0;width:160px"><option value="">Tous les jeux</option>${opt(G, PROA.game)}</select>
+      <select class="fi" id="proa-nat" style="min-width:0;width:160px"><option value="">Tous les pays</option>${opt(N, PROA.nat)}</select>
+      <label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="proa-edited" ${PROA.edited ? 'checked' : ''}/> Modifiés</label>
+      <span class="muted" style="font-size:13px;margin-left:auto">${r.total} joueurs</span>
+      <button class="btn-sm" type="button" data-proa-page="-1" ${PROA.page ? '' : 'disabled'}>‹</button><span style="font-size:13px">${PROA.page + 1} / ${pages}</span><button class="btn-sm" type="button" data-proa-page="1" ${PROA.page + 1 < pages ? '' : 'disabled'}>›</button>
+      <button class="btn-sm" type="button" id="proa-add">+ Ajouter un joueur</button>
+    </div>
+    <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Pseudo</th><th>Jeu</th><th>Pays</th><th>Rôle</th><th>Note</th><th>Actif</th><th>Rang · cartes</th><th></th></tr></thead>
+    <tbody>${PROA.adding ? row({ id: 'new', name: '', game: PROA.game || 'dropzone', nat: PROA.nat || 'fr', role: 'flex', ovr: 75, active: true, copies: 0 }) : ''}${r.rows.map(row).join('')}</tbody></table></div>`;
+}
+let proaTimer = null;
+document.addEventListener('input', e => {
+  if (e.target.id === 'proa-q') { clearTimeout(proaTimer); proaTimer = setTimeout(() => { PROA.q = e.target.value.trim(); PROA.page = 0; loadProsAdmin().then(() => { const i = el('proa-q'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }); }, 300); }
+});
+document.addEventListener('change', async e => {
+  if (e.target.id === 'proa-game' || e.target.id === 'proa-nat' || e.target.id === 'proa-edited') {
+    PROA.game = el('proa-game').value; PROA.nat = el('proa-nat').value; PROA.edited = el('proa-edited').checked; PROA.page = 0; return loadProsAdmin();
+  }
+  const tr = e.target.closest('[data-pro]'); if (!tr || !e.target.matches('[data-pf]')) return;
+  const v = f => { const x = tr.querySelector(`[data-pf="${f}"]`); return x.type === 'checkbox' ? x.checked : x.value; };
+  if (tr.dataset.pro === 'new' && !v('name').trim()) return;
+  const st = tr.querySelector('[data-pst]'); st.textContent = '…';
+  const body = { id: tr.dataset.pro === 'new' ? undefined : Number(tr.dataset.pro), name: v('name'), game: v('game'), nat: v('nat'), role: v('role'), ovr: Number(v('ovr')), active: v('active') };
+  const r = await api('POST', '/api/admin/tycoon/pros', body);
+  if (!r.ok) { st.textContent = '⚠️'; return toast(r.message, 'error'); }
+  st.textContent = '✓';
+  tr.querySelector('[data-pflag]').innerHTML = flagOf(body.nat);
+  tr.style.opacity = body.active ? '' : '.45';
+  if (tr.dataset.pro === 'new') { PROA.adding = false; toast(`${r.pro.name} ajouté.`, 'success'); return loadProsAdmin(); }
+  toast(`${r.pro.name} : enregistré (${r.pro.copies} carte(s) mises à jour).`, 'success');
+});
+document.addEventListener('click', e => {
+  const pg = e.target.closest('[data-proa-page]');
+  if (pg) { PROA.page = Math.max(0, PROA.page + Number(pg.dataset.proaPage)); return loadProsAdmin(); }
+  if (e.target.id === 'proa-add') { PROA.adding = true; return loadProsAdmin(); }
+});

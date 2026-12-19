@@ -514,7 +514,7 @@ test('mercato : carte unique, achat au jeu, revente entre membres en earnings, l
   assert.ok(cards.length >= M.START && cards[0].ovr >= 95, 'beaucoup de joueurs, les K13 en tête');
   assert.ok(cards.filter(x => x.ovr >= 95).every(x => x.club === 'K13'), 'les 95+ restent aux vrais K13');
   assert.deepEqual(cards.filter(x => x.club === 'K13').map(x => x.name).sort(), ['Firen', 'Freqs', 'Pruzen', 'Zuki']);
-  assert.equal(new Set(cards.map(x => `${x.game}:${x.name.toLowerCase()}`)).size, cards.length, 'pseudos uniques (par jeu)');
+  assert.ok(cards.filter(x => x.club !== 'K13').every(x => x.pro && x.nat), 'que des vrais joueurs');
   const c = cards.find(x => !x.owner_id && x.ovr < 70);
   // Achat au jeu
   db.dbRun("UPDATE tycoon_cards SET game='dropzone', coach=0 WHERE id=?", [c.id]);
@@ -871,7 +871,7 @@ test('packs et réserve : ouverture, placer, mettre en réserve, vendre et reven
   const r = await M.act(uid, { type: 'pack', pack: 'legende', cur: 'gems' });
   assert.equal(r.pack.cards.length, 5);
   assert.ok(Math.max(...r.pack.cards.map(c => c.ovr)) >= 90, 'une légende garantie');
-  assert.equal(db.dbGet('SELECT COUNT(*) AS n FROM tycoon_cards').n + r.pack.cards.filter(c => c.pro).length, nCards + 5, 'cartes neuves (ou pros pris au mercato)');
+  assert.equal(db.dbGet('SELECT COUNT(*) AS n FROM tycoon_cards').n, nCards + 5, 'cartes neuves');
   for (const c of r.pack.cards) db.dbRun("UPDATE tycoon_cards SET game='dropzone', coach=0 WHERE id=?", [c.id]);
   let me = saved(); me.bench.forEach(p => { p.game = 'dropzone'; p.role = 'flex'; }); put(me); me = saved();
   assert.equal(me.gems, 1200); assert.equal(me.bench.length, 5);
@@ -1202,31 +1202,63 @@ test('équilibrage : packs en earnings ≈ 1,3 à 2,2 × la valeur moyenne des c
   assert.equal(E.lookup ? E.lookup(fin.prize, fin.players) : 0, 0, 'les derniers de la finale ne touchent rien');
 });
 
-test('vrais joueurs pros : une carte chacun, nationalité et rôle fixés, packs Or+ sans changer de rareté', async () => {
+test('vrais joueurs : base des pros, plusieurs exemplaires, packs de la bonne rareté, admin', async () => {
   const E = require('../frontend/public/js/tycoon-engine.js');
   const M = require('../backend/services/tycoon-market');
-  const P = require('../backend/services/tycoon-pros');
+  const DATA = require('../backend/services/tycoon-pros-data');
   M.list(uid);
-  const pros = db.dbAll('SELECT * FROM tycoon_cards WHERE pro=1');
-  assert.equal(pros.length, P.LIST.length, 'tous les pros sont au mercato');
-  for (const g of E.GAMES) assert.ok(P.LIST.filter(p => p.game === g.id).length >= 15, `assez de pros en ${g.name}`);
-  assert.ok(P.LIST.every(p => p.ovr >= 80 && p.ovr <= 94), 'les 95+ restent aux K13');
-  assert.ok(P.LIST.every(p => E.NATIONS.some(n => n.id === p.nat) && E.ROLES.some(r => r.id === p.role)), 'pays et rôles connus');
-  const faker = db.dbGet("SELECT * FROM tycoon_cards WHERE pro=1 AND name='Faker'");
-  const tr = E.cardTraits(faker);
-  assert.equal(tr.nat, 'kr'); assert.equal(tr.game, 'lanes'); assert.equal(tr.role, 'fragger');
-  // Les pays des pros ne sont jamais tirés pour un joueur inventé
-  const kr = Array.from({ length: 2000 }, (_, k) => E.traitsFor(`x${k}`).nat).filter(n => n === 'kr').length;
-  assert.equal(kr, 0);
-  // Seed relancé : pas de doublon
-  M._seed(); assert.equal(db.dbGet('SELECT COUNT(*) AS n FROM tycoon_cards WHERE pro=1').n, P.LIST.length);
-  // Pack : les pros pris gardent la rareté tirée
-  const before = db.dbGet('SELECT COUNT(*) AS n FROM tycoon_cards WHERE pro=1 AND owner_id=?', [uid]).n;
-  const ids = M.generate(6, { ovrs: [85, 86, 87, 91, 92, 83], owner: uid });
+  assert.equal(db.dbGet('SELECT COUNT(*) AS n FROM tycoon_pros').n, DATA.length, 'tous les pros en base');
+  for (const g of E.GAMES) {
+    const l = DATA.filter(p => p[1] === g.id);
+    assert.ok(l.length >= 20, `assez de pros en ${g.name}`);
+    for (const r of ['bronze', 'argent', 'or', 'legende', 'icone']) assert.ok(l.some(p => E.cardRarity(p[4]) === r), `${g.name} : au moins un ${r}`);
+  }
+  assert.ok(DATA.every(p => p[4] >= 58 && p[4] <= 98), 'notes 58 à 98');
+  assert.equal(DATA.find(p => p[0] === 'Faker')[4], 98); assert.equal(DATA.find(p => p[0] === 'zen')[4], 98);
+  assert.ok(DATA.every(p => E.NATIONS.some(n => n.id === p[2]) && E.ROLES.some(r => r.id === p[3])), 'pays et rôles connus');
+  const faker = db.dbGet("SELECT * FROM tycoon_pros WHERE name='Faker'");
+  // Plusieurs exemplaires : 3 packs icône de Lanes donnent 3 cartes, plusieurs fois le même pro possible
+  const ids = M.generate(40, { ovrs: Array(40).fill(98), owner: uid, game: 'lanes' });
   const got = ids.map(id => db.dbGet('SELECT * FROM tycoon_cards WHERE id=?', [id]));
-  [85, 86, 87, 91, 92, 83].forEach((o, k) => assert.equal(E.cardRarity(got[k].ovr), E.cardRarity(o)));
-  assert.ok(db.dbGet('SELECT COUNT(*) AS n FROM tycoon_cards WHERE pro=1 AND owner_id=?', [uid]).n > before, 'des pros sortent des packs');
-  // Bronze / argent : jamais de pro
-  const low = M.generate(4, { ovrs: [60, 65, 72, 78], owner: uid }).map(id => db.dbGet('SELECT pro FROM tycoon_cards WHERE id=?', [id]).pro);
-  assert.deepEqual(low, [0, 0, 0, 0]);
+  assert.ok(got.every(c => c.game === 'lanes' && c.ovr >= 95 && c.nat), 'icônes de Lanes');
+  const fk = got.filter(c => c.pro_id === faker.id);
+  assert.ok(fk.length >= 2, 'plusieurs Faker'); assert.equal(E.cardTraits(fk[0]).nat, 'kr');
+  // Rareté respectée, jamais de joueur inventé
+  for (const o of [60, 65, 72, 78, 83, 88, 91, 93]) {
+    const c = db.dbGet('SELECT * FROM tycoon_cards WHERE id=?', [M.generate(1, { ovrs: [o], owner: uid })[0]]);
+    assert.equal(E.cardRarity(c.ovr), E.cardRarity(o)); assert.ok(c.pro_id && c.pro === 1);
+  }
+  // Pays des pros jamais tirés pour un joueur sans carte
+  assert.equal(Array.from({ length: 2000 }, (_, k) => E.traitsFor(`x${k}`).nat).filter(n => n === 'kr').length, 0);
+  // Admin : changer le pays / rôle de Faker touche tous ses exemplaires, et survit au reseed
+  const r = M.adminSavePro({ id: faker.id, name: 'Faker', game: 'lanes', nat: 'jp', role: 'igl', ovr: 98 });
+  assert.ok(r.copies >= 3);
+  assert.ok(db.dbAll('SELECT nat, role FROM tycoon_cards WHERE pro_id=?', [faker.id]).every(c => c.nat === 'jp' && c.role === 'igl'));
+  M._seed();
+  assert.equal(db.dbGet('SELECT nat FROM tycoon_pros WHERE id=?', [faker.id]).nat, 'jp', 'modif admin gardée');
+  const list = M.adminPros({ game: 'lanes', q: 'fak' });
+  assert.equal(list.rows[0].name, 'Faker'); assert.ok(list.rows[0].edited);
+  assert.throws(() => M.adminSavePro({ id: faker.id, name: 'Faker', game: 'lanes', nat: 'zz', role: 'igl', ovr: 98 }));
+  M.adminSavePro({ id: faker.id, name: 'Faker', game: 'lanes', nat: 'kr', role: 'fragger', ovr: 98 });
+});
+
+test('migration : les anciennes cartes inventées deviennent de vrais joueurs, chez les membres aussi', async () => {
+  const E = require('../frontend/public/js/tycoon-engine.js');
+  const M = require('../backend/services/tycoon-market');
+  M.list(uid);
+  const r = db.dbRun("INSERT INTO tycoon_cards (name, club, ovr, stats, owner_id, game) VALUES ('Kazooo', '', 84, '{}', ?, 'clutch')", [uid]);
+  const cid = Number(r.lastInsertRowid) || db.dbGet('SELECT MAX(id) AS id FROM tycoon_cards').id;
+  const s = tycoon.load(uid, Date.now());
+  E.benchCard(s, M.list(uid).find(c => c.id === cid) || { id: cid, name: 'Kazooo', ovr: 84, game: 'clutch' }, Date.now());
+  s.bench.push({ ...E.newPlayer(0, Date.now(), 'Sanscarte'), game: 'nitro', ovr: 66, founder: true, card: E.FOUNDER_CARD - 3 });
+  tycoon.save(uid, s);
+  db.dbRun("DELETE FROM app_settings WHERE key='tycoon_pros_v2'");
+  M._seed();
+  const c = db.dbGet('SELECT * FROM tycoon_cards WHERE id=?', [cid]);
+  assert.ok(c.pro_id && c.name !== 'Kazooo' && c.game === 'clutch' && E.cardRarity(c.ovr) === 'or', 'carte devenue un pro de Clutch, même rareté');
+  const s2 = tycoon.load(uid, Date.now());
+  const all = [...s2.players, ...(s2.bench || [])];
+  assert.ok(all.some(p => p.card === cid && p.name === c.name), 'le joueur suit sa carte');
+  assert.ok(!all.some(p => p.name === 'Sanscarte' || p.name === 'Kazooo'), 'plus de joueur inventé : ' + all.map(p => p.name + '/' + p.card).join(','));
+  assert.ok(all.filter(p => !p.founder).every(p => p.card > 0), 'chaque joueur a sa carte');
 });

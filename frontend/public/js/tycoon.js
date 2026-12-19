@@ -397,13 +397,13 @@
     for (const g of L.gamings) {
       const ids = s.players.map((p, k) => (p.team || 0) === g.team ? k : -1).filter(k => k >= 0);
       rooms += box(g.x, g.y, g.w, g.h, '', `<g class="tg-room gaming">${A.gamingRoom({ w: g.w, h: g.h, th, players: ids.map(k => s.players[k]), ids, team: g.team, teamName: (s.teams || [])[g.team]?.name, outfit: outfitColors(s), neon, wins: g.team ? 0 : s.stats.wins || 0, mascotId: g.team ? null : s.cos.eq.mascot, door: g.door, img: ASSETS['room:gaming'],
-        recruit: E.seatsOf(s, g.team) > E.teamPlayers(s, g.team).length ? { free: true, title: 'Place libre', label: 'Acheter au mercato' } : ri && ri.team === g.team ? { ok: false, title: '+ Place', label: E.openPoles(s) < ri.poles ? `${ri.poles} pôles requis` : `${F(ri.cost)} 🪙` } : null })}</g>`);
+        recruit: E.seatsOf(s, g.team) > E.teamPlayers(s, g.team).length ? { free: true, title: 'Place libre', label: 'Acheter au mercato' } : ri && ri.team === g.team ? { ok: false, title: '+ Place', label: E.openPoles(s) < ri.poles ? `${ri.poles} pôles requis` : F(ri.cost), coin: E.openPoles(s) >= ri.poles } : null })}</g>`);
     }
     // Les pôles
     L.rooms.forEach((r, i) => {
       const def = E.ROOMS[i], room = s.rooms[i];
       if (!room.lvl) {
-        out += `<g transform="translate(${r.x} ${r.y})" class="tg-room plot">${A.plot({ i, def, cost: `${F(E.cost(s, i, 1))} 🪙`, ok: false })}</g>`;
+        out += `<g transform="translate(${r.x} ${r.y})" class="tg-room plot">${A.plot({ i, def, cost: F(E.cost(s, i, 1)), ok: false })}</g>`;
         return;
       }
       rooms += box(r.x, r.y, A.W, A.H, '', `<g class="tg-room" id="tg-room-${i}">
@@ -620,7 +620,7 @@
     const plotc = $('tg-plotc');
     if (plotc && nextI >= 0) {
       const ok = E.cost(s, nextI, 1) <= s.coins;
-      plotc.textContent = `Ouvrir · ${F(E.cost(s, nextI, 1))} 🪙`;
+      { const t = `Ouvrir · ${F(E.cost(s, nextI, 1))}`; if (plotc.textContent !== t) { plotc.textContent = t; const pc = $('tg-plotcoin'); if (pc) pc.setAttribute('transform', `translate(${Math.round(A.W / 2 - 10 + A.textW(t, 19) / 2 + 13)} ${A.H / 2 + 17})`); } }
       plotc.closest('.tg-plotbtn')?.classList.toggle('ok', ok);
     }
     // Joueurs
@@ -956,7 +956,7 @@
         <div class="tp-renamebox hidden" id="tp-tbox-${ti}"><input id="tp-tname-${ti}" maxlength="16" value="${esc(tm.name)}"/><button class="tp-btn green" data-teamnameok="${ti}">OK</button></div>
         <div class="tp-roster">${ids.map(k => { const p = s.players[k]; return `<button class="tp-pcard${p.icon ? ' icon' : ''}" data-open="player" data-arg="${k}">${A.portrait({ ...lookOf(s, p), bg: p.icon ? '#fde68a' : '#ffe9a8' }, 56)}<span><b><i class="tp-ovr ${E.cardRarity(E.playerOvr(p))}">${E.playerOvr(p)}</i> ${esc(p.name)}${p.icon ? ' ✨' : ''}${p.card ? ' <i class="tp-cardtag">MERCATO</i>' : ''}</b><small>${traitTag(p)} Niveau ${E.ratingOf(p).toFixed(1).replace('.', ',')} · ${E.tickets(p, t).n} ${I('ticket')}</small></span><span class="tp-pr"><b>${E.prFmt(E.prOf(p, t))}</b><small>PR</small></span></button>`; }).join('')}
         ${Array.from({ length: Math.max(0, E.seatsOf(s, ti) - ids.length) }, () => `<button class="tp-pcard add free" data-open="market">🪑<span><b>Place libre</b><small>Pour un joueur ${esc(E.teamGame(s, ti).name)} : achète-le au mercato ou place-le depuis ta réserve</small></span></button>`).join('')}
-        ${ri ? `<button class="tp-pcard add" data-open="recruit" data-arg="${ti}">＋<span><b>Débloquer une place dans ${esc(tm.name)}</b><small>${E.openPoles(s) < ri.poles ? `Ouvre ${ri.poles} pôles` : `${F(ri.cost)} 🪙`}</small></span></button>` : ''}</div></div>`; }).join('')}
+        ${ri ? `<button class="tp-pcard add" data-open="recruit" data-arg="${ti}">＋<span><b>Débloquer une place dans ${esc(tm.name)}</b><small>${E.openPoles(s) < ri.poles ? `Ouvre ${ri.poles} pôles` : `${F(ri.cost)} ${I('coin')}`}</small></span></button>` : ''}</div></div>`; }).join('')}
       ${benchHTML(s)}
       ${nt ? `<div class="tp-newteam"><div><b>Créer une nouvelle division</b><small><span>Une nouvelle salle de jeu, dans le jeu de ton choix.</span>${E.openPoles(s) < nt.poles ? ` <span>Il faut ${nt.poles} pôles ouverts (tu en as ${E.openPoles(s)}).</span>` : ''}</small></div>
         <div class="tp-gpick">${gameChips(s, newGame, 'data-newgame="1"')}</div>
@@ -1047,7 +1047,7 @@
         const p = E.missionProgress(s, m), done = p >= m.goal;
         const f = document.querySelector(`[data-mfill="${m.id}"]`), tx = document.querySelector(`[data-mtxt="${m.id}"]`), bt = document.querySelector(`[data-claim="${m.id}"]`);
         if (f) f.style.width = `${Math.min(100, Math.floor(p / m.goal * 100))}%`;
-        if (tx) tx.textContent = m.kind === 'earn' ? `${F(p)} / ${F(m.goal)} 🪙` : `${N(p)} / ${N(m.goal)}`;
+        if (tx) tx.textContent = m.kind === 'earn' ? `${F(p)} / ${F(m.goal)} pièces` : `${N(p)} / ${N(m.goal)}`;
         if (bt) { bt.disabled = !done; bt.classList.toggle('ready', done); }
       });
     }

@@ -234,7 +234,8 @@
     ...[['us', '🇺🇸', 'États-Unis'], ['ca', '🇨🇦', 'Canada'], ['kr', '🇰🇷', 'Corée du Sud'], ['cn', '🇨🇳', 'Chine'], ['jp', '🇯🇵', 'Japon'],
       ['dk', '🇩🇰', 'Danemark'], ['no', '🇳🇴', 'Norvège'], ['gr', '🇬🇷', 'Grèce'], ['si', '🇸🇮', 'Slovénie'], ['ro', '🇷🇴', 'Roumanie'],
       ['rs', '🇷🇸', 'Serbie'], ['lv', '🇱🇻', 'Lettonie'], ['lt', '🇱🇹', 'Lituanie'], ['ru', '🇷🇺', 'Russie'], ['tr', '🇹🇷', 'Turquie'],
-      ['sa', '🇸🇦', 'Arabie saoudite'], ['au', '🇦🇺', 'Australie'], ['id', '🇮🇩', 'Indonésie'], ['my', '🇲🇾', 'Malaisie'], ['sg', '🇸🇬', 'Singapour']]
+      ['sa', '🇸🇦', 'Arabie saoudite'], ['au', '🇦🇺', 'Australie'], ['id', '🇮🇩', 'Indonésie'], ['my', '🇲🇾', 'Malaisie'], ['sg', '🇸🇬', 'Singapour'],
+      ['mx', '🇲🇽', 'Mexique'], ['il', '🇮🇱', 'Israël'], ['ar', '🇦🇷', 'Argentine'], ['at', '🇦🇹', 'Autriche'], ['kw', '🇰🇼', 'Koweït'], ['ua', '🇺🇦', 'Ukraine'], ['eg', '🇪🇬', 'Égypte'], ['bh', '🇧🇭', 'Bahreïn'], ['cz', '🇨🇿', 'Tchéquie'], ['ps', '🇵🇸', 'Palestine'], ['mk', '🇲🇰', 'Macédoine du Nord'], ['ee', '🇪🇪', 'Estonie'], ['fi', '🇫🇮', 'Finlande'], ['by', '🇧🇾', 'Biélorussie'], ['ba', '🇧🇦', 'Bosnie'], ['iq', '🇮🇶', 'Irak'], ['cl', '🇨🇱', 'Chili'], ['jo', '🇯🇴', 'Jordanie'], ['tn', '🇹🇳', 'Tunisie'], ['hu', '🇭🇺', 'Hongrie'], ['nz', '🇳🇿', 'Nouvelle-Zélande'], ['md', '🇲🇩', 'Moldavie'], ['ph', '🇵🇭', 'Philippines'], ['tw', '🇹🇼', 'Taïwan'], ['kz', '🇰🇿', 'Kazakhstan'], ['th', '🇹🇭', 'Thaïlande'], ['hk', '🇭🇰', 'Hong Kong'], ['hr', '🇭🇷', 'Croatie'], ['vn', '🇻🇳', 'Viêt Nam'], ['pr', '🇵🇷', 'Porto Rico']]
       .map(([id, flag, name]) => ({ id, flag, name, w: 0 })),
   ];
   const ROLES = [
@@ -521,28 +522,32 @@
     const chem = chemistry(s, t), R = (line.reduce((a, x) => a + ratingOf(x.p), 0) + subs * SUB_R) / g.size + chem.bonus + chem.coach;
     const prAvg = line.reduce((a, x) => a + prOf(x.p, now), 0) / line.length;
     const cup = cupFor(prAvg) || CUPS[0], D = cup.diff;
-    const win1 = opp => phi(1.6 * Math.tanh((R - opp) / 18) + gauss(rnd) * 0.35);
-    let place, N, rounds = [];
+    // Même difficulté et même PR que les cups Drop Zone : on tire une place « virtuelle » dans une cup du même niveau
+    // (même formule), puis on la ramène au format du jeu (bracket, ligue, lobby). Le PR et les gains suivent la place virtuelle.
+    const z = 1.9 * Math.tanh((R - D) / 20) + gauss(rnd) * 0.9, P = cup.players;
+    const v = Math.max(1, Math.min(P, Math.ceil(P * (1 - phi(z)))));
+    // Un tournoi à 8 ou 32 équipes reste dur à gagner : la place est un peu plus sévère que le simple pourcentage
+    const frac = Math.pow((v - 1) / P, 0.75);
+    let place, N; const rounds = [];
     if (g.format === 'bracket') {
-      N = g.teams; const total = Math.round(Math.log2(N)); let r = 0;
-      for (; r < total; r++) {
-        const opp = D - 6 + r * (12 / Math.max(1, total - 1)), pS = bestOf(win1(opp), g.bo), won = rnd() < pS;
-        const games = Math.ceil(g.bo / 2), score = won ? `${games}-${Math.floor(rnd() * games)}` : `${Math.floor(rnd() * games)}-${games}`;
-        rounds.push({ r: total - r, won, score });
-        if (!won) break;
+      N = g.teams; const total = Math.round(Math.log2(N));
+      // Places d'un bracket : 1, 2, 3 (demi), 5 (quart)… : tours gagnés = log2(N) - log2(place-1 arrondie)
+      const pos = Math.max(1, Math.ceil(frac * N + 1e-9));
+      const r = pos <= 1 ? total : Math.max(0, total - Math.ceil(Math.log2(pos)));
+      for (let k = 0; k < Math.min(total, r + 1); k++) {
+        const won = k < r, games = Math.ceil(g.bo / 2);
+        rounds.push({ r: total - k, won, score: won ? `${games}-${Math.floor(rnd() * games)}` : `${Math.floor(rnd() * games)}-${games}` });
       }
       place = r >= total ? 1 : N / Math.pow(2, r + 1) + 1;
     } else if (g.format === 'league') {
-      N = g.teams; let wins = 0;
-      for (let m = 0; m < N - 1; m++) { const opp = D - 8 + (m % 4) * 5, won = rnd() < bestOf(win1(opp), g.bo); if (won) wins++; rounds.push({ m: m + 1, won }); }
-      let better = 0; for (let k = 0; k < N - 1; k++) { let w = 0; for (let m = 0; m < N - 1; m++) if (rnd() < 0.5) w++; if (w > wins || (w === wins && rnd() < 0.5)) better++; }
-      place = better + 1; rounds.unshift({ wins, losses: N - 1 - wins });
+      N = g.teams; place = Math.max(1, Math.min(N, Math.ceil(frac * N + 1e-9)));
+      const wins = Math.max(0, Math.min(N - 1, Math.round((N - 1) * (1 - (place - 1) / (N - 1)) + (rnd() - 0.5) * 1.6)));
+      const res = Array.from({ length: N - 1 }, (_, k) => k < wins); for (let k = res.length - 1; k > 0; k--) { const j = Math.floor(rnd() * (k + 1)); [res[k], res[j]] = [res[j], res[k]]; }
+      rounds.push({ wins, losses: N - 1 - wins }, ...res.map((won, m) => ({ m: m + 1, won })));
     } else {
-      N = g.lobby; const z = 1.9 * Math.tanh((R - D) / 20) + gauss(rnd) * 0.9;
-      place = Math.max(1, Math.min(N, Math.ceil(N * (1 - phi(z)))));
+      N = g.lobby; place = Math.max(1, Math.min(N, Math.ceil(frac * N + 1e-9)));
     }
-    // Récompenses : comme une cup du même niveau, à la place équivalente ; earnings partagés entre les joueurs
-    const eq = Math.max(1, Math.ceil(place / N * Math.min(cup.players, 200)));
+    const eq = v;
     const prize = Math.round(lookup(cup.prize, eq) * (1 + 0.25 * (g.size - 1)));
     const pr = Math.round(lookup(table, eq) * cup.mult * (1 + hypeBonus));
     for (const { p } of line) {

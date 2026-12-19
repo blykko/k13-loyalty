@@ -10,6 +10,10 @@
   const mix = (a, b, t) => { const x = hex(a), y = hex(b); return `#${x.map((v, k) => Math.round(v + (y[k] - v) * t).toString(16).padStart(2, '0')).join('')}`; };
   const rr = (x, y, w, h, r, fill, extra = '') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}" stroke="${OL}" stroke-width="3" ${extra}/>`;
   const shadow = (x, y, rx, ry = 6) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="#000" opacity=".14"/>`;
+  // Pièce dessinée (pas d'emoji 🪙 dans le SVG : Safari / iPad les dessine en gris, comme des cailloux)
+  const coin = (cx, cy, r = 8) => `<g class="tg-coinico"><circle cx="${cx}" cy="${cy}" r="${r}" fill="#ffc93c" stroke="#2a2040" stroke-width="${Math.max(1.2, r / 5)}"/><circle cx="${cx}" cy="${cy}" r="${r * 0.6}" fill="#ffe27a" stroke="#e0a100" stroke-width="${r / 6}"/></g>`;
+  // Largeur approximative d'un texte Lilita (pour placer la pièce juste après)
+  const textW = (s, size) => String(s).length * size * 0.52;
   const txt = (x, y, s, size, fill = '#fff', extra = '') => `<text x="${x}" y="${y}" font-size="${size}" fill="${fill}" text-anchor="middle" font-family="Lilita One, Nunito, sans-serif" ${extra}>${esc(s)}</text>`;
 
   const THEMES = {
@@ -383,7 +387,7 @@
       const [x, y] = pos[players.length];
       const SC = SC0;
       items.push({ y, s: `<g class="tg-recruit${recruit.free ? ' free' : ''}" data-open="${recruit.free ? 'market' : 'recruit'}" data-arg="${o.team || 0}" style="cursor:pointer" transform="translate(${x} ${y}) scale(${SC}) translate(${-x} ${-y})">${desk(x, y, 112, '#e9e3f5', '#cfc6e6')}${chairBack(x, y, 1)}
-        <g class="tg-bob">${rr(x - 62, y - 70, 124, 46, 14, recruit.free ? '#f59e0b' : recruit.ok ? '#3ccf4e' : '#8b84a6')}${txt(x, y - 50, recruit.title || '+ Place', 17, '#fff')}${txt(x, y - 32, recruit.label, 12, '#fff')}</g></g>` });
+        <g class="tg-bob">${rr(x - 62, y - 70, 124, 46, 14, recruit.free ? '#f59e0b' : recruit.ok ? '#3ccf4e' : '#8b84a6')}${txt(x, y - 50, recruit.title || '+ Place', 17, '#fff')}${recruit.coin ? `${txt(x - 7, y - 32, recruit.label, 12, '#fff')}${coin(x - 7 + textW(recruit.label, 12) / 2 + 9, y - 36, 6)}` : txt(x, y - 32, recruit.label, 12, '#fff')}</g></g>` });
     }
     items.sort((a, b) => a.y - b.y);
     const pet = mascotId && mascotId !== 'mascot:none' ? `<g transform="translate(0 0) scale(1)">${mascot(mascotId, 50, h - 26, 1.5)}</g>` : '';
@@ -399,8 +403,9 @@
       <g class="tg-plotbtn" data-act="open" data-i="${o.i}" style="cursor:pointer"><g class="${ok ? 'tg-bob' : ''}">
         ${rr(w / 2 - 110, h / 2 - 58, 220, 116, 18, '#fff8ec')}
         ${txt(w / 2, h / 2 - 22, `🚧 ${def.name}`, 20, '#2a2040')}
-        ${rr(w / 2 - 84, h / 2 - 6, 168, 46, 14, ok ? '#3ccf4e' : '#a8a3b8')}
-        <text id="tg-plotc" x="${w / 2}" y="${h / 2 + 24}" font-size="19" fill="#fff" text-anchor="middle" font-family="Lilita One, sans-serif" stroke="${OL}" stroke-width="3" paint-order="stroke">Ouvrir · ${esc(cost)}</text>
+        ${rr(w / 2 - 96, h / 2 - 6, 192, 46, 14, ok ? '#3ccf4e' : '#a8a3b8')}
+        <text id="tg-plotc" x="${w / 2 - 10}" y="${h / 2 + 24}" font-size="19" fill="#fff" text-anchor="middle" font-family="Lilita One, sans-serif" stroke="${OL}" stroke-width="3" paint-order="stroke">Ouvrir · ${esc(cost)}</text>
+        <g id="tg-plotcoin" transform="translate(${Math.round(w / 2 - 10 + textW(`Ouvrir · ${cost}`, 19) / 2 + 13)} ${h / 2 + 17})">${coin(0, 0, 9)}</g>
       </g></g>`;
   }
 
@@ -469,5 +474,5 @@
     if (L('pc') >= 1) s += pcTower(70, 36, L('pc') >= 4 ? neon : '', L('pc') >= 7 ? '#0f172a' : '#374151');
     return `<svg viewBox="-66 -96 156 146" width="${size}" height="${Math.round(size * 0.94)}" aria-hidden="true">${s}</svg>`;
   }
-  window.TycoonArt = { deskPlayer, ICONS, icon, worldLook, landmark, flag, landDeco, cactus, mascot, THEMES_LIST: THEMES, W, H, WALL, OL, THEMES, theme, mix, esc, SKINS, HAIRS, DEFS, portrait, worker, pole, gamingRoom, plot, tree, bush, standing, rr, txt, shadow };
+  window.TycoonArt = { coin, textW, deskPlayer, ICONS, icon, worldLook, landmark, flag, landDeco, cactus, mascot, THEMES_LIST: THEMES, W, H, WALL, OL, THEMES, theme, mix, esc, SKINS, HAIRS, DEFS, portrait, worker, pole, gamingRoom, plot, tree, bush, standing, rr, txt, shadow };
 }());
