@@ -195,3 +195,4 @@ body.sq-open .tg-dock,body.sq-open .tg-side,body.sq-open .tg-hud{visibility:hidd
   .sq-title b{font-size:19px}
   .sq-gtab{padding:4px 7px}
 }
+.sq-cgame{position:relative}.sq-reco{position:absolute;top:8px;right:8px;font-style:normal;font-size:11px;padding:2px 7px;border-radius:8px;background:#ffd23f;color:#2a2040}

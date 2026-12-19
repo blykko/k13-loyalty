@@ -1080,6 +1080,10 @@
         const st = Math.round(Number(a.step));
         if (!(st >= 0 && st <= TUTO_DONE)) fail('Étape inconnue.');
         s.tuto = st;
+        // Cadeau du tuto (une fois) : pas d'attente pour recruter le manager (étape 3) ni pour ouvrir le 2e pôle (étape 7)
+        const gift = s.tutoGift || 0;
+        if (st === 3 && !(gift & 1)) { s.coins = Math.max(s.coins, ROOMS[0].mgr); s.tutoGift = gift | 1; }
+        if (st === 7 && !(gift & 2) && !(s.rooms[1] && s.rooms[1].lvl)) { s.coins = Math.max(s.coins, cost(s, 1, 1)); s.tutoGift = (s.tutoGift || 0) | 2; }
         return { tuto: s.tuto };
       }
       case 'cuppref': {

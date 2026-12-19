@@ -252,7 +252,7 @@
   // Premier jeu de l'orga (nouveaux joueurs)
   function chooser() {
     sheet(`<div class="sq-choose"><b>Choisis ton premier jeu</b><p class="sq-mut">Ton fondateur rejoint ce roster. Tu pourras monter des équipes dans tous les autres jeux ensuite.</p>
-      <div class="sq-cgrid">${E.GAMES.map(g => `<button class="sq-cgame" data-sqstart="${g.id}" style="--c:${g.color}"><span>${g.emoji}</span><b>${esc(g.name)}</b><small>${esc(g.genre)} · ${g.seats} ${g.seats > 1 ? 'joueurs' : 'joueur'}</small><i>${esc(g.desc)}</i></button>`).join('')}</div></div>`);
+      <div class="sq-cgrid">${E.GAMES.map(g => `<button class="sq-cgame" data-sqstart="${g.id}" style="--c:${g.color}">${g.id === 'dropzone' ? '<em class="sq-reco">Conseillé pour débuter</em>' : ''}<span>${g.emoji}</span><b>${esc(g.name)}</b><small>${esc(g.genre)} · ${g.seats} ${g.seats > 1 ? 'joueurs' : 'joueur'}</small><i>${esc(g.desc)}</i></button>`).join('')}</div></div>`);
   }
 
   function onClick(e) {
@@ -271,7 +271,7 @@
     if (d.squnlist) { hideSheet(); return mk({ type: 'list', card: Number(d.squnlist), price: 0 }); }
     if (d.sqsale) return saleSheet(Number(d.sqsale));
     if (d.sqbuy) return buy(Number(d.sqbuy), pickSlot);
-    if (d.sqstart) { if (U.quick({ type: 'startgame', game: d.sqstart })) { game = d.sqstart; hideSheet(); U.track('startgame', { g: game }); render(); } return; }
+    if (d.sqstart) { if (U.quick({ type: 'startgame', game: d.sqstart })) { game = d.sqstart; hideSheet(); U.track('startgame', { g: game }); const st = U.V && U.V.state; if (st && (st.tuto || 0) < E.TUTO_DONE) { close(); U.soft && U.soft(`${E.gameOf(game).emoji} ${E.gameOf(game).name} choisi : direction ton QG !`); } else render(); } return; }
     if (d.sqp === 'sheet') { hideSheet(); return U.openPanel('player', Number(d.pid)); }
     if (d.sqp === 'bench') { hideSheet(); return toBench(Number(d.pid)); }
     if (d.sqb === 'place') { hideSheet(); const c = Number(d.card), sl = pickSlot; pickSlot = null; return placeBench(c, typeof sl === 'number' ? sl : undefined); }
