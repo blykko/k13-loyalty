@@ -12,6 +12,7 @@
 
   // Modèles : {0}, {1}… sont les parties qui changent (nombres, noms)
   const TPL = [
+    ['{0} Event du soir · #{1}', '{0} Evening event · #{1}'],
     ['Sacrifier {0} cartes {1} de ta réserve', 'Sacrifice {0} {1} cards from your reserve'],
     ['Il faut sacrifier {0} cartes {1} de ta réserve (tu en as {2}).', 'You must sacrifice {0} {1} cards from your reserve (you have {2}).'],
     ['Revendre au jeu (+{0})', 'Sell back to the game (+{0})'],

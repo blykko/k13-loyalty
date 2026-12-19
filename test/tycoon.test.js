@@ -1056,6 +1056,7 @@ test('serveur : event du soir (cups, classement, récompense en réserve) et mat
     const v = await tycoon.action(uid, { type: 'evclaim' });
     assert.equal(v.result.claimed.length, 1); assert.equal(v.result.claimed[0].rank, 1);
     assert.equal(v.result.claimed[0].cards.length, 5, 'top 1 : un Pack Légende');
+    assert.equal(v.result.claimed[0].pack, 'legende', 'le client ouvre le pack gagné avec l\'animation');
     assert.ok(Math.max(...v.result.claimed[0].cards.map(c => c.ovr)) >= 90);
     assert.ok(saved().bench.some(b => b.card === v.result.claimed[0].cards[0].id));
     await assert.rejects(() => tycoon.action(uid, { type: 'evclaim' }), /Aucune récompense/);

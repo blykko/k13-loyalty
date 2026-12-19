@@ -92,7 +92,7 @@
         <div class="kp-walk hidden" id="kp-walk"></div>
         <div class="kp-sum hidden" id="kp-sum"></div>
       </div>
-      <button class="kp-skip" id="kp-skip">Tout révéler ›</button>`;
+      ${o.title ? `<div class="kp-title">${o.title}</div>` : ''}<button class="kp-skip" id="kp-skip">Tout révéler ›</button>`;
     cv = el.querySelector('.kp-cv'); cx = cv.getContext('2d');
     el.classList.remove('hidden');
     fit(); dust([180, 170, 255]);

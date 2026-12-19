@@ -1329,6 +1329,20 @@
       <div class="tp-cardface">${A.portrait({ ...A.worker(c.id * 7 + c.name.length), shirt: r === 'icone' ? '#d4a017' : '#475569', shirt2: '#0f172a', bg: 'transparent' }, 64)}</div><i class="tp-cardname">${esc(c.name)}</i><i class="tp-cardtr">${E.gameOf(c.game).emoji} ${E.natOf(E.cardTraits(c).nat).flag} ${E.roleOf(E.cardTraits(c).role).emoji}</i></div>`;
   }
   let revT = [];
+  // Récompense de l'event : l'ouverture du pack gagné, avec le classement en bandeau (un pack par soirée)
+  function eventPacks(list) {
+    const c = list.shift(); if (!c) return;
+    const pk = E.packOf(c.pack) || { name: 'Pack', id: c.pack, min: 60, n: c.cards.length };
+    const medal = c.rank === 1 ? '🥇' : c.rank === 2 ? '🥈' : c.rank === 3 ? '🥉' : '🏁';
+    window.K13Audio?.duck(true);
+    window.K13Pack.open({
+      pack: pk, cards: c.cards, S, again: null,
+      title: `${medal} Event du soir · #${N(c.rank)}<small>${esc(c.label)}</small>`,
+      onTeam: best => { list.length = 0; closePanel(); window.K13Squad && window.K13Squad.open(best && best.game); },
+      onClose: () => { window.K13Audio?.duck(false); if (list.length) setTimeout(() => eventPacks(list), 300); else if (panel) renderPanel(true); },
+      onEnd: best => track('event_pack_end', { rank: c.rank, best: best.ovr }),
+    });
+  }
   // Ouverture : tycoon-pack.js (déchirure, pile de cartes, entrée de la meilleure carte, récap)
   function revealPack(id, cards) {
     const pk = E.packOf(id) || { name: 'Pack', id, min: 80, n: cards.length };
@@ -1643,7 +1657,7 @@
     if (d.topsub) { topSub = d.topsub; return renderTop(); }
     if (d.cupgame) { cupGame = d.cupgame; renderPanel(true); return; }
     if (d.evtab) { evTab = d.evtab; if (evTab === 'event') resync(); renderPanel(true); $('tg-mbody').scrollTop = 0; return; }
-    if (t.id === 'tp-evclaim') { t.disabled = true; call({ type: 'evclaim' }).then(r => { if (!r) { t.disabled = false; return; } const cards = r.result.claimed.flatMap(c => c.cards); track('event_claim', { n: cards.length, best: Math.max(...cards.map(c => c.ovr)) }); boom(); S('top1'); toast(`🎁 ${r.result.claimed.map(c => `#${N(c.rank)} : ${c.label}`).join(' · ')} → ${cards.map(c => `${c.ovr} ${c.name}`).join(', ')} en réserve`, 'success'); renderPanel(true); }); return; }
+    if (t.id === 'tp-evclaim') { t.disabled = true; call({ type: 'evclaim' }).then(r => { if (!r) { t.disabled = false; return; } const cards = r.result.claimed.flatMap(c => c.cards); track('event_claim', { n: cards.length, best: Math.max(...cards.map(c => c.ovr)) }); boom(); S('top1'); renderPanel(true); eventPacks(r.result.claimed.slice()); }); return; }
     if (t.id === 'tp-cupall') return playAll();
     if (t.closest && t.closest('#tg-goal')) { let g = null; try { g = JSON.parse($('tg-goal').dataset.goal || 'null'); } catch { /* */ } if (!g) return; track('goal', { k: g.open || 'cup' }); if (g.cup) return openPanel('cup'); if (g.tab) shopTab = g.tab; return openPanel(g.open, g.i !== undefined ? g.i : g.arg); }
     if (t.id === 'tg-cupbtn') return openPanel('cup');
