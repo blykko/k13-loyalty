@@ -858,12 +858,12 @@ test('packs : taux affichés respectés (100 000 tirages), carte garantie, pas d
   assert.ok(ic / 1e5 > 0.015 && ic / 1e5 < 0.04, `Icône dans ${(ic / 1000).toFixed(2)} % des Packs Légende`);
   assert.ok(i99 / 1e5 < 0.15, `99 dans ${(i99 / 1000).toFixed(1)} % des Packs Icône`);
   const s = E.create(0);
-  assert.throws(() => E.payPack(s, 'p85', 'gems'), /300 gemmes/);
+  assert.throws(() => E.payPack(s, 'p85', 'gems'), /200 gemmes/);
   assert.throws(() => E.payPack(s, 'p85', 'earn'), /1,900/);
-  s.gems = 1000; E.payPack(s, 'p85', 'gems'); assert.equal(s.gems, 700);
+  s.gems = 1000; E.payPack(s, 'p85', 'gems'); assert.equal(s.gems, 800);
   s.earnings = 50000; E.payPack(s, 'p85', 'earn'); assert.equal(s.earnings, 48100);
   assert.equal(E.packPrice(s, E.packOf('bronze'), 'gems'), 20, 'premier pack à 20 gemmes');
-  assert.throws(() => E.payPack(s, 'icone', 'earn'), /2500 gemmes/, 'Pack Icône : gemmes seulement');
+  assert.throws(() => E.payPack(s, 'icone', 'earn'), /1500 gemmes/, 'Pack Icône : gemmes seulement');
   s.bench = Array.from({ length: E.BENCH_MAX - 2 }, () => ({}));
   s.gems = 5000; assert.throws(() => E.payPack(s, 'p85', 'gems'), /Réserve pleine/);
   assert.equal(s.gems, 5000, 'rien payé si la réserve est pleine');
@@ -883,7 +883,7 @@ test('packs et réserve : ouverture, placer, mettre en réserve, vendre et reven
   assert.equal(db.dbGet('SELECT COUNT(*) AS n FROM tycoon_cards').n, nCards + 5, 'cartes neuves');
   for (const c of r.pack.cards) db.dbRun("UPDATE tycoon_cards SET game='dropzone', coach=0 WHERE id=?", [c.id]);
   let me = saved(); me.bench.forEach(p => { p.game = 'dropzone'; p.role = 'flex'; }); put(me); me = saved();
-  assert.equal(me.gems, 1200); assert.equal(me.bench.length, 5);
+  assert.equal(me.gems, 1600); assert.equal(me.bench.length, 5);
   assert.ok(r.pack.cards.every(c => c.owner_id === uid && me.bench.some(p => p.card === c.id)));
   assert.ok(me.bench.every(p => !(p.ipx > 0)), 'prix pas encore fixés : le joueur n\'est pas placé');
   // Pas de place libre : placer est refusé
@@ -923,7 +923,7 @@ test('packs et réserve : ouverture, placer, mettre en réserve, vendre et reven
   assert.ok(rb.bench && saved().bench.some(p => p.card === free.id));
   // Pas assez de gemmes
   me = saved(); me.gems = 10; put(me);
-  await assert.rejects(() => M.act(uid, { type: 'pack', pack: 'legende', cur: 'gems' }), /900 gemmes/);
+  await assert.rejects(() => M.act(uid, { type: 'pack', pack: 'legende', cur: 'gems' }), /500 gemmes/);
   assert.equal(saved().bench.length, me.bench.length, 'rien n\'arrive sans payer');
 });
 
@@ -1289,6 +1289,11 @@ test('jeu esport général : plus de noms K13, tournois en équipe enchaînés, 
   await assert.rejects(() => tycoon.action(uid, { type: 'social', id: 'tiktok' }), /Déjà/);
   await assert.rejects(() => tycoon.action(uid, { type: 'social', id: 'x' }), /inconnu/);
   assert.throws(() => tycoon.saveSettings({ socials: { x: 'javascript:alert(1)' } }), /https/);
+});
+
+test('prix des packs en gemmes ≈ euros (500 💎 = 4,99 €)', () => {
+  const E = require('../frontend/public/js/tycoon-engine.js');
+  assert.equal(E.packOf('p85').price.gems, 200); assert.equal(E.packOf('legende').price.gems, 500); assert.equal(E.packOf('icone').price.gems, 1500);
 });
 
 test('réserve : 100 places et vente rapide en lot (réserve seulement)', async () => {

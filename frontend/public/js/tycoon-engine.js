@@ -813,13 +813,14 @@
   // Prix en earnings ≈ 1,6 × la valeur moyenne des cartes (au prix du mercato), comme les packs en crédits de FIFA.
   // Taux plus bas sur les petits packs ; la carte garantie a un plafond par pack (max) et le Pack Légende
   // a 2 % de chance de cacher une Icône (iconChance).
+  // Prix en gemmes calés sur l'euro (500 💎 = 4,99 €) : Pack 85+ ≈ 2 €, Légende ≈ 5 €, Icône ≈ 15 €
   const PACKS = [
     { id: 'bronze', name: 'Pack Bronze', n: 3, price: { earn: 350, gems: 20 }, odds: { bronze: 0.80, argent: 0.19, or: 0.01 } },
     { id: 'argent', name: 'Pack Argent', n: 3, min: 70, max: 79, price: { earn: 600, gems: 50 }, odds: { bronze: 0.70, argent: 0.27, or: 0.03 } },
-    { id: 'or', name: 'Pack Or', n: 3, min: 80, max: 86, price: { earn: 1200, gems: 120 }, odds: { bronze: 0.60, argent: 0.34, or: 0.058, legende: 0.002 } },
-    { id: 'p85', name: 'Pack 85+', n: 3, min: 85, max: 89, price: { earn: 1900, gems: 300 }, odds: { bronze: 0.55, argent: 0.37, or: 0.075, legende: 0.0045, icone: 0.0005 } },
-    { id: 'legende', name: 'Pack Légende', n: 5, min: 90, max: 94, iconChance: 0.02, price: { earn: 15000, gems: 900 }, odds: { bronze: 0.50, argent: 0.40, or: 0.095, legende: 0.005 } },
-    { id: 'icone', name: 'Pack Icône', n: 1, min: 95, max: 99, price: { gems: 2500 }, odds: { icone: 1 } },
+    { id: 'or', name: 'Pack Or', n: 3, min: 80, max: 86, price: { earn: 1200, gems: 80 }, odds: { bronze: 0.60, argent: 0.34, or: 0.058, legende: 0.002 } },
+    { id: 'p85', name: 'Pack 85+', n: 3, min: 85, max: 89, price: { earn: 1900, gems: 200 }, odds: { bronze: 0.55, argent: 0.37, or: 0.075, legende: 0.0045, icone: 0.0005 } },
+    { id: 'legende', name: 'Pack Légende', n: 5, min: 90, max: 94, iconChance: 0.02, price: { earn: 15000, gems: 500 }, odds: { bronze: 0.50, argent: 0.40, or: 0.095, legende: 0.005 } },
+    { id: 'icone', name: 'Pack Icône', n: 1, min: 95, max: 99, price: { gems: 1500 }, odds: { icone: 1 } },
   ];
   const BENCH_MAX = 100;
   const packOf = id => PACKS.find(x => x.id === id);
