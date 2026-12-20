@@ -228,6 +228,26 @@ async function act(userId, a = {}) {
     t.save(userId, s);
     return { message: e.rTo !== e.rFrom ? `🎉 ${p.name} passe ${({ argent: 'Argent', or: 'Or', legende: 'Légende', icone: 'Icône' })[e.rTo] || e.rTo} : ${e.to} !` : `⬆️ ${p.name} évolue : ${e.from} → ${e.to}`, evolved: e };
   }
+  // Offres de packs : on regarde s'il faut en proposer une (boutique ouverte), ou on achète celle en cours
+  if (a.type === 'dealpeek') {
+    const s = await open(userId, now);
+    if (E.maybeDeal(s, now)) t.save(userId, s);
+    return { message: '' };
+  }
+  if (a.type === 'deal') {
+    const s = await open(userId, now);
+    const { deal, price, packs } = E.payDeal(s, now);
+    const out = [];
+    for (const pk of packs) {
+      const ovrs = E.rollPack(pk);
+      const got = generate(ovrs.length, { ovrs, owner: userId }).map(id => card(id));
+      for (const c2 of got) { E.benchCard(s, c2, now); dbRun('INSERT INTO tycoon_transfers (card_id, from_id, to_id, price) VALUES (?,?,?,?)', [c2.id, null, userId, 0]); }
+      out.push({ id: pk.id, cards: got });
+    }
+    t.save(userId, s);
+    try { dbRun('INSERT INTO tycoon_events (user_id, name, data, session, at) VALUES (?,?,?,?,?)', [userId, 'deal_buy', JSON.stringify({ deal: deal.id, price }), '', now]); } catch (e) { console.warn('[Tycoon] deal_buy :', e.message); }
+    return { message: `${deal.name} : ${out.reduce((n, p) => n + p.cards.length, 0)} joueurs dans ta réserve.`, deal: { id: deal.id, packs: out } };
+  }
   if (a.type === 'pack') {
     const s = await open(userId, now);
     const { pack, price, cur } = E.payPack(s, String(a.pack || ''), a.cur === 'gems' ? 'gems' : a.cur === 'earn' ? 'earn' : undefined);
@@ -238,6 +258,7 @@ async function act(userId, a = {}) {
     t.save(userId, s);
     for (const c2 of got) dbRun('INSERT INTO tycoon_transfers (card_id, from_id, to_id, price) VALUES (?,?,?,?)', [c2.id, null, userId, 0]);
     try { dbRun('INSERT INTO tycoon_events (user_id, name, data, session, at) VALUES (?,?,?,?,?)', [userId, 'pack_open', JSON.stringify({ pack: pack.id, cur, price, ovrs }), '', now]); } catch (e) { console.warn('[Tycoon] pack_open :', e.message); }
+    E.maybeDeal(s, now); t.save(userId, s); // juste après l'ouverture : bon moment pour proposer un lot
     const best = got.reduce((a2, b2) => (b2.ovr > a2.ovr ? b2 : a2));
     return { message: `${pack.name} : ${got.length} joueurs dans ta réserve (meilleur : ${best.name}, ${best.ovr})`, pack: { id: pack.id, cards: got } };
   }

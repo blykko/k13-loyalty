@@ -1314,3 +1314,24 @@ test('réserve : 100 places et vente rapide en lot (réserve seulement)', async 
   await assert.rejects(() => M.act(uid, { type: 'releasemany', cards: [ids[0]] }), /Aucun/);
   await assert.rejects(() => M.act(uid, { type: 'releasemany', cards: [] }), /au moins/);
 });
+
+test('offres de packs 10 min : lot moins cher au pack, collé aux gemmes du joueur, achat qui ouvre tous les packs', async () => {
+  const E = require('../frontend/public/js/tycoon-engine.js');
+  const M = require('../backend/services/tycoon-market');
+  for (const d of E.PACK_DEALS) { assert.ok(E.dealPrice(d) < E.dealBase(d), d.id); assert.ok(E.dealOffPct(d) >= 10 && E.dealOffPct(d) <= 34, `${d.id} ${E.dealOffPct(d)}`); }
+  assert.equal(E.dealPrice(E.dealOf('leg3')), 1000, '2 Légende + 1 offert = prix de 2');
+  const s = E.create(0, 'x'); s.tuto = E.TUTO_DONE; s.gems = 1000; s.bench = [];
+  const d = E.maybeDeal(s, 1e6, () => 0.9);
+  assert.ok(d && E.dealPrice(E.dealOf(d.id)) >= 700, 'un lot un peu au-dessus de ce que le joueur a');
+  assert.equal(d.endsAt - 1e6, 10 * 60e3);
+  assert.equal(E.maybeDeal(s, 1e6 + 60e3), null, 'une seule à la fois');
+  assert.equal(E.maybeDeal(s, 1e6 + 20 * 60e3), null, '30 min d\'écart après la fin');
+  assert.ok(E.maybeDeal(s, 1e6 + 41 * 60e3), 'puis une nouvelle');
+  assert.throws(() => E.payDeal(s, 1e6 + 60 * 60e3), /terminée/);
+  // Achat réel : tous les packs du lot sont ouverts d'un coup
+  const me = saved(); me.tuto = E.TUTO_DONE; me.gems = 5000; me.bench = []; me.packDeal = { id: 'leg3', at: Date.now(), endsAt: Date.now() + 6e5, bought: false }; put(me);
+  const r = await M.act(uid, { type: 'deal' });
+  assert.equal(r.deal.packs.length, 3); assert.ok(r.deal.packs.every(p => p.id === 'legende' && p.cards.length === 5));
+  const after = saved(); assert.equal(after.gems, 4000); assert.equal(after.bench.length, 15); assert.ok(after.packDeal.bought);
+  await assert.rejects(() => M.act(uid, { type: 'deal' }), /terminée/, 'une seule fois');
+});

@@ -1053,3 +1053,43 @@ button.tp-gbox:hover{transform:translateY(-3px)}
 .tp-socico{width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;flex:none}
 .tp-soc.done{opacity:.7}.tp-socok{color:#16a34a;font-size:13px;white-space:nowrap}
 .tp-soc .tp-btn{white-space:nowrap}
+/* Boutique : onglets compacts, portefeuille, offre limitée, packs en lignes */
+.tp-tabs button{display:flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;padding:7px 4px;font-size:15px;min-width:0}
+.tp-tabs button .tg-svgi{width:20px;height:20px;flex:none}
+.tp-wallet{position:sticky;top:-2px;z-index:4;display:flex;align-items:center;justify-content:space-between;gap:6px;margin:4px 0 10px;padding:6px 8px;background:#fff;border:3px solid var(--ol);border-radius:14px;font-weight:900;font-size:15px;box-shadow:0 3px 0 rgba(0,0,0,.12)}
+.tp-wallet>span{display:flex;align-items:center;gap:4px;white-space:nowrap}
+.tp-wallet>span.warn{color:#dc2626}
+.tp-wallet .tg-svgi{width:20px;height:20px}
+.tp-wgem{display:flex;align-items:center;gap:4px;font:inherit;font-weight:900;color:#0e7490;background:#ecfeff;border:2px solid #0891b2;border-radius:10px;padding:3px 4px 3px 8px;cursor:pointer}
+.tp-wgem b{display:inline-flex;width:22px;height:22px;align-items:center;justify-content:center;border-radius:7px;background:#0891b2;color:#fff;font-size:17px;line-height:1}
+.tp-deal{position:relative;margin:0 0 12px;padding:10px;border:3px solid var(--ol);border-radius:18px;background:linear-gradient(135deg,#fff7d6,#ffe1f0);box-shadow:0 4px 0 rgba(0,0,0,.15);animation:tpDeal 2.4s ease-in-out infinite}
+@keyframes tpDeal{50%{box-shadow:0 4px 0 rgba(0,0,0,.15),0 0 18px rgba(239,68,68,.45)}}
+html.calm .tp-deal{animation:none}
+.tp-dealrib{display:flex;align-items:center;gap:8px;font-weight:900;font-size:14px}
+.tp-dealrib em{font-style:normal;background:#ef4444;color:#fff;border-radius:8px;padding:2px 8px;font-size:15px}
+.tp-dealrib b{flex:1}
+.tp-dealrib>span{font-variant-numeric:tabular-nums;color:#b91c1c}
+.tp-dealbody{display:flex;align-items:center;gap:10px;margin:8px 0}
+.tp-dealarts{display:flex;gap:4px;flex:none}
+.tp-dealpk{position:relative}
+.tp-dealpk i{position:absolute;right:-6px;bottom:-6px;font-style:normal;font-weight:900;background:var(--ol);color:#fff;border-radius:8px;padding:0 6px;font-size:14px}
+.tp-dealinfo{display:flex;flex-direction:column;gap:2px;min-width:0}
+.tp-dealinfo>b{font-size:16px;line-height:1.15}
+.tp-dealinfo small{font-size:12px;color:#4b4466}
+.tp-dealinfo s{opacity:.6}
+.tp-dealinfo .tg-svgi{width:14px;height:14px;vertical-align:-2px}
+.tp-dealbuy{width:100%;font-size:17px;padding:10px}
+.tp-pkart.sm{width:52px;height:72px;border-radius:8px 8px 12px 12px;flex:none;border-width:2px}
+.tp-pkart.sm b{font-size:18px}.tp-pkart.sm .tp-pkbrand{font-size:8px}.tp-pkart.sm small{display:none}.tp-pkart.sm::before{top:8px;height:4px}
+.tp-pkart.sm b.word{font-size:11px}
+.tp-pkl{display:flex;flex-direction:column;gap:8px;margin:0 0 10px}
+.tp-pkr{display:flex;align-items:center;gap:10px;background:#fff;border:3px solid var(--ol);border-radius:16px;padding:8px 10px;box-shadow:0 3px 0 rgba(0,0,0,.12)}
+.tp-pkr.icone{background:linear-gradient(90deg,#fffbea,#fff)}.tp-pkr.legende{background:linear-gradient(90deg,#ecfdf9,#fff)}
+.tp-pkinfo{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.tp-pkinfo>b{font-size:16px;line-height:1.1}
+.tp-pkinfo>small{font-size:12px;color:#6b6385}
+.tp-pkr .tp-pkodds{justify-content:flex-start;font-size:10.5px}
+.tp-pkr .tp-pkbtns{flex:none;width:auto;min-width:92px;margin:0;gap:5px}
+.tp-pkr .tp-pkbtns .tp-btn{padding:7px 8px;font-size:14px}
+.tp-pkr .tp-btn.poor{opacity:.75}
+@media (max-width:360px){.tp-pkr .tp-pkodds{display:none}.tp-tabs button{font-size:13px}}

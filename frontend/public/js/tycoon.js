@@ -753,7 +753,7 @@
   }
 
   // ── Panneaux ─────────────────────────────────────────────────────────────────────
-  function openPanel(kind, arg) { track('panel', { kind }); openPanel_(kind, arg); }
+  function openPanel(kind, arg) { track('panel', { kind }); openPanel_(kind, arg); if (kind === 'shop' && shopTab === 'packs') dealPeek(); }
   function openPanel_(kind, arg) {
     if (kind === 'market' && window.K13Squad) { closePanel(); return window.K13Squad.open(undefined, 'market'); }
     if (kind === 'team' && window.K13Squad) { closePanel(); return window.K13Squad.open(typeof arg === 'string' ? arg : undefined); }
@@ -1288,18 +1288,54 @@
   function packArt(pk, size = '') {
     return `<div class="tp-pkart ${pk.id} ${size}"><i class="tp-pkshine"></i><span class="tp-pkbrand">PRO</span><b class="${pk.min ? '' : 'word'}">${pk.min ? `${pk.min}+` : esc(pk.name.replace('Pack ', ''))}</b><small>${pk.n === 1 ? '1 joueur' : `${pk.n} joueurs`}</small></div>`;
   }
+  const mmss = ms => { const t2 = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(t2 / 60)}:${String(t2 % 60).padStart(2, '0')}`; };
+  // Offre de packs en cours (10 min) : bandeau en tête de la boutique, avec le compte à rebours à la seconde
+  function dealHTML(s) {
+    const live = E.dealLive(s, now());
+    if (!live) return '';
+    const d = E.dealOf(live.id), price = E.dealPrice(d), short = Math.max(0, price - (s.gems || 0));
+    const arts = d.items.map(([id, k]) => `<span class="tp-dealpk">${packArt(E.packOf(id), 'sm')}${k > 1 ? `<i>×${k}</i>` : ''}</span>`).join('');
+    return `<div class="tp-deal"><div class="tp-dealrib"><em>${d.free ? `+${d.free} OFFERT` : `-${E.dealOffPct(d)} %`}</em><b>Offre limitée</b><span>⏳ <span data-dealleft="${live.endsAt}">${mmss(live.endsAt - now())}</span></span></div>
+      <div class="tp-dealbody"><div class="tp-dealarts">${arts}</div><div class="tp-dealinfo"><b>${esc(d.name)}</b><small>${E.dealCards(d)} joueurs · tous les packs s'ouvrent d'un coup</small><small><s>${N(E.dealBase(d))}</s> → <b>${N(price)} ${I('gem')}</b></small></div></div>
+      <button class="tp-btn gold tp-dealbuy" data-deal="1">${short ? `Il te manque ${N(short)} ${I('gem')}` : `Prendre · ${N(price)} ${I('gem')}`}</button></div>`;
+  }
+  // Packs : portefeuille compact, offre du moment, puis les packs du meilleur au plus simple, une ligne chacun
   function packsHTML(s) {
     const n = (s.bench || []).length;
-    return `<div class="tp-gembal">${I('gem')} ${N(s.gems)} · ${I('usd')} ${E.usd(s.earnings || 0)} · 🪑 Réserve ${n}/${E.BENCH_MAX}</div>
-      <div class="tp-packs">${E.PACKS.map(pk => {
+    return `<div class="tp-wallet"><button class="tp-wgem" data-shoptab="gems">${I('gem')} ${N(s.gems)} <b>+</b></button><span>${I('usd')} ${E.usd(s.earnings || 0)}</span><span class="${n >= E.BENCH_MAX - 3 ? 'warn' : ''}">🪑 ${n}/${E.BENCH_MAX}</span></div>
+      ${dealHTML(s)}
+      <div class="tp-pkl">${E.PACKS.slice().reverse().map(pk => {
         const full = n + pk.n > E.BENCH_MAX;
-        const btns = E.packCurs(pk).map(cur => { const pr = E.packPrice(s, pk, cur); return `<button class="tp-btn ${cur === 'gems' ? 'gold' : 'green'}" data-openpack="${pk.id}" data-cur="${cur}" ${full || E.packWallet(s, cur) < pr ? 'disabled' : ''}>${curLbl(cur, pr)}</button>`; }).join('');
-        return `<div class="tp-pk ${pk.id}">${packArt(pk)}
-          <b class="tp-pkname">${esc(pk.name)}</b><small><span>${pk.n === 1 ? '1 joueur' : `${pk.n} joueurs`}</span>${pk.min ? ` · <span>1 garanti ${pk.min}${pk.max && pk.max < 95 ? `-${pk.max}` : '+'}</span>` : ''}${pk.iconChance ? ` · <span>${pct(pk.iconChance)} d'Icône</span>` : ''}</small>
-          <div class="tp-pkodds">${RAR_ORDER.filter(r => pk.odds[r]).map(r => `<span class="${r}">${RAR_LBL[r]} <b>${pct(pk.odds[r])}</b></span>`).join('')}</div>
-          <div class="tp-pkbtns">${btns}</div>${full ? '<small class="tp-pkwarn">Réserve pleine</small>' : ''}</div>`;
+        const btns = E.packCurs(pk).map(cur => { const pr = E.packPrice(s, pk, cur), poor = E.packWallet(s, cur) < pr; return `<button class="tp-btn ${cur === 'gems' ? 'gold' : 'green'}${poor ? ' poor' : ''}" data-openpack="${pk.id}" data-cur="${cur}" ${full || (poor && cur === 'earn') ? 'disabled' : ''}>${curLbl(cur, pr)}</button>`; }).join('');
+        const sub = [pk.n === 1 ? '1 joueur' : `${pk.n} joueurs`, pk.min ? `1 garanti ${pk.min}${pk.max && pk.max < 95 ? `-${pk.max}` : '+'}` : '', pk.iconChance ? `${pct(pk.iconChance)} d'Icône` : ''].filter(Boolean).join(' · ');
+        return `<div class="tp-pkr ${pk.id}">${packArt(pk, 'sm')}<div class="tp-pkinfo"><b>${esc(pk.name)}</b><small>${sub}</small>
+          <div class="tp-pkodds">${RAR_ORDER.filter(r => pk.odds[r]).map(r => `<span class="${r}">${RAR_LBL[r]} <b>${pct(pk.odds[r])}</b></span>`).join('')}</div>${full ? '<small class="tp-pkwarn">Réserve pleine</small>' : ''}</div>
+          <div class="tp-pkbtns">${btns}</div></div>`;
       }).join('')}</div>
-      <p class="tp-note">Les joueurs tirés arrivent dans ta réserve (menu Équipe) : place-les, sacrifie-les pour faire évoluer un joueur, vends-les au mercato ou revends-les au jeu. Les taux sont ceux de chaque carte ; la carte garantie remplace la moins bonne du pack. Une Icône (95+) touche +50 % d'earnings en cup.</p>`;
+      <p class="tp-note">Les joueurs tirés arrivent dans ta réserve (menu Équipe). Les taux sont ceux de chaque carte ; la carte garantie remplace la moins bonne du pack. Une Icône (95+) touche +50 % d'earnings en cup.</p>`;
+  }
+  // Achat de l'offre : les packs s'ouvrent l'un après l'autre avec l'animation habituelle
+  let dealBusy = false;
+  async function buyDeal() {
+    const live = E.dealLive(V.state, now());
+    if (!live || dealBusy) return;
+    const price = E.dealPrice(E.dealOf(live.id));
+    if ((V.state.gems || 0) < price) { track('deal_short', { id: live.id }); soft(`Il te manque ${N(price - V.state.gems)} gemmes pour cette offre.`); shopTab = 'gems'; return renderPanel(true); }
+    dealBusy = true;
+    const r = await api('POST', '/api/user/tycoon/market', { type: 'deal' });
+    dealBusy = false;
+    if (!r.ok) return soft(r.message || 'Offre impossible.');
+    apply(r); draw(); mkCards = r.market.cards;
+    const packs = r.market.deal.packs, tot = packs.length;
+    track('deal_buy', { id: live.id });
+    const next = k => {
+      const p2 = packs[k]; if (!p2) { if (panel?.kind === 'shop') renderPanel(true); return; }
+      window.K13Pack.open({ pack: E.packOf(p2.id), cards: p2.cards, S, again: null,
+        title: `${esc(E.dealOf(live.id).name)}<small>Pack ${k + 1} / ${tot}</small>`,
+        onTeam: best => { k = tot; closePanel(); window.K13Squad && window.K13Squad.open(best && best.game); },
+        onClose: () => setTimeout(() => next(k + 1), 250) });
+    };
+    next(0);
   }
   let packBusy = false, lastPack = null;
   async function openPack(id, cur) {
@@ -1615,6 +1651,7 @@
     if (d.fx) { FX.set(d.fx); mapKey = ''; draw(); t.parentElement.querySelectorAll('[data-fx]').forEach(b => b.classList.toggle('on', b.dataset.fx === d.fx)); track('fx', { v: d.fx }); return; }
     if (d.audio) { const on = !window.K13Audio?.get(d.audio); window.K13Audio?.set(d.audio, on); t.classList.toggle('on', on); track('audio', { k: d.audio, on }); return; }
     if (d.openpack) return openPack(d.openpack, d.cur);
+    if (d.deal) return buyDeal();
     if (d.revagain) { if (lastPack) { track('pack_again', lastPack); return openPack(lastPack.id, lastPack.cur); } return; }
     if (d.revclose) return closeReveal();
     if (d.revteam) { closeReveal(); return openPanel('team'); }
@@ -1662,7 +1699,7 @@
     if (t.closest && t.closest('#tg-goal')) { let g = null; try { g = JSON.parse($('tg-goal').dataset.goal || 'null'); } catch { /* */ } if (!g) return; track('goal', { k: g.open || 'cup' }); if (g.cup) return openPanel('cup'); if (g.tab) shopTab = g.tab; return openPanel(g.open, g.i !== undefined ? g.i : g.arg); }
     if (t.id === 'tg-cupbtn') return openPanel('cup');
     if (d.cupok) { $('tg-cupres').classList.add('hidden'); if (megaPending && megaPending.endsAt > Date.now()) { const m = megaPending; megaPending = null; setTimeout(() => showMega(m), 400); } else if (Math.random() < 0.35) setTimeout(() => offer('cup'), 500); return; }
-    if (d.shoptab) { shopTab = d.shoptab; return renderPanel(true); }
+    if (d.shoptab) { shopTab = d.shoptab; if (shopTab === 'packs') dealPeek(); return renderPanel(true); }
     if (d.claim) return call({ type: 'mission', id: Number(d.claim) }).then(r => { if (r) { soft(`🎯 +${F(r.result.gained)} 🪙${r.result.gems ? ` · +${r.result.gems} 💎` : ''}`); renderPanel(true); } });
     if (t.id === 'tg-chest') return call({ type: 'chest' }).then(r => { if (r) { toast(`🎁 +${F(r.result.gained)} 🪙 · +${r.result.gems} 💎${r.result.daily ? ` · +${N(r.result.daily.points)} pts (série ${r.result.daily.streak} 🔥)` : ''}`, 'success'); boom(); } });
     if (d.gemshop) return call({ type: 'gemshop', item: d.gemshop, ...(d.tkp !== undefined ? { player: Number(d.tkp) } : {}) }).then(r => { if (!r) return; toast(r.result.boostUntil ? '🚀 Boost ×2 activé !' : r.result.player ? `🎟️ ${r.result.player} : +${r.result.tickets} tickets` : r.result.tickets ? `🎟️ +${r.result.tickets} tickets : toute l'équipe est prête à jouer` : `⏩ +${F(r.result.gained)} 🪙`, 'success'); if (r.result.tickets) renderPanel(true); });
@@ -1791,6 +1828,15 @@
     } else { if (w) w.close(); soft(r.message || 'Paiement indisponible.'); }
   }
 
+  setInterval(() => document.querySelectorAll('[data-dealleft]').forEach(el => { const ms = Number(el.dataset.dealleft) - Date.now(); el.textContent = mmss(ms); if (ms <= 0) { el.removeAttribute('data-dealleft'); if (panel?.kind === 'shop') renderPanel(true); } }), 1000);
+  // Boutique des packs ouverte : le serveur décide s'il propose une offre (pas à chaque fois)
+  let peekAt = 0;
+  async function dealPeek() {
+    if (!V || E.dealLive(V.state, now()) || Date.now() - peekAt < 60e3 || (V.state.tuto || 0) < E.TUTO_DONE) return;
+    peekAt = Date.now();
+    const r = await api('POST', '/api/user/tycoon/market', { type: 'dealpeek' });
+    if (r.ok) { apply(r); mkCards = r.market.cards; if (E.dealLive(r.state, now()) && panel?.kind === 'shop') { track('deal_show', { id: r.state.packDeal.id }); renderPanel(true); } }
+  }
   setInterval(() => document.querySelectorAll('[data-flashleft]').forEach(el => { const ms = Number(el.dataset.flashleft) - Date.now(); el.textContent = el.classList.contains('tp-flashleft') ? `Encore ${left(ms)}` : left(ms); if (ms <= 0 && V) { el.removeAttribute("data-flashleft"); resync(); } }), 30e3);
   // Retour sur l'onglet (après un paiement par exemple) : on se recale et on montre ce qui a été livré
   let lastVis = 0;

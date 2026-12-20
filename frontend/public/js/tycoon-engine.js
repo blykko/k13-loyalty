@@ -861,6 +861,56 @@
     s.packsOpened = (s.packsOpened || 0) + 1;
     return { pack: pk, price, cur };
   }
+  // ── Offres de packs (10 min) : des lots plus chers qu'un pack seul, mais moins chers au pack ──────────────
+  // free : « N achetés + 1 offert » ; off : remise en %. Prix arrondis à 10 gemmes.
+  const PACK_DEALS = [
+    { id: 'or5', name: 'Lot Pack Or ×5', items: [['or', 5]], off: 0.15 },
+    { id: 'p85x3', name: 'Lot Pack 85+ ×3', items: [['p85', 3]], off: 0.2 },
+    { id: 'p85x6', name: 'Méga lot 85+ ×6', items: [['p85', 6]], off: 0.25 },
+    { id: 'leg3', name: '2 Packs Légende + 1 offert', items: [['legende', 3]], free: 1 },
+    { id: 'leg5', name: 'Lot Pack Légende ×5', items: [['legende', 5]], off: 0.3 },
+    { id: 'icoleg', name: 'Pack Icône + Pack Légende', items: [['icone', 1], ['legende', 1]], off: 0.15 },
+    { id: 'ico2', name: 'Lot Pack Icône ×2', items: [['icone', 2]], off: 0.2 },
+    { id: 'ico3', name: '2 Packs Icône + 1 offert', items: [['icone', 3]], free: 1 },
+  ];
+  const DEAL_MIN = 10, DEAL_GAP_MIN = 30, DEAL_PER_DAY = 5;
+  const dealOf = id => PACK_DEALS.find(d => d.id === id);
+  const dealBase = d => d.items.reduce((n, [id, k]) => n + packOf(id).price.gems * k, 0);
+  const dealPrice = d => (d.free ? dealBase(d) - packOf(d.items[0][0]).price.gems * d.free : Math.round(dealBase(d) * (1 - d.off) / 10) * 10);
+  const dealOffPct = d => Math.round((1 - dealPrice(d) / dealBase(d)) * 100);
+  const dealCards = d => d.items.reduce((n, [id, k]) => n + packOf(id).n * k, 0);
+  const dealLive = (s, now) => (s.packDeal && !s.packDeal.bought && s.packDeal.endsAt > now ? s.packDeal : null);
+  // Nouvelle offre à un bon moment (boutique ouverte, pack tout juste ouvert) : 5 par jour au plus, 30 min d'écart.
+  // On propose le lot qui colle à ce que le joueur peut presque se payer (un peu au-dessus de ses gemmes).
+  function maybeDeal(s, now, rnd = Math.random) {
+    if ((s.tuto || 0) < TUTO_DONE || dealLive(s, now)) return null;
+    const log = (s.dealLog || []).filter(t => now - t < 86400e3);
+    if (log.length >= DEAL_PER_DAY || (s.packDeal && now - s.packDeal.endsAt < DEAL_GAP_MIN * 60e3)) return null;
+    const room = BENCH_MAX - (s.bench || []).length;
+    const ok = PACK_DEALS.filter(d => dealCards(d) <= room).sort((a, b) => dealPrice(a) - dealPrice(b));
+    if (!ok.length) return null;
+    const gems = s.gems || 0;
+    let k = ok.findIndex(d => dealPrice(d) >= gems * 0.7);
+    if (k < 0) k = ok.length - 1;
+    const d = ok[Math.min(ok.length - 1, k + (rnd() < 0.35 ? 1 : 0))];
+    s.dealLog = [...log, now];
+    s.packDeal = { id: d.id, at: now, endsAt: now + DEAL_MIN * 60e3, bought: false };
+    return s.packDeal;
+  }
+  // Achat du lot : payé en gemmes, renvoie la liste des packs à ouvrir (le serveur tire les cartes)
+  function payDeal(s, now) {
+    const live = dealLive(s, now);
+    if (!live) fail('Cette offre est terminée.');
+    const d = dealOf(live.id), price = dealPrice(d);
+    if (!Array.isArray(s.bench)) s.bench = [];
+    if (s.bench.length + dealCards(d) > BENCH_MAX) fail(`Réserve pleine : il faut ${dealCards(d)} places libres (${BENCH_MAX} joueurs max).`);
+    if ((s.gems || 0) < price) fail(`Il te faut ${price} gemmes.`);
+    s.gems -= price; live.bought = true;
+    const packs = [];
+    for (const [id, k] of d.items) for (let i = 0; i < k; i++) packs.push(packOf(id));
+    s.packsOpened = (s.packsOpened || 0) + packs.length;
+    return { deal: d, price, packs };
+  }
   // Joueur d'une carte rangé dans la réserve (pas encore à une place : ses prix seront fixés quand il sera placé)
   function benchCard(s, card, now) {
     if (!Array.isArray(s.bench)) s.bench = [];
@@ -1349,7 +1399,7 @@
   return {
     ROOMS, SETUP, SETUP_MAX, TRAIN, CUPS, PR_TABLE, PR_CUPS, cupName, cupsFor, prDropNext, defaultCup, PR_MAX, PR_DAYS, TICKET_MS, TICKET_MAX, SPEED_AT, PROFIT_AT, TIER_AT, TIER_NAMES, TIER_X, TIER_GEMS, tierOf, nextTier, tierRewards, eventInfo, eventPoints, EVENT_REWARDS, EVENT_THEMES, eventRewardFor, evPlays, playEventCup, EVENT_PLAYS, EVENT_MS, GAMES, gameOf, FOUNDER_CARD, RAR_NAME, lookup, FORMATIONS, formationOf, defaultTeams, teamIdxOf, coachLevel, freeSlot, toRosters, moveSlot, setCoach, unsetCoach, COACH_ROLE, gameOfPlayer, gamePR, NATIONS, ROLES, natOf, roleOf, traitsFor, cardTraits, ensureTraits, chemistry, CHEM_MAX, playSession, SESSION_MAX, teamGame, gameUnlocked, bestOf, lineup, playMatch, playMatches, FURNI_AT, MAX_LEVEL, SHIFT_MS, ABILITY, GameError,
     GEAR_MAX, GEAR_X, gearCost, stageX, HQ_X, SETUP_HOURS, repGain, moveNeed, WORLDS, worldName, WORLD_PERKS, worldPerk, REP_X, repMult, PLAYER_MAX, TEAM_MAX, TEAMS_NEW, newTeamInfo, teamPlayers, seatsOf, totalSeats, freeSeats, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, TUTO_DONE, COUNTRIES, CITIES, LAND_MOVES, LAND_NEED, landNeed, landRec, landMoves, LAND_KEYS, landOf, landUnlocked, bestEarned, allPlayers, switchLand, decayFans, ASSET_SLOTS, CARD_STATS, cardRarity, cardTalent, cardPrice, EVO_STEP, EVO_MAX, ICON_GEMS, ovrFromTalent, playerOvr, evoInfo, evolve, makeIcon, freeTeam, addCardPlayer, removePlayer, newPlayer,
-    VERSION, migrate, create, clone, settle, act, playCup, cupFor, prOf, tickets, syncTickets, rating, setupCost, setupTierName, trainCost, trainMax, SETUP_MIN, pinPrices, PACKS, BENCH_MAX, RAR_RANGE, packOf, packPrice, packCurs, packWallet, ICON_PRIZE_X, rollPack, payPack, benchCard, placeFromBench,
+    VERSION, migrate, create, clone, settle, act, playCup, cupFor, prOf, tickets, syncTickets, rating, setupCost, setupTierName, trainCost, trainMax, SETUP_MIN, pinPrices, PACKS, BENCH_MAX, RAR_RANGE, packOf, packPrice, packCurs, packWallet, PACK_DEALS, dealOf, dealBase, dealPrice, dealOffPct, dealCards, dealLive, maybeDeal, payDeal, DEAL_MIN, ICON_PRIZE_X, rollPack, payPack, benchCard, placeFromBench,
     cost, maxBuy, nextMilestone, unlocked, furniture, cycle, payout, ratePerSec, incomePerSec, globalMult, gearMult, working,
     fillMissions, missionProgress, missionLabel, claimMission, warp, earn,
     COSMETICS, COS_BY_ID, DEFAULT_EQ, buyCosmetic, grantCosmetic, dailyShop, PASS_TIERS, PASS_XP, PASS_REWARDS, passTier, passNeed, claimPass,
