@@ -821,7 +821,7 @@
     { id: 'legende', name: 'Pack Légende', n: 5, min: 90, max: 94, iconChance: 0.02, price: { earn: 15000, gems: 900 }, odds: { bronze: 0.50, argent: 0.40, or: 0.095, legende: 0.005 } },
     { id: 'icone', name: 'Pack Icône', n: 1, min: 95, max: 99, price: { gems: 2500 }, odds: { icone: 1 } },
   ];
-  const BENCH_MAX = 30;
+  const BENCH_MAX = 100;
   const packOf = id => PACKS.find(x => x.id === id);
   // Prix : pièces = quelques minutes de revenus (au moins 5 000), sinon prix fixe en earnings ou gemmes
   const packPrice = (s, pk, cur) => (pk.price || {})[cur || packCurs(pk)[0]];

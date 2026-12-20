@@ -12,6 +12,9 @@
 
   // Modèles : {0}, {1}… sont les parties qui changent (nombres, noms)
   const TPL = [
+    ['Vendre {0} · +{1}', 'Sell {0} · +{1}'],
+    ['Sûr ? {0} joueur(s) disparaissent', 'Sure? {0} player(s) will be gone'],
+    ['{0} joueurs vendus : +{1}.', '{0} players sold: +{1}.'],
     ['{0} Event du soir · #{1}', '{0} Evening event · #{1}'],
     ['Sacrifier {0} cartes {1} de ta réserve', 'Sacrifice {0} {1} cards from your reserve'],
     ['Il faut sacrifier {0} cartes {1} de ta réserve (tu en as {2}).', 'You must sacrifice {0} {1} cards from your reserve (you have {2}).'],
@@ -250,7 +253,7 @@
     'Il te faut au moins un joueur dans une équipe.': 'You need at least one player in a team.',
     'au prix des gemmes': 'at gem prices', 'Jouer': 'Play', 'JOUER': 'PLAY', 'À faire': 'To do', 'Facile': 'Easy', 'Équilibré': 'Even', 'Difficile': 'Hard', 'Ton niveau': 'Your level', 'Tournoi': 'Event',
     'Prochain tournoi': 'Next event', "Jouer avec toute l'équipe": 'Play with the whole team', 'Plus de ticket': 'No tickets left', 'Ou un joueur à la fois': 'Or one player at a time',
-    'Comment marche le PR ?': 'How does PR work?', 'Tu peux ouvrir un pack de joueurs': 'You can open a player pack', 'Améliorer un pôle': 'Upgrade a room', 'Lance une cup': 'Play a cup', 'Réseaux': 'Socials', 'Turquoise': 'Teal', 'Suivre': 'Follow', "S'abonner": 'Subscribe', 'Rejoindre': 'Join', 'Déjà récupéré.': 'Already claimed.', 'Bientôt : suis le jeu sur ses réseaux pour gagner des gemmes.': "Soon: follow the game on social media to earn gems.",
+    'Comment marche le PR ?': 'How does PR work?', 'Tu peux ouvrir un pack de joueurs': 'You can open a player pack', 'Améliorer un pôle': 'Upgrade a room', 'Lance une cup': 'Play a cup', 'Réseaux': 'Socials', 'Doublons': 'Duplicates', 'Sous 75': 'Under 75', 'Tout': 'All', 'Aucun': 'None', 'Annuler': 'Cancel', 'Coche les joueurs à vendre :': 'Tick the players to sell:', '🧹 Faire le tri · vendre plusieurs joueurs': '🧹 Clean up · sell several players', 'Aucun doublon dans ta réserve.': 'No duplicates in your reserve.', 'Aucun joueur à vendre avec ces filtres.': 'No player to sell with these filters.', 'Turquoise': 'Teal', 'Suivre': 'Follow', "S'abonner": 'Subscribe', 'Rejoindre': 'Join', 'Déjà récupéré.': 'Already claimed.', 'Bientôt : suis le jeu sur ses réseaux pour gagner des gemmes.': "Soon: follow the game on social media to earn gems.",
     'Event du soir à 18 h 30, réseaux et pass saison': 'Evening event at 6:30 pm, socials and season pass', 'Place un joueur dans une équipe pour jouer l\'event.': 'Put a player in a team to play the event.', 'Recruter': 'Recruit', 'Le mercato, ce sont les cartes que les autres joueurs mettent en vente.': 'The market is the cards other players put up for sale.', 'Vente rapide': 'Quick sell', 'Tout jouer': 'Play all', '1 tournoi': '1 event', 'Ça viendra': "It'll come", 'Tournois en cours…': 'Events in progress…', 'Conseillé pour débuter': 'Best to start', 'Ouvrir un pack': 'Open a pack', 'Classement': 'Leaderboard',
     'Chaque joueur a des': 'Each player has', 'tickets (1 toutes les 15 min)': 'tickets (1 every 15 min)', 'Un ticket = un tournoi : PR + earnings': 'One ticket = one event: PR + earnings',
     'Plus de PR = des tournois plus gros': 'More PR = bigger events', 'Place des joueurs de ce jeu dans ton équipe : ouvre un pack ou achète-les au mercato.': 'Put players of this game in your team: open a pack or buy them on the market.',

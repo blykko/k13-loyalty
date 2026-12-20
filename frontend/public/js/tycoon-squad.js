@@ -10,6 +10,7 @@
   const num = n => Math.floor(n).toLocaleString('fr-FR').replace(/\u202f|\u00a0/g, ' ');
   let U = null; // pont vers tycoon.js (état, actions, sons…)
   let root = null, game = 'dropzone', side = 'club', sort = 'ovr', onlyGame = true, rar = 'all', pickSlot = null, market = null, marketAt = 0, busy = false;
+  let pick = null; // tri de la réserve : null (normal) ou Set des cartes cochées pour la vente rapide en lot
 
   // ── Données ───────────────────────────────────────────────────────────────────
   const S = () => U.live();
@@ -131,16 +132,26 @@
       <div class="sq-filters"><label class="sq-only"><input type="checkbox" id="sq-only" ${onlyGame ? 'checked' : ''}> <span>${g.emoji} ${esc(g.name)}</span></label>
       <select id="sq-rar" aria-label="Rareté">${RARS.map(([k, l]) => `<option value="${k}" ${rar === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
       <select id="sq-sort" aria-label="Tri"><option value="ovr" ${sort === 'ovr' ? 'selected' : ''}>Note</option><option value="nat" ${sort === 'nat' ? 'selected' : ''}>Pays</option><option value="role" ${sort === 'role' ? 'selected' : ''}>Rôle</option>${side !== 'club' ? `<option value="price" ${sort === 'price' ? 'selected' : ''}>Prix</option>` : ''}</select></div>`;
-    let list = '';
+    let list = '', top = '', bot = '';
     const sorter = (a, b) => (sort === 'nat' ? String(a.nat).localeCompare(b.nat) : sort === 'role' ? String(a.role).localeCompare(b.role) : sort === 'price' ? (a.price || 0) - (b.price || 0) : 0) || (b.ovr || 0) - (a.ovr || 0);
     const rOk = c => rar === 'all' || K.tierOf(c.ovr, false) === rar;
     const w = 104;
     if (side === 'club') {
       const b = benchOf(s).map(p => ({ ...cardData(p), p })).filter(x => (!onlyGame || x.game === game || x.p.founder) && rOk(x)).sort(sorter);
-      list = b.length ? b.map(x => {
+      if (pick) {
+        const val = [...pick].reduce((n, id) => { const q = (s.bench || []).find(p => p.card === id); return n + (q ? Math.floor(E.cardPrice(q.ovr) / 2) : 0); }, 0);
+        const lst = b.filter(x => !x.p.founder);
+        list = (lst.length ? lst.map(x => `<div class="sq-item sq-pickit${pick.has(x.p.card) ? ' on' : ''}" data-sqpick="${x.p.card}">${K.card(x, { w, cls: pick.has(x.p.card) ? '' : 'dim' })}<i class="sq-check">${pick.has(x.p.card) ? '✓' : ''}</i><span class="sq-iinfo"><span>+${E.usd(Math.floor(E.cardPrice(x.ovr) / 2))}</span></span></div>`).join('')
+          : '<p class="sq-none">Aucun joueur à vendre avec ces filtres.</p>');
+        top = `<div class="sq-pickbar"><span class="sq-pickhint">Coche les joueurs à vendre :</span><button class="sq-btn" data-sqpk="dups">Doublons</button><button class="sq-btn" data-sqpk="low">Sous 75</button><button class="sq-btn" data-sqpk="all">Tout</button><button class="sq-btn" data-sqpk="none">Aucun</button></div>`;
+        bot = `<div class="sq-pickgo"><button class="sq-btn" data-sqpk="cancel">Annuler</button><button class="sq-btn sq-sellgo${pick.size ? '' : ' off'}" data-sqpk="sell">Vendre ${pick.size} · +${E.usd(val)}</button></div>`;
+      } else {
+      top = b.length ? `<div class="sq-pickbar"><button class="sq-btn sq-tri" data-sqpk="start">🧹 Faire le tri · vendre plusieurs joueurs</button></div>` : '';
+      list = (b.length ? b.map(x => {
         const other = x.game !== game && !x.p.founder;
         return `<div class="sq-item${other ? ' other' : ''}">${K.card(x, { w, cls: `hov${other ? ' dim' : ''}`, attrs: `data-drag="b" data-card="${x.p.card}"` })}<span class="sq-iinfo">${x.p.founder ? '<span>Fondateur · tous les jeux</span>' : other ? `<span>${E.gameOf(x.game).emoji} ${esc(E.gameOf(x.game).name)}</span>` : x.coach ? '<span>Coach</span>' : `<span>${esc(E.roleOf(x.role).name)}</span>`}</span></div>`;
-      }).join('') : `<p class="sq-none"><span>Aucun joueur ${onlyGame ? esc(g.name) + ' ' : ''}en réserve.</span> <button class="sq-link" data-sqside="market">Voir le mercato</button> <button class="sq-link" data-sq="packs">Ouvrir un pack</button></p>`;
+      }).join('') : `<p class="sq-none"><span>Aucun joueur ${onlyGame ? esc(g.name) + ' ' : ''}en réserve.</span> <button class="sq-link" data-sqside="market">Voir le mercato</button> <button class="sq-link" data-sq="packs">Ouvrir un pack</button></p>`);
+      }
     } else if (!market) list = '<p class="sq-none">Chargement du mercato…</p>';
     else if (side === 'market') {
       const m = market.filter(c => !c.mine && c.owner_id && c.list_price && (!onlyGame || (c.game || 'dropzone') === game) && rOk(c)).map(c => ({ ...c, price: c.owner_id ? c.list_price : c.price })).sort(sorter).slice(0, 80);
@@ -152,7 +163,7 @@
       list = m.length ? m.map(c => `<div class="sq-item">${K.card(c, { w, cls: 'hov', attrs: `data-sqsale="${c.id}"` })}<button class="sq-price sale" data-sqsale="${c.id}">${E.usd(c.list_price)}</button><span class="sq-iinfo"><span>En vente</span></span></div>`).join('')
         : `<p class="sq-none"><span>Aucun joueur en vente.</span> <span>Touche un joueur (terrain ou réserve) puis « Vendre ».</span></p>`;
     }
-    el.innerHTML = `${tabs}<div class="sq-list${side !== 'club' ? ' mk' : ''}${list.includes('sq-none') ? ' isempty' : ''}" id="sq-list">${list}</div><p class="sq-earn"><span>Earnings : <b>${E.usd(s.earnings || 0)}</b></span></p>`;
+    el.innerHTML = `${tabs}${top}<div class="sq-list${side !== 'club' ? ' mk' : ''}${list.includes('sq-none') ? ' isempty' : ''}" id="sq-list">${list}</div>${bot}<p class="sq-earn"><span>Earnings : <b>${E.usd(s.earnings || 0)}</b></span></p>`;
   }
   async function loadMarket(force) {
     if (!force && market && Date.now() - marketAt < 30e3) return renderSide();
@@ -243,6 +254,29 @@
       <label class="sq-pricein"><span>Nouveau prix ($)</span><input type="number" id="sq-sellp" min="1" value="${c.list_price}"></label></div></div>
       <div class="sq-sbtns col"><button class="sq-btn gold" data-sqlist="${card}">Changer le prix</button><button class="sq-btn" data-squnlist="${card}">Retirer de la vente</button><button class="sq-btn" data-sq="sheetx">Fermer</button></div>`);
   }
+  // Tri de la réserve : cocher plusieurs joueurs (ou les doublons, les petites notes) et les vendre d'un coup
+  function pickAct(k, btn) {
+    const s = S();
+    const vis = () => benchOf(s).map(p => ({ ...cardData(p), p })).filter(x => !x.p.founder && (!onlyGame || x.game === game) && (rar === 'all' || K.tierOf(x.ovr, false) === rar));
+    if (k === 'start') pick = new Set();
+    else if (k === 'cancel') pick = null;
+    else if (k === 'none') pick.clear();
+    else if (k === 'all') vis().forEach(x => pick.add(x.p.card));
+    else if (k === 'low') vis().filter(x => x.ovr < 75).forEach(x => pick.add(x.p.card));
+    else if (k === 'dups') {
+      // Doublons : on garde le meilleur exemplaire de chaque pro (tous jeux, tous filtres), le reste est coché
+      const best = new Map();
+      for (const x of benchOf(s).filter(p => !p.founder)) { const key = `${x.game}|${x.name}`, o = best.get(key); if (!o || x.ovr > o.ovr) best.set(key, x); }
+      for (const x of benchOf(s).filter(p => !p.founder)) if (best.get(`${x.game}|${x.name}`) !== x) pick.add(x.card);
+      if (!pick.size) U.soft('Aucun doublon dans ta réserve.');
+    } else if (k === 'sell') {
+      if (!pick.size) return;
+      if (!btn.classList.contains('sure')) { btn.classList.add('sure'); btn.textContent = `Sûr ? ${pick.size} joueur(s) disparaissent`; return; }
+      const cards = [...pick]; pick = null;
+      return mk({ type: 'releasemany', cards }, true);
+    }
+    U.S('tap'); renderSide();
+  }
   async function mk(a, msg) {
     if (busy) return; busy = true;
     const r = await U.marketCall(a);
@@ -256,15 +290,17 @@
   }
 
   function onClick(e) {
-    const t = e.target.closest('[data-sq],[data-sqgame],[data-sqside],[data-sqbuy],[data-sqp],[data-sqb],[data-sqstart],[data-sqsell],[data-sqrel],[data-sqlist],[data-squnlist],[data-sqsale],[data-slot],[data-drag]');
+    const t = e.target.closest('[data-sq],[data-sqgame],[data-sqside],[data-sqbuy],[data-sqp],[data-sqb],[data-sqstart],[data-sqsell],[data-sqrel],[data-sqlist],[data-squnlist],[data-sqsale],[data-sqpick],[data-sqpk],[data-slot],[data-drag]');
     if (!t || dragged) return;
     const d = t.dataset;
     if (d.sq === 'close') return close();
     if (d.sq === 'sheetx') return hideSheet();
     if (d.sq === 'help') return sheet(`<div class="sq-helpbox"><b>Comment ça marche</b><ul><li><span>Chaque pays a un roster par jeu, avec le nombre de places du vrai format (Nitro League : 3, Clutch Protocol : 5…), plus un coach.</span></li><li><span>Un joueur ne joue qu'à son jeu.</span></li><li><span>Alchimie : deux joueurs liés sur le terrain et du même pays font un lien vert. Varie les rôles et mets un IGL. Un coach du même pays ajoute de l'alchimie, et sa note donne du niveau en cup.</span></li><li><span>Glisse une carte sur une place : l'alchimie s'affiche avant de lâcher.</span></li></ul><div class="sq-sbtns"><button class="sq-btn gold" data-sq="sheetx">Compris</button></div></div>`);
     if (d.sq === 'packs') { close(); return U.openPanel('shop', 'packs'); }
+    if (d.sqpick) { const id = Number(d.sqpick); pick.has(id) ? pick.delete(id) : pick.add(id); U.S('tap'); return renderSide(); }
+    if (d.sqpk) return pickAct(d.sqpk, t);
     if (d.sqgame) { game = d.sqgame; pickSlot = null; U.S('tap'); return render(); }
-    if (d.sqside) { side = d.sqside; if (side !== 'club') loadMarket(); return renderSide(); }
+    if (d.sqside) { pick = null; side = d.sqside; if (side !== 'club') loadMarket(); return renderSide(); }
     if (d.sqsell) { if (!market) loadMarket(); return sellSheet(Number(d.sqsell), Number(d.ovr)); }
     if (d.sqrel) { if (!t.classList.contains('sure')) { t.classList.add('sure'); t.textContent = 'Sûr ? Touche encore'; return; } hideSheet(); return mk({ type: 'release', card: Number(d.sqrel) }, true); }
     if (d.sqlist) { const v = Number(root.querySelector('#sq-sellp')?.value); hideSheet(); return mk({ type: 'list', card: Number(d.sqlist), price: v }, true).then(() => { side = 'sales'; renderSide(); }); }

@@ -241,6 +241,27 @@ async function act(userId, a = {}) {
     const best = got.reduce((a2, b2) => (b2.ovr > a2.ovr ? b2 : a2));
     return { message: `${pack.name} : ${got.length} joueurs dans ta réserve (meilleur : ${best.name}, ${best.ovr})`, pack: { id: pack.id, cards: got } };
   }
+  // Vente rapide en lot : uniquement des joueurs de la réserve (jamais un titulaire, un coach ou un joueur en vente)
+  if (a.type === 'releasemany') {
+    const ids = [...new Set((Array.isArray(a.cards) ? a.cards : []).map(Number).filter(Number.isInteger))].slice(0, E.BENCH_MAX);
+    if (!ids.length) fail('Choisis au moins un joueur.');
+    const s = await open(userId, now);
+    let back = 0, n = 0;
+    for (const id of ids) {
+      const c = card(id);
+      if (!c || c.owner_id !== userId) continue;
+      const w = whereCard(s, id);
+      if (w.bench === undefined) continue;
+      takeOut(w);
+      const b = Math.floor(c.price * RELEASE);
+      w.box.earnings = (w.box.earnings || 0) + b; back += b; n++;
+      dbRun('UPDATE tycoon_cards SET owner_id=NULL, list_price=NULL, active=0 WHERE id=?', [id]);
+      dbRun('INSERT INTO tycoon_transfers (card_id, from_id, to_id, price) VALUES (?,?,NULL,?)', [id, userId, b]);
+    }
+    if (!n) fail('Aucun de ces joueurs n\'est dans ta réserve.');
+    t.save(userId, s);
+    return { message: `${n} joueur${n > 1 ? 's' : ''} vendu${n > 1 ? 's' : ''} : +${E.usd(back)}.`, released: n, back };
+  }
   const c = card(a.card);
   if (!c || !c.active) fail('Joueur introuvable au mercato.');
 

@@ -1290,3 +1290,22 @@ test('jeu esport général : plus de noms K13, tournois en équipe enchaînés, 
   await assert.rejects(() => tycoon.action(uid, { type: 'social', id: 'x' }), /inconnu/);
   assert.throws(() => tycoon.saveSettings({ socials: { x: 'javascript:alert(1)' } }), /https/);
 });
+
+test('réserve : 100 places et vente rapide en lot (réserve seulement)', async () => {
+  const E = require('../frontend/public/js/tycoon-engine.js');
+  const M = require('../backend/services/tycoon-market');
+  assert.equal(E.BENCH_MAX, 100);
+  const s0 = saved(); s0.gems = 5000; s0.bench = []; s0.forSale = []; s0.earnings = 0; put(s0);
+  const r = await M.act(uid, { type: 'pack', pack: 'legende', cur: 'gems' });
+  const ids = r.pack.cards.map(c => c.id);
+  const expect = r.pack.cards.slice(0, 3).reduce((n, c) => n + Math.floor(c.price * 0.5), 0);
+  const titular = saved().players.find(p => p.card > 0);
+  const v = await M.act(uid, { type: 'releasemany', cards: [...ids.slice(0, 3), ids[0], titular ? titular.card : 999999] });
+  assert.equal(v.released, 3, 'doublon de requête et titulaire ignorés'); assert.equal(v.back, expect);
+  const me = saved();
+  assert.equal(me.bench.length, 2); assert.equal(me.earnings, expect);
+  assert.ok(ids.slice(0, 3).every(id => db.dbGet('SELECT active FROM tycoon_cards WHERE id=?', [id]).active === 0));
+  if (titular) assert.ok(me.players.some(p => p.card === titular.card), 'un titulaire ne part jamais en lot');
+  await assert.rejects(() => M.act(uid, { type: 'releasemany', cards: [ids[0]] }), /Aucun/);
+  await assert.rejects(() => M.act(uid, { type: 'releasemany', cards: [] }), /au moins/);
+});

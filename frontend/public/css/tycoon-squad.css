@@ -196,3 +196,16 @@ body.sq-open .tg-dock,body.sq-open .tg-side,body.sq-open .tg-hud{visibility:hidd
   .sq-gtab{padding:4px 7px}
 }
 .sq-cgame{position:relative}.sq-reco{position:absolute;top:8px;right:8px;font-style:normal;font-size:11px;padding:2px 7px;border-radius:8px;background:#ffd23f;color:#2a2040}
+.sq-pickbar,.sq-pickgo{display:flex;flex-wrap:wrap;align-items:center;gap:6px;width:100%;margin:4px 0}
+.sq-pickhint{flex:1 0 100%;font-size:13px;font-weight:700;opacity:.8}
+.sq-tri{flex:1 1 100%!important}
+.sq-pickbar .sq-btn,.sq-pickgo .sq-btn{font-size:13px;padding:8px 10px;flex:1 1 auto}
+.sq-pickgo .sq-sellgo{flex:2 1 auto}
+.sq-sellgo{background:#ef4444;border-color:#fca5a5}
+.sq-sellgo.off{opacity:.45;pointer-events:none}
+.sq-sellgo.sure{background:#b91c1c}
+.sq-pickit{position:relative;cursor:pointer}
+.sq-pickit .kc{cursor:pointer}
+.sq-pickit.on .kc{outline:3px solid #ef4444;outline-offset:2px;border-radius:10px}
+.sq-check{position:absolute;top:-4px;right:0;pointer-events:none;z-index:2;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-style:normal;font-weight:900;color:#fff;background:rgba(0,0,0,.55);border:2px solid #fff}
+.sq-pickit.on .sq-check{background:#ef4444}
