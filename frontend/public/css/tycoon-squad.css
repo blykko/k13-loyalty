@@ -45,6 +45,7 @@
 .sq-links line{stroke-width:.9;vector-effect:non-scaling-stroke;stroke-linecap:round}
 .sq-links line{stroke-width:4px}
 .sq-links .ok{stroke:#22c55e;filter:drop-shadow(0 0 4px #22c55e)}
+.sq-links .reg{stroke:#f59e0b;filter:drop-shadow(0 0 3px #f59e0b)}
 .sq-links .ko{stroke:#ef4444;opacity:.85}
 .sq-links .off{stroke:rgba(255,255,255,.22);stroke-dasharray:6 6}
 .sq-slot{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:3px;border-radius:14px;transition:transform .15s}

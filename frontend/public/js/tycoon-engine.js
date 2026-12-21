@@ -262,11 +262,21 @@
     return p;
   }
   // Alchimie d'un roster (0 → 100), comme le collectif de FIFA :
-  //  - 60 % : les liens du terrain ; deux joueurs liés du même pays = lien vert (2 liens verts max comptent par joueur)
-  //  - 40 % : des rôles différents, avec un IGL
+  //  - 40 % : les liens du terrain ; même pays = lien vert, même région = lien orange (demi), 2 liens max par joueur
+  //  - 60 % : les rôles (variés, avec un IGL)
   //  - coach du même pays que ses joueurs : jusqu'à +15
-  // Elle ajoute jusqu'à +8 de niveau en cup et en match ; le coach ajoute en plus +1 à +5 selon sa note.
-  const CHEM_MAX = 8;
+  // Elle ajoute jusqu'à +5 de niveau en cup et en match ; le coach ajoute en plus +1 à +5 selon sa note.
+  // Alchimie : un plus, qui compte moins que les stats et le setup. Les rôles comptent plus que les pays.
+  // Liens : même pays = vert (lien plein), même région de jeu = orange (demi-lien)
+  const CHEM_MAX = 5;
+  const REGIONS = {
+    eu: 'fr be es de gb ch it pt nl pl se no dk fi at ie cz sk hu ro bg gr hr rs si ba me mk al ua by ru lt lv ee is lu tr cy mt md ge am az xk',
+    na: 'us ca mx', sa: 'br ar cl co pe uy py bo ec ve cr pa gt do pr',
+    me: 'sa ae kw qa bh om jo lb iq eg ma dz tn ly ps sy ye ir',
+    as: 'kr jp cn tw hk mo vn th ph my sg id in pk kz mn bd', oc: 'au nz',
+  };
+  const REGION_OF = {}; for (const [r, l] of Object.entries(REGIONS)) for (const c of l.split(' ')) REGION_OF[c] = r;
+  const regionOf = nat => REGION_OF[nat] || `x-${nat}`;
   function chemistry(s, t, override, coachOverride) {
     const team = (s.teams || [])[t] || {}, F = formationOf(team) || FORMATIONS[1];
     const ps = (override || s.players.filter(p => (p.team || 0) === t)).map(ensureTraits), n = ps.length;
@@ -274,9 +284,10 @@
     const deg = {}, same = {}, links = [];
     for (const [a, b] of F.links) {
       deg[a] = (deg[a] || 0) + 1; deg[b] = (deg[b] || 0) + 1;
-      const A = at[a], B = at[b], ok = !!(A && B && A.nat === B.nat);
-      links.push({ a, b, on: !!(A && B), ok });
-      if (ok) { same[a] = (same[a] || 0) + 1; same[b] = (same[b] || 0) + 1; }
+      const A = at[a], B = at[b], ok = !!(A && B && A.nat === B.nat), reg = !ok && !!(A && B && regionOf(A.nat) === regionOf(B.nat));
+      links.push({ a, b, on: !!(A && B), ok, reg });
+      const v = ok ? 1 : reg ? 0.5 : 0;
+      if (v) { same[a] = (same[a] || 0) + v; same[b] = (same[b] || 0) + v; }
     }
     const cRaw = coachOverride !== undefined ? coachOverride : team.coach;
     const coach = cRaw ? ensureTraits(cRaw) : null, lvl = coachLevel(coach);
@@ -291,7 +302,7 @@
     const nat = Math.min(1, natPts.reduce((a, b) => a + b, 0) / maxPts);
     const distinct = new Set(ps.map(p => p.role)).size, igl = ps.some(p => p.role === 'igl');
     const roles = Math.min(1, distinct / Math.min(ROLES.length, n)) * (igl ? 1 : 0.6);
-    const score = Math.min(100, Math.round(60 * nat + 40 * roles + (coach ? 15 * coachNat / n : 0)));
+    const score = Math.min(100, Math.round(40 * nat + 60 * roles + (coach ? 15 * coachNat / n : 0)));
     return { score, n, natPts, nat, roles, distinct, igl, bonus: round(score / 100 * CHEM_MAX), coach: lvl, coachNat, links };
   }
   function newPlayer(n, now, name) {
@@ -393,9 +404,23 @@
   const cupFor = pr => [...CUPS].reverse().find(c => pr >= c.minPR);
   const cupsFor = pr => CUPS.filter(c => pr >= c.minPR);
   // PR d'un joueur (ses 90 dernières cups) ; pour l'équipe : le meilleur joueur
+  // Inactivité : un joueur qui ne joue plus perd son PR petit à petit (rien pendant 7 jours, puis -1/30 par jour : tout est perdu
+  // après 37 jours). La perte devient définitive à sa cup suivante (bakeIdle) : revenir ne rend pas le PR d'avant.
+  const PR_IDLE_DAYS = 7, PR_IDLE_FADE = 30;
+  const lastCupAt = p => (p.cups.length ? p.cups[p.cups.length - 1].t || 0 : 0);
+  function idleFactor(p, now) {
+    const t = lastCupAt(p); if (!t || !now) return 1;
+    const d = (now - t) / 86400e3 - PR_IDLE_DAYS;
+    return d <= 0 ? 1 : Math.max(0, 1 - d / PR_IDLE_FADE);
+  }
+  function bakeIdle(p, now) {
+    const f = idleFactor(p, now);
+    if (f < 1) for (const c of p.cups) c.pr = Math.floor(c.pr * f);
+    return f;
+  }
   function prOf(x, now) {
     if (x.players) return Math.max(0, ...x.players.map(p => prOf(p, now)));
-    return Math.min(PR_MAX, x.cups.slice(-PR_CUPS).reduce((t, c) => t + c.pr, 0));
+    return Math.floor(Math.min(PR_MAX, x.cups.slice(-PR_CUPS).reduce((t, c) => t + c.pr, 0)) * idleFactor(x, now));
   }
   // PR que le joueur va perdre à sa prochaine cup (la plus vieille sort des 90)
   const prDropNext = p => (p.cups.length >= PR_CUPS ? p.cups[p.cups.length - PR_CUPS].pr : 0);
@@ -443,6 +468,7 @@
     const pr = Math.round(lookup(table, place) * cup.mult * (1 + hypeBonus));
     const prize = Math.round(lookup(cup.prize, place) * ((p.ovr || 0) >= 95 ? ICON_PRIZE_X : 1));
     if (!free) { p.tickets--; if (p.tickets === TICKET_MAX - 1) p.ticketAt = now; }
+    bakeIdle(p, now);
     p.cups.push({ t: now, cup: cup.id, place, pr, prize });
     if (p.cups.length > PR_CUPS) p.cups = p.cups.slice(-PR_CUPS);
     p.earnings += prize; s.earnings += prize;
@@ -553,6 +579,7 @@
     const pr = Math.round(lookup(table, eq) * cup.mult * (1 + hypeBonus));
     for (const { p } of line) {
       syncTickets(p, now); p.tickets--; if (p.tickets === TICKET_MAX - 1) p.ticketAt = now;
+      bakeIdle(p, now);
       p.cups.push({ t: now, cup: cup.id, place: eq, pr, prize: Math.round(prize / line.length), game: g.id });
       if (p.cups.length > PR_CUPS) p.cups = p.cups.slice(-PR_CUPS);
       p.earnings += Math.round(prize / line.length);
@@ -861,6 +888,33 @@
     s.packsOpened = (s.packsOpened || 0) + 1;
     return { pack: pk, price, cur };
   }
+  // ── Série journalière (comme Brawl Stars / Clash) : 1 coffre par jour, une récompense qui monte sur 7 jours ──
+  // Un jour raté remet la série à 1 ; si la série faisait 3 jours ou plus, on peut la sauver une fois avec des gemmes.
+  const STREAK = [
+    { gems: 10 }, { pack: 'bronze' }, { gems: 25 }, { pack: 'or' }, { gems: 40 }, { pack: 'p85' }, { pack: 'legende', gems: 50 },
+  ];
+  const STREAK_SAVE = 50; // gemmes pour garder sa série après un jour raté
+  const streakReward = day => STREAK[(Math.max(1, day) - 1) % STREAK.length];
+  // today / yest / before : dates de Paris (AAAA-MM-JJ) d'aujourd'hui, d'hier et d'avant-hier
+  function streakInfo(s, today, yest, before) {
+    const n = s.streak || 0, last = s.streakDay;
+    if (last === today) return { claimed: true, streak: n, next: n + 1, risk: false };
+    const alive = last === yest, risk = !alive && last === before && n >= 3;
+    return { claimed: false, streak: alive || risk ? n : 0, next: alive ? n + 1 : 1, saveNext: n + 1, risk, lost: !alive && !risk && n > 1 ? n : 0 };
+  }
+  function streakClaim(s, today, yest, before, keep) {
+    const st = streakInfo(s, today, yest, before);
+    if (st.claimed) fail('Coffre déjà ouvert aujourd\'hui, reviens demain !');
+    let day = st.next;
+    if (keep && st.risk) {
+      if ((s.gems || 0) < STREAK_SAVE) fail(`Il te faut ${STREAK_SAVE} gemmes pour sauver ta série.`);
+      s.gems -= STREAK_SAVE; day = st.saveNext;
+    }
+    s.streak = day; s.streakDay = today; s.streakBest = Math.max(s.streakBest || 0, day);
+    const r = streakReward(day);
+    if (r.gems) s.gems = (s.gems || 0) + r.gems;
+    return { day, reward: r, saved: !!(keep && st.risk) };
+  }
   // ── Offres de packs (10 min) : des lots plus chers qu'un pack seul, mais moins chers au pack ──────────────
   // free : « N achetés + 1 offert » ; off : remise en %. Prix arrondis à 10 gemmes.
   const PACK_DEALS = [
@@ -915,7 +969,7 @@
   function benchCard(s, card, now) {
     if (!Array.isArray(s.bench)) s.bench = [];
     const p = newPlayer(0, now, card.name);
-    p.card = card.id; p.name = uniqueName(s, card.name); p.talent = cardTalent(card.ovr); p.ovr = card.ovr;
+    p.card = card.id; p.name = card.name; p.talent = cardTalent(card.ovr); p.ovr = card.ovr;
     p.look = lookFor(`card-${card.id}-${card.name}`); p.team = 0; p.tickets = TICKET_MAX; p.ticketAt = now;
     Object.assign(p, cardTraits(card));
     s.bench.push(p);
@@ -1024,7 +1078,7 @@
     p.id = s.players.length; p.team = team; p.card = card.id; p.slot = freeSlot(s, team);
     { const tr = cardTraits(card); if (!moved) Object.assign(p, tr); else { p.game = tr.game; ensureTraits(p); } }
     if (s.teams[team] && (s.teams[team].game || 'dropzone') !== p.game) fail(`${card.name} joue à ${gameOf(p.game).name} : place-le dans une équipe de ce jeu.`);
-    p.name = uniqueName(s, card.name);
+    p.name = card.name;
     p.talent = cardTalent(card.ovr); p.ovr = card.ovr;
     if (!moved) p.look = lookFor(`card-${card.id}-${card.name}`);
     p.tickets = TICKET_MAX; p.ticketAt = now;
@@ -1397,9 +1451,9 @@
   const prFmt = n => Math.round(n).toLocaleString('fr-FR');
 
   return {
-    ROOMS, SETUP, SETUP_MAX, TRAIN, CUPS, PR_TABLE, PR_CUPS, cupName, cupsFor, prDropNext, defaultCup, PR_MAX, PR_DAYS, TICKET_MS, TICKET_MAX, SPEED_AT, PROFIT_AT, TIER_AT, TIER_NAMES, TIER_X, TIER_GEMS, tierOf, nextTier, tierRewards, eventInfo, eventPoints, EVENT_REWARDS, EVENT_THEMES, eventRewardFor, evPlays, playEventCup, EVENT_PLAYS, EVENT_MS, GAMES, gameOf, FOUNDER_CARD, RAR_NAME, lookup, FORMATIONS, formationOf, defaultTeams, teamIdxOf, coachLevel, freeSlot, toRosters, moveSlot, setCoach, unsetCoach, COACH_ROLE, gameOfPlayer, gamePR, NATIONS, ROLES, natOf, roleOf, traitsFor, cardTraits, ensureTraits, chemistry, CHEM_MAX, playSession, SESSION_MAX, teamGame, gameUnlocked, bestOf, lineup, playMatch, playMatches, FURNI_AT, MAX_LEVEL, SHIFT_MS, ABILITY, GameError,
+    ROOMS, SETUP, SETUP_MAX, TRAIN, CUPS, PR_TABLE, PR_CUPS, cupName, cupsFor, prDropNext, defaultCup, PR_MAX, PR_DAYS, TICKET_MS, TICKET_MAX, SPEED_AT, PROFIT_AT, TIER_AT, TIER_NAMES, TIER_X, TIER_GEMS, tierOf, nextTier, tierRewards, eventInfo, eventPoints, EVENT_REWARDS, EVENT_THEMES, eventRewardFor, evPlays, playEventCup, EVENT_PLAYS, EVENT_MS, GAMES, gameOf, FOUNDER_CARD, RAR_NAME, lookup, FORMATIONS, formationOf, defaultTeams, teamIdxOf, coachLevel, freeSlot, toRosters, moveSlot, setCoach, unsetCoach, COACH_ROLE, gameOfPlayer, gamePR, NATIONS, ROLES, natOf, regionOf, roleOf, traitsFor, cardTraits, ensureTraits, chemistry, CHEM_MAX, playSession, SESSION_MAX, teamGame, gameUnlocked, bestOf, lineup, playMatch, playMatches, FURNI_AT, MAX_LEVEL, SHIFT_MS, ABILITY, GameError,
     GEAR_MAX, GEAR_X, gearCost, stageX, HQ_X, SETUP_HOURS, repGain, moveNeed, WORLDS, worldName, WORLD_PERKS, worldPerk, REP_X, repMult, PLAYER_MAX, TEAM_MAX, TEAMS_NEW, newTeamInfo, teamPlayers, seatsOf, totalSeats, freeSeats, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, TUTO_DONE, COUNTRIES, CITIES, LAND_MOVES, LAND_NEED, landNeed, landRec, landMoves, LAND_KEYS, landOf, landUnlocked, bestEarned, allPlayers, switchLand, decayFans, ASSET_SLOTS, CARD_STATS, cardRarity, cardTalent, cardPrice, EVO_STEP, EVO_MAX, ICON_GEMS, ovrFromTalent, playerOvr, evoInfo, evolve, makeIcon, freeTeam, addCardPlayer, removePlayer, newPlayer,
-    VERSION, migrate, create, clone, settle, act, playCup, cupFor, prOf, tickets, syncTickets, rating, setupCost, setupTierName, trainCost, trainMax, SETUP_MIN, pinPrices, PACKS, BENCH_MAX, RAR_RANGE, packOf, packPrice, packCurs, packWallet, PACK_DEALS, dealOf, dealBase, dealPrice, dealOffPct, dealCards, dealLive, maybeDeal, payDeal, DEAL_MIN, ICON_PRIZE_X, rollPack, payPack, benchCard, placeFromBench,
+    VERSION, migrate, create, clone, settle, act, playCup, cupFor, prOf, tickets, syncTickets, rating, setupCost, setupTierName, trainCost, trainMax, SETUP_MIN, pinPrices, PACKS, BENCH_MAX, RAR_RANGE, packOf, packPrice, packCurs, packWallet, PR_IDLE_DAYS, PR_IDLE_FADE, idleFactor, bakeIdle, STREAK, STREAK_SAVE, streakReward, streakInfo, streakClaim, PACK_DEALS, dealOf, dealBase, dealPrice, dealOffPct, dealCards, dealLive, maybeDeal, payDeal, DEAL_MIN, ICON_PRIZE_X, rollPack, payPack, benchCard, placeFromBench,
     cost, maxBuy, nextMilestone, unlocked, furniture, cycle, payout, ratePerSec, incomePerSec, globalMult, gearMult, working,
     fillMissions, missionProgress, missionLabel, claimMission, warp, earn,
     COSMETICS, COS_BY_ID, DEFAULT_EQ, buyCosmetic, grantCosmetic, dailyShop, PASS_TIERS, PASS_XP, PASS_REWARDS, passTier, passNeed, claimPass,

@@ -102,6 +102,8 @@
 
   // Achats rapides : appliqués tout de suite, envoyés en paquet ; jamais de blocage
   const Q = { list: [], busy: false, t: 0 };
+  // Étiquette de niveau d'un pôle (dessinée tout de suite au bon niveau, pas « Niv. 1 » le temps de la mise à jour)
+  const lvTxt = l => { const tr = E.tierOf(l); return tr ? `Niv. ${l} ★${tr}` : `Niv. ${l}`; };
   function quick(a) {
     if (!V) return false;
     let res;
@@ -145,6 +147,13 @@
 
   // ── Patch notes : affichées une fois à chaque mise à jour ──────────────────────────
   const PATCHNOTES = [
+    { id: '2026-12-22', title: 'Série journalière et classement tout neuf', items: [
+      ['🔥', 'Série journalière', 'Ouvre ton coffre chaque jour : la récompense monte jusqu\'au Pack Légende du 7e jour. Un jour raté ? Tu peux sauver ta série.'],
+      ['🏆', 'Classement', 'Orgas, joueurs, fans et paliers dans une grande fenêtre, avec ta place en haut. Le PR d\'une orga additionne ses 5 meilleurs joueurs de chaque jeu.'],
+      ['⏳', 'PR des inactifs', 'Un joueur qui ne joue plus perd son PR petit à petit après 7 jours.'],
+      ['⚗️', 'Alchimie', 'Les rôles comptent plus que les pays. Lien orange : même région. L\'alchimie reste un petit plus (+5 max).'],
+      ['🎁', 'Offres de packs', 'Des lots de packs moins chers, 10 minutes seulement.'],
+    ] },
     { id: '2026-12-21', title: 'Les vrais pros, partout', items: [
       ['🌍', 'Que des vrais joueurs', 'Plus de 900 vrais pros des 6 jeux (pseudo, pays, rôle), dans tous les packs. Comme dans FIFA, il peut y avoir plusieurs Faker. Les GOAT sont à 98, et tes joueurs peuvent évoluer jusqu\'à 98.'],
       ['🤝', 'Mercato entre joueurs', 'Le mercato, ce sont uniquement les cartes mises en vente par les autres joueurs. Vente rapide : la carte disparaît contre 50 % de sa valeur.'],
@@ -168,7 +177,7 @@
     ] },
     { id: '2026-12-18b', title: 'Un jeu par joueur, alchimie et nouveaux packs', items: [
       ['🎮', 'Un jeu par joueur', 'Chaque joueur ne joue qu\'à un seul jeu, dans une équipe de ce jeu. Les cash cups ont un onglet par jeu, et le classement aussi.'],
-      ['⚗️', 'Alchimie', 'Des coéquipiers du même pays et des rôles complémentaires (avec un IGL) donnent jusqu\'à +8 de niveau en cup.'],
+      ['⚗️', 'Alchimie', 'Des rôles complémentaires (avec un IGL) et des coéquipiers du même pays ou de la même région donnent jusqu\'à +5 de niveau en cup.'],
       ['🏆', 'Résultats', 'Toute l\'équipe joue tous ses tickets, manche par manche : jamais deux joueurs à la même place, et un récap complet.'],
       ['🎁', 'Packs', 'Nouveaux Packs Bronze (20 gemmes) et Argent. Déchire le pack du bout du doigt pour l\'ouvrir.'],
     ] },
@@ -414,7 +423,7 @@
       rooms += box(r.x, r.y, A.W, A.H, '', `<g class="tg-room" id="tg-room-${i}">
         <rect class="tg-tap" data-act="run" data-i="${i}" x="9" y="${A.WALL}" width="${A.W - 18}" height="${A.H - A.WALL - 9}" fill="transparent"/>
         <g pointer-events="none">${A.pole(i, room, def, { th, furni: E.furniture(room.lvl), neon, door: r.door, img: ASSETS[`room:${def.id}`] })}</g>
-        ${roomUI(i)}</g>`);
+        ${roomUI(i, room.lvl)}</g>`);
     });
     out += `</g></svg>`;
     if (walk) out += box(0, 0, L.bw, L.bh, 'tg-walk', walk);
@@ -424,13 +433,13 @@
     return out;
   }
   // Boutons posés sur chaque pôle : niveau (+ flèche si achetable), staff, production
-  function roomUI(i) {
+  function roomUI(i, lvl) {
     const W = A.W, H = A.H;
     return `<g class="tg-ui">
       <rect x="9" y="${H - 9}" width="${W - 18}" height="9" fill="#2a2040" opacity=".55"/><rect id="tg-wb-${i}" x="9" y="${H - 9}" width="0" height="9" fill="#ffd23f"/>
       <g class="tg-hint hidden" id="tg-hint-${i}" pointer-events="none"><g class="tg-bob">${A.rr(W / 2 - 74, 110, 148, 40, 14, '#ffffff')}${A.txt(W / 2, 137, '👆 Touche pour lancer', 15, '#2a2040')}</g></g>
       <g class="tg-lvl" data-open="pole" data-i="${i}" style="cursor:pointer">${A.rr(14, H - 62, 112, 48, 14, '#ffd23f')}
-        <text id="tg-lv-${i}" x="62" y="${H - 38}" font-size="20" fill="#2a2040" text-anchor="middle" font-family="Lilita One, sans-serif">Niv. 1</text>
+        <text id="tg-lv-${i}" x="62" y="${H - 38}" font-size="${lvTxt(lvl).length > 11 ? 16 : 20}" fill="#2a2040" text-anchor="middle" font-family="Lilita One, sans-serif">${lvTxt(lvl)}</text>
         <text id="tg-rt-${i}" x="62" y="${H - 20}" font-size="14" fill="#2a2040" text-anchor="middle" font-family="Lilita One, sans-serif"></text>
         <g class="tg-up" id="tg-up-${i}"><circle cx="112" cy="${H - 62}" r="15" fill="#3ccf4e" stroke="#2a2040" stroke-width="3"/><path d="M104 ${H - 60} L112 ${H - 70} L120 ${H - 60} M112 ${H - 70} L112 ${H - 54}" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none"/></g></g>
       <g class="tg-mgr" data-open="pole" data-i="${i}" style="cursor:pointer" id="tg-mg-${i}">${A.rr(W - 66, H - 62, 52, 48, 14, '#ffffff')}<g transform="translate(${W - 59} ${H - 57}) scale(0.8)">${A.ICONS.staff.replace(/<\/?svg[^>]*>/g, '')}</g><text id="tg-mgt-${i}" x="${W - 22}" y="${H - 18}" font-size="15" text-anchor="middle"></text></g>
@@ -600,7 +609,8 @@
     const top = offers(s, t)[0];
     $('tg-offerbtn').classList.toggle('hidden', !top);
     if (top) setHTML('tg-offerbtn', `<span class="tg-offi">${I(top.icon)}</span><span class="tg-offt"><b>${esc(top.title)}</b><small>${esc(top.price)}</small></span>`);
-    $('tg-chest').classList.toggle('hidden', !V.chestReady);
+    { const st = V.streak || {}, ch = $('tg-chest'); ch.classList.remove('hidden'); ch.classList.toggle('ready', !!V.chestReady); ch.classList.toggle('risk', !!st.risk);
+      const n = st.claimed ? st.streak : st.risk ? st.streak : Math.max(0, st.next - 1); const b = $('tg-chestn'); if (b && b.textContent !== String(n)) b.textContent = n; }
     const tk = E.teamTickets(s, t);
     $('tg-cupn').textContent = tk;
     $('tg-cupbtn').classList.toggle('ready', tk > 0);
@@ -621,7 +631,7 @@
       // Fiche ouverte par-dessus la carte, geste en cours, ou très dézoomé : moins (ou pas) de mises à jour
       if (moving || (panel && i % 8 !== slow * 2) || (still && i % 4 !== slow)) return;
       const lv = $(`tg-lv-${i}`); if (!lv) return;
-      { const tr = E.tierOf(p.lvl), txt = tr ? `Niv. ${p.lvl} ★${tr}` : `Niv. ${p.lvl}`; if (lv.textContent !== txt) { lv.textContent = txt; lv.setAttribute('font-size', txt.length > 11 ? '16' : '20'); } }
+      { const txt = lvTxt(p.lvl); if (lv.textContent !== txt) { lv.textContent = txt; lv.setAttribute('font-size', txt.length > 11 ? '16' : '20'); } }
       $(`tg-up-${i}`).classList.toggle('on', E.cost(s, i, 1) <= s.coins);
       const on = E.working(p, t), cyc = E.cycle(s, i) * 1000, rate = E.ratePerSec(s, i, mods, t) * (p.ab > t ? (E.worldPerk(s).abilityX || E.ABILITY.x) : 1);
       $(`tg-rt-${i}`).textContent = on ? `${F(rate)}/s` : 'EN PAUSE';
@@ -759,7 +769,7 @@
     if (kind === 'team' && window.K13Squad) { closePanel(); return window.K13Squad.open(typeof arg === 'string' ? arg : undefined); }
     if (kind === 'defis' || kind === 'missions' || kind === 'pass' || kind === 'reseaux') { evTab = kind === 'pass' ? 'pass' : 'reseaux'; kind = 'events'; } else if (kind === 'events' && typeof arg === 'string') evTab = arg;
     if (kind === 'events' && evTab === 'event') resync();
-    if (kind === 'top') topTab = typeof arg === 'string' ? arg : 'pr';
+    if (kind === 'rewards') { kind = 'top'; arg = undefined; topMode = 'rewards'; topTab = 'pr'; } else if (kind === 'top') { topTab = typeof arg === 'string' ? arg : 'pr'; if (arg === undefined) topMode = topMode === 'rewards' ? 'orgs' : topMode; }
     unmountDefis(); panel = { kind, arg }; $('tg-modal').classList.remove('hidden'); renderPanel(true); $('tg-mbody').scrollTop = 0; if (kind === 'events' && evTab === 'defis' && typeof loadAll === 'function') loadAll().catch(() => {}); }
   // En sortant d'une fenêtre : une offre limitée toutes les 15 à 20 min environ (le serveur décide)
   let offerAskAt = 0;
@@ -859,10 +869,11 @@
       pass: () => { head.innerHTML = `${I('pass')} ${esc(V.pass.name)}`; body.innerHTML = passHTML(); },
       shop: () => { head.innerHTML = `${I('shop')} Boutique`; body.innerHTML = shopHTML(s); },
       rewards: () => { head.innerHTML = `${I('rewards')} Paliers de PR`; body.innerHTML = rewardsHTML(s); },
-      top: () => { head.innerHTML = `${I('top')} Classement PR`; renderTop(); },
+      top: () => { head.innerHTML = `${I('top')} Classement`; renderTop(); },
       market: () => { head.innerHTML = `${I('market')} Mercato`; renderMarket(); },
       lands: () => { head.innerHTML = `🌍 Tes pays`; body.innerHTML = landsHTML(s); },
       account: () => { head.innerHTML = `${I('team')} Mon compte`; mountAccount(body); },
+      streak: () => { head.innerHTML = `🔥 Série journalière`; body.innerHTML = streakHTML(s); },
     }[k];
     if (R) R();
     updatePanel(s, now());
@@ -870,6 +881,7 @@
   // Ce qui, quand ça change, demande de redessiner le panneau
   function panelSig(s) {
     const k = panel.kind;
+    if (k === 'streak') return [s.streak, s.streakDay, s.gems];
     if (k === 'pole') { const r = s.rooms[panel.arg]; return [r.lvl > 0, r.mgr, r.gear, r.abReady > now()]; }
     if (k === 'player') { const p = s.players[panel.arg]; return p ? [p.name, p.setup, p.train, p.stats.cups, E.tickets(p, now()).n] : 0; }
     if (k === 'cup') return [cupGame, (s.teams || []).map(t => t.game), s.players.map(p => [p.name, p.team, p.stats.cups, E.tickets(p, now()).n, p.train, p.setup])];
@@ -927,13 +939,41 @@
       <div class="tp-train">${I('train')}<div><b>Entraînement ${p.train}/${E.TRAIN.max}</b><small>Aim, build, stratégie : +0,3 de niveau</small></div>${p.train >= E.TRAIN.max ? '<span class="tp-max">MAX</span>' : `<button class="tp-btn green" data-train="${k}">${F(E.trainCost(p.train, s, k))} ${I('coin')}</button><button class="tp-btn gold tp-trmax" data-trainmax="${k}">Max</button>`}</div>
       ${hist.length ? `<h4>Dernières cups</h4><div class="tp-hist">${hist.map(c => `<div><span>${esc(E.cupName(c.cup))}</span><b>#${N(c.place)}</b><span>+${N(c.pr)} PR</span><span class="usd">${c.prize ? E.usd(c.prize) : '—'}</span></div>`).join('')}</div>` : ''}`;
   }
+  // Série journalière : 7 jours de récompenses qui montent ; un jour raté remet à 1 (sauvetage possible en gemmes)
+  const streakLbl = r => [r.pack ? E.packOf(r.pack).name : '', r.gems ? `${r.gems} 💎` : ''].filter(Boolean).join(' + ');
+  function streakHTML(s) {
+    const st = V.streak || { claimed: true, streak: s.streak || 0, next: (s.streak || 0) + 1 };
+    const cur = st.claimed ? st.streak : st.next, base = Math.floor((Math.max(1, cur) - 1) / 7) * 7;
+    const days = E.STREAK.map((r, k) => { const d = base + k + 1, done = st.claimed ? d <= st.streak : d < st.next, today = !st.claimed && d === st.next;
+      return `<div class="tp-sday${done ? ' done' : ''}${today ? ' today' : ''}${k === 6 ? ' big' : ''}"><small>Jour ${d}</small>${r.pack ? packArt(E.packOf(r.pack), 'sm') : `<span class="tp-semo">${I('gem')}</span>`}<b>${esc(streakLbl(r))}</b>${done ? '<i>✓</i>' : ''}</div>`; }).join('');
+    const head = st.claimed ? `<p class="tp-shead">🔥 <b>${st.streak} jour${st.streak > 1 ? 's' : ''} d'affilée</b><small>Reviens demain pour le jour ${st.next} : ${esc(streakLbl(E.streakReward(st.next)))}.</small></p>`
+      : st.risk ? `<p class="tp-shead risk">😱 <b>Tu as raté un jour !</b><small>Ta série de ${st.streak} jours va repartir à zéro… sauf si tu la sauves.</small></p>`
+      : `<p class="tp-shead">🔥 <b>${st.next > 1 ? `Jour ${st.next} : ta série continue !` : st.lost ? `Série perdue (${st.lost} jours). On repart !` : 'Ouvre ton coffre chaque jour'}</b><small>Chaque jour d'affilée, une meilleure récompense. Le 7e jour : un Pack Légende.</small></p>`;
+    const btns = st.claimed ? '' : st.risk
+      ? `<button class="tp-big gold" data-streak="keep"><span>Sauver ma série</span><b>Jour ${st.saveNext} · ${E.STREAK_SAVE} ${I('gem')}</b></button><button class="tp-btn tp-sreset" data-streak="reset">Non merci, recommencer au jour 1</button>`
+      : `<button class="tp-big gold" data-streak="go"><span>Ouvrir le coffre du jour</span><b>${esc(streakLbl(E.streakReward(st.next)))} + ${V.chestMinutes} min de revenus</b></button>`;
+    return `${head}<div class="tp-sdays">${days}</div>${btns}<p class="tp-note">Le coffre se recharge à minuit. Record : ${N(s.streakBest || st.streak || 0)} jour${(s.streakBest || st.streak || 0) > 1 ? "s" : ""}.</p>`;
+  }
+  async function claimStreak(keep) {
+    if (keep && (V.state.gems || 0) < E.STREAK_SAVE) return needGems(E.STREAK_SAVE - (V.state.gems || 0));
+    const r = await call({ type: 'chest', keep });
+    if (!r) return;
+    const x = r.result; track('streak', { day: x.day, saved: x.saved ? 1 : 0 });
+    boom(); S('top1');
+    toast(`🔥 Jour ${x.day}${x.saved ? ' (série sauvée)' : ''} : +${F(x.gained)} 🪙${x.gems ? ` · +${x.gems} 💎` : ''}${x.pack?.full ? ` · réserve pleine : +${x.pack.gems} 💎` : ''}`, 'success');
+    if (x.pack && x.pack.cards.length) {
+      closePanel();
+      window.K13Pack.open({ pack: E.packOf(x.pack.pack), cards: x.pack.cards, S, again: null, title: `🔥 Série · jour ${x.day}<small>Ton cadeau du jour</small>`,
+        onTeam: best => window.K13Squad && window.K13Squad.open(best && best.game) });
+    } else renderPanel(true);
+  }
   let newGame = 'dropzone';
   // Drapeau + rôle d'un joueur (alchimie) ; badge du jeu
   const traitTag = p => { const x = E.ensureTraits(p), n = E.natOf(x.nat), r = E.roleOf(x.role); return `<i class="tp-trait" title="${esc(n.name)} · ${esc(r.name)}">${n.flag} <span>${r.emoji} ${esc(r.name)}</span></i>`; };
   const gameTag = id => { const g = E.gameOf(id); return `<i class="tp-gbadge sm" style="--c:${g.color}">${g.emoji} ${esc(g.name)}</i>`; };
   function chemHTML(s, ti) {
     const c = E.chemistry(s, ti);
-    if (c.n < 2) return `<div class="tp-chem off"><span>⚗️ <b>Alchimie</b></span><small>Il faut au moins 2 joueurs : même pays et rôles complémentaires = bonus en cup.</small></div>`;
+    if (c.n < 2) return `<div class="tp-chem off"><span>⚗️ <b>Alchimie</b></span><small>Il faut au moins 2 joueurs : rôles complémentaires et même pays ou région = petit bonus en cup.</small></div>`;
     const nats = {}; for (const p of E.teamPlayers(s, ti)) { const n = E.natOf(E.ensureTraits(p).nat); nats[n.flag] = (nats[n.flag] || 0) + 1; }
     const flags = Object.entries(nats).sort((a, b) => b[1] - a[1]).map(([f, k]) => `${f}${k > 1 ? `×${k}` : ''}`).join(' ');
     const col = c.score >= 70 ? '#16a34a' : c.score >= 40 ? '#f59e0b' : '#ef4444';
@@ -1070,7 +1110,7 @@
       <div class="tp-roster">${dz.map(({ p, k }) => { const tk = E.tickets(p, t), pr = E.prOf(p, t); return `<div class="tp-pcard cup">${A.portrait({ ...lookOf(s, p), bg: '#ffe9a8' }, 48)}<span><b>${esc(p.name)} · ${E.prFmt(pr)} PR</b>${E.cupsFor(pr).length > 1 ? cupSelect(s, k) : `<small>${esc(E.cupFor(pr).name)}</small>`}<small>${tk.n}/${E.TICKET_MAX} tickets${tk.next ? ` · +1 dans ${mins(tk.next - t)}` : ''}</small></span><button class="tp-btn gold" data-cup="${k}" ${tk.n ? '' : 'disabled'}>Jouer</button></div>`; }).join('')}</div>
       ${steps}
       <details class="tp-prtable"><summary>Comment marche le PR ?</summary><p class="tp-note">Le PR d'un joueur = ses ${E.PR_CUPS} derniers tournois : les plus vieux s'effacent. Les grosses cups rapportent plus (×0,5 → ×5) mais le niveau est plus dur. PR de base par place :</p><div>${V.prTable.map(([pl, v]) => `<span>Top ${N(pl)}</span><b>${N(v)}</b>`).join('')}</div></details>
-      ${V.hype.bonus ? `<p class="tp-note">${I('hype')} Bonus Hype : +${Math.round(V.hype.bonus * 100)} % de PR sur tes cups.</p>` : ''}`;
+`;
   }
 
   // Mise à jour sur place (sans reconstruire le panneau)
@@ -1123,7 +1163,8 @@
         if (bt) { bt.disabled = !done; bt.classList.toggle('ready', done); }
       });
     }
-    document.querySelectorAll('#tg-mbody [data-gems]').forEach(b => { b.disabled = Number(b.dataset.gems) > s.gems; });
+    // Pas assez de gemmes : le bouton reste actif (on prévient et on envoie vers l'achat), juste un peu atténué
+    document.querySelectorAll('#tg-mbody [data-gems]').forEach(b => { b.classList.toggle('poor', Number(b.dataset.gems) > s.gems); });
     document.querySelectorAll('#tg-mbody [data-k13]').forEach(b => {
       const price = Number(b.dataset.price), miss = b.parentNode.querySelector('[data-k13miss]');
       if (b.textContent.trim() === 'Épuisé') return;
@@ -1215,7 +1256,7 @@
       const claimed = (track === 'prem' ? P.claimedPrem : P.claimedFree).includes(t), ok = t <= P.tier && (track === 'free' || P.premium);
       return `<div class="tp-tier ${track} ${claimed ? 'claimed' : ok ? 'ready' : 'locked'}">${rw(r)}${ok && !claimed ? `<button data-pass="${t}" data-track="${track}">Prendre</button>` : claimed ? '<i>✓</i>' : ''}</div>`;
     };
-    return `<div class="tp-pass-top"><div><b>Palier ${P.tier} / ${P.tiers}</b><small>Fin dans ${days} jour(s) · cup = 15 XP, mission = 100 XP, coffre = 100 XP, activité K13 = jusqu’à 2 000 XP par jour</small></div>
+    return `<div class="tp-pass-top"><div><b>Palier ${P.tier} / ${P.tiers}</b><small>Fin dans ${days} jour(s) · cup = 15 XP, mission = 100 XP, coffre = 100 XP</small></div>
         ${P.premium ? '<span class="tp-tag gold">⭐ Premium</span>' : `<button class="tp-btn gold" id="tp-passbuy">⭐ Premium · ${N(P.gems)} ${I('gem')}</button>`}</div>
       <div class="tp-bar big"><i style="width:${P.tier >= P.tiers ? 100 : Math.floor((P.xp - P.tierStart) / Math.max(1, P.tierNext - P.tierStart) * 100)}%"></i></div>
       <div class="tp-pass-grid"><div></div><div class="tp-pass-h">Gratuit</div><div class="tp-pass-h prem">⭐ Premium</div>
@@ -1264,7 +1305,7 @@
         + `<h4>${I('coin')} Acheter des pièces</h4>` + all.filter(([, it]) => it.kind === 'warp').sort((x, y) => x[1].gems - y[1].gems).map(coinRow).join('')
         + `<h4>${I('boost')} Boosts</h4>` + all.filter(([, it]) => it.kind !== 'warp' && it.kind !== 'tickets').map(([id, it]) => `<div class="tp-li"><span class="tp-emo">${I(it.kind === 'x2' ? 'boost' : 'coin')}</span><span class="tp-li-main"><b>${esc(it.label)}</b><small>${it.kind === 'x2' ? 'Toutes tes pièces doublées' : `${it.hours} h de pièces tout de suite`}</small></span><button class="tp-btn gold" data-gemshop="${id}" data-gems="${it.gems}">${it.gems} ${I('gem')}</button></div>`).join('')
         + '<p class="tp-note">Les boosts accélèrent tes pièces, jamais ton PR ni tes tickets.</p>'
-        + `<div class="tp-li perk"><span class="tp-emo">👕</span><span class="tp-li-main"><b>Bonus maillot K13 : ×2 pièces à vie</b><small>Et 12 h hors ligne au lieu de 6.</small></span>${V.bonuses.jersey ? '<span class="tp-tag">Actif</span>' : jersey?.live ? `<a class="tp-btn green" href="${esc(jersey.url)}" target="_blank" rel="noopener">Voir</a>` : ''}</div>`;
+        ;
     }
     return tabs + `<div class="tp-gembal">${I('gem')} ${N(s.gems)} gemmes</div>
       ${V.flash && !V.flash.bought ? `<button class="tp-starter flash" data-pack="flash"><span class="tp-emo">${I('boost')}</span><span><b>⚡ ${esc(V.flash.name)} · offre éclair</b><small>${flashPerks(V.flash).map(x => `<span>${esc(x)}</span>`).join(' · ')}</small><small class="tp-flashleft" data-flashleft="${V.flash.endsAt}">Encore ${left(V.flash.endsAt - Date.now())}</small></span><b class="tp-price">${eur(V.flash.price)}</b></button>` : V.flash?.bought ? `<p class="tp-note">⚡ Offre éclair déjà prise : la suivante arrive dans ${left(V.flash.endsAt - Date.now())}.</p>` : ''}
@@ -1275,11 +1316,11 @@
   }
   function rewardsHTML(s) {
     const best = s.stats.peakPR || 0;
-    const codes = V.codes.map(c => `<div class="tp-code${c.used ? ' used' : ''}"><b>${esc(c.code)}</b> -${c.discount} %${c.used ? ' · utilisé' : ` · jusqu'au ${new Date(c.expires_at.replace(' ', 'T') + 'Z').toLocaleDateString('fr-FR')} <button class="tp-btn" data-copy="${esc(c.code)}">Copier</button>`}</div>`).join('');
+    const codes = '' && V.codes.map(c => `<div class="tp-code${c.used ? ' used' : ''}"><b>${esc(c.code)}</b> -${c.discount} %${c.used ? ' · utilisé' : ` · jusqu'au ${new Date(c.expires_at.replace(' ', 'T') + 'Z').toLocaleDateString('fr-FR')} <button class="tp-btn" data-copy="${esc(c.code)}">Copier</button>`}</div>`).join('');
     const text = r => `${I('coin')} <b>${String(r.value).replace('.', ',')} h</b> de revenus en pièces`;
     return `<p class="tp-note">Un bonus de pièces à chaque palier, avec le meilleur PR atteint par un de tes joueurs (une fois chacun). Record : <b>${E.prFmt(best)} PR</b>.</p>
       <div class="tp-ladder">${V.rewards.map(r => `<div class="tp-rung${r.done ? ' done' : ''}"><span class="tp-rung-lvl">${E.prFmt(r.pr)}</span><span>${text(r)}<div class="tp-bar"><i style="width:${Math.min(100, best / r.pr * 100)}%"></i></div></span><span>${r.done ? '✅' : '🔒'}</span></div>`).join('')}</div>
-      ${codes ? `<h4>Mes codes</h4>${codes}<p class="tp-note">À saisir au paiement sur la boutique K13 (« Ajouter un code promo »).</p>` : ''}`;
+`;
   }
   // ── Packs : façon FIFA (taux affichés), cartes rangées dans la réserve ─────────────
   const pct = x => `${(x * 100).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} %`;
@@ -1287,6 +1328,11 @@
   const RAR_ORDER = ['icone', 'legende', 'or', 'argent', 'bronze'];
   function packArt(pk, size = '') {
     return `<div class="tp-pkart ${pk.id} ${size}"><i class="tp-pkshine"></i><span class="tp-pkbrand">PRO</span><b class="${pk.min ? '' : 'word'}">${pk.min ? `${pk.min}+` : esc(pk.name.replace('Pack ', ''))}</b><small>${pk.n === 1 ? '1 joueur' : `${pk.n} joueurs`}</small></div>`;
+  }
+  function needGems(miss) {
+    track('gems_short', { miss });
+    soft(`Tu n'as pas assez de gemmes : il t'en manque ${N(miss)}.`);
+    shopTab = 'gems'; if (panel?.kind === 'shop') renderPanel(true); else openPanel('shop');
   }
   const mmss = ms => { const t2 = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(t2 / 60)}:${String(t2 % 60).padStart(2, '0')}`; };
   // Offre de packs en cours (10 min) : bandeau en tête de la boutique, avec le compte à rebours à la seconde
@@ -1320,7 +1366,7 @@
     const live = E.dealLive(V.state, now());
     if (!live || dealBusy) return;
     const price = E.dealPrice(E.dealOf(live.id));
-    if ((V.state.gems || 0) < price) { track('deal_short', { id: live.id }); soft(`Il te manque ${N(price - V.state.gems)} gemmes pour cette offre.`); shopTab = 'gems'; return renderPanel(true); }
+    if ((V.state.gems || 0) < price) return needGems(price - V.state.gems);
     dealBusy = true;
     const r = await api('POST', '/api/user/tycoon/market', { type: 'deal' });
     dealBusy = false;
@@ -1339,14 +1385,16 @@
   }
   let packBusy = false, lastPack = null;
   async function openPack(id, cur) {
-    if (packBusy) return; packBusy = true;
+    if (packBusy) return;
+    if (cur === 'gems') { const pr = E.packPrice(V.state, E.packOf(id), 'gems'); if (pr > (V.state.gems || 0)) return needGems(pr - (V.state.gems || 0)); }
+    packBusy = true;
     clearTimeout(Q.t);
     for (let k = 0; k < 60 && (Q.busy || Q.list.length); k++) { if (!Q.busy) await flush(); else await sleep(80); }
     const r = await api('POST', '/api/user/tycoon/market', { type: 'pack', pack: id, cur });
     packBusy = false;
     if (!r.ok) {
       track('pack_fail', { id, cur, why: String(r.message || '').slice(0, 60) });
-      if (/gemmes/.test(r.message || '')) { soft(r.message); return openPanel('shop', 'gems'); }
+      if (/gemmes/.test(r.message || '')) return needGems(E.packPrice(V.state, E.packOf(id), 'gems') - (V.state.gems || 0));
       return soft(r.message || 'Pack impossible à ouvrir.');
     }
     apply(r); draw(); mkCards = r.market.cards;
@@ -1487,42 +1535,59 @@
       }).join('')}</div>
       <p class="tp-note">Classement des fans par pays : dans « Classement ».</p>`;
   }
-  let topTab = 'pr', topLand = null;
-  let topSub = 'players';
-  // Classement mondial des joueurs d'un jeu (toutes orgas)
-  async function renderPlayersBoard(gm) {
-    const r = await api('GET', `/api/user/tycoon/players-board?game=${gm}`);
-    if (!r.ok || panel?.kind !== 'top' || topTab !== gm || topSub !== 'players') return;
-    const row = x => `<div class="tp-li tracker${x.me ? ' me' : ''}"><span class="tp-pos">${['🥇', '🥈', '🥉'][x.pos - 1] || x.pos}</span>
-      <span class="tp-li-main">${window.K13Cards.flag(x.nat || 'fr', 22)}<span><b>${esc(x.name)}</b><small><span>${esc(x.org || '')}</span> · <span>${x.ovr}</span> · <span>${esc(E.roleOf(x.role).name)}</span></small></span></span><b>${E.prFmt(x.pr)}</b><b>${N(x.wins || 0)}</b></div>`;
-    const mineOut = r.mine.filter(x => x.pos > r.top.length);
-    $('tg-mbody').innerHTML = `${topTabs()}${subTabs()}<div class="tp-tracker-h"><span>#</span><span>Joueur</span><span>PR</span><span>Titres</span></div><div class="tp-list">${r.top.map(row).join('') || '<p class="tp-note">Personne ne joue encore à ce jeu.</p>'}</div>
-      ${mineOut.length ? `<h4>Tes joueurs</h4><div class="tp-list">${mineOut.map(row).join('')}</div>` : ''}<p class="tp-note"><span>${N(r.total)} joueurs classés dans le monde.</span></p>`;
+  // ── Classement : grande fenêtre. Onglets clairs (Orgas · Joueurs · Fans · Paliers), puis le jeu ──
+  // topTab garde l'ancienne valeur d'ouverture ('pr', un jeu ou 'fans') ; topMode / topGame décident de l'affichage
+  let topTab = 'pr', topLand = null, topMode = 'orgs', topGame = 'all', topSeq = 0;
+  const topMain = () => `<div class="tp-tabs tp-topmain">${[['orgs', '🏢', 'Orgas'], ['players', '🎮', 'Joueurs'], ['fans', '❤️', 'Fans'], ['rewards', '🎁', 'Paliers']].map(([k, e, l]) => `<button data-topmode="${k}" class="${topMode === k ? 'on' : ''}">${e} ${l}</button>`).join('')}</div>`;
+  const topGames = all => `<div class="tp-topgames">${all ? `<button data-topgame="all" class="${topGame === 'all' ? 'on' : ''}">🌍 Tous les jeux</button>` : ''}${E.GAMES.map(g => `<button data-topgame="${g.id}" class="${topGame === g.id ? 'on' : ''}" style="--c:${g.color}">${g.emoji} ${esc(g.name)}</button>`).join('')}</div>`;
+  const medal = pos => ['🥇', '🥈', '🥉'][pos - 1] || pos;
+  const avatar = (x, nat) => (nat ? window.K13Cards.flag(nat, 26) : x.avatar ? `<img class="tp-av" src="${esc(x.avatar)}" alt=""/>` : `<span class="tp-avl">${esc((x.name || '?')[0].toUpperCase())}</span>`);
+  // Ta place, en grand en haut : rang, valeur, sur combien
+  const meCard = (rank, total, val, unit, hint) => `<div class="tp-mecard"><div><small>Ta place</small><b>${rank ? `${N(rank)}<sup>${rank === 1 ? 'er' : 'e'}</sup>` : '—'}</b>${total ? `<small>sur ${N(total)}</small>` : ''}</div><div><small>${esc(unit)}</small><b>${val}</b></div>${hint ? `<p>${hint}</p>` : ''}</div>`;
+  // Podium (3 premiers) puis la liste : une ligne = rang, nom, détail, valeur
+  function board(list, { val, sub, nat }) {
+    if (!list.length) return '<p class="tp-note">Personne ici pour l\'instant : à toi de prendre la 1re place !</p>';
+    const pod = list.slice(0, 3), rest = list.slice(3);
+    const podium = `<div class="tp-podium">${[1, 0, 2].filter(k => pod[k]).map(k => { const x = pod[k]; return `<div class="tp-pod p${k + 1}${x.me ? ' me' : ''}"><span class="tp-podav">${avatar(x, nat && x.nat)}</span><b>${esc(x.name)}</b><small>${sub(x)}</small><em>${val(x)}</em><i>${medal(k + 1)}</i></div>`; }).join('')}</div>`;
+    return podium + (rest.length ? `<div class="tp-rows">${rest.map(x => `<div class="tp-row${x.me ? ' me' : ''}"><span class="tp-rk">${x.pos}</span>${avatar(x, nat && x.nat)}<span class="tp-rmain"><b>${esc(x.name)}</b><small>${sub(x)}</small></span><b class="tp-rval">${val(x)}</b></div>`).join('')}</div>` : '');
   }
-  const subTabs = () => `<div class="tp-tabs small"><button data-topsub="players" class="${topSub === 'players' ? 'on' : ''}">Joueurs du monde</button><button data-topsub="orgs" class="${topSub === 'orgs' ? 'on' : ''}">Orgas</button></div>`;
+  function setTop(html) { const b = $('tg-mbody'); if (panel?.kind === 'top') b.innerHTML = html; }
   async function renderTop() {
-    if (topTab === 'fans') return renderFans();
-    if (topTab !== 'pr' && topSub === 'players') { $('tg-mbody').innerHTML = `${topTabs()}${subTabs()}<p class="tp-note">Chargement…</p>`; return renderPlayersBoard(topTab); }
-    $('tg-mbody').innerHTML = '<p class="tp-note">Chargement…</p>';
-    const gm = topTab !== 'pr' ? topTab : null;
+    // Compatibilité : ouverture avec 'fans' ou un jeu
+    if (topTab === 'fans') topMode = 'fans'; else if (topTab !== 'pr' && E.GAMES.some(g => g.id === topTab)) { topGame = topTab; } topTab = 'pr';
+    const seq = ++topSeq, s = V.state;
+    if (topMode === 'rewards') return setTop(topMain() + rewardsHTML(s));
+    if (topMode === 'fans') return renderFans(seq);
+    if (topMode === 'players' && topGame === 'all') topGame = (s.players[0] && s.players[0].game) || 'dropzone';
+    setTop(`${topMain()}${topGames(topMode === 'orgs')}<p class="tp-note">Chargement…</p>`);
+    if (topMode === 'players') {
+      const r = await api('GET', `/api/user/tycoon/players-board?game=${topGame}`);
+      if (!r.ok || seq !== topSeq) return;
+      const best = r.mine[0];
+      const mineOut = r.mine.filter(x => x.pos > r.top.length);
+      return setTop(`${topMain()}${topGames(false)}${meCard(best && best.pos, r.total, best ? `${E.prFmt(best.pr)} PR` : '0 PR', best ? `Ton meilleur joueur : ${best.name}` : 'Ton meilleur joueur', best ? '' : `Tu n'as pas encore de joueur classé dans ce jeu.`)}
+        ${board(r.top, { nat: true, val: x => `${E.prFmt(x.pr)}`, sub: x => `${esc(x.org || '')} · ${x.ovr} · ${esc(E.roleOf(x.role).name)}` })}
+        ${mineOut.length ? `<h4>Tes autres joueurs</h4><div class="tp-rows">${mineOut.map(x => `<div class="tp-row me"><span class="tp-rk">${N(x.pos)}</span>${avatar(x, x.nat)}<span class="tp-rmain"><b>${esc(x.name)}</b><small>${x.ovr} · ${esc(E.roleOf(x.role).name)}</small></span><b class="tp-rval">${E.prFmt(x.pr)}</b></div>`).join('')}</div>` : ''}
+        <p class="tp-note">Les meilleurs joueurs du monde dans ce jeu, toutes orgas confondues. PR = leurs 90 dernières cups.</p>`);
+    }
+    const gm = topGame === 'all' ? null : topGame;
     const r = await api('GET', `/api/user/tycoon/leaderboard${gm ? `?game=${gm}` : ''}`);
-    if (!r.ok || panel?.kind !== 'top') return;
-    $('tg-mbody').innerHTML = `${topTabs()}${gm ? subTabs() : ''}<div class="tp-tracker-h"><span>#</span><span>Orga</span><span>PR (top 5)</span><span>${gm ? 'Top 1' : 'Earnings'}</span></div><div class="tp-list">${r.top.map(x => `<div class="tp-li tracker${x.me ? ' me' : ''}"><span class="tp-pos">${['🥇', '🥈', '🥉'][x.pos - 1] || x.pos}</span>
-      <span class="tp-li-main">${x.avatar ? `<img class="tp-av" src="${esc(x.avatar)}" alt=""/>` : ''}<span><b>${esc(x.name)}</b><small>${x.star ? `${esc(x.star)} · ` : ''}${gm ? '' : `niveau ${x.rating} · `}${x.team || 1} joueur(s)</small></span></span><b>${E.prFmt(x.pr)}</b>${gm ? `<b>${N(x.wins || 0)}</b>` : `<b class="usd">${E.usd(x.earnings)}</b>`}</div>`).join('') || '<p class="tp-note">Personne ne joue encore à ce jeu.</p>'}</div>
-      ${r.rank && r.rank > r.top.length ? `<p class="tp-note">Ta place : ${r.rank}e</p>` : ''}`;
+    if (!r.ok || seq !== topSeq) return;
+    const gamesOf = x => (x.games || []).map(id => E.gameOf(id).emoji).join(' ') || 'Aucun jeu classé';
+    setTop(`${topMain()}${topGames(true)}${meCard(r.rank, r.total, `${E.prFmt(r.me ? r.me.pr : 0)} PR`, gm ? `PR ${E.gameOf(gm).name}` : 'PR de ton orga', '')}
+      ${board(r.top, { val: x => E.prFmt(x.pr), sub: x => (gm ? `${x.star ? `${esc(x.star)} · ` : ''}${x.team || 1} joueur(s)` : gamesOf(x)) })}
+      <p class="tp-note">${gm ? `PR de l'orga dans ce jeu = ses 5 meilleurs joueurs.` : `PR d'une orga = jeu par jeu, ses 5 meilleurs joueurs, additionnés : plus ton orga est forte dans de nombreux jeux, plus elle monte.`} Un joueur qui ne joue plus perd son PR petit à petit après 7 jours.</p>`);
   }
-
-  const topTabs = () => `<div class="tp-tabs tp-gtabs"><button data-toptab="pr" class="${topTab === 'pr' ? 'on' : ''}">Général</button>${E.GAMES.map(g => `<button data-toptab="${g.id}" class="${topTab === g.id ? 'on' : ''}" title="${esc(g.name)}" style="--c:${g.color}">${g.emoji}</button>`).join('')}<button data-toptab="fans" class="${topTab === 'fans' ? 'on' : ''}">Fans</button></div>${topTab !== 'pr' && topTab !== 'fans' ? `<p class="tp-note">${E.gameOf(topTab).emoji} <b>${esc(E.gameOf(topTab).name)}</b>  : ${topSub === 'players' ? 'les meilleurs joueurs du monde, toutes orgas confondues.' : 'PR des 5 meilleurs joueurs de chaque orga.'}</p>` : ''}`;
-  async function renderFans() {
+  async function renderFans(seq = ++topSeq) {
     const land = topLand || V.state.land || 'fr';
-    $('tg-mbody').innerHTML = `${topTabs()}<p class="tp-note">Chargement…</p>`;
+    setTop(`${topMain()}<p class="tp-note">Chargement…</p>`);
     const r = await api('GET', `/api/user/tycoon/fans?country=${land}`);
-    if (!r.ok || panel?.kind !== 'top') return;
-    $('tg-mbody').innerHTML = `${topTabs()}<div class="tp-tabs small">${E.COUNTRIES.map(c => `<button data-topland="${c.id}" class="${c.id === land ? 'on' : ''}">${A.flag(c.id, 26)}</button>`).join('')}</div>
-      <div class="tp-tracker-h"><span>#</span><span>Orga</span><span>Fans</span><span></span></div><div class="tp-list">${r.top.map(x => `<div class="tp-li tracker${x.me ? ' me' : ''}"><span class="tp-pos">${['🥇', '🥈', '🥉'][x.pos - 1] || x.pos}</span>
-      <span class="tp-li-main">${x.avatar ? `<img class="tp-av" src="${esc(x.avatar)}" alt=""/>` : ''}<span><b>${esc(x.name)}</b></span></span><b>${fansFmt(x.fans)}</b><span></span></div>`).join('') || '<p class="tp-note">Personne n\'a encore de fans dans ce pays.</p>'}</div>
-      ${r.rank && r.rank > r.top.length ? `<p class="tp-note">Ta place : ${r.rank}e</p>` : ''}
-      <p class="tp-note">Les fans arrivent avec les bons résultats en cup, et partent si ton orga ne joue plus (−5 % par jour après 24 h sans cup).</p>`;
+    if (!r.ok || seq !== topSeq) return;
+    const mine = r.top.find(x => x.me);
+    setTop(`${topMain()}<div class="tp-topgames">${E.COUNTRIES.map(c => `<button data-topland="${c.id}" class="${c.id === land ? 'on' : ''}">${A.flag(c.id, 22)} ${esc(c.name || '')}</button>`).join('')}</div>
+      ${meCard(r.rank || (mine && mine.pos), r.total, fansFmt(mine ? mine.fans : V.state.fans || 0), 'Tes fans ici', '')}
+      ${board(r.top, { val: x => fansFmt(x.fans), sub: () => '' })}
+      <p class="tp-note">Les fans arrivent avec les bons résultats en cup, et partent si ton orga ne joue plus (−5 % par jour après 24 h sans cup).</p>`);
   }
 
   // ── La cash cup : petite animation puis résultat ─────────────────────────────────
@@ -1620,6 +1685,9 @@
     const d = t.dataset;
     tapLog(t, d);
     if (t.tagName === 'BUTTON') S('tap');
+    // Achat en gemmes sans assez de gemmes : on le dit et on ouvre l'achat de gemmes
+    { const need = d.gems !== undefined ? Number(d.gems) : t.id === 'tp-passbuy' ? V.pass.gems : 0;
+      if (need && V && need > (V.state.gems || 0)) return needGems(need - (V.state.gems || 0)); }
     if (d.page) { closePanel(); return; }
     if (t.id === 'tg-mclose' || d.act === 'close') return closePanel();
     if (d.open) { if (d.mkgo) mkTab = d.mkgo; if (d.tab) { if (d.open === 'top') topTab = d.tab; else shopTab = d.tab; } closeOffer(); $('tg-cupres').classList.add('hidden'); return openPanel(d.open, d.i !== undefined ? Number(d.i) : d.arg !== undefined ? ((d.open === 'events' || d.open === 'top' || d.open === 'team') ? d.arg : Number(d.arg)) : undefined); }
@@ -1646,7 +1714,9 @@
     }
     if (d.acc === 'logout') { if (typeof logout === 'function') logout(); return; }
     if (d.toptab) { topTab = d.toptab; return renderTop(); }
-    if (d.topland) { topLand = d.topland; return renderFans(); }
+    if (d.topmode) { topMode = d.topmode; return renderTop(); }
+    if (d.topgame) { topGame = d.topgame; return renderTop(); }
+    if (d.topland) { topLand = d.topland; return renderTop(); }
     if (d.mktab) { mkTab = d.mktab; mkShow = 24; return renderMarket(false); }
     if (d.fx) { FX.set(d.fx); mapKey = ''; draw(); t.parentElement.querySelectorAll('[data-fx]').forEach(b => b.classList.toggle('on', b.dataset.fx === d.fx)); track('fx', { v: d.fx }); return; }
     if (d.audio) { const on = !window.K13Audio?.get(d.audio); window.K13Audio?.set(d.audio, on); t.classList.toggle('on', on); track('audio', { k: d.audio, on }); return; }
@@ -1691,7 +1761,6 @@
       return sleep(1500).then(() => call({ type: 'social', id: d.social })).then(r => { if (r) { toast(`💎 +${r.result.gems} gemmes, merci !`, 'success'); const x = (V.socials || []).find(y => y.id === d.social); if (x) x.done = true; renderPanel(true); } else t.disabled = false; });
     }
     if (d.evcup !== undefined) return playCup(Number(d.evcup), true);
-    if (d.topsub) { topSub = d.topsub; return renderTop(); }
     if (d.cupgame) { cupGame = d.cupgame; renderPanel(true); return; }
     if (d.evtab) { evTab = d.evtab; if (evTab === 'event') resync(); renderPanel(true); $('tg-mbody').scrollTop = 0; return; }
     if (t.id === 'tp-evclaim') { t.disabled = true; call({ type: 'evclaim' }).then(r => { if (!r) { t.disabled = false; return; } const cards = r.result.claimed.flatMap(c => c.cards); track('event_claim', { n: cards.length, best: Math.max(...cards.map(c => c.ovr)) }); boom(); S('top1'); renderPanel(true); eventPacks(r.result.claimed.slice()); }); return; }
@@ -1701,7 +1770,8 @@
     if (d.cupok) { $('tg-cupres').classList.add('hidden'); if (megaPending && megaPending.endsAt > Date.now()) { const m = megaPending; megaPending = null; setTimeout(() => showMega(m), 400); } else if (Math.random() < 0.35) setTimeout(() => offer('cup'), 500); return; }
     if (d.shoptab) { shopTab = d.shoptab; if (shopTab === 'packs') dealPeek(); return renderPanel(true); }
     if (d.claim) return call({ type: 'mission', id: Number(d.claim) }).then(r => { if (r) { soft(`🎯 +${F(r.result.gained)} 🪙${r.result.gems ? ` · +${r.result.gems} 💎` : ''}`); renderPanel(true); } });
-    if (t.id === 'tg-chest') return call({ type: 'chest' }).then(r => { if (r) { toast(`🎁 +${F(r.result.gained)} 🪙 · +${r.result.gems} 💎${r.result.daily ? ` · +${N(r.result.daily.points)} pts (série ${r.result.daily.streak} 🔥)` : ''}`, 'success'); boom(); } });
+    if (t.closest && t.closest('#tg-chest')) return openPanel('streak');
+    if (d.streak) return claimStreak(d.streak === 'keep');
     if (d.gemshop) return call({ type: 'gemshop', item: d.gemshop, ...(d.tkp !== undefined ? { player: Number(d.tkp) } : {}) }).then(r => { if (!r) return; toast(r.result.boostUntil ? '🚀 Boost ×2 activé !' : r.result.player ? `🎟️ ${r.result.player} : +${r.result.tickets} tickets` : r.result.tickets ? `🎟️ +${r.result.tickets} tickets : toute l'équipe est prête à jouer` : `⏩ +${F(r.result.gained)} 🪙`, 'success'); if (r.result.tickets) renderPanel(true); });
     if (d.skin) return call({ type: 'skin', id: d.skin }).then(r => { if (r) { toast('✨ Skin débloqué !', 'success'); renderPanel(true); } });
     if (d.equip) return call({ type: 'equip', id: d.equip }).then(r => r && renderPanel(true));
@@ -1880,7 +1950,7 @@
       delivered: () => showDelivered([{ title: 'Offre éclair', lines: ['+500 gemmes', '×2 pendant 24 h'] }]),
     },
     async open() {
-      api('GET', '/api/user/jersey').then(j => { if (j.ok) jersey = j; });
+
       const root = $('tg');
       if (!root.dataset.wheel) {
         root.addEventListener('wheel', onWheel, { passive: false });

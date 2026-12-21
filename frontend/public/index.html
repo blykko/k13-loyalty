@@ -199,29 +199,26 @@
         <div class="tg-res coin" data-tip="Tes pièces : elles montent tes pôles, ton staff, le setup de tes joueurs et leur entraînement"><span class="tg-resi" data-ico="coin"></span><i class="tg-flag" id="tg-flag"></i><span class="tg-resv"><b id="tg-coins">0</b><small id="tg-ips">0/s</small></span></div>
         <button class="tg-res gem" data-open="shop" data-tab="gems" data-tip="Gemmes : skins, pass et boosts. Touche pour en avoir"><span class="tg-resi" data-ico="gem"></span><span class="tg-resv"><b id="tg-gems">0</b></span><em>+</em></button>
         <div class="tg-subhud"><button class="tg-chipx usd" data-open="market" data-tip="Earnings de ton orga : gagnés en cash cups, ils servent au mercato"><span data-ico="usd"></span><b id="tg-usd">$0</b></button><button class="tg-chipx fans" data-open="top" data-tab="fans" data-tip="Tes fans dans ce pays : ils montent avec tes résultats en cup et baissent si tu ne joues plus"><span>❤️</span><b id="tg-fans">0</b></button></div>
-        <button class="tg-res pr" data-open="team" data-tip="PR de ton meilleur joueur (ses 90 dernières cups). Le classement additionne le PR de tes 5 meilleurs joueurs"><span class="tg-resi" data-ico="pr"></span><span class="tg-resv"><b id="tg-pr">0</b><small>PR</small></span></button>
+        <button class="tg-res pr" data-open="top" data-tip="PR de ton meilleur joueur (ses 90 dernières cups). Le classement additionne le PR de tes 5 meilleurs joueurs"><span class="tg-resi" data-ico="pr"></span><span class="tg-resv"><b id="tg-pr">0</b><small>PR</small></span></button>
       </header>
       <div class="tg-strip hidden" id="tg-strip"></div>
       <div class="tg-side left">
-        <button class="tg-round chest hidden" id="tg-chest" data-tip="Coffre du jour : des pièces et ta série du jour"><span data-ico="chest"></span></button>
+        <button class="tg-round chest hidden" id="tg-chest" data-tip="Série journalière : ouvre ton coffre chaque jour"><span data-ico="chest"></span><b class="tg-chestn" id="tg-chestn">0</b><small>Série</small></button>
         <button class="tg-round boost" id="tg-boost" data-open="shop" data-tab="boosts" data-tip="Boost ×2 : toutes tes pièces doublées pendant quelques heures"></button>
         <button class="tg-round move hidden" id="tg-move" data-open="move" data-tip="Déménager : le local repart de zéro contre des étoiles qui boostent tes pièces pour toujours"></button>
         <button class="tg-offerbtn hidden" id="tg-offerbtn" data-tip="Offre du moment"></button>
       </div>
       <div class="tg-side right">
         <button class="tg-round tg-accbtn" data-open="account" data-tip="Ton compte : comptes liés, parrainage, réglages, déconnexion"><span class="nav-avatar" id="tg-avatar"><span>?</span></span></button>
-        <button class="tg-round" data-open="rewards" data-tip="Paliers de PR : des bonus de pièces"><span data-ico="rewards"></span></button>
-        <button class="tg-round" data-open="top" data-tip="Classement PR de toutes les orgas"><span data-ico="top"></span></button>
-        <button class="tg-round" data-open="market" data-tip="Mercato : achète et revends des joueurs en earnings ($)"><span data-ico="market"></span></button>
-        <button class="tg-round tg-landbtn" data-open="lands" data-tip="Pays : ouvre un QG dans un autre pays, avec ses villes, son décor, sa monnaie et ses fans"><span id="tg-landflag"></span><small>Pays</small><i class="tg-dot hidden" id="dot-lands"></i></button>
+                                <button class="tg-round tg-landbtn" data-open="lands" data-tip="Pays : ouvre un QG dans un autre pays, avec ses villes, son décor, sa monnaie et ses fans"><span id="tg-landflag"></span><small>Pays</small><i class="tg-dot hidden" id="dot-lands"></i></button>
         <div class="tg-zoom"><button id="tg-zin" aria-label="Zoomer" data-tip="Zoomer">＋</button><button id="tg-zfit" aria-label="Tout voir" data-tip="Voir tout le local">⤢</button><button id="tg-zout" aria-label="Dézoomer" data-tip="Dézoomer">－</button></div>
       </div>
       <nav class="tg-dock">
         <button data-open="team" data-tip="Tes équipes : un roster par jeu, réserve et mercato"><span data-ico="team"></span><small>Équipe</small><i class="tg-dot hidden" id="dot-team"></i></button>
-        <button data-open="shop" data-tab="packs" data-tip="Packs : tire des joueurs, jusqu'aux Icônes"><span data-ico="pack"></span><small>Packs</small><i class="tg-dot hidden" id="dot-packs"></i></button>
+        <button data-open="shop" data-tab="packs" data-tip="Boutique : packs de joueurs, gemmes, boosts et skins"><span data-ico="shop"></span><small>Boutique</small><i class="tg-dot hidden" id="dot-packs"></i></button>
         <button class="tg-cupbtn" id="tg-cupbtn" data-tip="Jouer : cups et tournois de tes équipes (PR et earnings)"><span data-ico="cup"></span><b>JOUER</b><em id="tg-cupn">0</em></button>
         <button class="tg-evbtn" data-open="events" data-tip="Event du soir à 18 h 30, réseaux et pass saison"><span data-ico="event"></span><small>Events</small><i class="tg-dot hidden" id="dot-defis"></i><i class="tg-evpill hidden" id="tg-evpill"></i></button>
-        <button data-open="shop" data-tab="gems" data-tip="Boutique : gemmes, offres, boosts et skins"><span data-ico="shop"></span><small>Boutique</small><i class="tg-new">NEW</i></button>
+        <button data-open="top" data-tip="Classement : les meilleures orgas, ton rang et tes paliers"><span data-ico="top"></span><small>Classement</small></button>
       </nav>
       <button class="tg-goal hidden" id="tg-goal" type="button"></button>
       <div class="tg-tip hidden" id="tg-tip"></div>

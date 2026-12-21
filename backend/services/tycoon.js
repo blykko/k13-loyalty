@@ -175,7 +175,8 @@ async function bonusesOf(userId) {
   modsCache.set(userId, { at: Date.now(), v });
   return v;
 }
-const modsFor = (b, c = settings(), hype = 0) => ({ jersey: b.jersey, grinder: b.grinder, hype, offlineHours: b.jersey ? c.jerseyOfflineHours : c.offlineHours });
+// Jeu esport général : plus aucun bonus lié à K13 (maillot, rôles Discord, Hype des points). Mêmes règles pour tout le monde.
+const modsFor = (b, c = settings()) => ({ jersey: false, grinder: false, hype: 0, offlineHours: c.offlineHours });
 
 // ── Hype : points gagnés par l'activité réelle ces 7 derniers jours → bonus ────
 function hypeWeek(userId) {
@@ -191,7 +192,7 @@ function hypeSources(userId) {
 }
 function hypeOf(userId, c = settings()) {
   const week = hypeWeek(userId);
-  return { week, bonus: Math.min(c.hypeMax, week / c.hypeFull * c.hypeMax), full: c.hypeFull, max: c.hypeMax };
+  return { week, bonus: 0, full: c.hypeFull, max: c.hypeMax }; // la Hype (points K13) ne donne plus de bonus en jeu
 }
 
 // ── Sauvegarde ─────────────────────────────────────────────────────────────────
@@ -216,8 +217,11 @@ function load(userId, now) {
 }
 // PR du classement = PR cumulé des 5 meilleurs joueurs de l'orga (empiler les joueurs ne suffit pas)
 const TOP_PLAYERS = 5;
-const teamPR = (s, now = Date.now()) => E.allPlayers(s).map(p => E.prOf(p, now)).sort((a, b) => b - a).slice(0, TOP_PLAYERS).reduce((t, x) => t + x, 0);
+// PR d'une orga = somme, jeu par jeu, du PR de ses 5 meilleurs joueurs (une orga forte partout passe devant)
+const teamPR = (s, now = Date.now()) => { const ps = E.allPlayers(s); return E.GAMES.reduce((t, g) => t + E.gamePR(ps, g.id, now), 0); };
 // Colonnes du classement : trophies = PR cumulé des joueurs, earned_total = earnings de l'équipe ($), prestiges = meilleur niveau
+// Aujourd'hui, hier et avant-hier (dates de Paris) pour la série journalière
+const streakDays = now => [0, 1, 2].map(k => T.parisDate(new Date(now - k * 86400e3)));
 function save(userId, s) {
   dbRun("UPDATE tycoon SET data=?, trophies=?, earned_total=?, prestiges=?, updated_at=datetime('now') WHERE user_id=?",
     [JSON.stringify(s), teamPR(s), s.earnings, Math.round(E.rating(s)), userId]);
@@ -557,7 +561,7 @@ function view(userId, s, b, h, passLive, extra = {}) {
     event: (() => { try { return eventView(userId, now); } catch (e) { console.warn('[Tycoon] event :', e.message); return null; } })(),
     prTable: c.prTable, k13: k13Shop(userId, s, b, h),
     assetsV: assets().v,
-    chestReady: s.chestDay !== T.parisDate(), chestGems: c.chestGems, chestMinutes: c.chestMinutes,
+    chestReady: s.chestDay !== T.parisDate(), chestGems: c.chestGems, chestMinutes: c.chestMinutes, streak: E.streakInfo(s, ...streakDays(now)),
     socials: SOCIALS.filter(k => c.socials[k]).map(k => ({ id: k, url: c.socials[k], done: (s.socials || []).includes(k) })), socialGems: c.socialGems,
     gemShop: c.gemShop, exchange: { ...c.exchange, today: exchangedToday(userId) },
     packs: c.gemsForSale && process.env.STRIPE_SECRET_KEY ? c.packs : [],
@@ -711,18 +715,15 @@ async function action(userId, a = {}) {
       if (passLive) s.pass.xp += 100;
       break;
     case 'chest': {
-      // Coffre du jour = série du jour K13 (Hype) + pièces + XP du pass ; des gemmes seulement de temps en temps
-      if (s.chestDay === T.parisDate()) throw new E.GameError('Coffre déjà ouvert aujourd\'hui, reviens demain !');
-      s.chestDay = T.parisDate();
-      const gems = Math.random() < c.chestGemChance ? c.chestGems : 0;
-      s.gems += gems;
+      // Coffre du jour = série journalière : récompense du jour (gemmes ou pack) + revenus offerts + XP du pass
+      const [today, yest, before] = streakDays(now);
+      if (s.chestDay === today) throw new E.GameError('Coffre déjà ouvert aujourd\'hui, reviens demain !');
+      const st = E.streakClaim(s, today, yest, before, !!a.keep);
+      s.chestDay = today;
       if (passLive) s.pass.xp += 100;
-      save(userId, s); // la série du jour crédite aussi des pièces (Hype) sur la partie enregistrée
-      const daily = require('./loyalty').claimDaily(userId);
-      const s2 = load(userId, now); Object.assign(s, { coins: s2.coins, earnedTotal: s2.earnedTotal, runEarned: s2.runEarned });
-      delete s.hypeGift; delete s.hypeGiftPts;
-      h = hypeOf(userId, c);
-      result = { gained: E.warp(s, c.chestMinutes * 60, now, mods) + (s2.hypeGift || 0), gems, daily: daily.ok ? { points: daily.reward + (daily.bonus || 0), streak: daily.streak } : null };
+      let pack = null;
+      if (st.reward.pack) pack = require('./tycoon-market').grantPack(userId, s, st.reward.pack, now);
+      result = { gained: E.warp(s, c.chestMinutes * 60, now, mods), day: st.day, gems: st.reward.gems || 0, saved: st.saved, pack };
       break;
     }
     case 'k13buy': {
@@ -937,7 +938,7 @@ let gameBoards = { at: 0, by: {} };
 function gameLeaderboard(userId, game, limit = 25) {
   const now = Date.now();
   if (now - gameBoards.at > 30e3) {
-    const by = {}, players = {};
+    const by = {}, players = {}, all = {};
     for (const r of dbAll(`SELECT t.user_id, t.data, u.username, u.discord_username, u.discord_avatar, u.discord_id FROM tycoon t JOIN users u ON u.id=t.user_id`)) {
       let d; try { d = JSON.parse(r.data); } catch { continue; }
       if (!Array.isArray(d.players)) continue;
@@ -946,17 +947,21 @@ function gameLeaderboard(userId, game, limit = 25) {
         const pr = E.gamePR(ps, g.id, now);
         const mine = ps.filter(p => (p.game || 'dropzone') === g.id).sort((a, b) => E.prOf(b, now) - E.prOf(a, now));
         for (const p of mine) (players[g.id] = players[g.id] || []).push({ user: r.user_id, org: r.discord_username || r.username, name: p.name, pr: E.prOf(p, now), ovr: E.playerOvr(p), nat: E.ensureTraits(p).nat, role: p.role, card: p.card || null, cups: p.stats.cups || 0, wins: p.stats.wins || 0 });
+        { const o = all[r.user_id] = all[r.user_id] || { user: r.user_id, name: r.discord_username || r.username, pr: 0, games: [], earnings: d.earnings || 0, wins: 0, n: ps.length,
+          avatar: r.discord_id && r.discord_avatar ? `https://cdn.discordapp.com/avatars/${r.discord_id}/${r.discord_avatar}.png?size=64` : null };
+          if (pr) { o.pr += pr; o.games.push(g.id); } o.wins += mine.reduce((a, p) => a + (p.stats.wins || 0), 0); }
         if (!pr) continue;
         (by[g.id] = by[g.id] || []).push({ user: r.user_id, name: r.discord_username || r.username, pr, star: mine[0] ? mine[0].name : null, n: mine.length, wins: mine.reduce((a, p) => a + (p.stats.wins || 0), 0),
           outfit: d.cos?.eq?.outfit || 'outfit:k13', avatar: r.discord_id && r.discord_avatar ? `https://cdn.discordapp.com/avatars/${r.discord_id}/${r.discord_avatar}.png?size=64` : null });
       }
     }
+    by.all = Object.values(all).sort((a, b) => b.pr - a.pr || b.earnings - a.earnings);
     for (const g of Object.keys(by)) by[g].sort((a, b) => b.pr - a.pr);
     for (const g of Object.keys(players)) players[g].sort((a, b) => b.pr - a.pr || b.ovr - a.ovr);
     gameBoards = { at: now, by, players };
   }
   const list = gameBoards.by[game] || [], k = list.findIndex(x => x.user === userId);
-  return { ok: true, game, rank: k >= 0 ? k + 1 : null, top: list.slice(0, limit).map((x, n) => ({ pos: n + 1, me: x.user === userId, name: x.name, pr: x.pr, star: x.star, team: x.n, wins: x.wins, outfit: x.outfit, avatar: x.avatar })) };
+  return { ok: true, game, rank: k >= 0 ? k + 1 : null, total: list.length, me: k >= 0 ? { pr: list[k].pr } : null, top: list.slice(0, limit).map((x, n) => ({ pos: n + 1, me: x.user === userId, name: x.name, pr: x.pr, star: x.star, team: x.n, wins: x.wins, outfit: x.outfit, avatar: x.avatar })) };
 }
 // Classement mondial des JOUEURS d'un jeu (toutes orgas) : top 100 + la place de chacun de mes joueurs
 function playerBoard(userId, game, limit = 100) {
@@ -969,23 +974,11 @@ function playerBoard(userId, game, limit = 100) {
 }
 function leaderboard(userId, limit = 25, game) {
   if (game && E.GAMES.some(g => g.id === game)) return gameLeaderboard(userId, game, limit);
-  fixTrophies();
-  const rows = dbAll(`SELECT t.user_id, t.data, t.trophies AS pr, t.earned_total AS earnings, t.prestiges AS rating, u.username, u.discord_username, u.discord_avatar, u.discord_id
-    FROM tycoon t JOIN users u ON u.id=t.user_id ORDER BY t.trophies DESC, t.earned_total DESC LIMIT ?`, [limit]);
-  const me = dbGet('SELECT trophies, earned_total FROM tycoon WHERE user_id=?', [userId]);
-  const rank = me ? dbGet('SELECT COUNT(*)+1 AS r FROM tycoon WHERE trophies>? OR (trophies=? AND earned_total>?)', [me.trophies, me.trophies, me.earned_total]).r : null;
-  return {
-    ok: true, rank,
-    top: rows.map((r, n) => {
-      let d = {}; try { d = JSON.parse(r.data); } catch {}
-      return {
-        pos: n + 1, me: r.user_id === userId, name: r.discord_username || r.username, pr: r.pr, earnings: r.earnings, rating: r.rating,
-        wins: d.stats?.wins || 0, outfit: d.cos?.eq?.outfit || 'outfit:k13', team: Array.isArray(d.players) ? d.players.length : 1,
-        star: Array.isArray(d.players) ? d.players[E.bestPlayer(d, Date.now())]?.name || null : null,
-        avatar: r.discord_id && r.discord_avatar ? `https://cdn.discordapp.com/avatars/${r.discord_id}/${r.discord_avatar}.png?size=64` : null,
-      };
-    }),
-  };
+  // Général : les orgas classées par PR total (tous jeux), calculé en direct (le PR des inactifs baisse)
+  gameLeaderboard(userId, 'dropzone', 1);
+  const list = gameBoards.by.all || [], k = list.findIndex(x => x.user === userId);
+  return { ok: true, rank: k >= 0 ? k + 1 : null, total: list.length, me: k >= 0 ? { pr: list[k].pr, games: list[k].games.length } : null,
+    top: list.slice(0, limit).map((x, n) => ({ pos: n + 1, me: x.user === userId, name: x.name, pr: x.pr, games: x.games, earnings: x.earnings, wins: x.wins, team: x.n, avatar: x.avatar })) };
 }
 
 function stats() {
@@ -1000,4 +993,4 @@ function stats() {
   };
 }
 
-module.exports = { playerBoard, gameLeaderboard, fansBoard, flashOffer, megaOffer, maybeMega, playMega, MEGA, BONUS, load, save, modsFor, hypeOf, state, action, leaderboard, settings, saveSettings, assets, setAsset, stats, cheat, adminGet, adminSave, adminUndo, sanitize, creditHype, k13Price, creditPurchase, refundPurchase, buyGems, grantRewards, bonusesOf, hypeWeek, HYPE_REASONS, DEFAULTS, _clearCache: () => { modsCache.clear(); rate.clear(); cache = null; assetsCache = null; } };
+module.exports = { playerBoard, gameLeaderboard, fansBoard, flashOffer, megaOffer, maybeMega, playMega, MEGA, BONUS, load, save, modsFor, hypeOf, state, action, leaderboard, settings, saveSettings, assets, setAsset, stats, cheat, adminGet, adminSave, adminUndo, sanitize, creditHype, k13Price, creditPurchase, refundPurchase, buyGems, grantRewards, bonusesOf, hypeWeek, HYPE_REASONS, DEFAULTS, _clearCache: () => { gameBoards.at = 0; modsCache.clear(); rate.clear(); cache = null; assetsCache = null; } };

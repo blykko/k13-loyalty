@@ -263,7 +263,7 @@ async function listedCard({ ovr = 65, game = 'dropzone', coach = 0, price = 900 
 }
 const activity = (n, reason = 'challenge') => db.dbRun("INSERT INTO points_log (user_id, delta, reason, label) VALUES (?,?,?,'test')", [uid, n, reason]);
 
-test('serveur : partie, actions vérifiées, coffre = bonus quotidien + jeu', async () => {
+test('serveur : partie, actions vérifiées, coffre = série journalière', async () => {
   const v = await tycoon.state(uid);
   assert.equal(v.ok, true);
   assert.equal(v.state.v, 6);
@@ -276,22 +276,19 @@ test('serveur : partie, actions vérifiées, coffre = bonus quotidien + jeu', as
   await assert.rejects(() => tycoon.action(uid, { type: 'level', i: 0, k: 5 }), /Pas assez de pièces/);
   await assert.rejects(() => tycoon.action(uid, { type: 'triche' }), /Action inconnue/);
   const c = await tycoon.action(uid, { type: 'chest' });
-  assert.ok([0, 5].includes(c.result.gems), 'gemmes rares : 0 ou 5');
-  assert.ok(c.result.daily && c.result.daily.points > 0);
-  assert.ok(c.result.gained > c.result.daily.points * 20 - 1, 'la série du jour (Hype) donne aussi des pièces');
+  assert.equal(c.result.day, 1, 'coffre du jour = jour 1 de la série'); assert.equal(c.result.gems, 10);
+  assert.ok(c.result.gained > 0 && !c.result.daily, 'des pièces, plus aucun lien avec les points K13');
   await assert.rejects(() => tycoon.action(uid, { type: 'chest' }), /déjà ouvert/);
 });
 
-test('serveur : Hype = bonus (7 jours), cups, PR, vraies récompenses une fois', async () => {
+test('serveur : Hype sans bonus en jeu, cups, PR, vraies récompenses une fois', async () => {
   const h0 = (await tycoon.state(uid)).hype;
   activity(5000, 'game'); activity(5000, 'shop'); activity(5000, 'jersey');
   assert.equal((await tycoon.state(uid)).hype.week, h0.week, 'jeux, boutique, maillot : pas de Hype');
   activity(12500);
   const h1 = (await tycoon.state(uid)).hype;
   assert.equal(h1.week, h0.week + 12500);
-  assert.ok(h1.bonus > 0.12 && h1.bonus <= 0.25, `bonus ${h1.bonus}`);
-  activity(100000);
-  assert.equal((await tycoon.state(uid)).hype.bonus, 0.25, 'bonus plafonné à +25 %');
+  assert.equal(h1.bonus, 0, 'jeu général : la Hype (points K13) ne donne plus de bonus');
 
   const r = await tycoon.action(uid, { type: 'cup', p: 0 });
   assert.ok(r.result.place >= 1 && r.result.cupName);
@@ -405,11 +402,12 @@ test('serveur : classement façon tracker, sauvegarde conservée, réglages', as
   await tycoon.state(uid);
   const after = saved();
   assert.equal(after.rooms[0].lvl, 66, 'la partie est conservée d\'une version à l\'autre');
+  tycoon._clearCache();
   const lb = tycoon.leaderboard(uid);
   assert.equal(lb.top[0].me, true);
   assert.equal(lb.top[0].team, 2);
-  assert.ok(lb.top[0].star);
-  assert.ok('pr' in lb.top[0] && 'earnings' in lb.top[0] && 'rating' in lb.top[0]);
+  assert.ok('pr' in lb.top[0] && 'earnings' in lb.top[0] && Array.isArray(lb.top[0].games), 'général = PR total des orgas, tous jeux');
+  assert.equal(lb.rank, 1);
   assert.throws(() => tycoon.saveSettings({ rewards: [{ pr: 999999, type: 'coins', value: 5 }] }), /PR entre/);
   assert.throws(() => tycoon.saveSettings({ rewards: [{ pr: 12000, type: 'coins', value: 0 }] }), /heures/);
   const c = tycoon.saveSettings({ rewards: [{ pr: 12000, type: 'promo', value: 10 }] });
@@ -431,7 +429,7 @@ test('serveur : images du jeu remplaçables par l\'admin', () => {
   assert.equal(back.old, 'https://cdn.k13-esport.com/pr.png');
 });
 
-test('rosters : un par jeu, places du vrai format, pseudos uniques, positions', () => {
+test('rosters : un par jeu, places du vrai format, doublons gardent le vrai pseudo, positions', () => {
   const E = require('../frontend/public/js/tycoon-engine.js');
   const s = E.create(Date.now());
   assert.deepEqual(s.teams.map(t => t.game), E.GAMES.map(g => g.id));
@@ -440,7 +438,7 @@ test('rosters : un par jeu, places du vrai format, pseudos uniques, positions', 
   E.addCardPlayer(s, { id: 901, name: s.players[0].name, ovr: 60, game: 'nitro' }, ti, Date.now());
   const p = s.players.at(-1);
   assert.equal(p.team, ti); assert.equal(p.slot, 0);
-  assert.notEqual(p.name, s.players[0].name);
+  assert.equal(p.name, s.players[0].name, 'un doublon garde le vrai pseudo, sans « 2 »');
   E.addCardPlayer(s, { id: 902, name: 'B', ovr: 60, game: 'nitro' }, ti, Date.now());
   E.act(s, { type: 'slot', p: s.players.length - 1, slot: 0 }, 0);
   assert.equal(s.players.at(-1).slot, 0); assert.equal(p.slot, 1, 'échange de positions');
@@ -1334,4 +1332,43 @@ test('offres de packs 10 min : lot moins cher au pack, collé aux gemmes du joue
   assert.equal(r.deal.packs.length, 3); assert.ok(r.deal.packs.every(p => p.id === 'legende' && p.cards.length === 5));
   const after = saved(); assert.equal(after.gems, 4000); assert.equal(after.bench.length, 15); assert.ok(after.packDeal.bought);
   await assert.rejects(() => M.act(uid, { type: 'deal' }), /terminée/, 'une seule fois');
+});
+
+test('alchimie : rôles > pays, lien orange même région, +5 max', () => {
+  const E = require('../frontend/public/js/tycoon-engine.js');
+  assert.equal(E.CHEM_MAX, 5);
+  assert.equal(E.regionOf('fr'), E.regionOf('de')); assert.notEqual(E.regionOf('fr'), E.regionOf('us'));
+  const mk = (nats, roles) => { const s = E.create(0, 'x'); const ti = E.teamIdxOf(s, 'nitro'); s.players = nats.map((nat, i) => ({ ...s.players[0], id: 50 + i, team: ti, slot: i, nat, role: roles[i], traits: 1 })); return E.chemistry(s, ti); };
+  const sameNatSameRole = mk(['fr', 'fr', 'fr'], ['fragger', 'fragger', 'fragger']);
+  const mixNatGoodRoles = mk(['fr', 'us', 'kr'], ['igl', 'fragger', 'support']);
+  assert.ok(mixNatGoodRoles.score > sameNatSameRole.score, `rôles ${mixNatGoodRoles.score} > pays ${sameNatSameRole.score}`);
+  const eu = mk(['fr', 'de', 'es'], ['igl', 'fragger', 'support']);
+  assert.ok(eu.links.some(l => l.reg) && eu.score > mixNatGoodRoles.score, 'même région = liens orange qui comptent à moitié');
+});
+
+test('série journalière : 7 jours qui montent, jour raté = remise à 1, sauvetage en gemmes', () => {
+  const E = require('../frontend/public/js/tycoon-engine.js');
+  const s = E.create(0, 'x'); s.gems = 0;
+  const D = k => `2027-01-${String(k).padStart(2, '0')}`;
+  let r = E.streakClaim(s, D(10), D(9), D(8)); assert.equal(r.day, 1); assert.equal(s.gems, 10);
+  assert.throws(() => E.streakClaim(s, D(10), D(9), D(8)), /déjà/);
+  for (let k = 11; k <= 13; k++) r = E.streakClaim(s, D(k), D(k - 1), D(k - 2));
+  assert.equal(r.day, 4); assert.equal(r.reward.pack, 'or');
+  // Un jour raté (le 14) avec une série de 4 : on peut la sauver pour 50 💎
+  const info = E.streakInfo(s, D(15), D(14), D(13)); assert.ok(info.risk); assert.equal(info.saveNext, 5);
+  s.gems = 60; r = E.streakClaim(s, D(15), D(14), D(13), true); assert.equal(r.day, 5); assert.ok(r.saved); assert.equal(s.gems, 60 - 50 + 40);
+  // Deux jours ratés : retour à 1
+  r = E.streakClaim(s, D(18), D(17), D(16)); assert.equal(r.day, 1);
+  assert.equal(E.streakReward(7).pack, 'legende'); assert.equal(E.streakReward(8).gems, 10, 'la semaine recommence');
+});
+
+test('PR : un joueur inactif perd son PR de façon glissante, définitivement à son retour', () => {
+  const E = require('../frontend/public/js/tycoon-engine.js');
+  const t0 = Date.parse('2027-01-01T12:00:00Z'), day = 86400e3;
+  const p = { cups: [{ t: t0 - day, pr: 600 }, { t: t0, pr: 400 }] };
+  assert.equal(E.prOf(p, t0 + 7 * day), 1000, 'rien pendant 7 jours');
+  assert.equal(E.prOf(p, t0 + 22 * day), 500, 'moitié après 15 jours de plus');
+  assert.equal(E.prOf(p, t0 + 40 * day), 0, 'tout perdu après 37 jours');
+  E.bakeIdle(p, t0 + 22 * day); p.cups.push({ t: t0 + 22 * day, pr: 0 });
+  assert.equal(E.prOf(p, t0 + 22 * day), 500, 'la perte reste après la cup de retour');
 });

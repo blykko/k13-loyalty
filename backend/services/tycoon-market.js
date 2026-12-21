@@ -101,6 +101,12 @@ function seed() {
     migrateToPros();
     dbRun('INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)', ['tycoon_market_v3', String(Date.now())]);
   }
+  // v4 : les doublons gardent le vrai pseudo de leur carte (plus de « Rw9 2 ») : on relit les pseudos des cartes
+  if (!dbGet('SELECT value FROM app_settings WHERE key=?', ['tycoon_names_v4'])) {
+    dbRun("DELETE FROM app_settings WHERE key=?", [MIGRATION]);
+    migrateToPros();
+    dbRun('INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)', ['tycoon_names_v4', String(Date.now())]);
+  }
   fixTalents();
 }
 // Une fois : toutes les cartes deviennent des exemplaires de vrais pros (même jeu, même rareté, note la plus proche).
@@ -465,4 +471,14 @@ function adminGenerate(n, opts = {}) {
   return { generated: generate(k, { min: Number(opts.min) || undefined, max: Math.min(94, Number(opts.max) || 94) }) };
 }
 
-module.exports = { _rollGame: rollGame, _pickPro: pickPro, list, act, generate, adminPros, adminSavePro, adminList, adminSaveCard, adminRemoveCard, adminGenerate, TAX, RELEASE, LIST_MIN, LIST_MAX, _seed: () => { seeded = false; prosSeeded = false; seed(); } };
+// Pack offert (série journalière…) : tiré et rangé dans la réserve ; réserve pleine = gemmes à la place
+function grantPack(userId, s, packId, now) {
+  const pk = E.packOf(packId);
+  if ((s.bench || []).length + pk.n > E.BENCH_MAX) { const g = Math.round(pk.price.gems / 2); s.gems += g; return { full: true, gems: g, pack: pk.id, cards: [] }; }
+  const ovrs = E.rollPack(pk);
+  const got = generate(ovrs.length, { ovrs, owner: userId }).map(id => card(id));
+  for (const c of got) { E.benchCard(s, c, now); dbRun('INSERT INTO tycoon_transfers (card_id, from_id, to_id, price) VALUES (?,?,?,?)', [c.id, null, userId, 0]); }
+  s.packsOpened = (s.packsOpened || 0) + 1;
+  return { pack: pk.id, cards: got };
+}
+module.exports = { grantPack, _rollGame: rollGame, _pickPro: pickPro, list, act, generate, adminPros, adminSavePro, adminList, adminSaveCard, adminRemoveCard, adminGenerate, TAX, RELEASE, LIST_MIN, LIST_MAX, _seed: () => { seeded = false; prosSeeded = false; seed(); } };

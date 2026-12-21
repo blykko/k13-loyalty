@@ -76,7 +76,7 @@
     const R = 34, L = 2 * Math.PI * R;
     return `<div class="sq-ring" style="--c:${col}"><svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="${R}" class="bg"/><circle cx="40" cy="40" r="${R}" class="fg" stroke-dasharray="${(L * c.score / 100).toFixed(1)} ${L.toFixed(1)}"/></svg><b>${c.score}</b>${d ? `<i class="sq-delta ${d > 0 ? 'up' : 'down'}">${d > 0 ? '+' : ''}${d}</i>` : ''}</div>
       <div class="sq-chemtxt"><b>Alchimie</b><span><em>+${String(c.bonus).replace('.', ',')}</em> niveau</span>${c.coach ? `<span>Coach <em>+${String(c.coach).replace('.', ',')}</em></span>` : '<span class="off">Pas de coach</span>'}
-        <small><span>${c.links.filter(l => l.ok).length}/${c.links.length} liens verts</span> · <span>rôles ${c.distinct}/${Math.min(4, Math.max(1, c.n))}</span>${c.n >= 2 ? (c.igl ? ' · <span>IGL\u00a0✓</span>' : ' · <span class="off">pas d\'IGL</span>') : ''}</small></div>`;
+        <small><span>${c.links.filter(l => l.ok).length} vert · ${c.links.filter(l => l.reg).length} orange / ${c.links.length}</span> · <span>rôles ${c.distinct}/${Math.min(4, Math.max(1, c.n))}</span>${c.n >= 2 ? (c.igl ? ' · <span>IGL\u00a0✓</span>' : ' · <span class="off">pas d\'IGL</span>') : ''}</small></div>`;
   }
   function renderPitch(preview) {
     const s = S(), g = E.gameOf(game), t = teamOf(s, game), F = E.FORMATIONS[g.seats];
@@ -85,7 +85,7 @@
     const c = E.chemistry(s, t, ps, coach), base = preview ? E.chemistry(s, t) : null;
     const at = {}; for (const p of ps) at[p.slot] = p;
     const w = cardW(), small = w < 84, compact = (root.querySelector('#sq-pitch')?.clientWidth || 400) < 560;
-    const lines = c.links.map(l => { const [x1, y1] = F.pos[l.a], [x2, y2] = F.pos[l.b]; return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="${l.ok ? 'ok' : l.on ? 'ko' : 'off'}"/>`; }).join('');
+    const lines = c.links.map(l => { const [x1, y1] = F.pos[l.a], [x2, y2] = F.pos[l.b]; return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="${l.ok ? 'ok' : l.reg ? 'reg' : l.on ? 'ko' : 'off'}"/>`; }).join('');
     const tk = p => E.tickets(p, U.now()).n;
     const slots = F.pos.map(([x, y], k) => {
       const p = at[k];
@@ -103,7 +103,7 @@
     const n = ps.length;
     root.querySelector('#sq-tip').innerHTML = n === 0
       ? `<span>Roster vide : glisse un joueur ${esc(g.name)} de ta réserve, ou achète-en un au mercato.</span>`
-      : `<span>Glisse les cartes pour changer les places. Deux joueurs liés du même pays font un lien vert.</span>`;
+      : `<span>Glisse les cartes pour changer les places. Lien vert : même pays. Lien orange : même région (Europe, Amérique du Nord…).</span>`;
   }
   // Taille des cartes : la plus grande qui tient sans chevauchement (selon la formation et la taille du terrain)
   function cardW() {
@@ -295,7 +295,7 @@
     const d = t.dataset;
     if (d.sq === 'close') return close();
     if (d.sq === 'sheetx') return hideSheet();
-    if (d.sq === 'help') return sheet(`<div class="sq-helpbox"><b>Comment ça marche</b><ul><li><span>Chaque pays a un roster par jeu, avec le nombre de places du vrai format (Nitro League : 3, Clutch Protocol : 5…), plus un coach.</span></li><li><span>Un joueur ne joue qu'à son jeu.</span></li><li><span>Alchimie : deux joueurs liés sur le terrain et du même pays font un lien vert. Varie les rôles et mets un IGL. Un coach du même pays ajoute de l'alchimie, et sa note donne du niveau en cup.</span></li><li><span>Glisse une carte sur une place : l'alchimie s'affiche avant de lâcher.</span></li></ul><div class="sq-sbtns"><button class="sq-btn gold" data-sq="sheetx">Compris</button></div></div>`);
+    if (d.sq === 'help') return sheet(`<div class="sq-helpbox"><b>Comment ça marche</b><ul><li><span>Chaque pays a un roster par jeu, avec le nombre de places du vrai format (Nitro League : 3, Clutch Protocol : 5…), plus un coach.</span></li><li><span>Un joueur ne joue qu'à son jeu.</span></li><li><span>Alchimie (un petit plus, les stats et le setup comptent davantage) : d'abord des rôles variés avec un IGL, puis les liens du terrain (vert = même pays, orange = même région). Un coach du même pays ajoute de l'alchimie, et sa note donne du niveau en cup.</span></li><li><span>Glisse une carte sur une place : l'alchimie s'affiche avant de lâcher.</span></li></ul><div class="sq-sbtns"><button class="sq-btn gold" data-sq="sheetx">Compris</button></div></div>`);
     if (d.sq === 'packs') { close(); return U.openPanel('shop', 'packs'); }
     if (d.sqpick) { const id = Number(d.sqpick); pick.has(id) ? pick.delete(id) : pick.add(id); U.S('tap'); return renderSide(); }
     if (d.sqpk) return pickAct(d.sqpk, t);
