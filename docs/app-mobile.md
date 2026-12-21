@@ -87,7 +87,7 @@ Et dans l'admin Tycoon : « Pubs récompensées » → Activer (l'identifiant ca
 
 ## Avant la soumission
 
-- Pages Confidentialité / Conditions sans K13 (l'app pointe vers `/confidentialite.html` et `/conditions.html`).
+- Pages légales de l app : `/app/confidentialite` et `/app/conditions` (régler `APP_CONTACT_EMAIL` et `APP_PUBLISHER` dans le .env).
 - Captures d'écran (iPhone 6,9" et 6,5"), description, mots-clés, catégorie Jeux > Simulation, âge (achats + pubs).
 - Questionnaire « App Privacy » : identifiants (compte), achats, données d'usage, identifiant publicitaire (AdMob).
 - Un nom de domaine neutre pour le jeu (ex. play.esporttycoon.gg) : changer `server.url` dans `mobile/capacitor.config.json`.

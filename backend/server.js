@@ -108,6 +108,8 @@ initDb().then(() => {
     try { res.setHeader('Cache-Control', 'no-cache'); res.type('html').send(require('./services/app-page').build(PUBLIC)); }
     catch (e) { console.error('[App] page', e); res.status(500).send('Erreur'); }
   });
+  app.get('/app/confidentialite', (req, res) => res.type('html').send(require('./services/app-page').legal('privacy')));
+  app.get('/app/conditions', (req, res) => res.type('html').send(require('./services/app-page').legal('terms')));
   // ads.txt exigé par Google pour les pubs récompensées du Tycoon (identifiant réglé dans l'admin)
   app.get('/ads.txt', (req, res) => {
     const cl = (require('./services/tycoon').settings().ads || {}).client || '';

@@ -36,7 +36,7 @@ function build(publicDir) {
     <button class="tgl-btn play" id="aw-guest">Jouer</button>
     <button class="tgl-btn apple hidden" id="aw-apple"> Continuer avec Apple</button>
     <button class="tgl-btn google hidden" id="aw-google"><b>G</b> Continuer avec Google</button>
-    <p class="tgl-legal">En jouant, tu acceptes les <a href="/conditions.html" target="_blank">conditions</a> et la <a href="/confidentialite.html" target="_blank">politique de confidentialité</a>.</p>
+    <p class="tgl-legal">En jouant, tu acceptes les <a href="/app/conditions" target="_blank">conditions</a> et la <a href="/app/confidentialite" target="_blank">politique de confidentialité</a>.</p>
   </div>
 </div>
 <div id="app" class="game-only">
@@ -53,3 +53,35 @@ ${scripts.map(s => `<script src="${s}"></script>`).join('\n')}
   return html;
 }
 module.exports = { build };
+
+// Pages légales de l'app (sans K13) : éditeur = le développeur inscrit sur l'App Store / Google Play
+function legal(kind) {
+  const who = process.env.APP_PUBLISHER || 'Mao Lesimple', mail = process.env.APP_CONTACT_EMAIL || 'contact@k13-esport.com';
+  const date = '22 décembre 2026';
+  const page = (title, body) => `<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>${title} · Esport Tycoon</title><style>body{margin:0;background:#f6efe2;color:#2a2040;font:16px/1.6 -apple-system,system-ui,Segoe UI,Roboto,sans-serif}
+main{max-width:760px;margin:0 auto;padding:calc(24px + env(safe-area-inset-top)) 20px 60px}h1{font-size:28px;margin:0 0 4px}h2{font-size:19px;margin:26px 0 6px}
+.muted{color:#6b6280;font-size:14px}a{color:#6d28d9}ul{padding-left:20px}</style></head><body><main>
+<p><a href="/app">← Retour au jeu</a></p><h1>${title}</h1><p class="muted">Esport Tycoon (iOS, Android et web) · mise à jour le ${date}</p>${body}</main></body></html>`;
+  if (kind === 'privacy') return page('Politique de confidentialité', `
+<h2>Qui est responsable</h2><p>${who}, développeur indépendant (France), éditeur d'Esport Tycoon. Contact : <a href="mailto:${mail}">${mail}</a>.</p>
+<h2>Ce que nous collectons</h2><ul>
+<li><b>Compte invité</b> : un identifiant aléatoire créé par l'app et gardé sur ton téléphone. Aucune donnée personnelle.</li>
+<li><b>Connexion Apple ou Google</b> (si tu sauvegardes ta partie) : l'identifiant de compte fourni par Apple ou Google et, si tu l'acceptes, ton adresse e-mail (éventuellement masquée par Apple).</li>
+<li><b>Ta partie</b> : progression, cartes, classements (pseudo du jeu), achats.</li>
+<li><b>Achats</b> : traités par Apple (App Store) ou Google (Google Play), avec RevenueCat qui nous confirme l'achat. Nous ne voyons jamais tes moyens de paiement.</li>
+<li><b>Publicités</b> : les pubs récompensées (que tu choisis de regarder) sont fournies par Google AdMob, qui peut utiliser l'identifiant publicitaire de ton appareil. Sur iPhone, seulement si tu l'autorises.</li>
+<li><b>Statistiques d'usage</b> : écrans ouverts et actions dans le jeu, pour l'améliorer et repérer la triche.</li></ul>
+<h2>Pourquoi</h2><p>Faire fonctionner le jeu et sauvegarder ta partie, livrer tes achats, afficher les classements, montrer les pubs que tu demandes, protéger le jeu contre la triche. Nous ne vendons aucune donnée.</p>
+<h2>Partage</h2><p>Uniquement avec les services nécessaires : Apple et Google (connexion, achats), RevenueCat (validation des achats), Google AdMob (pubs), notre hébergeur (OVH, France).</p>
+<h2>Durée de conservation</h2><p>Tant que ton compte existe. Les données d'achat sont gardées le temps exigé par la loi comptable.</p>
+<h2>Tes droits</h2><p>Tu peux supprimer ton compte et ta partie à tout moment dans le jeu : « Mon compte » → « Supprimer mon compte ». Pour toute autre demande (accès, rectification), écris à <a href="mailto:${mail}">${mail}</a>. Tu peux aussi contacter la CNIL (cnil.fr).</p>
+<h2>Mineurs</h2><p>Le jeu est ouvert à tous. Les achats d'un mineur demandent l'accord d'un parent ; les achats peuvent être bloqués avec le contrôle parental du téléphone.</p>`);
+  return page("Conditions d'utilisation", `
+<h2>Le jeu</h2><p>Esport Tycoon est un jeu gratuit édité par ${who}. Les noms de joueurs professionnels servent à représenter la scène esport ; le jeu n'est affilié à aucune équipe, aucun joueur ni aucun éditeur de jeu vidéo. Le jeu peut évoluer, être rééquilibré ou mis en pause à tout moment.</p>
+<h2>Ton compte</h2><p>Un compte par personne. La triche (scripts, bots, multi-comptes, exploitation de bugs) peut entraîner la remise à zéro ou la suppression du compte. Une partie invitée non sauvegardée est perdue si tu supprimes l'app.</p>
+<h2>Achats</h2><p>Les gemmes, offres et packs achetés sont livrés immédiatement dans le jeu : tu demandes cette livraison immédiate et renonces au droit de rétractation. Ils n'ont aucune valeur en argent, ne sont ni remboursables ni échangeables, sauf obligation légale ou politique de remboursement d'Apple / Google. Les chances d'obtenir chaque rareté sont affichées sur chaque pack.</p>
+<h2>Mercato</h2><p>Les échanges de cartes entre joueurs se font uniquement avec la monnaie du jeu et demandent une partie sauvegardée. Aucune vente de compte ou de carte contre de l'argent réel n'est autorisée.</p>
+<h2>Responsabilité</h2><p>Le jeu est fourni tel quel. En cas de problème avec un achat, écris à <a href="mailto:${mail}">${mail}</a>.</p>`);
+}
+module.exports.legal = legal;

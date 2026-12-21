@@ -89,7 +89,7 @@ function logout() { window.K13App?.logout(); }
       <h4>Compte</h4>
       <p class="tp-note">Pseudo : <b>${esc(me.name || '')}</b></p>
       <div class="tp-appsign"><button class="tp-btn" data-applogout="1">Se déconnecter</button><button class="tp-btn danger" data-appdel="1">Supprimer mon compte</button></div>
-      <p class="tp-note"><a href="/confidentialite.html" target="_blank">Confidentialité</a> · <a href="/conditions.html" target="_blank">Conditions</a></p>`;
+      <p class="tp-note"><a href="/app/confidentialite" target="_blank">Confidentialité</a> · <a href="/app/conditions" target="_blank">Conditions</a></p>`;
     box.onclick = async e => {
       const t = e.target.closest('button'); if (!t) return;
       if (t.dataset.appsign) return signIn(t.dataset.appsign);
