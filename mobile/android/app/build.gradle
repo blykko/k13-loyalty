@@ -11,7 +11,7 @@ android {
     namespace = "com.esporttycoon.game"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        manifestPlaceholders = [admobAppId: (project.findProperty('ADMOB_ANDROID_APP_ID') ?: 'ca-app-pub-3940256099942544~3347511713')]
+        manifestPlaceholders = [admobAppId: (project.findProperty('ADMOB_ANDROID_APP_ID') ?: 'ca-app-pub-9959280082054448~8147445991')]
         applicationId "com.esporttycoon.game"
         minSdkVersion rootProject.ext.minSdkVersion
         versionCode (System.getenv('BUILD_NUMBER') ?: '1').toInteger()

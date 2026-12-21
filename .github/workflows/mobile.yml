@@ -44,7 +44,7 @@ jobs:
             -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Automatic \
             CURRENT_PROJECT_VERSION=${{ github.run_number }} \
-            ADMOB_IOS_APP_ID="${{ secrets.ADMOB_IOS_APP_ID || 'ca-app-pub-3940256099942544~1458002511' }}" \
+            ADMOB_IOS_APP_ID="${{ secrets.ADMOB_IOS_APP_ID || 'ca-app-pub-9959280082054448~7311867311' }}" \
             GOOGLE_IOS_URL_SCHEME="${{ secrets.GOOGLE_IOS_URL_SCHEME || 'com.googleusercontent.apps.remplacer' }}"
       - name: Envoi sur TestFlight
         run: |
@@ -88,7 +88,7 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew bundleRelease -PADMOB_ANDROID_APP_ID="${{ secrets.ADMOB_ANDROID_APP_ID || 'ca-app-pub-3940256099942544~3347511713' }}"
+        run: ./gradlew bundleRelease -PADMOB_ANDROID_APP_ID="${{ secrets.ADMOB_ANDROID_APP_ID || 'ca-app-pub-9959280082054448~8147445991' }}"
       - uses: actions/upload-artifact@v4
         with:
           name: esport-tycoon-android

@@ -45,8 +45,7 @@ REVENUECAT_IOS_KEY=appl_...
 REVENUECAT_ANDROID_KEY=goog_...
 REVENUECAT_WEBHOOK_SECRET=une-longue-phrase-secrete
 # Pubs (AdMob → blocs d'annonces « Avec récompense »)
-ADMOB_IOS_REWARDED=ca-app-pub-xxx/yyy
-ADMOB_ANDROID_REWARDED=ca-app-pub-xxx/zzz
+# (déjà réglés par défaut : app iOS ~7311867311 bloc /5193979593, app Android ~8147445991 bloc /8401587708)
 ADMOB_TEST=1            # 0 quand tout marche, pour gagner de l'argent
 # Connexion Google (Google Cloud → Identifiants → ID clients OAuth : Web, iOS, Android)
 GOOGLE_WEB_CLIENT_ID=...apps.googleusercontent.com

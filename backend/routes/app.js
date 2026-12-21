@@ -41,7 +41,7 @@ router.get('/config', (req, res) => {
   const e = process.env;
   res.json({ ok: true, config: {
     revenuecat: { ios: e.REVENUECAT_IOS_KEY || '', android: e.REVENUECAT_ANDROID_KEY || '' },
-    admob: { ios: e.ADMOB_IOS_REWARDED || '', android: e.ADMOB_ANDROID_REWARDED || '', test: e.ADMOB_TEST !== '0' },
+    admob: { ios: e.ADMOB_IOS_REWARDED || 'ca-app-pub-9959280082054448/5193979593', android: e.ADMOB_ANDROID_REWARDED || 'ca-app-pub-9959280082054448/8401587708', test: e.ADMOB_TEST !== '0' },
     google: { web: e.GOOGLE_WEB_CLIENT_ID || '', ios: e.GOOGLE_IOS_CLIENT_ID || '' },
   } });
 });
