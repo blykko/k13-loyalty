@@ -382,7 +382,8 @@ function maybeMega(userId, s, reason, now = Date.now(), { force = false } = {}) 
   s.megaLog = [...log, { day, reason }];
   return s.mega;
 }
-async function buyGems(userId, packId, { stripe } = {}) {
+// Ce que contient un achat (gemmes, offre, lot de packs) : sert au paiement Stripe (site) et aux achats Apple / Google (app)
+function purchaseMeta(userId, packId) {
   const c = settings();
   if (!c.gemsForSale) throw new E.GameError('Les gemmes ne sont pas en vente pour le moment.');
   let pack = c.packs.find(p => p.id === packId);
@@ -402,10 +403,18 @@ async function buyGems(userId, packId, { stripe } = {}) {
     pack = { id: 'mega', gems: flash.gems || 0, price: flash.price, packs: flash.packs || [] };
   }
   if (!pack) throw new E.GameError('Pack introuvable.');
+  const meta = { k13_kind: 'gems', user_id: String(userId), gems: String(pack.gems), pack: pack.id,
+    ...(flash ? { flash: flash.id, title: flash.name, f_tickets: flash.tickets ? '1' : '', f_boost: String(flash.boost || 0), f_warp: String(flash.warp || 0), f_cos: flash.cos || '', f_coins: flash.coins ? String(flash.coins) : '', f_land: flash.land || '', f_packs: (flash.packs || []).map(([id, k]) => `${id}:${k}`).join(',') } : {}) };
+  return { pack, flash, meta };
+}
+// Produits des stores (mêmes identifiants sur l'App Store et Google Play) : un produit par pack de gemmes,
+// et un produit « offre » par prix (les offres changent, leur contenu est fixé par le serveur au moment de l'achat)
+const storeProduct = (pack) => (['flash', 'mega'].includes(pack.id) ? `gg_offer_${pack.price}` : `gg_gems_${pack.id}`);
+
+async function buyGems(userId, packId, { stripe } = {}) {
+  const { pack, flash, meta } = purchaseMeta(userId, packId);
   const api = stripe || require('./shop/stripe-api').createStripeApi();
   const site = siteUrl();
-  const meta = { k13_kind: 'gems', user_id: String(userId), gems: String(pack.gems), pack: pack.id,
-    ...(flash ? { flash: flash.id, title: flash.name, f_tickets: flash.tickets ? '1' : '', f_boost: String(flash.boost), f_warp: String(flash.warp), f_cos: flash.cos || '', f_coins: flash.coins ? String(flash.coins) : '', f_land: flash.land || '', f_packs: (flash.packs || []).map(([id, k]) => `${id}:${k}`).join(',') } : {}) };
   const packTxt = (flash?.packs || []).map(([id, k]) => `${k} × ${E.packOf(id).name}`).join(' + ');
   const what = flash && packTxt ? `${flash.name} : ${packTxt}${flash.tickets ? ' + tickets pleins' : ''}` : flash ? `${flash.name} K13 Tycoon : ${flash.gems} gemmes${flash.coins ? ` + ${E.fmt(flash.coins)} pièces` : ''}${flash.tickets ? ' + tickets pleins' : ''}${flash.boost ? ` + boost ×2 ${flash.boost} h` : ''}${flash.warp ? ` + ${flash.warp} h de pièces` : ''}${flash.cosName ? ` + skin ${flash.cosName}` : ''}` : null;
   const session = await api.post('/checkout/sessions', {
@@ -1040,4 +1049,4 @@ function stats() {
   };
 }
 
-module.exports = { playerBoard, gameLeaderboard, fansBoard, flashOffer, megaOffer, maybeMega, playMega, MEGA, BONUS, load, save, modsFor, hypeOf, state, action, leaderboard, settings, saveSettings, assets, setAsset, stats, cheat, adminGet, adminSave, adminUndo, sanitize, creditHype, k13Price, creditPurchase, refundPurchase, buyGems, grantRewards, bonusesOf, hypeWeek, HYPE_REASONS, DEFAULTS, _clearCache: () => { gameBoards.at = 0; modsCache.clear(); rate.clear(); cache = null; assetsCache = null; } };
+module.exports = { purchaseMeta, storeProduct, playerBoard, gameLeaderboard, fansBoard, flashOffer, megaOffer, maybeMega, playMega, MEGA, BONUS, load, save, modsFor, hypeOf, state, action, leaderboard, settings, saveSettings, assets, setAsset, stats, cheat, adminGet, adminSave, adminUndo, sanitize, creditHype, k13Price, creditPurchase, refundPurchase, buyGems, grantRewards, bonusesOf, hypeWeek, HYPE_REASONS, DEFAULTS, _clearCache: () => { gameBoards.at = 0; modsCache.clear(); rate.clear(); cache = null; assetsCache = null; } };

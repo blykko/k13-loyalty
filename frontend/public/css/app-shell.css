@@ -1,0 +1,19 @@
+/* App mobile : plein écran, zones sûres (encoche, barre du bas), accueil invité / Apple / Google */
+html,body.in-app{height:100%;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+body.in-app{margin:0;background:#2a2040}
+body.in-app #app.game-only .tg{height:100dvh!important;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);box-sizing:border-box}
+#app-welcome{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center}
+#app-welcome.hidden{display:none}
+#app-welcome .tgl-btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:10px;font:900 18px Nunito,sans-serif;padding:14px;border-radius:14px;border:3px solid #2a2040;cursor:pointer}
+#app-welcome .tgl-btn.play{background:linear-gradient(#ffe36e,#ffbf1f);color:#2a2040;font-size:22px;box-shadow:0 5px 0 #b7791f}
+#app-welcome .tgl-btn.apple{background:#000;color:#fff}
+#app-welcome .tgl-btn.google{background:#fff;color:#2a2040}
+#app-welcome .tgl-btn.google b{color:#4285f4;font-size:20px}
+.tgl-legal{font-size:11px;opacity:.75;margin-top:14px;text-align:center}
+.tgl-legal a{color:inherit}
+.tp-appsign{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}
+.tp-appsign .tp-btn{flex:1 1 160px}
+.tp-btn.apple{background:#000;color:#fff}
+.tp-btn.google{background:#fff}
+.tp-btn.danger{background:#fee2e2;color:#b91c1c;border-color:#b91c1c}
+.tp-note.warn{background:#fff7ed;border:2px solid #fdba74;border-radius:12px;padding:8px 10px;color:#9a3412}

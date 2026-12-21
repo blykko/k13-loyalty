@@ -790,15 +790,17 @@
     unmountDefis();
     const pick = el => { if (!el) return null; const ph = document.createComment('k13-acc'); el.parentNode.insertBefore(ph, el); borrowed.push([el, ph]); return el; };
     const me = (typeof STATE !== 'undefined' && STATE.user) || {};
-    body.innerHTML = `<div class="tp-acc-head"><span class="nav-avatar" id="tp-acc-av"><span>${esc((me.discord_username || me.username || '?')[0] || '?')}</span></span><div><b>${esc(me.discord_username || me.username || '')}</b><small>Membre K13</small></div><button class="tp-btn" data-acc="logout">Se déconnecter</button></div>
+    body.innerHTML = `<div class="tp-acc-head"><span class="nav-avatar" id="tp-acc-av"><span>${esc((me.discord_username || me.username || '?')[0] || '?')}</span></span><div><b>${esc(me.discord_username || me.username || '')}</b><small>${window.K13App ? (window.K13App.me?.guest ? 'Invité' : 'Partie sauvegardée') : 'Membre'}</small></div><button class="tp-btn" data-acc="logout">Se déconnecter</button></div>
       <h4>Langue</h4><div class="tp-tabs tp-lang"><button data-setlang="fr" class="${window.K13_LANG !== 'en' ? 'on' : ''}">Français</button><button data-setlang="en" class="${window.K13_LANG === 'en' ? 'on' : ''}">English</button></div>
       <h4>Animations</h4><div class="tp-tabs tp-lang"><button data-fx="calm" class="${FX.get() !== 'full' ? 'on' : ''}">🍃 Calmes</button><button data-fx="full" class="${FX.get() === 'full' ? 'on' : ''}">✨ Complètes</button></div><p class="tp-note" style="margin:2px 0 8px">Calmes : le décor ne bouge plus, le jeu est plus fluide sur téléphone et petit PC.</p>
       <h4>Son</h4><div class="tp-tabs tp-lang"><button data-audio="sfx" class="${window.K13Audio?.get('sfx') ? 'on' : ''}">🔊 Bruitages</button><button data-audio="music" class="${window.K13Audio?.get('music') ? 'on' : ''}">🎵 Musique</button></div>
       <p class="tp-note"><button class="tp-btn" data-patch="1">📰 Voir les nouveautés</button></p>
-      <h4>Comptes liés</h4><div class="tp-acc-slot" id="tp-acc-links"></div>
+      ${window.K13App ? '<div id="tp-acc-app"></div>' : `<h4>Comptes liés</h4><div class="tp-acc-slot" id="tp-acc-links"></div>
       <h4>Parrainage</h4><div class="tp-acc-slot" id="tp-acc-ref"></div>
       <h4>Réglages</h4><div class="tp-acc-slot" id="tp-acc-settings"></div>
-      <p class="tp-note"><a href="/leaderboard" target="_blank">Classement du site</a></p>`;
+      <p class="tp-note"><a href="/leaderboard" target="_blank">Classement du site</a></p>`}`;
+    // App mobile : sauvegarde Apple / Google, déconnexion, suppression du compte (gérés par app-shell.js)
+    if (window.K13App) { window.K13App.mountAccount($('tp-acc-app')); return; }
     const av = document.querySelector('#tg-avatar img'); if (av) $('tp-acc-av').innerHTML = `<img src="${av.src}" alt=""/>`;
     for (const id of ['accounts-row', 'epic-form', 'socials-form']) { const n = pick(document.getElementById(id)); if (n) $('tp-acc-links').appendChild(n); }
     const ref = pick(document.getElementById('ref-link')?.closest('.card')); if (ref) $('tp-acc-ref').appendChild(ref);
@@ -1921,6 +1923,17 @@
   // Paiement Stripe : nouvel onglet (ouvert tout de suite pour ne pas être bloqué par le navigateur)
   async function buyPack(pack) {
     track('buy_click', { pack });
+    // Dans l'app mobile : achat intégré Apple / Google (Stripe est interdit dans les apps pour les biens virtuels)
+    if (window.K13Native?.purchase) {
+      const it = await api('POST', '/api/app/iap/intent', { pack });
+      if (!it.ok) return soft(it.message || 'Achat indisponible.');
+      const res = await window.K13Native.purchase(it.product);
+      if (res === 'cancelled') return;
+      if (res !== 'ok') return soft('Achat impossible pour le moment, réessaie.');
+      toast('✅ Achat validé ! Ta livraison arrive dans quelques secondes.', 'success');
+      [3e3, 8e3, 20e3, 60e3].forEach(ms => setTimeout(() => resync(), ms));
+      return;
+    }
     const w = window.open('about:blank', '_blank');
     const r = await req('POST', { type: 'buygems', pack });
     if (r.ok && r.url) {

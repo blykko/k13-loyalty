@@ -268,6 +268,8 @@ async function act(userId, a = {}) {
     const best = got.reduce((a2, b2) => (b2.ovr > a2.ovr ? b2 : a2));
     return { message: `${pack.name} : ${got.length} joueurs dans ta réserve (meilleur : ${best.name}, ${best.ovr})`, pack: { id: pack.id, cards: got } };
   }
+  // Mercato entre joueurs : réservé aux comptes sauvegardés (Apple, Google, Discord) pour éviter les multi-comptes
+  if (['buy', 'list'].includes(a.type) && require('./app-store').isGuest(userId)) fail('Sauvegarde ta partie (Apple ou Google) pour acheter et vendre au mercato.');
   // Vente rapide en lot : uniquement des joueurs de la réserve (jamais un titulaire, un coach ou un joueur en vente)
   if (a.type === 'releasemany') {
     const ids = [...new Set((Array.isArray(a.cards) ? a.cards : []).map(Number).filter(Number.isInteger))].slice(0, E.BENCH_MAX);

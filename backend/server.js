@@ -103,6 +103,11 @@ initDb().then(() => {
     res.setHeader('Cache-Control', 'no-store');
     res.type('html').send(require('./services/studio/share-page')(p));
   });
+  // Jeu seul pour l'app mobile (Capacitor charge cette page) : même jeu que le site, sans le site K13 autour
+  app.get(['/app', '/app/'], (req, res) => {
+    try { res.setHeader('Cache-Control', 'no-cache'); res.type('html').send(require('./services/app-page').build(PUBLIC)); }
+    catch (e) { console.error('[App] page', e); res.status(500).send('Erreur'); }
+  });
   // ads.txt exigé par Google pour les pubs récompensées du Tycoon (identifiant réglé dans l'admin)
   app.get('/ads.txt', (req, res) => {
     const cl = (require('./services/tycoon').settings().ads || {}).client || '';
@@ -121,6 +126,7 @@ initDb().then(() => {
   app.use('/api/user',  require('./routes/user'));
   app.use('/api/admin', require('./routes/admin'));
   app.use('/api/shop',  require('./routes/shop'));
+  app.use('/api/app',   require('./routes/app'));
   // Erreurs vues chez les joueurs (js/errlog.js) : écrites dans le journal, préfixe [Client]
   const errRate = new Map();
   app.post('/api/client-errors', (req, res) => {

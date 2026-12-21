@@ -1391,3 +1391,49 @@ test('pubs récompensées : désactivées par défaut, limites serveur, ×3 de l
   assert.equal((await tycoon.state(uid)).ads.left, 0);
   tycoon.saveSettings({ ads: { enabled: false } }); tycoon._clearCache();
 });
+
+test('app mobile : invité, connexion Apple/Google vérifiée (JWKS), mercato réservé aux comptes sauvegardés, achats RevenueCat, suppression', async () => {
+  const crypto = require('crypto');
+  const A = require('../backend/services/app-store');
+  const M = require('../backend/services/tycoon-market');
+  // Invité : même secret = même compte
+  const secret = crypto.randomBytes(32).toString('hex');
+  const g1 = A.guest(secret, 'ios'), g2 = A.guest(secret, 'ios');
+  assert.ok(g1.created && !g2.created && g1.userId === g2.userId);
+  assert.throws(() => A.guest('court'), /invalide/);
+  assert.ok(A.isGuest(g1.userId));
+  // Un invité ne peut pas acheter au mercato
+  await tycoon.state(g1.userId);
+  await assert.rejects(() => M.act(g1.userId, { type: 'buy', card: 1 }), /Sauvegarde ta partie/);
+  // Jeton Apple signé avec notre propre clé, servie comme JWKS
+  const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const jwk = { ...publicKey.export({ format: 'jwk' }), kid: 'k1', alg: 'RS256' };
+  const fetchFn = async () => ({ ok: true, json: async () => ({ keys: [jwk] }) });
+  const b64u = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const sign = body => { const h = b64u({ alg: 'RS256', kid: 'k1' }), p = b64u(body); return `${h}.${p}.${crypto.sign('RSA-SHA256', Buffer.from(`${h}.${p}`), privateKey).toString('base64url')}`; };
+  process.env.APP_BUNDLE_ID = 'com.test.game';
+  const tok = sign({ iss: 'https://appleid.apple.com', aud: 'com.test.game', sub: 'apple-123', exp: Math.floor(Date.now() / 1000) + 600, email: 'a@b.c' });
+  for (const k of Object.keys(A._jwks)) delete A._jwks[k];
+  const r = await A.login('apple', tok, g1.userId, { fetchFn });
+  assert.ok(r.linked && r.userId === g1.userId, 'l\'invité garde sa partie en sauvegardant avec Apple');
+  assert.ok(!A.isGuest(g1.userId) && A.profile(g1.userId).apple);
+  const again = await A.login('apple', tok, null, { fetchFn });
+  assert.equal(again.userId, g1.userId, 'réinstallation : on retrouve son compte avec Apple');
+  await assert.rejects(() => A.login('apple', sign({ iss: 'https://appleid.apple.com', aud: 'autre.app', sub: 'x', exp: Math.floor(Date.now() / 1000) + 600 }), null, { fetchFn }), /application/);
+  await assert.rejects(() => A.login('apple', tok.slice(0, -4) + 'AAAA', null, { fetchFn }), /invalide/);
+  // Achat intégré : intention (pack de gemmes) puis webhook RevenueCat, livré une seule fois
+  tycoon.saveSettings({ gemsForSale: true }); tycoon._clearCache();
+  const it = A.intent(g1.userId, 'p1');
+  assert.equal(it.product, 'gg_gems_p1');
+  const g0 = (await tycoon.state(g1.userId)).state.gems;
+  const ev = { event: { type: 'INITIAL_PURCHASE', app_user_id: String(g1.userId), product_id: 'gg_gems_p1', transaction_id: 't-1', store: 'APP_STORE', price_in_purchased_currency: 4.99 } };
+  assert.equal(A.webhook(ev).status, 'credited');
+  assert.equal(A.webhook(ev).status, 'duplicate');
+  tycoon._clearCache();
+  assert.equal((await tycoon.state(g1.userId)).state.gems, g0 + 500);
+  // Suppression du compte
+  A.deleteAccount(g1.userId);
+  assert.ok(!db.dbGet('SELECT 1 AS x FROM tycoon WHERE user_id=?', [g1.userId]));
+  assert.ok(/^supprime-/.test(db.dbGet('SELECT username FROM users WHERE id=?', [g1.userId]).username));
+  tycoon.saveSettings({ gemsForSale: false }); tycoon._clearCache();
+});

@@ -1,0 +1,25 @@
+{
+  "name": "esport-tycoon-app",
+  "private": true,
+  "version": "1.0.0",
+  "description": "App iOS / Android d'Esport Tycoon (Capacitor) : charge le jeu depuis le serveur, ajoute achats intégrés, pubs AdMob et connexion Apple / Google.",
+  "scripts": {
+    "sync": "cap sync",
+    "assets": "capacitor-assets generate --iconBackgroundColor '#2a2040' --splashBackgroundColor '#2a2040'"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^9.2.0"
+  },
+  "dependencies": {
+    "@capacitor-community/admob": "^9.1.2",
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/ios": "^9.2.0",
+    "@capacitor/preferences": "^9.0.3",
+    "@capacitor/splash-screen": "^9.0.3",
+    "@capacitor/status-bar": "^9.0.3",
+    "@capgo/capacitor-social-login": "^9.0.3",
+    "@revenuecat/purchases-capacitor": "^15.4.0"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "appId": "com.esporttycoon.game",
+  "appName": "Esport Tycoon",
+  "webDir": "www",
+  "server": {
+    "url": "https://loyalty.k13-esport.com/app",
+    "allowNavigation": ["loyalty.k13-esport.com"],
+    "errorPath": "offline.html"
+  },
+  "ios": { "contentInset": "never", "scheme": "Esport Tycoon", "limitsNavigationsToAppBoundDomains": false },
+  "android": { "allowMixedContent": false },
+  "plugins": {
+    "SplashScreen": { "launchShowDuration": 1200, "backgroundColor": "#2a2040", "showSpinner": false },
+    "StatusBar": { "overlaysWebView": true, "style": "DARK" }
+  }
+}
