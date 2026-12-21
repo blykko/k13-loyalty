@@ -1,7 +1,7 @@
 name: App mobile (iOS TestFlight + Android)
 
 # Compile l'app sans Mac : GitHub prête un Mac dans le cloud.
-# Lancement : onglet « Actions » → « App mobile » → « Run workflow » (ou un tag app-v1.0.0).
+# Lancement : pousser sur la branche app-build, un tag app-v1.0.0, ou Actions → « App mobile » → « Run workflow ».
 on:
   workflow_dispatch:
     inputs:
@@ -12,6 +12,8 @@ on:
         default: ios
   push:
     tags: ['app-v*']
+    # Pousser sur la branche app-build lance aussi la compilation (iOS + Android)
+    branches: [app-build]
 
 jobs:
   ios:
