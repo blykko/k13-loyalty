@@ -103,6 +103,11 @@ initDb().then(() => {
     res.setHeader('Cache-Control', 'no-store');
     res.type('html').send(require('./services/studio/share-page')(p));
   });
+  // ads.txt exigé par Google pour les pubs récompensées du Tycoon (identifiant réglé dans l'admin)
+  app.get('/ads.txt', (req, res) => {
+    const cl = (require('./services/tycoon').settings().ads || {}).client || '';
+    res.type('text/plain').send(cl ? `google.com, ${cl.replace(/^ca-/, '')}, DIRECT, f08c47fec0942fa0\n` : '');
+  });
   // JS/CSS/HTML : le navigateur revalide à chaque chargement (ETag → 304 si inchangé),
   // sinon après une mise à jour il mélange une page neuve avec un ancien script.
   // Images : cache 1 jour.

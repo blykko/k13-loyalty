@@ -1155,3 +1155,11 @@ html.calm .tp-deal{animation:none}
 .tp-rmain small{font-size:12px;color:#6b6385;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tp-rval{font-family:'Lilita One',sans-serif;font-size:17px;color:var(--violet)}
 .tp-row .tp-av{width:30px;height:30px}
+.tp-megapacks{display:flex;justify-content:center;gap:10px;margin:8px 0 4px}
+.tp-megapacks .tp-pkart{width:70px;height:96px}.tp-megapacks .tp-pkart b{font-size:24px}
+/* Pubs récompensées */
+.tg-adbub{display:flex;flex-direction:column;align-items:center;gap:0;padding:5px 6px;border-radius:16px;border:3px solid var(--ol);background:linear-gradient(#bbf7d0,#22c55e);color:#052e16;font-weight:900;cursor:pointer;box-shadow:0 4px 0 rgba(0,0,0,.25);animation:tgBtnPulse 1.4s ease-in-out infinite;pointer-events:auto}
+.tg-adbub span{font-size:22px;line-height:1}.tg-adbub b{font-size:12px;white-space:nowrap}.tg-adbub small{font-size:10px;opacity:.85}
+html.calm .tg-adbub{animation:none}
+.tp-adbtn{width:100%;margin:6px 0;background:linear-gradient(#bbf7d0,#22c55e)}
+.tp-adli{background:#f0fdf4}

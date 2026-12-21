@@ -29,6 +29,14 @@ async function loadTycoonAdmin() {
     <div class="card-title" style="margin-top:12px">Réseaux du jeu (+gemmes une fois par réseau, lien vide = caché)</div>
     ${['tiktok', 'x', 'instagram', 'youtube', 'twitch', 'discord'].map(k => `<div class="fg"><label class="fl" for="tya-soc-${k}">${({ tiktok: 'TikTok', x: 'X', instagram: 'Instagram', youtube: 'YouTube', twitch: 'Twitch', discord: 'Discord (invitation)' })[k]}</label><input class="fi" id="tya-soc-${k}" placeholder="https://…" value="${esc((c.socials || {})[k] || '')}"/></div>`).join('')}
     <div class="fg"><label class="fl" for="tya-socGems">Gemmes par réseau</label><input class="fi" type="number" id="tya-socGems" value="${c.socialGems ?? 10}"/></div>
+    <div class="card-title" style="margin-top:12px">Pubs récompensées (Google H5 Games Ads sur le web)</div>
+    <div class="fg"><label class="fl"><input type="checkbox" id="tya-adOn" ${c.ads?.enabled ? 'checked' : ''}/> Activer les pubs</label></div>
+    <div class="fg"><label class="fl" for="tya-adClient">Identifiant AdSense (ca-pub-…)</label><input class="fi" id="tya-adClient" placeholder="ca-pub-1234567890123456" value="${c.ads?.client || ''}"/></div>
+    <div class="fg"><label class="fl"><input type="checkbox" id="tya-adTest" ${c.ads?.test !== false ? 'checked' : ''}/> Mode test (pubs de test Google, aucun revenu)</label></div>
+    <div class="fg"><label class="fl" for="tya-adDay">Pubs max par jour et par joueur</label><input class="fi" type="number" id="tya-adDay" value="${c.ads?.perDay ?? 15}"/></div>
+    <div class="fg"><label class="fl" for="tya-adShop">Pub de la boutique : minutes de revenus</label><input class="fi" type="number" id="tya-adShop" value="${c.ads?.shopMinutes ?? 20}"/></div>
+    <div class="fg"><label class="fl" for="tya-adBoost">Bulle « ×2 gratuit » : minutes de boost</label><input class="fi" type="number" id="tya-adBoost" value="${c.ads?.boostMinutes ?? 30}"/></div>
+    <div class="fg"><label class="fl" for="tya-adX">Retour hors ligne : récolte multipliée par</label><input class="fi" type="number" id="tya-adX" value="${c.ads?.tripleX ?? 3}"/></div>
     <div class="card-title" style="margin-top:12px">Pass saison</div>
     <div class="fg"><label class="fl">Identifiant (changer = nouvelle saison, tout le monde repart du palier 0)</label><input class="fi" id="tya-passId" value="${esc(c.pass.id)}"/></div>
     <div class="fg"><label class="fl">Nom</label><input class="fi" id="tya-passName" value="${esc(c.pass.name)}"/></div>
@@ -120,7 +128,7 @@ document.addEventListener('click', async e => {
       rewards: readRewards(),
       packs: [...document.querySelectorAll('[data-pack]')].map(row => ({ gems: Number(row.querySelector('[data-f=gems]').value), price: Math.round(Number(row.querySelector('[data-f=price]').value) * 100), tag: row.querySelector('[data-f=tag]').value })),
       sponsor: { name: v('tya-spName'), url: v('tya-spUrl'), logo: v('tya-spLogo') },
-      socials: Object.fromEntries(['tiktok', 'x', 'instagram', 'youtube', 'twitch', 'discord'].map(k => [k, v(`tya-soc-${k}`).trim()])), socialGems: Number(v('tya-socGems')),
+      socials: Object.fromEntries(['tiktok', 'x', 'instagram', 'youtube', 'twitch', 'discord'].map(k => [k, v(`tya-soc-${k}`).trim()])), socialGems: Number(v('tya-socGems')), ads: { enabled: el('tya-adOn').checked, client: v('tya-adClient').trim(), test: el('tya-adTest').checked, perDay: Number(v('tya-adDay')), shopMinutes: Number(v('tya-adShop')), boostMinutes: Number(v('tya-adBoost')), tripleX: Number(v('tya-adX')) },
     };
     const r = await api('POST', '/api/admin/tycoon', body);
     toast(r.ok ? 'Réglages du Tycoon enregistrés ✅' : r.message, r.ok ? 'success' : 'error');

@@ -22,6 +22,8 @@ const SOCIALS = ['tiktok', 'x', 'instagram', 'youtube', 'twitch', 'discord'];
 const DEFAULTS = {
   enabled: true,
   socials: { tiktok: '', x: '', instagram: '', youtube: '', twitch: '', discord: '' }, socialGems: 10,
+  // Pubs récompensées (Google H5 Games Ads sur le web, AdMob dans l'app) : client = ca-pub-… ; test = pubs de test Google
+  ads: { enabled: false, client: '', test: true, perDay: 15, gapSec: 40, shopMinutes: 20, boostMinutes: 30, tripleX: 3 },
   hypeFull: 25000, hypeMax: 0.25, // Hype des 7 derniers jours pour le bonus maximum
   chestMinutes: 30, chestGems: 5, chestGemChance: 0.1, // les gemmes sont rares : 1 coffre sur 10 en donne
   prTable: E.PR_TABLE, // PR de base (×1) par place, modifiable dans l'admin
@@ -70,6 +72,7 @@ function settings() {
   return (cache = {
     ...DEFAULTS, ...saved,
     socials: { ...DEFAULTS.socials, ...(saved.socials || {}) },
+    ads: { ...DEFAULTS.ads, ...(saved.ads || {}) },
     gemShop: { ...DEFAULTS.gemShop, ...(saved.gemShop || {}) }, exchange: { ...DEFAULTS.exchange, ...(saved.exchange || {}) },
     sponsor: { ...DEFAULTS.sponsor, ...(saved.sponsor || {}) }, pass: { ...DEFAULTS.pass, ...(saved.pass || {}) }, starter: { ...DEFAULTS.starter, ...(saved.starter || {}) },
     packs: Array.isArray(saved.packs) ? saved.packs : DEFAULTS.packs,
@@ -95,6 +98,12 @@ function saveSettings(input) {
     out.prTable = t;
   }
   if (input.socials) for (const k of SOCIALS) { const u = String(input.socials[k] || '').trim(); if (u && !/^https:\/\/[^\s"<>]{4,300}$/.test(u)) throw new Error(`Lien ${k} : https://… attendu`); out.socials[k] = u; }
+  if (input.ads) {
+    const a = input.ads, cl = String(a.client ?? cur.ads.client).trim();
+    if (cl && !/^ca-pub-\d{10,20}$/.test(cl)) throw new Error('Pubs : identifiant AdSense ca-pub-… attendu');
+    out.ads = { ...cur.ads, client: cl, enabled: a.enabled === undefined ? cur.ads.enabled : !!a.enabled, test: a.test === undefined ? cur.ads.test : !!a.test };
+    for (const k of ['perDay', 'gapSec', 'shopMinutes', 'boostMinutes', 'tripleX']) if (a[k] !== undefined) out.ads[k] = Math.min(1000, num(a[k], cur.ads[k]));
+  }
   if (input.socialGems !== undefined) out.socialGems = Math.min(1000, Math.round(num(input.socialGems, cur.socialGems)));
   if (input.enabled !== undefined) out.enabled = !!input.enabled;
   if (input.gemsForSale !== undefined) out.gemsForSale = !!input.gemsForSale;
@@ -221,6 +230,7 @@ const TOP_PLAYERS = 5;
 const teamPR = (s, now = Date.now()) => { const ps = E.allPlayers(s); return E.GAMES.reduce((t, g) => t + E.gamePR(ps, g.id, now), 0); };
 // Colonnes du classement : trophies = PR cumulé des joueurs, earned_total = earnings de l'équipe ($), prestiges = meilleur niveau
 // Aujourd'hui, hier et avant-hier (dates de Paris) pour la série journalière
+const adCount = s => (s.adLog && s.adLog.day === T.parisDate() ? s.adLog.n : 0);
 const streakDays = now => [0, 1, 2].map(k => T.parisDate(new Date(now - k * 86400e3)));
 function save(userId, s) {
   dbRun("UPDATE tycoon SET data=?, trophies=?, earned_total=?, prestiges=?, updated_at=datetime('now') WHERE user_id=?",
@@ -320,12 +330,12 @@ const BONUS = { gap: 120e3, perDay: 150 };
 // Offres limitées : 1 447 affichées pour 12 achats en 3 jours → beaucoup moins souvent, pour qu'elles restent spéciales
 const MEGA_MIN = 10, MEGA_GAP_H = 0.75, MEGA_PER_DAY = 6;
 const MEGA = {
-  // Jackpot : des pièces d'un coup, calculées sur ce que tu as (tu as des B → on t'offre des T)
-  jackpot: { name: 'Jackpot de pièces', price: 199, gems: 150, jackpot: true, why: 'Un coup d\'accélérateur énorme, maintenant.' },
-  rush: { name: 'Rush ×2', price: 299, gems: 300, boost: 12, warp: 4, why: '12 h de boost ×2 et 4 h de pièces d\'avance.' },
-  tickets: { name: 'Recharge express', price: 199, gems: 400, tickets: true, boost: 1, why: 'Plus de tickets ? Toute ton équipe rejoue tout de suite.' },
-  move: { name: 'Pack nouvelle ville', price: 499, gems: 1600, boost: 8, warp: 6, why: 'Nouvelle ville : repars à fond.' },
-  daily: { name: 'Offre du jour', price: 299, gems: 900, tickets: true, cos: true, why: 'Seulement pour toi, seulement maintenant.' },
+  // Offres en euros = des lots de packs (le jeu est un jeu de cartes) : bien moins chers qu'en gemmes, 10 min seulement
+  jackpot: { name: 'Lot de 3 Packs 85+', price: 199, packs: [['p85', 3]], why: 'Trois packs 85+ pour le prix d\'un café.' },
+  tickets: { name: 'Recharge + 3 Packs Or', price: 199, packs: [['or', 3]], tickets: true, why: 'Plus de tickets ? Toute ton équipe rejoue tout de suite, avec 3 packs en plus.' },
+  rush: { name: 'Lot de 2 Packs Légende', price: 299, packs: [['legende', 2]], why: '10 joueurs, dont 2 Légende garantis.' },
+  daily: { name: 'Offre du jour', price: 299, packs: [['legende', 2], ['p85', 2]], why: 'Seulement pour toi, seulement aujourd\'hui.' },
+  move: { name: 'Pack Icône + 2 Légende', price: 499, packs: [['icone', 1], ['legende', 2]], why: 'Une Icône garantie pour bien démarrer.' },
 };
 // Valeur réelle d'une offre : tout converti en gemmes au prix de la boutique, puis en euros au prix du pack le moins avantageux
 function megaValue(s, m) {
@@ -333,7 +343,7 @@ function megaValue(s, m) {
   const perHourBoost = (g.x2_4h?.gems || 0) / 4, perHourWarp = (g.warp_2h?.gems || 0) / 2;
   const ips = Math.max(1, E.incomePerSec(s, {}, Date.now()));
   const coinHours = m.coins ? m.coins / ips / 3600 : 0;
-  const gemsEq = m.gems + (m.tickets ? (g.tickets_team?.gems || 0) * s.players.length : 0) + m.boost * perHourBoost + (m.warp + coinHours) * perHourWarp + (m.cos ? E.COS_BY_ID[m.cos]?.gems || 0 : 0);
+  const gemsEq = (m.gems || 0) + (m.packs || []).reduce((t, [id, k]) => t + E.packOf(id).price.gems * k, 0) + (m.tickets ? (g.tickets_team?.gems || 0) * s.players.length : 0) + m.boost * perHourBoost + (m.warp + coinHours) * perHourWarp + (m.cos ? E.COS_BY_ID[m.cos]?.gems || 0 : 0);
   const rate = Math.max(...c.packs.map(p => p.price / p.gems), 0.0001);
   return Math.round(gemsEq * rate);
 }
@@ -367,7 +377,7 @@ function maybeMega(userId, s, reason, now = Date.now(), { force = false } = {}) 
   // Jackpot : ×1000 ce que tu as en poche (au moins 24 h de revenus) : tu as des B, on t'offre des T
   const ips = E.incomePerSec(s, {}, now);
   const coins = def.jackpot ? Math.round(Math.max(ips * 86400, (s.coins || 0) * 1000, 1e6)) : 0;
-  s.mega = { id: `mega-${userId}-${now}`, reason, name: def.name, why: def.why, price: def.price, gems: def.gems, tickets: !!def.tickets, boost: def.boost || 0, warp: def.warp || 0, coins, land: s.land || 'fr', cos, cosName: cos ? E.COS_BY_ID[cos].name : null, value: 0, at: now, endsAt: now + MEGA_MIN * 60e3 };
+  s.mega = { id: `mega-${userId}-${now}`, reason, name: def.name, why: def.why, price: def.price, gems: def.gems || 0, packs: def.packs || [], tickets: !!def.tickets, boost: def.boost || 0, warp: def.warp || 0, coins, land: s.land || 'fr', cos, cosName: cos ? E.COS_BY_ID[cos].name : null, value: 0, at: now, endsAt: now + MEGA_MIN * 60e3 };
   s.mega.value = megaValue(s, s.mega);
   s.megaLog = [...log, { day, reason }];
   return s.mega;
@@ -389,14 +399,15 @@ async function buyGems(userId, packId, { stripe } = {}) {
   if (packId === 'mega') {
     flash = megaOffer(userId, load(userId, Date.now()));
     if (!flash) throw new E.GameError('Cette offre est terminée.');
-    pack = { id: 'mega', gems: flash.gems, price: flash.price };
+    pack = { id: 'mega', gems: flash.gems || 0, price: flash.price, packs: flash.packs || [] };
   }
   if (!pack) throw new E.GameError('Pack introuvable.');
   const api = stripe || require('./shop/stripe-api').createStripeApi();
   const site = siteUrl();
   const meta = { k13_kind: 'gems', user_id: String(userId), gems: String(pack.gems), pack: pack.id,
-    ...(flash ? { flash: flash.id, title: flash.name, f_tickets: flash.tickets ? '1' : '', f_boost: String(flash.boost), f_warp: String(flash.warp), f_cos: flash.cos || '', f_coins: flash.coins ? String(flash.coins) : '', f_land: flash.land || '' } : {}) };
-  const what = flash ? `${flash.name} K13 Tycoon : ${flash.gems} gemmes${flash.coins ? ` + ${E.fmt(flash.coins)} pièces` : ''}${flash.tickets ? ' + tickets pleins' : ''}${flash.boost ? ` + boost ×2 ${flash.boost} h` : ''}${flash.warp ? ` + ${flash.warp} h de pièces` : ''}${flash.cosName ? ` + skin ${flash.cosName}` : ''}` : null;
+    ...(flash ? { flash: flash.id, title: flash.name, f_tickets: flash.tickets ? '1' : '', f_boost: String(flash.boost), f_warp: String(flash.warp), f_cos: flash.cos || '', f_coins: flash.coins ? String(flash.coins) : '', f_land: flash.land || '', f_packs: (flash.packs || []).map(([id, k]) => `${id}:${k}`).join(',') } : {}) };
+  const packTxt = (flash?.packs || []).map(([id, k]) => `${k} × ${E.packOf(id).name}`).join(' + ');
+  const what = flash && packTxt ? `${flash.name} : ${packTxt}${flash.tickets ? ' + tickets pleins' : ''}` : flash ? `${flash.name} K13 Tycoon : ${flash.gems} gemmes${flash.coins ? ` + ${E.fmt(flash.coins)} pièces` : ''}${flash.tickets ? ' + tickets pleins' : ''}${flash.boost ? ` + boost ×2 ${flash.boost} h` : ''}${flash.warp ? ` + ${flash.warp} h de pièces` : ''}${flash.cosName ? ` + skin ${flash.cosName}` : ''}` : null;
   const session = await api.post('/checkout/sessions', {
     mode: 'payment', locale: 'fr',
     line_items: [{ quantity: 1, price_data: { currency: 'eur', unit_amount: pack.price, product_data: { name: what || (pack.id === 'starter' ? `Pack de départ K13 Tycoon : ${pack.gems} gemmes + tenue Rookie` : `${pack.gems.toLocaleString('fr-FR')} gemmes K13 Tycoon`), description: 'Monnaie du jeu K13 Tycoon, sur loyalty.k13-esport.com' } } }],
@@ -412,7 +423,7 @@ function creditPurchase(session) {
   const m = session.metadata || {};
   if (m.k13_kind !== 'gems' || session.payment_status !== 'paid') return { status: 'ignored' };
   const userId = Number(m.user_id), gems = Math.round(Number(m.gems));
-  if (!userId || !(gems > 0)) return { status: 'invalid' };
+  if (!userId || !(gems > 0 || m.f_packs)) return { status: 'invalid' };
   if (dbGet('SELECT 1 AS x FROM tycoon_purchases WHERE session_id=?', [session.id])) return { status: 'duplicate' };
   dbRun('INSERT INTO tycoon_purchases (session_id, payment_intent, user_id, gems, amount_cents, flash) VALUES (?,?,?,?,?,?)',
     [session.id, session.payment_intent || null, userId, gems, session.amount_total || 0, m.flash || null]);
@@ -421,7 +432,18 @@ function creditPurchase(session) {
   s.gems += gems;
   if (m.pack === 'starter') E.grantCosmetic(s, settings().starter.cos);
   // Récap affiché au joueur à son retour dans le jeu (« voilà ce que tu as reçu »)
-  const lines = [`${gems.toLocaleString('fr-FR')} gemmes`];
+  const lines = gems > 0 ? [`${gems.toLocaleString('fr-FR')} gemmes`] : [];
+  // Lots de packs : tirés tout de suite et rangés dans la réserve ; le joueur les ouvre avec l'animation à son retour
+  const opened = [];
+  for (const part of String(m.f_packs || '').split(',').filter(Boolean)) {
+    const [id, k] = part.split(':'); if (!E.packOf(id)) continue;
+    for (let i = 0; i < Math.min(10, Number(k) || 0); i++) {
+      const g = require('./tycoon-market').grantPack(userId, s, id, now);
+      if (g.full) lines.push(`Réserve pleine : ${E.packOf(id).name} remplacé par ${g.gems} gemmes`);
+      else opened.push({ pack: id, cards: g.cards });
+    }
+    lines.push(`${k} × ${E.packOf(id).name}`);
+  }
   if (m.pack === 'starter') { const st = settings().starter; lines.push(`Tenue ${E.COS_BY_ID[st.cos]?.name || 'Rookie'} (équipée)`); equip(s, st.cos); }
   if (m.flash || m.mega) {
     if (m.f_tickets) { for (const p of s.players) { p.tickets = E.TICKET_MAX; p.ticketAt = now; } lines.push('Tickets pleins pour toute l\'équipe'); }
@@ -437,7 +459,7 @@ function creditPurchase(session) {
     if (Number(m.f_warp) > 0) { const g = E.warp(s, Number(m.f_warp) * 3600, now, {}); lines.push(`+${E.fmt(g)} pièces (${m.f_warp} h de revenus)`); }
     if (m.f_cos && E.COS_BY_ID[m.f_cos]) { E.grantCosmetic(s, m.f_cos); equip(s, m.f_cos); lines.push(`Skin « ${E.COS_BY_ID[m.f_cos].name} » (équipé)`); }
   }
-  s.delivered = [...(s.delivered || []), { t: now, title: m.title || (m.flash ? 'Offre éclair' : m.pack === 'starter' ? 'Pack de départ' : 'Gemmes'), lines }].slice(-5);
+  s.delivered = [...(s.delivered || []), { t: now, title: m.title || (m.flash ? 'Offre éclair' : m.pack === 'starter' ? 'Pack de départ' : 'Gemmes'), lines, ...(opened.length ? { packs: opened } : {}) }].slice(-5);
   save(userId, s);
   console.log(`[Tycoon] ${gems} gemmes achetées par le membre ${userId} (${((session.amount_total || 0) / 100).toFixed(2)} €)`);
   return { status: 'credited', gems };
@@ -562,6 +584,8 @@ function view(userId, s, b, h, passLive, extra = {}) {
     prTable: c.prTable, k13: k13Shop(userId, s, b, h),
     assetsV: assets().v,
     chestReady: s.chestDay !== T.parisDate(), chestGems: c.chestGems, chestMinutes: c.chestMinutes, streak: E.streakInfo(s, ...streakDays(now)),
+    ads: c.ads.enabled ? { client: c.ads.client, test: c.ads.test, left: Math.max(0, c.ads.perDay - adCount(s)), shopMinutes: c.ads.shopMinutes, boostMinutes: c.ads.boostMinutes, tripleX: c.ads.tripleX,
+      triple: s.adOffer && s.adOffer.until > Date.now() ? s.adOffer : null } : null,
     socials: SOCIALS.filter(k => c.socials[k]).map(k => ({ id: k, url: c.socials[k], done: (s.socials || []).includes(k) })), socialGems: c.socialGems,
     gemShop: c.gemShop, exchange: { ...c.exchange, today: exchangedToday(userId) },
     packs: c.gemsForSale && process.env.STRIPE_SECRET_KEY ? c.packs : [],
@@ -593,8 +617,10 @@ async function state(userId) {
   const delivered = s.delivered || null; delete s.delivered;
   if ((s.tuto || 0) >= E.TUTO_DONE && s.lastDay !== T.parisDate()) { s.lastDay = T.parisDate(); if (Math.random() < 0.5) maybeMega(userId, s, 'daily', now); }
   playMega(userId, s, now);
-  save(userId, s);
   const away = now - before;
+  // Retour après une absence : on propose de tripler la récolte en regardant une pub (10 min pour le faire)
+  if (c.ads.enabled && away > 5 * 60e3 && gained > 0) s.adOffer = { kind: 'triple', coins: Math.round(gained * (c.ads.tripleX - 1)), base: gained, until: now + 10 * 60e3 };
+  save(userId, s);
   return view(userId, s, b, h, passLive, {
     unlocked, hypeGift: gift, delivered,
     ...(away > 5 * 60e3 && gained > 0 ? { offline: { gained, minutes: Math.round(Math.min(away, mods.offlineHours * 3600e3) / 60e3), capped: away > mods.offlineHours * 3600e3 } } : {}),
@@ -714,6 +740,27 @@ async function action(userId, a = {}) {
       result = E.claimMission(s, Number(a.id), now, mods);
       if (passLive) s.pass.xp += 100;
       break;
+    case 'ad': {
+      // Pub récompensée regardée jusqu'au bout (le client ne l'envoie qu'après la fin de la pub) : limites côté serveur
+      const A = c.ads;
+      if (!A.enabled) throw new E.GameError('Pas de pub pour le moment.');
+      if (adCount(s) >= A.perDay) throw new E.GameError('Plus de pub aujourd\'hui : reviens demain !');
+      if (s.adLast && now - s.adLast < A.gapSec * 1000) throw new E.GameError('Attends quelques secondes avant la pub suivante.');
+      const kind = String(a.kind || 'shop');
+      if (kind === 'triple') {
+        if (!s.adOffer || s.adOffer.until < now) throw new E.GameError('Cette offre est terminée.');
+        const n = s.adOffer.coins; E.earn(s, n); delete s.adOffer;
+        result = { kind, gained: n };
+      } else if (kind === 'x2') {
+        s.boostUntil = Math.max(s.boostUntil || 0, now) + A.boostMinutes * 60e3;
+        result = { kind, boostUntil: s.boostUntil, minutes: A.boostMinutes };
+      } else if (kind === 'shop') {
+        result = { kind, gained: E.warp(s, A.shopMinutes * 60, now, mods) };
+      } else throw new E.GameError('Pub inconnue.');
+      s.adLog = { day: T.parisDate(), n: adCount(s) + 1 }; s.adLast = now;
+      try { dbRun('INSERT INTO tycoon_events (user_id, name, data, session, at) VALUES (?,?,?,?,?)', [userId, 'ad_reward', JSON.stringify({ kind }), '', now]); } catch {}
+      break;
+    }
     case 'chest': {
       // Coffre du jour = série journalière : récompense du jour (gemmes ou pack) + revenus offerts + XP du pass
       const [today, yest, before] = streakDays(now);

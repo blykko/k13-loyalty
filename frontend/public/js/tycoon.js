@@ -54,7 +54,7 @@
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushEvents(true); });
   const left = ms => { const m = Math.max(0, Math.round(ms / 60e3)); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}` : `${m} min`; };
   // Contenu de l'offre éclair en lignes lisibles
-  const flashPerks = f => [f.coins && `${F(f.coins)} pièces d'un coup`, `${N(f.gems)} gemmes`, f.tickets && 'Tickets pleins pour toute l\'équipe', f.boost && `Boost ×2 pendant ${f.boost} h`, f.warp && `${f.warp} h de revenus en pièces`, f.cosName && `Skin « ${f.cosName} »`].filter(Boolean);
+  const flashPerks = f => [...(f.packs || []).map(([id, k]) => `${k} × ${E.packOf(id).name}`), f.coins && `${F(f.coins)} pièces d'un coup`, f.gems && `${N(f.gems)} gemmes`, f.tickets && 'Tickets pleins pour toute l\'équipe', f.boost && `Boost ×2 pendant ${f.boost} h`, f.warp && `${f.warp} h de revenus en pièces`, f.cosName && `Skin « ${f.cosName} »`].filter(Boolean);
   const outfitColors = s => (E.COS_BY_ID[s.cos.eq.outfit] || E.COS_BY_ID['outfit:k13']).colors;
   const neonColor = s => { const c = (E.COS_BY_ID[s.cos.eq.neon] || {}).colors || ['#22d3ee']; return c.length > 1 ? '#a855f7' : c[0]; };
   const lookOf = (s, p) => ({ ...p.look, shirt: outfitColors(s)[0], shirt2: outfitColors(s)[1] || '#111827', cap: outfitColors(s)[0], headset: (p.setup.headset || 0) >= 1 ? 1 : 0, neon: neonColor(s) });
@@ -89,7 +89,7 @@
     const r = await api('GET', '/api/user/tycoon/assets');
     if (r.ok) { ASSETS = r.assets || {}; assetsV = V.assetsV; document.querySelectorAll('#tg [data-ico]').forEach(el => { el.innerHTML = I(el.dataset.ico); }); }
   }
-  function apply(r) { patchCheck(r); if (r.mega && r.mega.id !== megaShown && r.mega.endsAt > Date.now()) setTimeout(() => { if (V?.mega?.id === r.mega.id && $('tg-cupres').classList.contains('hidden')) showMega(r.mega); else megaPending = r.mega; }, 900); V = r; offset = r.now - Date.now(); for (const u of r.unlocked || []) celebrate(u); if (typeof updateBalance === 'function' && r.balance !== undefined) updateBalance(r.balance); if (window.K13Squad) setTimeout(() => window.K13Squad.render(), 0); }
+  function apply(r) { if (r.ads !== undefined) window.K13Ads?.init(r.ads); patchCheck(r); if (r.mega && r.mega.id !== megaShown && r.mega.endsAt > Date.now()) setTimeout(() => { if (V?.mega?.id === r.mega.id && $('tg-cupres').classList.contains('hidden')) showMega(r.mega); else megaPending = r.mega; }, 900); V = r; offset = r.now - Date.now(); for (const u of r.unlocked || []) celebrate(u); if (typeof updateBalance === 'function' && r.balance !== undefined) updateBalance(r.balance); if (window.K13Squad) setTimeout(() => window.K13Squad.render(), 0); }
   function celebrate(u) {
     S('notify');
     if (u.type === 'promo') { toast(`🎉 ${N(u.pr)} PR atteints !`, 'success'); boom(); }
@@ -609,6 +609,7 @@
     const top = offers(s, t)[0];
     $('tg-offerbtn').classList.toggle('hidden', !top);
     if (top) setHTML('tg-offerbtn', `<span class="tg-offi">${I(top.icon)}</span><span class="tg-offt"><b>${esc(top.title)}</b><small>${esc(top.price)}</small></span>`);
+    adBubble(s, t);
     { const st = V.streak || {}, ch = $('tg-chest'); ch.classList.remove('hidden'); ch.classList.toggle('ready', !!V.chestReady); ch.classList.toggle('risk', !!st.risk);
       const n = st.claimed ? st.streak : st.risk ? st.streak : Math.max(0, st.next - 1); const b = $('tg-chestn'); if (b && b.textContent !== String(n)) b.textContent = n; }
     const tk = E.teamTickets(s, t);
@@ -1300,7 +1301,8 @@
       const ipsNow = E.incomePerSec(V.state, V.mods, now());
       const coinRow = ([id, it]) => `<div class="tp-li"><span class="tp-emo">${I('coin')}</span><span class="tp-li-main"><b>+${F(Math.max(30, ipsNow * it.hours * 3600))} pièces</b><small>${esc(it.label)} · ${it.hours < 1 ? `${it.hours * 60} min` : `${it.hours} h`} de revenus, tout de suite</small></span><button class="tp-btn gold" data-gemshop="${id}" data-gems="${it.gems}">${it.gems} ${I('gem')}</button></div>`;
       const all = Object.entries(V.gemShop);
-      return tabs + ''
+      const adRow = V.ads ? `<div class="tp-li tp-adli"><span class="tp-emo">📺</span><span class="tp-li-main"><b>Regarder une pub</b><small>+${V.ads.shopMinutes} min de revenus en pièces · encore ${V.ads.left} pub(s) aujourd'hui</small></span><button class="tp-btn green" data-ad="shop" ${V.ads.left ? '' : 'disabled'}>Gratuit</button></div>` : '';
+      return tabs + adRow
         + all.filter(([, it]) => it.kind === 'tickets').map(([id, it]) => { const price = it.gems * s.players.length; return `<h4>${I('ticket')} Tickets de cup</h4><div class="tp-li"><span class="tp-emo">${I('ticket')}</span><span class="tp-li-main"><b>${esc(it.label)}</b><small>${s.players.length} joueur(s) · chacun repasse à ${E.TICKET_MAX} tickets</small></span><button class="tp-btn gold" data-gemshop="${id}" data-gems="${price}">${price} ${I('gem')}</button></div>`; }).join('')
         + `<h4>${I('coin')} Acheter des pièces</h4>` + all.filter(([, it]) => it.kind === 'warp').sort((x, y) => x[1].gems - y[1].gems).map(coinRow).join('')
         + `<h4>${I('boost')} Boosts</h4>` + all.filter(([, it]) => it.kind !== 'warp' && it.kind !== 'tickets').map(([id, it]) => `<div class="tp-li"><span class="tp-emo">${I(it.kind === 'x2' ? 'boost' : 'coin')}</span><span class="tp-li-main"><b>${esc(it.label)}</b><small>${it.kind === 'x2' ? 'Toutes tes pièces doublées' : `${it.hours} h de pièces tout de suite`}</small></span><button class="tp-btn gold" data-gemshop="${id}" data-gems="${it.gems}">${it.gems} ${I('gem')}</button></div>`).join('')
@@ -1328,6 +1330,30 @@
   const RAR_ORDER = ['icone', 'legende', 'or', 'argent', 'bronze'];
   function packArt(pk, size = '') {
     return `<div class="tp-pkart ${pk.id} ${size}"><i class="tp-pkshine"></i><span class="tp-pkbrand">PRO</span><b class="${pk.min ? '' : 'word'}">${pk.min ? `${pk.min}+` : esc(pk.name.replace('Pack ', ''))}</b><small>${pk.n === 1 ? '1 joueur' : `${pk.n} joueurs`}</small></div>`;
+  }
+  // ── Pubs récompensées : pièces ×3 au retour, boost ×2 gratuit, pièces dans la boutique ──
+  let adBusy = false, adBubbleAt = Date.now() + 90e3;
+  async function watchAd(kind) {
+    if (adBusy || !V?.ads) return;
+    if (!V.ads.left) return soft('Plus de pub aujourd\'hui : reviens demain !');
+    adBusy = true; track('ad_show', { kind });
+    const res = await window.K13Ads.reward(kind);
+    adBusy = false; adBubbleAt = Date.now() + 6 * 60e3;
+    if (res === 'unavailable') { track('ad_skip', { kind, why: 'none' }); return soft('Pas de pub disponible pour le moment, réessaie un peu plus tard.'); }
+    if (res !== 'viewed') { track('ad_skip', { kind, why: 'dismissed' }); return soft('Pub fermée avant la fin : pas de récompense.'); }
+    track('ad_done', { kind });
+    const r = await call({ type: 'ad', kind });
+    if (!r) return;
+    const x = r.result; boom(); S('top1');
+    toast(x.kind === 'x2' ? `🚀 Boost ×2 pendant ${x.minutes} min, merci !` : `📺 +${F(x.gained)} ${I('coin')}, merci !`, 'success');
+    $('tg-cupres').classList.add('hidden');
+    if (panel) renderPanel(true);
+  }
+  // Bulle « pièces ×2 gratuites » : revient souvent (toutes les ~6 min) tant qu'il reste des pubs et qu'aucun boost ne tourne
+  function adBubble(s, t) {
+    const b = $('tg-adbub'); if (!b) return;
+    const on = !!(V.ads && V.ads.left && (s.tuto || 0) >= E.TUTO_DONE && !(s.boostUntil > t) && Date.now() > adBubbleAt && !panel && $('tg-offer').classList.contains('hidden'));
+    if (b.classList.contains('hidden') === on) { b.classList.toggle('hidden', !on); if (on) track('ad_offer', { kind: 'x2' }); }
   }
   function needGems(miss) {
     track('gems_short', { miss });
@@ -1660,7 +1686,9 @@
     const box = $('tg-cupres');
     box.classList.remove('fn'); box.innerHTML = `<div class="tp-cupcard"><small>Pendant ton absence</small><div class="tp-cupsub">Ton staff a bossé 💼</div><div class="tp-cupplace coin">+${F(o.gained)} ${I('coin')}</div>
       ${o.capped ? `<p class="tp-note">Max ${V.mods.offlineHours} h hors ligne.</p>` : ''}
-      <div class="tp-row2"><button class="tp-btn green" data-cupok="1">Super !</button><button class="tp-btn gold" data-open="shop" data-tab="boosts">🚀 Boost ×2</button></div></div>`;
+      ${V.ads?.triple && V.ads.left ? `<button class="tp-big gold tp-adbtn" data-ad="triple"><span>📺 Tripler avec une pub</span><b>+${F(V.ads.triple.coins)} ${I('coin')}</b></button>` : ''}
+      <div class="tp-row2"><button class="tp-btn green" data-cupok="1">${V.ads?.triple && V.ads.left ? 'Non merci' : 'Super !'}</button><button class="tp-btn gold" data-open="shop" data-tab="boosts">🚀 Boost ×2</button></div></div>`;
+    if (V.ads?.triple) track('ad_offer', { kind: 'triple' });
     box.classList.remove('hidden');
   }
 
@@ -1722,6 +1750,7 @@
     if (d.audio) { const on = !window.K13Audio?.get(d.audio); window.K13Audio?.set(d.audio, on); t.classList.toggle('on', on); track('audio', { k: d.audio, on }); return; }
     if (d.openpack) return openPack(d.openpack, d.cur);
     if (d.deal) return buyDeal();
+    if (d.ad) return watchAd(d.ad);
     if (d.revagain) { if (lastPack) { track('pack_again', lastPack); return openPack(lastPack.id, lastPack.cur); } return; }
     if (d.revclose) return closeReveal();
     if (d.revteam) { closeReveal(); return openPanel('team'); }
@@ -1857,7 +1886,7 @@
     const have = V?.state?.coins || 0;
     box.innerHTML = `<div class="tp-offer mega${m.coins ? ' jackpot' : ''}"><div class="tp-offer-rib">⚡ OPPORTUNITÉ · <span id="tp-megaleft"></span></div>
       ${m.value > m.price * 1.5 ? `<div class="tp-megatag">×${(m.value / m.price).toFixed(1).replace('.0', '').replace('.', ',')} de valeur</div>` : ''}
-      ${m.coins ? `<div class="tp-megacoins"><small>Tu as ${F(have)}</small><b>+${F(m.coins)}</b><span>${have > 0 ? `soit ×${N(Math.max(2, Math.round(m.coins / have)))} tes pièces` : 'pièces d\'un coup'}</span></div>` : `<div class="tp-offer-ico">${I('chest', 'big')}</div>`}<b class="tp-offer-t">${esc(m.name)}</b><small class="tp-megawhy">${esc(m.why)}</small>
+      ${(m.packs || []).length ? `<div class="tp-megapacks">${m.packs.map(([id, k]) => `<span class="tp-dealpk">${packArt(E.packOf(id))}${k > 1 ? `<i>×${k}</i>` : ''}</span>`).join('')}</div>` : m.coins ? `<div class="tp-megacoins"><small>Tu as ${F(have)}</small><b>+${F(m.coins)}</b><span>${have > 0 ? `soit ×${N(Math.max(2, Math.round(m.coins / have)))} tes pièces` : 'pièces d\'un coup'}</span></div>` : `<div class="tp-offer-ico">${I('chest', 'big')}</div>`}<b class="tp-offer-t">${esc(m.name)}</b><small class="tp-megawhy">${esc(m.why)}</small>
       <ul>${flashPerks(m).map(x => `<li>${esc(x)}</li>`).join('')}</ul>
       <div class="tp-megaprice"><small><span>Vaut</span> ${eur(m.value)} <span>au prix des gemmes</span></small><b>${eur(m.price)}</b></div>
       <button class="tp-big gold" data-offer="${m.id}"><span>J'en profite</span><b>${eur(m.price)}</b></button>
@@ -1883,7 +1912,9 @@
     const box = $('tg-offer');
     box.innerHTML = `<div class="tp-offer"><div class="tp-offer-rib">C'EST LIVRÉ !</div><div class="tp-offer-ico">${I('chest', 'big')}</div>
       ${list.map(d => `<b class="tp-offer-t">${esc(d.title)}</b><ul>${d.lines.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`).join('')}
-      <button class="tp-big gold" data-later="1"><span>Merci !</span></button></div>`;
+      ${list.some(d => d.packs?.length) ? '<button class="tp-big gold" id="tp-openpaid"><span>Ouvrir mes packs</span></button>' : '<button class="tp-big gold" data-later="1"><span>Merci !</span></button>'}</div>`;
+    const btn = $('tp-openpaid');
+    if (btn) btn.onclick = () => { closeOffer(); const packs = list.flatMap(d => (d.packs || []).map(p => ({ ...p, title: d.title }))); const next = k => { const p = packs[k]; if (!p) return draw(); window.K13Pack.open({ pack: E.packOf(p.pack), cards: p.cards, S, again: null, title: `${esc(p.title)}<small>Pack ${k + 1} / ${packs.length}</small>`, onTeam: best => { k = packs.length; window.K13Squad && window.K13Squad.open(best && best.game); }, onClose: () => setTimeout(() => next(k + 1), 250) }); }; next(0); };
     box.classList.remove('hidden'); boom();
   }
   function closeOffer() { $('tg-offer')?.classList.add('hidden'); }

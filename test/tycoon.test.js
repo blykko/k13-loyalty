@@ -634,7 +634,7 @@ test('offre mega : 10 min au bon moment, 3 h d’écart, livrée et achetable un
   assert.equal(tycoon.maybeMega(uid, s, 'tickets', now), null, 'jamais pendant le tuto');
   s.tuto = E.TUTO_DONE;
   const m = tycoon.maybeMega(uid, s, 'tickets', now);
-  assert.ok(m && m.endsAt - now === 10 * 60e3 && m.price === 199 && m.gems >= 400);
+  assert.ok(m && m.endsAt - now === 10 * 60e3 && m.price === 199 && m.packs.length && m.tickets, 'offre en euros = lot de packs');
   assert.equal(tycoon.maybeMega(uid, s, 'move', now + 60e3), null, 'pas deux offres trop rapprochées');
   put(s);
   assert.equal(tycoon.megaOffer(uid, saved(), now + 11 * 60e3), null, 'expirée après 10 min');
@@ -644,7 +644,9 @@ test('offre mega : 10 min au bon moment, 3 h d’écart, livrée et achetable un
   assert.equal(sent.line_items[0].price_data.unit_amount, 199);
   const g0 = saved().gems;
   assert.equal(tycoon.creditPurchase({ id: 'cs_mega', payment_intent: 'pi_m', payment_status: 'paid', amount_total: 199, metadata: sent.metadata }).status, 'credited');
-  assert.equal(saved().gems, g0 + m.gems);
+  assert.equal(saved().gems, g0, 'pas de gemmes : des packs');
+  const del = saved().delivered.slice(-1)[0];
+  assert.equal(del.packs.length, 3); assert.ok(del.packs.every(p => p.pack === 'or' && p.cards.length === 3), '3 Packs Or ouverts, à révéler avec l\'animation');
   assert.equal(tycoon.megaOffer(uid, saved()), null, 'déjà prise');
   await assert.rejects(() => tycoon.buyGems(uid, 'mega', { stripe: fakeStripe }), /terminée/);
   const v = await tycoon.state(uid);
@@ -727,7 +729,7 @@ test('bonus volant : un toutes les 2 min 30, récompense côté serveur ; jackpo
   const old = process.env.STRIPE_SECRET_KEY; process.env.STRIPE_SECRET_KEY = 'sk_test_x';
   const s3 = tycoon.load(9301, Date.now()); s3.coins = 5e9; delete s3.mega; s3.megaLog = [];
   const m = tycoon.playMega(9301, s3, Date.now());
-  assert.ok(m && m.reason === 'jackpot' && m.coins >= 5e9 * 1000 * 0.99 || m.coins > 0, 'jackpot calculé sur les pièces');
+  assert.ok(m && m.reason === 'jackpot' && m.packs[0][0] === 'p85', 'au passage d\'un cap : lot de packs 85+');
   assert.equal(s3.megaMags.fr, 3);
   if (old === undefined) delete process.env.STRIPE_SECRET_KEY; else process.env.STRIPE_SECRET_KEY = old;
 });
@@ -1371,4 +1373,21 @@ test('PR : un joueur inactif perd son PR de façon glissante, définitivement à
   assert.equal(E.prOf(p, t0 + 40 * day), 0, 'tout perdu après 37 jours');
   E.bakeIdle(p, t0 + 22 * day); p.cups.push({ t: t0 + 22 * day, pr: 0 });
   assert.equal(E.prOf(p, t0 + 22 * day), 500, 'la perte reste après la cup de retour');
+});
+
+test('pubs récompensées : désactivées par défaut, limites serveur, ×3 de la récolte, boost ×2, pièces', async () => {
+  const E = require('../frontend/public/js/tycoon-engine.js');
+  await assert.rejects(() => tycoon.action(uid, { type: 'ad', kind: 'shop' }), /Pas de pub/);
+  tycoon.saveSettings({ ads: { enabled: true, client: 'ca-pub-1234567890123456', perDay: 3, gapSec: 0 } }); tycoon._clearCache();
+  assert.throws(() => tycoon.saveSettings({ ads: { client: 'pub-xx' } }), /ca-pub/);
+  const me = saved(); me.tuto = E.TUTO_DONE; me.adLog = null; me.adOffer = { kind: 'triple', coins: 5000, until: Date.now() + 6e5 }; me.boostUntil = 0; put(me);
+  const c0 = saved().coins;
+  const t = await tycoon.action(uid, { type: 'ad', kind: 'triple' });
+  assert.equal(t.result.gained, 5000); assert.ok(saved().coins >= c0 + 5000);
+  await assert.rejects(() => tycoon.action(uid, { type: 'ad', kind: 'triple' }), /terminée/, 'le ×3 ne sert qu\'une fois');
+  const b = await tycoon.action(uid, { type: 'ad', kind: 'x2' }); assert.ok(b.result.boostUntil > Date.now() + 29 * 60e3);
+  const sh = await tycoon.action(uid, { type: 'ad', kind: 'shop' }); assert.ok(sh.result.gained >= 0);
+  await assert.rejects(() => tycoon.action(uid, { type: 'ad', kind: 'shop' }), /demain/, '3 pubs par jour max');
+  assert.equal((await tycoon.state(uid)).ads.left, 0);
+  tycoon.saveSettings({ ads: { enabled: false } }); tycoon._clearCache();
 });
