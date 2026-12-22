@@ -35,6 +35,7 @@ function build(publicDir) {
     <p class="tgl-sub">Monte ton orga esport, recrute de vrais pros et gagne des cash cups.</p>
     <button class="tgl-btn play" id="aw-guest">Jouer</button>
     <button class="tgl-btn apple hidden" id="aw-apple"> Continuer avec Apple</button>
+    <button class="tgl-btn discord hidden" id="aw-discord">Continuer avec Discord</button>
     <button class="tgl-btn google hidden" id="aw-google"><b>G</b> Continuer avec Google</button>
     <p class="tgl-legal">En jouant, tu acceptes les <a href="/app/conditions" target="_blank">conditions</a> et la <a href="/app/confidentialite" target="_blank">politique de confidentialité</a>.</p>
   </div>
@@ -67,7 +68,7 @@ main{max-width:760px;margin:0 auto;padding:calc(24px + env(safe-area-inset-top))
 <h2>Qui est responsable</h2><p>${who}, développeur indépendant (France), éditeur d'Esport Tycoon. Contact : <a href="mailto:${mail}">${mail}</a>.</p>
 <h2>Ce que nous collectons</h2><ul>
 <li><b>Compte invité</b> : un identifiant aléatoire créé par l'app et gardé sur ton téléphone. Aucune donnée personnelle.</li>
-<li><b>Connexion Apple ou Google</b> (si tu sauvegardes ta partie) : l'identifiant de compte fourni par Apple ou Google et, si tu l'acceptes, ton adresse e-mail (éventuellement masquée par Apple).</li>
+<li><b>Connexion Apple, Discord ou Google</b> (si tu sauvegardes ta partie) : l'identifiant de compte fourni par Apple, Discord ou Google (avec ton pseudo et ton avatar Discord) et, si tu l'acceptes, ton adresse e-mail (éventuellement masquée par Apple).</li>
 <li><b>Ta partie</b> : progression, cartes, classements (pseudo du jeu), achats.</li>
 <li><b>Achats</b> : traités par Apple (App Store) ou Google (Google Play), avec RevenueCat qui nous confirme l'achat. Nous ne voyons jamais tes moyens de paiement.</li>
 <li><b>Publicités</b> : les pubs récompensées (que tu choisis de regarder) sont fournies par Google AdMob, qui peut utiliser l'identifiant publicitaire de ton appareil. Sur iPhone, seulement si tu l'autorises.</li>

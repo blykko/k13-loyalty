@@ -15,7 +15,11 @@ function updateBalance() {}
 let toastT;
 function toast(msg, type = 'info') {
   if (!msg) return;
-  const t = el('toast'); t.textContent = msg; t.className = 'toast show ' + type;
+  const t = el('toast');
+  // Icônes du jeu à la place des emoji pièce / gemme (l'emoji 🪙 est gris sur iPhone)
+  if (window.K13Icon && /[🪙💎]/u.test(msg)) t.innerHTML = String(msg).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/🪙/gu, window.K13Icon('coin', 'tst')).replace(/💎/gu, window.K13Icon('gem', 'tst'));
+  else t.textContent = msg;
+  t.className = 'toast show ' + type;
   clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 4500);
 }
 async function api(method, url, body) {
@@ -50,12 +54,21 @@ function logout() { window.K13App?.logout(); }
     if (!r.ok) return toast(r.message || 'Connexion impossible.', 'error');
     enter(r.me);
   }
-  // Apple / Google : depuis l'accueil (connexion) ou depuis le compte (sauvegarde de la partie invitée)
+  // Apple (natif) / Discord / Google (navigateur sécurisé) : depuis l'accueil (connexion) ou le compte (sauvegarde de l'invité)
   async function signIn(provider) {
     if (!N) return toast('Disponible dans l\'app.', 'info');
-    let idToken;
-    try { idToken = await N.login(provider); } catch (e) { if (!/annul|cancel/i.test(e.message || '')) toast('Connexion annulée.', 'info'); return; }
-    const r = await api('POST', `/api/app/auth/${provider}`, { idToken });
+    let r;
+    try {
+      if (provider === 'apple') r = await api('POST', '/api/app/auth/apple', { idToken: await N.login('apple') });
+      else {
+        if (!N.webLogin) throw new Error('Mets l\'app à jour (TestFlight) pour te connecter avec ' + (provider === 'google' ? 'Google' : 'Discord') + '.');
+        r = await api('POST', '/api/app/web/finish', { code: await N.webLogin(provider) });
+      }
+    } catch (e) {
+      const m = String(e && e.message || '');
+      if (!/annul|cancel|1001/i.test(m)) toast(m || 'Connexion impossible.', 'error');
+      return;
+    }
     if (!r.ok) return toast(r.message || 'Connexion impossible.', 'error');
     if (App.me && r.switched) { toast('Partie retrouvée !', 'success'); return setTimeout(() => location.reload(), 600); }
     if (App.me) { App.me = r.me; toast('✅ Partie sauvegardée !', 'success'); window.Tycoon?.panel('account'); return; }
@@ -63,10 +76,11 @@ function logout() { window.K13App?.logout(); }
   }
   App.start = async function () {
     const isIos = N ? N.platform === 'ios' : /iPhone|iPad/.test(navigator.userAgent);
-    // Google n'apparaît que si ses identifiants sont configurés sur le serveur (sinon le bouton ne mènerait nulle part)
+    // Discord / Google n'apparaissent que s'ils sont configurés sur le serveur (sinon le bouton ne mènerait nulle part)
     const c = N ? await N.config().catch(() => ({})) : {};
-    App.google = !!(c.google && (isIos ? c.google.ios : c.google.web));
-    if (N) { el('aw-apple').classList.toggle('hidden', !isIos); el('aw-google').classList.toggle('hidden', !App.google); }
+    App.web = (c.web) || {};
+    if (N) { el('aw-apple').classList.toggle('hidden', !isIos); el('aw-google').classList.toggle('hidden', !App.web.google); el('aw-discord').classList.toggle('hidden', !App.web.discord); }
+    el('aw-discord').onclick = () => signIn('discord');
     el('aw-guest').onclick = playGuest;
     el('aw-apple').onclick = () => signIn('apple');
     el('aw-google').onclick = () => signIn('google');
@@ -86,9 +100,9 @@ function logout() { window.K13App?.logout(); }
     const btn = (p, label) => `<button class="tp-btn ${p}" data-appsign="${p}">${label}</button>`;
     box.innerHTML = `<h4>Sauvegarde</h4>
       ${me.guest ? `<p class="tp-note warn">⚠️ Ta partie n'est pas sauvegardée : si tu supprimes l'app ou changes de téléphone, tu la perds. Sauvegarde-la pour la garder et débloquer le mercato entre joueurs.</p>
-        <div class="tp-appsign">${isIos || !N ? btn('apple', ' Sauvegarder avec Apple') : ''}${App.google ? btn('google', 'G  Sauvegarder avec Google') : ''}</div>`
-      : `<p class="tp-note">✅ Partie sauvegardée${me.apple ? ' avec Apple' : ''}${me.google ? `${me.apple ? ' et' : ' avec'} Google` : ''}${me.discord ? ' (compte Discord)' : ''}.</p>
-        ${!me.apple && (isIos || !N) ? btn('apple', ' Ajouter Apple') : ''}${!me.google && App.google ? btn('google', 'G  Ajouter Google') : ''}`}
+        <div class="tp-appsign">${isIos || !N ? btn('apple', ' Sauvegarder avec Apple') : ''}${App.web?.discord ? btn('discord', 'Sauvegarder avec Discord') : ''}${App.web?.google ? btn('google', 'G  Sauvegarder avec Google') : ''}</div>`
+      : `<p class="tp-note">✅ Partie sauvegardée${me.apple ? ' avec Apple' : ''}${me.google ? `${me.apple ? ' et' : ' avec'} Google` : ''}${me.discord ? `${me.apple || me.google ? ' et' : ' avec'} Discord` : ''}.</p>
+        ${!me.apple && (isIos || !N) ? btn('apple', ' Ajouter Apple') : ''}${!me.discord && App.web?.discord ? btn('discord', 'Ajouter Discord') : ''}${!me.google && App.web?.google ? btn('google', 'G  Ajouter Google') : ''}`}
       <h4>Compte</h4>
       <p class="tp-note">Pseudo : <b>${esc(me.name || '')}</b></p>
       <div class="tp-appsign"><button class="tp-btn" data-applogout="1">Se déconnecter</button><button class="tp-btn danger" data-appdel="1">Supprimer mon compte</button></div>

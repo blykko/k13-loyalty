@@ -56,6 +56,7 @@
     U.track('squad', { g: game });
     if (side !== 'club') loadMarket();
     if (!s.startGame && !(s.stats.cups > 0)) chooser();
+    else if (!s.welcomePack && U.welcomePack) U.welcomePack(); // pack de bienvenue pas encore ouvert (anciens joueurs compris)
   }
   function close() { if (!root) return; root.classList.add('hidden'); document.body.classList.remove('sq-open'); hideSheet(); }
   const isOpen = () => root && !root.classList.contains('hidden');
@@ -146,7 +147,8 @@
         top = `<div class="sq-pickbar"><span class="sq-pickhint">Coche les joueurs à vendre :</span><button class="sq-btn" data-sqpk="dups">Doublons</button><button class="sq-btn" data-sqpk="low">Sous 75</button><button class="sq-btn" data-sqpk="all">Tout</button><button class="sq-btn" data-sqpk="none">Aucun</button></div>`;
         bot = `<div class="sq-pickgo"><button class="sq-btn" data-sqpk="cancel">Annuler</button><button class="sq-btn sq-sellgo${pick.size ? '' : ' off'}" data-sqpk="sell">Vendre ${pick.size} · +${E.usd(val)}</button></div>`;
       } else {
-      top = b.length ? `<div class="sq-pickbar"><button class="sq-btn sq-tri" data-sqpk="start">🧹 Faire le tri · vendre plusieurs joueurs</button></div>` : '';
+      // Toujours un accès direct aux packs depuis la réserve (c'est là qu'on a envie de nouveaux joueurs)
+      top = `<div class="sq-pickbar"><button class="sq-btn sq-buyp" data-sq="packs">🎴 Acheter des packs</button>${b.length ? '<button class="sq-btn sq-tri" data-sqpk="start">🧹 Faire le tri</button>' : ''}</div>`;
       list = (b.length ? b.map(x => {
         const other = x.game !== game && !x.p.founder;
         return `<div class="sq-item${other ? ' other' : ''}">${K.card(x, { w, cls: `hov${other ? ' dim' : ''}`, attrs: `data-drag="b" data-card="${x.p.card}"` })}<span class="sq-iinfo">${x.p.founder ? '<span>Fondateur · tous les jeux</span>' : other ? `<span>${E.gameOf(x.game).emoji} ${esc(E.gameOf(x.game).name)}</span>` : x.coach ? '<span>Coach</span>' : `<span>${esc(E.roleOf(x.role).name)}</span>`}</span></div>`;
@@ -307,7 +309,7 @@
     if (d.squnlist) { hideSheet(); return mk({ type: 'list', card: Number(d.squnlist), price: 0 }); }
     if (d.sqsale) return saleSheet(Number(d.sqsale));
     if (d.sqbuy) return buy(Number(d.sqbuy), pickSlot);
-    if (d.sqstart) { if (U.quick({ type: 'startgame', game: d.sqstart })) { game = d.sqstart; hideSheet(); U.track('startgame', { g: game }); const st = U.V && U.V.state; if (st && (st.tuto || 0) < E.TUTO_DONE) { close(); U.soft && U.soft(`${E.gameOf(game).emoji} ${E.gameOf(game).name} choisi : direction ton QG !`); } else render(); } return; }
+    if (d.sqstart) { if (U.quick({ type: 'startgame', game: d.sqstart })) { game = d.sqstart; hideSheet(); U.track('startgame', { g: game }); const st = U.V && U.V.state; if (st && (st.tuto || 0) < E.TUTO_DONE) { close(); U.soft && U.soft(`${E.gameOf(game).emoji} ${E.gameOf(game).name} choisi : direction ton QG !`); } else render(); U.welcomePack && U.welcomePack(); } return; }
     if (d.sqp === 'sheet') { hideSheet(); return U.openPanel('player', Number(d.pid)); }
     if (d.sqp === 'bench') { hideSheet(); return toBench(Number(d.pid)); }
     if (d.sqb === 'place') { hideSheet(); const c = Number(d.card), sl = pickSlot; pickSlot = null; return placeBench(c, typeof sl === 'number' ? sl : undefined); }

@@ -1,7 +1,8 @@
 /* Pont vers l'app native (Capacitor, iOS / Android). Absent dans un navigateur : window.K13Native reste indéfini.
  * - purchase(product)  : achat intégré Apple / Google via RevenueCat → 'ok' | 'cancelled' | 'error'
  * - rewardedAd(name)   : pub récompensée AdMob → 'viewed' | 'dismissed' | 'unavailable'
- * - login(provider)    : connexion Apple / Google → jeton d'identité (vérifié par le serveur)
+ * - login('apple')     : connexion Apple → jeton d'identité (vérifié par le serveur)
+ * - webLogin(provider) : connexion Discord / Google par le navigateur sécurisé du téléphone → code de retour
  * - secret()           : secret de l'invité, gardé sur le téléphone (Preferences)
  * Les clés publiques (RevenueCat, AdMob, Google) viennent du serveur : GET /api/app/config.
  */
@@ -86,22 +87,40 @@
     } catch (e) { console.warn('[Pub]', e && e.message); return 'unavailable'; }
   }
 
-  // ── Connexion Apple / Google (Capgo Social Login) ───────────────────────────────────────────────────
+  // ── Connexion Apple (Capgo Social Login) ────────────────────────────────────────────────────────────
   async function social() {
-    if (!loginReady) loginReady = (async () => {
-      const c = await config(), g = c.google || {};
-      await P.SocialLogin.initialize({ apple: {}, google: { webClientId: g.web, iOSClientId: g.ios, mode: 'online' } });
-    })();
+    if (!loginReady) loginReady = P.SocialLogin.initialize({ apple: {} }).catch(e => { loginReady = null; throw e; });
     return loginReady;
   }
   async function login(provider) {
     await social();
-    const r = await P.SocialLogin.login({ provider, options: provider === 'apple' ? { scopes: ['email', 'name'] } : { scopes: ['email', 'profile'] } });
+    const r = await P.SocialLogin.login({ provider, options: { scopes: ['email', 'name'] } });
     const res = r && r.result;
     const tok = res && (res.idToken || (res.authentication && res.authentication.idToken));
     if (!tok) throw new Error('Connexion annulée.');
     return tok;
   }
 
-  window.K13Native = { platform, purchase, rewardedAd, login, secret, config };
+  // ── Connexion Discord / Google : même connexion que le site, ouverte dans Safari intégré (Chrome sur Android) ──
+  // Le serveur rouvre l'app avec esporttycoon://auth?code=… ; l'app échange ce code contre sa session.
+  let waitBack = null;
+  if (P.App) P.App.addListener('appUrlOpen', ev => {
+    const u = String(ev && ev.url || '');
+    if (!/^esporttycoon:\/\/auth/.test(u) || !waitBack) return;
+    const q = new URLSearchParams(u.split('?')[1] || ''), w = waitBack; waitBack = null;
+    if (P.Browser) P.Browser.close().catch(() => {});
+    q.get('code') ? w.ok(q.get('code')) : w.ko(new Error(q.get('error') === 'access_denied' ? 'Connexion annulée.' : 'La connexion n\'a pas abouti, réessaie.'));
+  });
+  async function webLogin(provider) {
+    if (!P.Browser || !P.App) throw new Error('Mets l\'app à jour pour te connecter avec ' + (provider === 'google' ? 'Google' : 'Discord') + '.');
+    const r = await fetch('/api/app/web/start', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ provider }) }).then(x => x.json());
+    if (!r.ok) throw new Error(r.message || 'Connexion impossible.');
+    const code = new Promise((ok, ko) => { waitBack = { ok, ko }; });
+    // Fermé par la personne sans finir : on abandonne
+    const fin = P.Browser.addListener('browserFinished', () => setTimeout(() => { if (waitBack) { const w = waitBack; waitBack = null; w.ko(new Error('Connexion annulée.')); } }, 800));
+    await P.Browser.open({ url: r.url, presentationStyle: 'popover' });
+    try { return await code; } finally { Promise.resolve(fin).then(h => h && h.remove && h.remove()).catch(() => {}); }
+  }
+
+  window.K13Native = { platform, purchase, rewardedAd, login, webLogin, secret, config };
 })();

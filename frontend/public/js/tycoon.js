@@ -25,6 +25,9 @@
   const S = (n, a) => { try { window.K13Audio && window.K13Audio.sfx(n, a); } catch { /* */ } };
   // Icône : image de l'admin si elle existe, sinon l'icône dessinée du jeu
   const I = (k, cls = '') => { const u = ASSETS[`icon:${k}`]; return u ? `<img class="ic ${cls}" src="${esc(u)}" alt="">` : `<span class="ic ${cls}">${A.icon(k) || '•'}</span>`; };
+  window.K13Icon = I;
+  // La zone de jeu ne doit jamais défiler (un focus ou un scrollIntoView la décalait : fenêtres coupées, tuto mal placé)
+  document.addEventListener('scroll', e => { const t = e.target; if (t && t.id === 'tg' && (t.scrollTop || t.scrollLeft)) { t.scrollTop = 0; t.scrollLeft = 0; } }, true); // les messages (toasts) affichent les vraies icônes du jeu à la place des emoji 🪙 💎
   const SI = it => { const u = ASSETS[`setup:${it.id}`]; return u ? `<img class="ic" src="${esc(u)}" alt="">` : `<span class="ic">${A.icon(it.id)}</span>`; };
   const eur = c => `${(c / 100).toFixed(2).replace('.', ',')} €`;
   // ── Suivi d'usage (page de stats de l'admin) : envoi groupé, rien de bloquant ──
@@ -98,7 +101,7 @@
   let lastSoft = 0, poorHits = [];
   function soft(msg) {
     S('error');
-    if (/Pas assez de pièces/.test(msg)) { poorHits = poorHits.filter(t => Date.now() - t < 30e3).concat(Date.now()); if (poorHits.length >= 4) { poorHits = []; offer('poor'); } } if (Date.now() - lastSoft < 1200) return; lastSoft = Date.now(); const o = $('tg-soft'); o.textContent = msg; o.classList.remove('hidden'); clearTimeout(soft.t); soft.t = setTimeout(() => o.classList.add('hidden'), 1800); }
+    if (/Pas assez de pièces/.test(msg)) { poorHits = poorHits.filter(t => Date.now() - t < 30e3).concat(Date.now()); if (poorHits.length >= 4) { poorHits = []; offer('poor'); } } if (Date.now() - lastSoft < 1200) return; lastSoft = Date.now(); const o = $('tg-soft'); if (/[🪙💎]/u.test(msg)) o.innerHTML = esc(msg).replace(/🪙/gu, I('coin')).replace(/💎/gu, I('gem')); else o.textContent = msg; o.classList.remove('hidden'); clearTimeout(soft.t); soft.t = setTimeout(() => o.classList.add('hidden'), 1800); }
 
   // Achats rapides : appliqués tout de suite, envoyés en paquet ; jamais de blocage
   const Q = { list: [], busy: false, t: 0 };
@@ -1972,10 +1975,30 @@
   window.addEventListener('resize', () => { resetBox(); if (V && $('page-tycoon')?.classList.contains('active')) { cam.fitted = false; draw(true); } });
   if (window.ResizeObserver) new ResizeObserver(() => resetBox()).observe(document.getElementById('tg') || document.body);
 
+  // Pack de bienvenue : dès le choix du premier jeu, on fait ouvrir un vrai pack (offert, une seule fois)
+  let welcomeBusy = false;
+  async function welcomePack() {
+    if (welcomeBusy || !V || V.state.welcomePack || !window.K13Pack) return;
+    welcomeBusy = true;
+    try {
+      clearTimeout(Q.t);
+      for (let k = 0; k < 60 && (Q.busy || Q.list.length); k++) { if (!Q.busy) await flush(); else await sleep(80); }
+      const r = await api('POST', '/api/user/tycoon/market', { type: 'welcome' });
+      if (!r.ok) return;
+      apply(r); draw(); mkCards = r.market.cards;
+      const p = r.market.pack;
+      track('welcome_pack', {});
+      if (!p || !p.cards || !p.cards.length) return p && p.full ? toast(`🎁 Pack de bienvenue : réserve pleine, +${p.gems} 💎`, 'success') : null;
+      window.K13Pack.open({ pack: E.packOf(p.id), cards: p.cards, S, again: null, title: '🎁 Pack de bienvenue<small>Tes premiers pros, offerts</small>',
+        onTeam: best => window.K13Squad && window.K13Squad.open(best && best.game),
+        onClose: () => window.K13Squad && window.K13Squad.render() });
+    } finally { welcomeBusy = false; }
+  }
   // Pont pour l'écran d'équipe (tycoon-squad.js)
   if (window.K13Squad) window.K13Squad.init({
     get V() { return V; }, live, now, quick, api, soft, S, track, boom, toast: (m, t) => toast(m, t),
     openPanel: (k, a) => (k === 'shop' ? window.Tycoon.panel('shop', a) : openPanel(k, a)),
+    welcomePack,
     async marketCall(a) {
       clearTimeout(Q.t);
       for (let k = 0; k < 60 && (Q.busy || Q.list.length); k++) { if (!Q.busy) await flush(); else await sleep(80); }

@@ -1,12 +1,17 @@
 /* App mobile : plein écran, zones sûres (encoche, barre du bas), accueil invité / Apple / Google */
 html,body.in-app{height:100%;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 body.in-app{margin:0;background:#2a2040}
-body.in-app #app.game-only .tg{height:100dvh!important;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);box-sizing:border-box}
+body.in-app{overflow:hidden;position:fixed;inset:0}
+/* Le jeu occupe l'écran hors encoche / Dynamic Island / barre d'accueil : toutes les fenêtres, l'argent et le dock restent touchables */
+body.in-app #app.game-only .tg{position:fixed!important;top:env(safe-area-inset-top);bottom:env(safe-area-inset-bottom);left:env(safe-area-inset-left);right:env(safe-area-inset-right);height:auto!important;min-height:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;overflow:clip}
+/* Petite marge de confort sous la Dynamic Island */
+body.in-app .tg-hud{top:6px}
 #app-welcome{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center}
 #app-welcome.hidden{display:none}
 #app-welcome .tgl-btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:10px;font:900 18px Nunito,sans-serif;padding:14px;border-radius:14px;border:3px solid #2a2040;cursor:pointer}
 #app-welcome .tgl-btn.play{background:linear-gradient(#ffe36e,#ffbf1f);color:#2a2040;font-size:22px;box-shadow:0 5px 0 #b7791f}
 #app-welcome .tgl-btn.apple{background:#000;color:#fff}
+#app-welcome .tgl-btn.discord,.tp-btn.discord{background:#5865f2;color:#fff}
 #app-welcome .tgl-btn.google{background:#fff;color:#2a2040}
 #app-welcome .tgl-btn.google b{color:#4285f4;font-size:20px}
 .tgl-legal{font-size:11px;opacity:.75;margin-top:14px;text-align:center}
@@ -17,3 +22,8 @@ body.in-app #app.game-only .tg{height:100dvh!important;padding-top:env(safe-area
 .tp-btn.google{background:#fff}
 .tp-btn.danger{background:#fee2e2;color:#b91c1c;border-color:#b91c1c}
 .tp-note.warn{background:#fff7ed;border:2px solid #fdba74;border-radius:12px;padding:8px 10px;color:#9a3412}
+
+body.in-app .toast{bottom:calc(84px + env(safe-area-inset-bottom))}
+.toast img.ic.tst{width:1.15em;height:1.15em;object-fit:contain;vertical-align:-.2em}
+.toast .ic.tst{display:inline-block;width:1.15em;height:1.15em;vertical-align:-.2em;line-height:1}
+.toast .ic.tst svg{width:100%;height:100%}

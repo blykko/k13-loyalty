@@ -171,7 +171,7 @@ router.post('/tycoon', async (req, res) => { try {
   if (req.session.adminAs && req.body?.type === 'buygems') return res.json({ ok: false, message: 'Paiement désactivé : tu es sur le compte d\'un membre.' }); res.json(await tycoon.action(req.session.userId, req.body || {})); } catch (e) { tycoonErr(res, e); } });
 router.get('/tycoon/assets', (req, res) => { const a = require('../services/tycoon').assets(); res.json({ ok: true, v: a.v, assets: a.map }); });
 // Suivi d'usage du jeu (anonymisé côté stats : seulement l'id du membre, jamais de contenu)
-const EVENT_NAMES = new Set(['session', 'beat', 'tuto', 'panel', 'offer_show', 'offer_click', 'buy_click', 'cup', 'move', 'bonus', 'patch', 'error', 'tap', 'pack_open', 'pack_fail', 'pack_end', 'pack_again', 'audio', 'event_cup', 'event_claim', 'tier', 'match', 'teamgame', 'newteam', 'cup_session', 'fx', 'goal', 'startgame', 'social', 'match_all', 'ad_show', 'ad_done', 'ad_skip', 'ad_offer', 'deal_show', 'deal_buy', 'streak', 'gems_short', 'event_pack_end']);
+const EVENT_NAMES = new Set(['session', 'beat', 'tuto', 'panel', 'offer_show', 'offer_click', 'buy_click', 'cup', 'move', 'bonus', 'patch', 'error', 'tap', 'pack_open', 'pack_fail', 'pack_end', 'pack_again', 'audio', 'event_cup', 'event_claim', 'tier', 'match', 'teamgame', 'newteam', 'cup_session', 'fx', 'goal', 'startgame', 'social', 'match_all', 'ad_show', 'ad_done', 'ad_skip', 'ad_offer', 'deal_show', 'deal_buy', 'streak', 'gems_short', 'event_pack_end', 'welcome_pack']);
 router.post('/tycoon/events', (req, res) => {
   const list = Array.isArray(req.body?.events) ? req.body.events.slice(0, 40) : [];
   const now = Date.now(), uid = req.session.userId;

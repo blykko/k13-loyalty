@@ -119,14 +119,14 @@ function isGuest(userId) {
   init();
   const a = dbGet('SELECT * FROM app_accounts WHERE user_id=?', [userId]);
   if (!a || a.apple_sub || a.google_sub) return false;
-  const u = dbGet('SELECT discord_id, twitch_id FROM users WHERE id=?', [userId]);
-  return !(u && (u.discord_id || u.twitch_id));
+  const u = dbGet('SELECT discord_id, twitch_id, google_id FROM users WHERE id=?', [userId]);
+  return !(u && (u.discord_id || u.twitch_id || u.google_id));
 }
 function profile(userId) {
   init();
   const a = dbGet('SELECT * FROM app_accounts WHERE user_id=?', [userId]) || {};
-  const u = dbGet('SELECT id, username, discord_id FROM users WHERE id=?', [userId]);
-  return { id: userId, name: u?.username, guest: isGuest(userId), apple: !!a.apple_sub, google: !!a.google_sub, discord: !!u?.discord_id };
+  const u = dbGet('SELECT id, username, discord_id, google_id FROM users WHERE id=?', [userId]);
+  return { id: userId, name: u?.username, guest: isGuest(userId), apple: !!a.apple_sub, google: !!(a.google_sub || u?.google_id), discord: !!u?.discord_id };
 }
 // Suppression du compte (obligatoire sur l'App Store) : partie effacée, cartes rendues au jeu, compte anonymisé
 function deleteAccount(userId) {
@@ -173,4 +173,18 @@ function webhook(body) {
   return T.creditPurchase({ id: `iap-${ev.store || 'store'}-${tx}`, payment_intent: null, payment_status: 'paid', amount_total: cents, metadata: meta });
 }
 
-module.exports = { init, guest, login, verify, verifyJwt, isGuest, profile, deleteAccount, intent, webhook, AppError, _jwks: jwks };
+// Connexion Discord / Google depuis l'app : elle passe par le navigateur sécurisé du téléphone (Safari intégré),
+// puis revient dans l'app avec un code à usage unique (2 min) que l'app échange contre sa session
+const CODES = new Map();
+function handoffCode(userId) {
+  const t = Date.now();
+  for (const [k, v] of CODES) if (v.exp < t) CODES.delete(k);
+  const code = crypto.randomBytes(24).toString('base64url');
+  CODES.set(code, { userId, exp: t + 2 * 60e3 });
+  return code;
+}
+function takeCode(code) {
+  const v = CODES.get(String(code || '')); CODES.delete(String(code || ''));
+  return v && v.exp > Date.now() ? v.userId : null;
+}
+module.exports = { handoffCode, takeCode, init, guest, login, verify, verifyJwt, isGuest, profile, deleteAccount, intent, webhook, AppError, _jwks: jwks };

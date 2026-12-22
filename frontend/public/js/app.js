@@ -809,7 +809,11 @@ function fmtUntil(iso) {
 let toastT;
 function toast(msg, type = 'info') {
   if (!msg) return;
-  const t = el('toast'); t.textContent = msg; t.className = 'toast show ' + type;
+  const t = el('toast');
+  // Icônes du jeu à la place des emoji pièce / gemme (l'emoji 🪙 est gris sur iPhone)
+  if (window.K13Icon && /[🪙💎]/u.test(msg)) t.innerHTML = String(msg).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/🪙/gu, window.K13Icon('coin', 'tst')).replace(/💎/gu, window.K13Icon('gem', 'tst'));
+  else t.textContent = msg;
+  t.className = 'toast show ' + type;
   clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 4500);
 }
 async function api(method, url, body) {

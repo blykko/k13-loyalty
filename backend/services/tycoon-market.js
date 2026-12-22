@@ -240,6 +240,15 @@ async function act(userId, a = {}) {
     if (E.maybeDeal(s, now)) t.save(userId, s);
     return { message: '' };
   }
+  // Pack de bienvenue : offert une seule fois, ouvert dès le début pour faire découvrir les packs
+  if (a.type === 'welcome') {
+    const s = await open(userId, now);
+    if (s.welcomePack) fail('Pack de bienvenue déjà ouvert.');
+    s.welcomePack = now;
+    const got = grantPack(userId, s, 'or', now);
+    t.save(userId, s);
+    return { message: '', pack: { id: got.pack, cards: got.cards, full: got.full, gems: got.gems } };
+  }
   if (a.type === 'deal') {
     const s = await open(userId, now);
     const { deal, price, packs } = E.payDeal(s, now);
@@ -269,7 +278,7 @@ async function act(userId, a = {}) {
     return { message: `${pack.name} : ${got.length} joueurs dans ta réserve (meilleur : ${best.name}, ${best.ovr})`, pack: { id: pack.id, cards: got } };
   }
   // Mercato entre joueurs : réservé aux comptes sauvegardés (Apple, Google, Discord) pour éviter les multi-comptes
-  if (['buy', 'list'].includes(a.type) && require('./app-store').isGuest(userId)) fail('Sauvegarde ta partie (Apple ou Google) pour acheter et vendre au mercato.');
+  if (['buy', 'list'].includes(a.type) && require('./app-store').isGuest(userId)) fail('Sauvegarde ta partie (Apple, Discord ou Google) pour acheter et vendre au mercato.');
   // Vente rapide en lot : uniquement des joueurs de la réserve (jamais un titulaire, un coach ou un joueur en vente)
   if (a.type === 'releasemany') {
     const ids = [...new Set((Array.isArray(a.cards) ? a.cards : []).map(Number).filter(Number.isInteger))].slice(0, E.BENCH_MAX);

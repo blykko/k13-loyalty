@@ -8,6 +8,21 @@ const twitch  = require('../services/twitch');
 const { requireUser } = require('../middleware/auth');
 const router = express.Router();
 
+// Connexion lancée depuis l'app mobile (/api/app/web/go) : au lieu de revenir sur le site, on rouvre l'app
+// avec un code à usage unique (le drapeau est lu avant que la session soit régénérée par le callback)
+router.use((req, res, next) => {
+  if (!req.session?.appLogin) return next();
+  const redirect = res.redirect.bind(res);
+  res.redirect = url => {
+    if (typeof url !== 'string' || !/^\/(\?|$)/.test(url)) return redirect(url);
+    const err = /[?&]error=([^&]+)/.exec(url), uid = req.session?.userId;
+    if (req.session) req.session.appLogin = 0;
+    if (err || !uid) return redirect(`/api/app/web/back?error=${err ? err[1] : 'login'}`);
+    return redirect(`/api/app/web/back?code=${require('../services/app-store').handoffCode(uid)}`);
+  };
+  next();
+});
+
 // ── State OAuth signé ─────────────────────────────────────────────────────────
 // Sur téléphone, la connexion part souvent du navigateur intégré (Instagram, Discord…) et revient
 // dans Safari ou Chrome : le cookie de session n'est plus le même et le state gardé en session est perdu.

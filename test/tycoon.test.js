@@ -1437,3 +1437,21 @@ test('app mobile : invité, connexion Apple/Google vérifiée (JWKS), mercato r�
   assert.ok(/^supprime-/.test(db.dbGet('SELECT username FROM users WHERE id=?', [g1.userId]).username));
   tycoon.saveSettings({ gemsForSale: false }); tycoon._clearCache();
 });
+
+test('pack de bienvenue : un Pack Or offert une seule fois, dans la réserve', async () => {
+  const M = require('../backend/services/tycoon-market');
+  const s0 = saved(); s0.bench = []; delete s0.welcomePack; put(s0);
+  const r = await M.act(uid, { type: 'welcome' });
+  assert.equal(r.pack.id, 'or'); assert.equal(r.pack.cards.length, 3);
+  const me = saved();
+  assert.ok(me.welcomePack > 0); assert.equal(me.bench.length, 3);
+  await assert.rejects(() => M.act(uid, { type: 'welcome' }), /déjà/);
+});
+
+test('app : code de retour Discord / Google à usage unique', () => {
+  const A = require('../backend/services/app-store');
+  const c = A.handoffCode(42);
+  assert.equal(A.takeCode(c), 42);
+  assert.equal(A.takeCode(c), null, 'une seule fois');
+  assert.equal(A.takeCode('x'), null);
+});
