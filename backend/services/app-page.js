@@ -25,8 +25,21 @@ function build(publicDir) {
   <meta name="theme-color" content="#2a2040"/>
   ${links}
   <link rel="stylesheet" href="/css/app-shell.css"/>
+  <link rel="preload" as="image" href="/img/app/hero.webp"/>
 </head>
 <body class="in-app">
+<div id="app-load" class="al" role="status" aria-label="Chargement d'Esport Tycoon">
+  <canvas class="al-cv" aria-hidden="true"></canvas>
+  <div class="al-hero" aria-hidden="true"><img src="/img/app/hero.webp" alt=""/><i class="al-shadow"></i></div>
+  <h1 class="al-title" aria-label="Esport Tycoon"></h1>
+  <div class="al-bottom">
+    <div class="al-bar"><i class="al-fill"></i><span class="al-pct">0 %</span></div>
+    <p class="al-status">Chargement…</p>
+    <p class="al-tip"></p>
+    <button class="al-play" type="button">TOUCHE POUR JOUER</button>
+  </div>
+</div>
+<script src="/js/app-load.js"></script>
 <div id="app-welcome" class="auth-page tg-login hidden">
   <div class="tgl-sky"><i></i><i></i><i></i></div>
   <div class="tgl-card">

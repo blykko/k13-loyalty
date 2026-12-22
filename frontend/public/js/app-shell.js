@@ -47,8 +47,9 @@ function logout() { window.K13App?.logout(); }
   function enter(me) {
     App.me = me; STATE.user = { id: me.id, username: me.name };
     hide('app-welcome');
-    window.Tycoon && window.Tycoon.open();
+    return window.Tycoon ? window.Tycoon.open() : Promise.resolve();
   }
+  const L = (p, t) => { try { window.K13Load && window.K13Load.step(p, t); } catch { /* */ } };
   async function playGuest() {
     const r = await api('POST', '/api/app/guest', { secret: await guestSecret(), platform: N ? N.platform : 'web' });
     if (!r.ok) return toast(r.message || 'Connexion impossible.', 'error');
@@ -75,6 +76,7 @@ function logout() { window.K13App?.logout(); }
     enter(r.me);
   }
   App.start = async function () {
+    L(0.12, 'Connexion au serveur…');
     const isIos = N ? N.platform === 'ios' : /iPhone|iPad/.test(navigator.userAgent);
     // Discord / Google n'apparaissent que s'ils sont configurés sur le serveur (sinon le bouton ne mènerait nulle part)
     const c = N ? await N.config().catch(() => ({})) : {};
@@ -84,8 +86,14 @@ function logout() { window.K13App?.logout(); }
     el('aw-guest').onclick = playGuest;
     el('aw-apple').onclick = () => signIn('apple');
     el('aw-google').onclick = () => signIn('google');
+    L(0.3, 'Connexion au serveur…');
     const r = await api('GET', '/api/app/me');
-    if (r.ok && r.me) enter(r.me); else show('app-welcome');
+    L(0.5, r.ok && r.me ? 'Chargement de ton QG…' : 'Presque prêt…');
+    const ready = fn => (window.K13Load ? window.K13Load.ready(fn) : fn());
+    if (r.ok && r.me) {
+      try { await enter(r.me); } catch { /* le jeu affiche lui-même l'erreur */ }
+      ready(() => {});
+    } else ready(() => show('app-welcome'));
   };
   App.lost = function () { if (App.me) { App.me = null; location.reload(); } };
   App.logout = async function () {

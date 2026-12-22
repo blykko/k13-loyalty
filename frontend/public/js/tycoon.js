@@ -79,12 +79,14 @@
   async function load() {
     const r = await req('GET');
     if (!r.ok) { toast(r.message || 'Jeu indisponible.', 'error'); return false; }
+    window.K13Load?.step(0.75, 'On installe tes salles…');
     apply(r);
     if (r.offline) offlineCard(r.offline);
     if (r.delivered) showDelivered(r.delivered);
     track('session', { w: innerWidth, h: innerHeight, touch: matchMedia('(pointer:coarse)').matches ? 1 : 0, tuto: r.state.tuto, cups: r.state.stats.cups, poles: E.openPoles(r.state) });
     if (r.hypeGift) setTimeout(() => toast(`⚡ Bonus : +${F(r.hypeGift.coins)} pièces`, 'success'), 600);
     await loadAssets();
+    window.K13Load?.step(0.92, 'Tes joueurs arrivent…');
     draw(true);
     if (pendingPanel) { const [k, tab] = pendingPanel; pendingPanel = null; if (tab) shopTab = tab; openPanel(k); }
     clearTimeout(offerT); offerT = setTimeout(() => offer('load'), 40e3);
