@@ -25,13 +25,21 @@ function build(publicDir) {
   <meta name="theme-color" content="#2a2040"/>
   ${links}
   <link rel="stylesheet" href="/css/app-shell.css"/>
-  <link rel="preload" as="image" href="/img/app/hero.webp"/>
+  <link rel="preload" as="image" href="/img/app/load/tower.webp"/>
+  <link rel="preload" as="image" href="/img/app/load/pro.webp"/>
 </head>
 <body class="in-app">
 <div id="app-load" class="al" role="status" aria-label="Chargement d'Esport Tycoon">
   <canvas class="al-cv" aria-hidden="true"></canvas>
-  <div class="al-hero" aria-hidden="true"><img src="/img/app/hero.webp" alt=""/><i class="al-shadow"></i></div>
   <h1 class="al-title" aria-label="Esport Tycoon"></h1>
+  <div class="al-stage" aria-hidden="true">
+    <div class="al-tower"><img class="al-twr" src="/img/app/load/tower.webp" alt=""/><img class="al-sign" src="/img/app/load/sign.webp" alt=""/><img class="al-room" style="--r:0" src="/img/app/load/room0.webp" alt=""/><img class="al-room" style="--r:1" src="/img/app/load/room1.webp" alt=""/><img class="al-room" style="--r:2" src="/img/app/load/room2.webp" alt=""/><img class="al-room" style="--r:3" src="/img/app/load/room3.webp" alt=""/><img class="al-room" style="--r:4" src="/img/app/load/room4.webp" alt=""/><img class="al-room" style="--r:5" src="/img/app/load/room5.webp" alt=""/><div class="al-floats"></div></div>
+    <div class="al-money"><i class="al-coin"></i><b class="al-cash">0</b></div>
+    <img class="al-cup" src="/img/app/load/cup.webp" alt=""/>
+    <img class="al-pro" src="/img/app/load/pro.webp" alt=""/>
+    <div class="al-cards"><img class="al-card c0" src="/img/app/load/card-b.webp" alt=""/><img class="al-card c1" src="/img/app/load/card-o.webp" alt=""/><div class="al-card c2"><img src="/img/app/load/card-i.webp" alt=""/><i class="al-shine"></i></div></div>
+  </div>
+  <p class="al-pitch"><span></span></p>
   <div class="al-bottom">
     <div class="al-bar"><i class="al-fill"></i><span class="al-pct">0 %</span></div>
     <p class="al-status">Chargement…</p>
