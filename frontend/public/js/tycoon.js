@@ -476,10 +476,14 @@
     return (PT = el ? Math.round(el.getBoundingClientRect().bottom - box.top + 6) : 64);
   }
   // Place la bande des joueurs sous la barre du haut, et les colonnes de boutons dessous
+  let chromeRO = null;
   function placeChrome() {
     PT = null;
     const hud = document.querySelector('.tg-hud'), st = $('tg-strip'), box = tgBox();
     if (!hud) return;
+    // La barre du haut change de hauteur (chiffres qui s'allongent, 2e ligne, écran qui se redimensionne) :
+    // la bande des joueurs reste toujours collée dessous
+    if (!chromeRO && window.ResizeObserver) { chromeRO = new ResizeObserver(() => requestAnimationFrame(placeChrome)); chromeRO.observe(hud); chromeRO.observe($('tg')); }
     const hb = hud.getBoundingClientRect().bottom - box.top;
     st.style.top = `${Math.round(hb)}px`;
     const below = !st.classList.contains('hidden') ? st.getBoundingClientRect().bottom - box.top : hb;
@@ -1561,7 +1565,7 @@
         return `<div class="tp-land${l.active ? ' on' : ''}${l.unlocked ? '' : ' locked'}" style="--c:${l.color}">
           <span class="tp-landflag">${A.flag(l.id, 46)}</span>
           <span class="tp-landmain"><b>${esc(l.name)}</b><small><i class="tp-coinc"></i>${esc(l.coin)} · ${esc((E.CITIES[l.id] || [])[0] || '')} → ${esc((E.CITIES[l.id] || []).slice(-1)[0] || '')}${l.started ? ` · ${fansFmt(l.fans)} fans · ${l.moves} déménagement(s)` : ''}</small>
-            ${l.unlocked ? '' : `<small>Record de pièces dans une seule ville (sans déménager) :</small>${need.map(n => `<small class="tp-needl">${A.flag(n.land, 16)} ${F(Math.min(n.have, n.need))} / ${F(n.need)}</small><div class="tp-bar"><i style="width:${Math.min(100, Math.log10(Math.max(1, n.have)) / Math.log10(n.need) * 100)}%"></i></div>`).join('')}`}</span>
+            ${l.unlocked ? '' : `${l.days && l.days.need ? `<small class="tp-needl">📅 Jours de jeu (coffre du jour ouvert) : ${Math.min(l.days.have, l.days.need)} / ${l.days.need}</small><div class="tp-bar"><i style="width:${Math.min(100, l.days.have / l.days.need * 100)}%"></i></div>` : ''}<small>Record de pièces dans une seule ville (sans déménager) :</small>${need.map(n => `<small class="tp-needl">${A.flag(n.land, 16)} ${F(Math.min(n.have, n.need))} / ${F(n.need)}</small><div class="tp-bar"><i style="width:${Math.min(100, Math.log10(Math.max(1, n.have)) / Math.log10(n.need) * 100)}%"></i></div>`).join('')}`}</span>
           ${l.active ? '<span class="tp-chip">Tu y es</span>' : l.unlocked ? `<button class="tp-btn gold" data-land="${l.id}">${l.started ? 'Y aller' : 'Ouvrir'}</button>` : `<span class="tp-chip">${I('lock')}</span>`}
         </div>`;
       }).join('')}</div>

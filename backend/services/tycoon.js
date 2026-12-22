@@ -599,7 +599,7 @@ function view(userId, s, b, h, passLive, extra = {}) {
     gemShop: c.gemShop, exchange: { ...c.exchange, today: exchangedToday(userId) },
     packs: c.gemsForSale && process.env.STRIPE_SECRET_KEY ? c.packs : [],
     starter: c.gemsForSale && process.env.STRIPE_SECRET_KEY && !starterTaken(userId, s, c) ? c.starter : null,
-    lands: E.COUNTRIES.map(x => { const act = (s.land || 'fr') === x.id, l = act ? s : (s.lands || {})[x.id]; return { ...x, active: act, unlocked: E.landUnlocked(s, x.id), started: !!l, need: E.landNeed(s, x.id), fans: l ? Math.round(l.fans || 0) : 0, earned: l ? l.earnedTotal || 0 : 0, moves: l ? l.moves || 0 : 0 }; }),
+    lands: E.COUNTRIES.map(x => { const act = (s.land || 'fr') === x.id, l = act ? s : (s.lands || {})[x.id]; return { ...x, active: act, unlocked: E.landUnlocked(s, x.id), started: !!l, need: E.landNeed(s, x.id), days: E.landDays(s, x.id), fans: l ? Math.round(l.fans || 0) : 0, earned: l ? l.earnedTotal || 0 : 0, moves: l ? l.moves || 0 : 0 }; }),
     bestEarned: E.bestEarned(s),
     mega: megaOffer(userId, s, now),
     flash: process.env.STRIPE_SECRET_KEY ? flashOffer(userId, s) : null,

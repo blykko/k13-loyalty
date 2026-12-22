@@ -165,20 +165,24 @@
   ];
   // Un pays s'ouvre quand on a bien avancé dans les précédents : record de pièces gagnées dans UNE ville
   // (sans déménager) dans chaque pays d'avant. Les étoiles font monter ce record : il faut vraiment progresser.
+  // + des jours de jeu (coffre du jour ouvert) : même en jouant à fond, un nouveau pays se mérite sur plusieurs jours
   const LAND_NEED = {
-    us: { fr: 1e15 },                                  // aa en France
+    us: { fr: 1e18 },                                  // ab en France
     kr: { fr: 1e27, us: 1e21 },                        // ae en France, ac aux États-Unis
     jp: { fr: 1e33, us: 1e27, kr: 1e21 },
     br: { fr: 1e39, us: 1e33, kr: 1e27, jp: 1e21 },
   };
   const LAND_MOVES = 0;
+  const LAND_DAYS = { us: 3, kr: 7, jp: 14, br: 21 };
+  const playDays = s => Math.max(s.chestDays || 0, s.streakBest || 0);
+  const landDays = (s, id) => ({ have: playDays(s), need: LAND_DAYS[id] || 0 });
   const LAND_KEYS = ['coins', 'earnedTotal', 'runEarned', 'peakRun', 'earnings', 'rooms', 'players', 'forSale', 'teams', 'stats', 'last', 'missions', 'missionSeq', 'missionsDone', 'rep', 'moves', 'peakIps', 'fans', 'lastPlay', 'fanDecayAt', 'rewards'];
   const landOf = s => COUNTRIES.find(c => c.id === (s.land || 'fr')) || COUNTRIES[0];
   const landRec = (s, id) => ((s.land || 'fr') === id ? Math.max(s.peakRun || 0, s.runEarned || 0) : (l => (l ? Math.max(l.peakRun || 0, l.runEarned || 0) : 0))((s.lands || {})[id]));
   const landMoves = (s, id) => ((s.land || 'fr') === id ? s.moves || 0 : ((s.lands || {})[id] || {}).moves || 0);
   // Ce qu'il faut pour ouvrir un pays : [{ land, name, have, need }]
   const landNeed = (s, id) => Object.entries(LAND_NEED[id] || {}).map(([k, need]) => ({ land: k, name: (COUNTRIES.find(c => c.id === k) || {}).name, in: (COUNTRIES.find(c => c.id === k) || {}).in, have: landRec(s, k), need }));
-  const landUnlocked = (s, id) => { const c = COUNTRIES.find(x => x.id === id); if (!c) return false; if (!LAND_NEED[id] || (s.lands || {})[id] || (s.land || 'fr') === id) return true; return landNeed(s, id).every(n => n.have >= n.need); };
+  const landUnlocked = (s, id) => { const c = COUNTRIES.find(x => x.id === id); if (!c) return false; if (!LAND_NEED[id] || (s.lands || {})[id] || (s.land || 'fr') === id) return true; return landNeed(s, id).every(n => n.have >= n.need) && playDays(s) >= (LAND_DAYS[id] || 0); };
   // Record de pièces gagnées dans un pays (affichage)
   const bestEarned = s => Math.max(s.earnedTotal || 0, ...Object.values(s.lands || {}).map(l => l.earnedTotal || 0));
   // Tous les joueurs du compte, tous pays confondus (classement PR, mercato)
@@ -188,7 +192,12 @@
     if (id === cur) fail('Tu es déjà dans ce pays.');
     const c = COUNTRIES.find(x => x.id === id);
     if (!c) fail('Pays inconnu.');
-    if (!landUnlocked(s, id)) { const n = landNeed(s, id).filter(x => x.have < x.need); fail(`Pour ouvrir ${c.name}, gagne ${n.map(x => `${fmt(x.need)} pièces dans une seule ville ${x.in}`).join(' et ')}.`); }
+    if (!landUnlocked(s, id)) {
+      const n = landNeed(s, id).filter(x => x.have < x.need), d = landDays(s, id);
+      const parts = n.map(x => `gagne ${fmt(x.need)} pièces dans une seule ville ${x.in}`);
+      if (d.have < d.need) parts.push(`joue ${d.need} jours (coffre du jour ouvert : ${d.have}/${d.need})`);
+      fail(`Pour ouvrir ${c.name}, ${parts.join(' et ')}.`);
+    }
     s.lands = s.lands || {};
     const pack = {};
     for (const k of LAND_KEYS) pack[k] = s[k];
@@ -910,6 +919,7 @@
       if ((s.gems || 0) < STREAK_SAVE) fail(`Il te faut ${STREAK_SAVE} gemmes pour sauver ta série.`);
       s.gems -= STREAK_SAVE; day = st.saveNext;
     }
+    s.chestDays = playDays(s) + 1; // jours de jeu (ouvrent les pays)
     s.streak = day; s.streakDay = today; s.streakBest = Math.max(s.streakBest || 0, day);
     const r = streakReward(day);
     if (r.gems) s.gems = (s.gems || 0) + r.gems;
@@ -1453,7 +1463,7 @@
   return {
     ROOMS, SETUP, SETUP_MAX, TRAIN, CUPS, PR_TABLE, PR_CUPS, cupName, cupsFor, prDropNext, defaultCup, PR_MAX, PR_DAYS, TICKET_MS, TICKET_MAX, SPEED_AT, PROFIT_AT, TIER_AT, TIER_NAMES, TIER_X, TIER_GEMS, tierOf, nextTier, tierRewards, eventInfo, eventPoints, EVENT_REWARDS, EVENT_THEMES, eventRewardFor, evPlays, playEventCup, EVENT_PLAYS, EVENT_MS, GAMES, gameOf, FOUNDER_CARD, RAR_NAME, lookup, FORMATIONS, formationOf, defaultTeams, teamIdxOf, coachLevel, freeSlot, toRosters, moveSlot, setCoach, unsetCoach, COACH_ROLE, gameOfPlayer, gamePR, NATIONS, ROLES, natOf, regionOf, roleOf, traitsFor, cardTraits, ensureTraits, chemistry, CHEM_MAX, playSession, SESSION_MAX, teamGame, gameUnlocked, bestOf, lineup, playMatch, playMatches, FURNI_AT, MAX_LEVEL, SHIFT_MS, ABILITY, GameError,
     GEAR_MAX, GEAR_X, gearCost, stageX, HQ_X, SETUP_HOURS, repGain, moveNeed, WORLDS, worldName, WORLD_PERKS, worldPerk, REP_X, repMult, PLAYER_MAX, TEAM_MAX, TEAMS_NEW, newTeamInfo, teamPlayers, seatsOf, totalSeats, freeSeats, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, TUTO_DONE, COUNTRIES, CITIES, LAND_MOVES, LAND_NEED, landNeed, landRec, landMoves, LAND_KEYS, landOf, landUnlocked, bestEarned, allPlayers, switchLand, decayFans, ASSET_SLOTS, CARD_STATS, cardRarity, cardTalent, cardPrice, EVO_STEP, EVO_MAX, ICON_GEMS, ovrFromTalent, playerOvr, evoInfo, evolve, makeIcon, freeTeam, addCardPlayer, removePlayer, newPlayer,
-    VERSION, migrate, create, clone, settle, act, playCup, cupFor, prOf, tickets, syncTickets, rating, setupCost, setupTierName, trainCost, trainMax, SETUP_MIN, pinPrices, PACKS, BENCH_MAX, RAR_RANGE, packOf, packPrice, packCurs, packWallet, PR_IDLE_DAYS, PR_IDLE_FADE, idleFactor, bakeIdle, STREAK, STREAK_SAVE, streakReward, streakInfo, streakClaim, PACK_DEALS, dealOf, dealBase, dealPrice, dealOffPct, dealCards, dealLive, maybeDeal, payDeal, DEAL_MIN, ICON_PRIZE_X, rollPack, payPack, benchCard, placeFromBench,
+    VERSION, LAND_DAYS, landDays, playDays, migrate, create, clone, settle, act, playCup, cupFor, prOf, tickets, syncTickets, rating, setupCost, setupTierName, trainCost, trainMax, SETUP_MIN, pinPrices, PACKS, BENCH_MAX, RAR_RANGE, packOf, packPrice, packCurs, packWallet, PR_IDLE_DAYS, PR_IDLE_FADE, idleFactor, bakeIdle, STREAK, STREAK_SAVE, streakReward, streakInfo, streakClaim, PACK_DEALS, dealOf, dealBase, dealPrice, dealOffPct, dealCards, dealLive, maybeDeal, payDeal, DEAL_MIN, ICON_PRIZE_X, rollPack, payPack, benchCard, placeFromBench,
     cost, maxBuy, nextMilestone, unlocked, furniture, cycle, payout, ratePerSec, incomePerSec, globalMult, gearMult, working,
     fillMissions, missionProgress, missionLabel, claimMission, warp, earn,
     COSMETICS, COS_BY_ID, DEFAULT_EQ, buyCosmetic, grantCosmetic, dailyShop, PASS_TIERS, PASS_XP, PASS_REWARDS, passTier, passNeed, claimPass,
