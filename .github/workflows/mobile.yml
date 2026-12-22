@@ -53,6 +53,9 @@ jobs:
             GOOGLE_IOS_URL_SCHEME="${{ secrets.GOOGLE_IOS_URL_SCHEME || 'com.googleusercontent.apps.remplacer' }}"
       - name: Envoi sur TestFlight
         run: |
+          # Les frameworks fournis déjà signés (Google Mobile Ads…) gardent la signature de leur éditeur dans une archive
+          # non signée : on l'enlève pour que l'export les re-signe tous avec le certificat de distribution
+          for f in $RUNNER_TEMP/App.xcarchive/Products/Applications/App.app/Frameworks/*.framework; do codesign --remove-signature "$f" || true; done
           cat > $RUNNER_TEMP/export.plist <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
