@@ -22,9 +22,9 @@ jobs:
     timeout-minutes: 45
     defaults: { run: { working-directory: mobile } }
     env:
-      # Identifiants publics (pas secrets) de la clé API App Store Connect « GitHub » et de l'équipe K13 Esport ;
+      # Identifiants publics (pas secrets) de la clé API App Store Connect « GitHub Admin » (rôle Admin, requis pour la signature dans le cloud) et de l'équipe K13 Esport ;
       # seul le fichier .p8 est secret (secret GitHub ASC_KEY_P8)
-      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID || 'FFB5AWGX44' }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID || 'S922GB2RZ9' }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID || '031b0a53-41a8-4730-9875-25c142706767' }}
       TEAM_ID: ${{ secrets.APPLE_TEAM_ID || 'KJ5W9FTP95' }}
     steps:
