@@ -63,7 +63,10 @@ function logout() { window.K13App?.logout(); }
   }
   App.start = async function () {
     const isIos = N ? N.platform === 'ios' : /iPhone|iPad/.test(navigator.userAgent);
-    if (N) { el('aw-apple').classList.toggle('hidden', !isIos); show('aw-google'); }
+    // Google n'apparaît que si ses identifiants sont configurés sur le serveur (sinon le bouton ne mènerait nulle part)
+    const c = N ? await N.config().catch(() => ({})) : {};
+    App.google = !!(c.google && (isIos ? c.google.ios : c.google.web));
+    if (N) { el('aw-apple').classList.toggle('hidden', !isIos); el('aw-google').classList.toggle('hidden', !App.google); }
     el('aw-guest').onclick = playGuest;
     el('aw-apple').onclick = () => signIn('apple');
     el('aw-google').onclick = () => signIn('google');
@@ -83,9 +86,9 @@ function logout() { window.K13App?.logout(); }
     const btn = (p, label) => `<button class="tp-btn ${p}" data-appsign="${p}">${label}</button>`;
     box.innerHTML = `<h4>Sauvegarde</h4>
       ${me.guest ? `<p class="tp-note warn">⚠️ Ta partie n'est pas sauvegardée : si tu supprimes l'app ou changes de téléphone, tu la perds. Sauvegarde-la pour la garder et débloquer le mercato entre joueurs.</p>
-        <div class="tp-appsign">${isIos || !N ? btn('apple', ' Sauvegarder avec Apple') : ''}${btn('google', 'G  Sauvegarder avec Google')}</div>`
+        <div class="tp-appsign">${isIos || !N ? btn('apple', ' Sauvegarder avec Apple') : ''}${App.google ? btn('google', 'G  Sauvegarder avec Google') : ''}</div>`
       : `<p class="tp-note">✅ Partie sauvegardée${me.apple ? ' avec Apple' : ''}${me.google ? `${me.apple ? ' et' : ' avec'} Google` : ''}${me.discord ? ' (compte Discord)' : ''}.</p>
-        ${!me.apple && (isIos || !N) ? btn('apple', ' Ajouter Apple') : ''}${!me.google ? btn('google', 'G  Ajouter Google') : ''}`}
+        ${!me.apple && (isIos || !N) ? btn('apple', ' Ajouter Apple') : ''}${!me.google && App.google ? btn('google', 'G  Ajouter Google') : ''}`}
       <h4>Compte</h4>
       <p class="tp-note">Pseudo : <b>${esc(me.name || '')}</b></p>
       <div class="tp-appsign"><button class="tp-btn" data-applogout="1">Se déconnecter</button><button class="tp-btn danger" data-appdel="1">Supprimer mon compte</button></div>

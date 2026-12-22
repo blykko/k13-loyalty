@@ -81,7 +81,7 @@ async function verifyJwt(token, { jwksUrl, issuers, audiences, fetchFn, now = Da
 const list = v => String(v || '').split(',').map(x => x.trim()).filter(Boolean);
 async function verify(provider, idToken, opts = {}) {
   if (provider === 'apple') {
-    const auds = list(process.env.APPLE_AUDIENCES || process.env.APP_BUNDLE_ID);
+    const auds = list(process.env.APPLE_AUDIENCES || process.env.APP_BUNDLE_ID || 'com.esporttycoon.game');
     if (!auds.length) throw new AppError('Connexion Apple pas encore configurée.');
     return verifyJwt(idToken, { jwksUrl: 'https://appleid.apple.com/auth/keys', issuers: ['https://appleid.apple.com'], audiences: auds, ...opts });
   }
