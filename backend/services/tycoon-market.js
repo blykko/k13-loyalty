@@ -58,15 +58,19 @@ function seedPros() {
   }
 }
 // Le pro d'une carte tirée : même jeu, même rareté, note la plus proche (au hasard parmi les ±2)
-function pickPro(ovr, game) {
+// Choix du pro : même rareté, note proche (±3), au hasard parmi tous ceux-là. Les jeux qui ont peu de pros à cette
+// rareté piochent aussi dans les autres jeux (sinon toujours la même carte), et on évite ce que le joueur a déjà
+// (et ce qui vient de sortir dans le même pack) tant qu'il reste d'autres choix.
+function pickPro(ovr, game, avoid, strict) {
   seedPros();
-  const rar = E.cardRarity(ovr), all = dbAll('SELECT * FROM tycoon_pros WHERE active=1 AND game=?', [game]);
-  let l = all.filter(p => E.cardRarity(p.ovr) === rar);
-  if (!l.length) l = dbAll('SELECT * FROM tycoon_pros WHERE active=1').filter(p => E.cardRarity(p.ovr) === rar);
-  if (!l.length) l = all.length ? all : dbAll('SELECT * FROM tycoon_pros WHERE active=1');
-  if (!l.length) return null;
-  const d = Math.min(...l.map(p => Math.abs(p.ovr - ovr)));
-  const near = l.filter(p => Math.abs(p.ovr - ovr) <= d + 2);
+  const rar = E.cardRarity(ovr), every = dbAll('SELECT * FROM tycoon_pros WHERE active=1');
+  if (!every.length) return null;
+  const same = every.filter(p => E.cardRarity(p.ovr) === rar);
+  let l = same.filter(p => p.game === game);
+  if (l.length < 8 && !(strict && l.length)) l = same.length ? same : every;
+  let near = l.filter(p => Math.abs(p.ovr - ovr) <= 3);
+  if (near.length < 4) near = [...l].sort((a, b) => Math.abs(a.ovr - ovr) - Math.abs(b.ovr - ovr)).slice(0, Math.max(4, Math.min(12, l.length)));
+  if (avoid && avoid.size) { const fresh = near.filter(p => !avoid.has(p.id)); if (fresh.length) near = fresh; }
   return near[Math.floor(Math.random() * near.length)];
 }
 function insertProCard(pro, { owner, coach } = {}) {
@@ -77,11 +81,13 @@ function insertProCard(pro, { owner, coach } = {}) {
 // ovrs : notes imposées (packs) ; owner : carte créée directement chez ce membre. Renvoie les ids créés.
 function generate(n, { min, max, ovrs, owner, game } = {}) {
   const ids = [];
+  // Pros déjà possédés par ce membre : on tire d'abord des têtes qu'il n'a pas
+  const avoid = new Set(owner ? dbAll('SELECT pro_id FROM tycoon_cards WHERE owner_id=? AND active=1 AND pro_id IS NOT NULL', [owner]).map(r => r.pro_id) : []);
   for (let k = 0; k < n; k++) {
     let ovr = ovrs ? ovrs[k] : rollOvr();
     if (!ovrs && (min || max)) { const lo = Math.max(40, min || 58), hi = Math.max(lo, Math.min(98, max || 94)); ovr = lo + Math.floor(Math.random() * (hi - lo + 1)); }
-    const g = (typeof game === 'function' ? game() : game) || rollGame(), pro = pickPro(ovr, g), coach = Math.random() < COACH_RATE;
-    if (pro) { ids.push(insertProCard(pro, { owner, coach })); continue; }
+    const g = (typeof game === 'function' ? game() : game) || rollGame(), pro = pickPro(ovr, g, avoid, !!game), coach = Math.random() < COACH_RATE;
+    if (pro) { avoid.add(pro.id); ids.push(insertProCard(pro, { owner, coach })); continue; }
     const st = JSON.stringify(proStats('x' + k, 'flex', ovr));
     const r = dbRun('INSERT INTO tycoon_cards (name, club, ovr, stats, owner_id, game, coach) VALUES (?,?,?,?,?,?,?)', [inventName(new Set()), '', ovr, st, owner || null, g, coach ? 1 : 0]);
     ids.push(r && r.lastInsertRowid !== undefined ? Number(r.lastInsertRowid) : dbGet('SELECT MAX(id) AS id FROM tycoon_cards').id);

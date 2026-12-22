@@ -356,7 +356,7 @@
     'Aucun joueur de ce roster n\'a de ticket.': 'No player in this roster has a ticket.',
     'Position inconnue.': 'Unknown position.',
     'Placer dans mes équipes': 'Place in my teams', 'Tout révéler ›': 'Reveal all ›', 'Glisse le long du haut du pack pour le déchirer': 'Swipe along the top of the pack to tear it open',
-    'Touche ou glisse pour voir la carte suivante': 'Tap or swipe for the next card', 'Touche pour continuer': 'Tap to continue',
+    'Touche ou glisse pour voir la carte suivante': 'Tap or swipe for the next card', 'Glisse ton doigt le long des pointillés pour ouvrir le pack': 'Slide your finger along the dotted line to open the pack', 'Touche pour retourner la carte': 'Tap to flip the card', 'Glisse la carte pour voir la suivante': 'Swipe the card to see the next one', 'Touche pour voir tout le pack': 'Tap to see the whole pack', 'Ouvrir le pack suivant': 'Open the next pack', 'Tous tes packs sont ouverts': 'All your packs are open', 'JEU': 'GAME', 'PAYS': 'COUNTRY', 'POSTE': 'ROLE', 'NOTE': 'RATING', 'Touche pour continuer': 'Tap to continue',
     'BRONZE': 'BRONZE', 'ARGENT': 'SILVER', 'OR': 'GOLD', 'LÉGENDE': 'LEGEND', 'ICÔNE': 'ICON', 'COACH': 'COACH',
     'PACK BRONZE': 'BRONZE PACK', 'PACK ARGENT': 'SILVER PACK', 'PACK OR': 'GOLD PACK', 'PACK 85+': '85+ PACK', 'PACK LÉGENDE': 'LEGEND PACK', 'PACK ICÔNE': 'ICON PACK', 'JOUEUR': 'PLAYER',
     'FRANCE': 'FRANCE', 'BELGIQUE': 'BELGIUM', 'ESPAGNE': 'SPAIN', 'ALLEMAGNE': 'GERMANY', 'ROYAUME-UNI': 'UNITED KINGDOM', 'SUISSE': 'SWITZERLAND', 'ITALIE': 'ITALY', 'PAYS-BAS': 'NETHERLANDS', 'POLOGNE': 'POLAND', 'MAROC': 'MOROCCO', 'SUÈDE': 'SWEDEN', 'BRÉSIL': 'BRAZIL',

@@ -1,5 +1,5 @@
 /* K13 Tycoon — écran d'équipe (js/tycoon-squad.js) */
-.sq{position:absolute;inset:0;z-index:8;display:flex;flex-direction:column;color:#fff;overflow:hidden;font-family:inherit;-webkit-tap-highlight-color:transparent}
+.sq{position:absolute;inset:0;z-index:8;display:flex;flex-direction:column;color:#fff;overflow:hidden;background:#110b25;font-family:inherit;-webkit-tap-highlight-color:transparent}
 .sq.hidden{display:none}
 .sq-bg{position:absolute;inset:0;z-index:-1;background:radial-gradient(120% 60% at 50% 0%,#33266b 0%,#16102e 55%,#0b0818 100%)}
 .sq-bg::after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(90deg,rgba(255,255,255,.025) 0 1px,transparent 1px 48px),repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 48px)}
@@ -199,7 +199,7 @@ body.sq-open .tg-dock,body.sq-open .tg-side,body.sq-open .tg-hud{visibility:hidd
 .sq-cgame{position:relative}.sq-reco{position:absolute;top:8px;right:8px;font-style:normal;font-size:11px;padding:2px 7px;border-radius:8px;background:#ffd23f;color:#2a2040}
 .sq-pickbar,.sq-pickgo{display:flex;flex-wrap:wrap;align-items:center;gap:6px;width:100%;margin:4px 0}
 .sq-pickhint{flex:1 0 100%;font-size:13px;font-weight:700;opacity:.8}
-.sq-tri{flex:1 1 100%!important}
+.sq-pickbar .sq-buyp{flex:1.6 1 0!important}.sq-pickbar .sq-tri{flex:1 1 0!important}
 .sq-pickbar .sq-btn,.sq-pickgo .sq-btn{font-size:13px;padding:8px 10px;flex:1 1 auto}
 .sq-pickgo .sq-sellgo{flex:2 1 auto}
 .sq-sellgo{background:#ef4444;border-color:#fca5a5}

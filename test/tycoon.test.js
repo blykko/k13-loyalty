@@ -1455,3 +1455,10 @@ test('app : code de retour Discord / Google à usage unique', () => {
   assert.equal(A.takeCode(c), null, 'une seule fois');
   assert.equal(A.takeCode('x'), null);
 });
+
+test('packs : des pros variés (pas toujours la même carte), même dans les jeux qui ont peu de pros', () => {
+  const M = require('../backend/services/tycoon-market');
+  const ids = M.generate(12, { ovrs: Array(12).fill(96), owner: uid });
+  const pros = new Set(ids.map(id => db.dbGet('SELECT pro_id FROM tycoon_cards WHERE id=?', [id]).pro_id));
+  assert.ok(pros.size >= 10, `${pros.size} pros différents sur 12 cartes`);
+});

@@ -14,7 +14,7 @@
   const cam = { x: 0, y: 0, z: 1, fitted: false };
 
   // Animations : « calmes » par défaut (rien ne bouge sans raison, fluide sur les petites configs) ; complètes au choix
-  const FX = { get: () => { try { return localStorage.getItem('k13-fx') || 'calm'; } catch { return 'calm'; } }, set: v => { try { localStorage.setItem('k13-fx', v); } catch { /* */ } FX.apply(); }, apply: () => document.documentElement.classList.toggle('calm', FX.get() !== 'full') };
+  const FX = { get: () => 'calm', set: v => { try { localStorage.setItem('k13-fx', v); } catch { /* */ } FX.apply(); }, apply: () => document.documentElement.classList.toggle('calm', FX.get() !== 'full') };
   FX.apply();
   const now = () => Date.now() + offset;
   const live = () => { const s = E.clone(V.state); E.settle(s, now(), V.mods); return s; };
@@ -27,7 +27,11 @@
   const I = (k, cls = '') => { const u = ASSETS[`icon:${k}`]; return u ? `<img class="ic ${cls}" src="${esc(u)}" alt="">` : `<span class="ic ${cls}">${A.icon(k) || '•'}</span>`; };
   window.K13Icon = I;
   // La zone de jeu ne doit jamais défiler (un focus ou un scrollIntoView la décalait : fenêtres coupées, tuto mal placé)
-  document.addEventListener('scroll', e => { const t = e.target; if (t && t.id === 'tg' && (t.scrollTop || t.scrollLeft)) { t.scrollTop = 0; t.scrollLeft = 0; } }, true); // les messages (toasts) affichent les vraies icônes du jeu à la place des emoji 🪙 💎
+  // (iOS fait aussi défiler les blocs « overflow:hidden » quand on touche un menu déroulant : on les remet en place)
+  document.addEventListener('scroll', e => {
+    const t = e.target; if (!t || t.nodeType !== 1 || !(t.scrollTop || t.scrollLeft)) return;
+    if (t.id === 'tg' || (t.closest('#tg') && /hidden|clip/.test(getComputedStyle(t).overflowY + getComputedStyle(t).overflowX) && !/auto|scroll/.test(getComputedStyle(t).overflowY + getComputedStyle(t).overflowX))) { t.scrollTop = 0; t.scrollLeft = 0; }
+  }, true); // les messages (toasts) affichent les vraies icônes du jeu à la place des emoji 🪙 💎
   const SI = it => { const u = ASSETS[`setup:${it.id}`]; return u ? `<img class="ic" src="${esc(u)}" alt="">` : `<span class="ic">${A.icon(it.id)}</span>`; };
   const eur = c => `${(c / 100).toFixed(2).replace('.', ',')} €`;
   // ── Suivi d'usage (page de stats de l'admin) : envoi groupé, rien de bloquant ──
@@ -795,7 +799,6 @@
     const me = (typeof STATE !== 'undefined' && STATE.user) || {};
     body.innerHTML = `<div class="tp-acc-head"><span class="nav-avatar" id="tp-acc-av"><span>${esc((me.discord_username || me.username || '?')[0] || '?')}</span></span><div><b>${esc(me.discord_username || me.username || '')}</b><small>${window.K13App ? (window.K13App.me?.guest ? 'Invité' : 'Partie sauvegardée') : 'Membre'}</small></div><button class="tp-btn" data-acc="logout">Se déconnecter</button></div>
       <h4>Langue</h4><div class="tp-tabs tp-lang"><button data-setlang="fr" class="${window.K13_LANG !== 'en' ? 'on' : ''}">Français</button><button data-setlang="en" class="${window.K13_LANG === 'en' ? 'on' : ''}">English</button></div>
-      <h4>Animations</h4><div class="tp-tabs tp-lang"><button data-fx="calm" class="${FX.get() !== 'full' ? 'on' : ''}">🍃 Calmes</button><button data-fx="full" class="${FX.get() === 'full' ? 'on' : ''}">✨ Complètes</button></div><p class="tp-note" style="margin:2px 0 8px">Calmes : le décor ne bouge plus, le jeu est plus fluide sur téléphone et petit PC.</p>
       <h4>Son</h4><div class="tp-tabs tp-lang"><button data-audio="sfx" class="${window.K13Audio?.get('sfx') ? 'on' : ''}">🔊 Bruitages</button><button data-audio="music" class="${window.K13Audio?.get('music') ? 'on' : ''}">🎵 Musique</button></div>
       <p class="tp-note"><button class="tp-btn" data-patch="1">📰 Voir les nouveautés</button></p>
       ${window.K13App ? '<div id="tp-acc-app"></div>' : `<h4>Comptes liés</h4><div class="tp-acc-slot" id="tp-acc-links"></div>
@@ -1405,14 +1408,12 @@
     apply(r); draw(); mkCards = r.market.cards;
     const packs = r.market.deal.packs, tot = packs.length;
     track('deal_buy', { id: live.id });
-    const next = k => {
-      const p2 = packs[k]; if (!p2) { if (panel?.kind === 'shop') renderPanel(true); return; }
-      window.K13Pack.open({ pack: E.packOf(p2.id), cards: p2.cards, S, again: null,
-        title: `${esc(E.dealOf(live.id).name)}<small>Pack ${k + 1} / ${tot}</small>`,
-        onTeam: best => { k = tot; closePanel(); window.K13Squad && window.K13Squad.open(best && best.game); },
-        onClose: () => setTimeout(() => next(k + 1), 250) });
-    };
-    next(0);
+    // Tous les packs dans la même scène : ils s'enchaînent sans revenir au QG (son et animation continus)
+    closePanel();
+    window.K13Pack.open({ packs: packs.map(p2 => ({ pack: E.packOf(p2.id), cards: p2.cards })), S, again: null,
+      title: esc(E.dealOf(live.id).name),
+      onTeam: best => window.K13Squad && window.K13Squad.open(best && best.game),
+      onEnd: best => track('pack_end', { id: live.id, best: best.ovr, n: tot }) });
   }
   let packBusy = false, lastPack = null;
   async function openPack(id, cur) {
@@ -1446,16 +1447,16 @@
   let revT = [];
   // Récompense de l'event : l'ouverture du pack gagné, avec le classement en bandeau (un pack par soirée)
   function eventPacks(list) {
-    const c = list.shift(); if (!c) return;
-    const pk = E.packOf(c.pack) || { name: 'Pack', id: c.pack, min: 60, n: c.cards.length };
-    const medal = c.rank === 1 ? '🥇' : c.rank === 2 ? '🥈' : c.rank === 3 ? '🥉' : '🏁';
-    window.K13Audio?.duck(true);
+    if (!list.length) return;
+    const all = list.splice(0, list.length).map(c => {
+      const medal = c.rank === 1 ? '🥇' : c.rank === 2 ? '🥈' : c.rank === 3 ? '🥉' : '🏁';
+      return { pack: E.packOf(c.pack) || { name: 'Pack', id: c.pack, min: 60, n: c.cards.length }, cards: c.cards, title: `${medal} Event du soir · #${N(c.rank)}<small>${esc(c.label)}</small>`, rank: c.rank };
+    });
     window.K13Pack.open({
-      pack: pk, cards: c.cards, S, again: null,
-      title: `${medal} Event du soir · #${N(c.rank)}<small>${esc(c.label)}</small>`,
-      onTeam: best => { list.length = 0; closePanel(); window.K13Squad && window.K13Squad.open(best && best.game); },
-      onClose: () => { window.K13Audio?.duck(false); if (list.length) setTimeout(() => eventPacks(list), 300); else if (panel) renderPanel(true); },
-      onEnd: best => track('event_pack_end', { rank: c.rank, best: best.ovr }),
+      packs: all, S, again: null,
+      onTeam: best => { closePanel(); window.K13Squad && window.K13Squad.open(best && best.game); },
+      onClose: () => { if (panel) renderPanel(true); },
+      onEnd: best => track('event_pack_end', { rank: all[0].rank, best: best.ovr }),
     });
   }
   // Ouverture : tycoon-pack.js (déchirure, pile de cartes, entrée de la meilleure carte, récap)
@@ -1919,7 +1920,7 @@
       ${list.map(d => `<b class="tp-offer-t">${esc(d.title)}</b><ul>${d.lines.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`).join('')}
       ${list.some(d => d.packs?.length) ? '<button class="tp-big gold" id="tp-openpaid"><span>Ouvrir mes packs</span></button>' : '<button class="tp-big gold" data-later="1"><span>Merci !</span></button>'}</div>`;
     const btn = $('tp-openpaid');
-    if (btn) btn.onclick = () => { closeOffer(); const packs = list.flatMap(d => (d.packs || []).map(p => ({ ...p, title: d.title }))); const next = k => { const p = packs[k]; if (!p) return draw(); window.K13Pack.open({ pack: E.packOf(p.pack), cards: p.cards, S, again: null, title: `${esc(p.title)}<small>Pack ${k + 1} / ${packs.length}</small>`, onTeam: best => { k = packs.length; window.K13Squad && window.K13Squad.open(best && best.game); }, onClose: () => setTimeout(() => next(k + 1), 250) }); }; next(0); };
+    if (btn) btn.onclick = () => { closeOffer(); const packs = list.flatMap(d => (d.packs || []).map(p => ({ ...p, title: d.title }))); if (!packs.length) return draw(); window.K13Pack.open({ packs: packs.map(p => ({ pack: E.packOf(p.pack), cards: p.cards, title: esc(p.title) })), S, again: null, onTeam: best => window.K13Squad && window.K13Squad.open(best && best.game), onClose: () => draw() }); };
     box.classList.remove('hidden'); boom();
   }
   function closeOffer() { $('tg-offer')?.classList.add('hidden'); }

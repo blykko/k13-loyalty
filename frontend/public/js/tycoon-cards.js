@@ -168,5 +168,5 @@
     root.addEventListener('pointerleave', () => { reset(active); active = null; }, true);
   }
 
-  window.K13Cards = { card, flag, FLAGS, tierOf, TIERS, tilt, setFx };
+  window.K13Cards = { card, flag, FLAGS, tierOf, TIERS, tilt, setFx, SHAPE, INNER };
 })();

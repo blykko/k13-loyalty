@@ -122,5 +122,15 @@
     try { return await code; } finally { Promise.resolve(fin).then(h => h && h.remove && h.remove()).catch(() => {}); }
   }
 
-  window.K13Native = { platform, purchase, rewardedAd, login, webLogin, secret, config };
+  // ── Retour haptique (packs, récompenses) : Taptic Engine sur iPhone, vibreur sur Android ──
+  function haptic(kind) {
+    try {
+      if (!P.Haptics) return;
+      if (kind === 'success' || kind === 'warning') return P.Haptics.notification({ type: kind.toUpperCase() });
+      if (kind === 'tick') return P.Haptics.selectionChanged();
+      P.Haptics.impact({ style: kind === 'heavy' ? 'HEAVY' : kind === 'medium' ? 'MEDIUM' : 'LIGHT' });
+    } catch { /* */ }
+  }
+
+  window.K13Native = { platform, purchase, rewardedAd, login, webLogin, haptic, secret, config };
 })();
