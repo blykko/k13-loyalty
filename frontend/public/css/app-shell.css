@@ -5,7 +5,7 @@ body.in-app{overflow:hidden;position:fixed;inset:0}
 /* Le jeu occupe l'écran hors encoche / Dynamic Island / barre d'accueil : toutes les fenêtres, l'argent et le dock restent touchables */
 body.in-app #app.game-only .tg{position:fixed!important;top:env(safe-area-inset-top);bottom:env(safe-area-inset-bottom);left:env(safe-area-inset-left);right:env(safe-area-inset-right);height:auto!important;min-height:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;overflow:clip}
 /* Petite marge de confort sous la Dynamic Island */
-body.in-app .tg-hud{top:6px}
+body.in-app .tg-hud{top:0}
 #app-welcome{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center}
 #app-welcome.hidden{display:none}
 #app-welcome .tgl-btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:10px;font:900 18px Nunito,sans-serif;padding:14px;border-radius:14px;border:3px solid #2a2040;cursor:pointer}

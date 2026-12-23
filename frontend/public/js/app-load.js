@@ -63,7 +63,7 @@
   const gainT = setInterval(() => gain(Math.floor(Math.random() * 6)), 650);
 
   // ── Canvas : rayons, pluie de pièces, éclats ──
-  function fit() { const r = root.getBoundingClientRect(); W = r.width; H = r.height; dpr = Math.min(2, devicePixelRatio || 1); cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cx.setTransform(dpr, 0, 0, dpr, 0, 0); }
+  function fit() { const r = root.getBoundingClientRect(); W = r.width; H = r.height; dpr = Math.min(1.5, devicePixelRatio || 1); cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cx.setTransform(dpr, 0, 0, dpr, 0, 0); }
   fit(); addEventListener('resize', fit);
   const coinImg = (() => {
     const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.translate(32, 32);
@@ -121,13 +121,19 @@
     // compteur
     const ct = Math.min(1, Math.max(0, (now - t0 - CASH_FROM) / CASH_DUR));
     cash.textContent = fmt(ct <= 0 ? 0 : Math.pow(CASH_TO, Math.pow(ct, .8)));
-    // barre
-    shown += (target - shown) * .08; if (target >= 1 && shown > .995) shown = 1;
+    if (!leaving || parts.length) raf = requestAnimationFrame(loop);
+  }
+  // La barre et la fin du chargement ne dépendent PAS des images d'animation (un téléphone en économie
+  // d'énergie, ou une WebView qui ralentit, ne doit jamais bloquer l'entrée dans le jeu)
+  let lastT = performance.now();
+  const bar = setInterval(() => {
+    const now = performance.now(), dt = Math.min(0.5, (now - lastT) / 1000); lastT = now;
+    shown = Math.min(target, shown + Math.max(dt * 0.9, (target - shown) * Math.min(1, dt * 6)));
+    if (target >= 1 && shown > .995) shown = 1;
     $('.al-fill').style.width = `${(shown * 100).toFixed(1)}%`;
     $('.al-pct').textContent = `${Math.round(shown * 100)} %`;
     if (shown === 1 && readyFn && !isReady && now - t0 > INTRO_MS) showPlay();
-    if (!leaving || parts.length) raf = requestAnimationFrame(loop);
-  }
+  }, 80);
   raf = requestAnimationFrame(loop);
 
   // Prêt et intro jouée : le jeu s'ouvre tout seul (pas de « touche pour jouer »)
@@ -138,7 +144,7 @@
   }
   function go() {
     if (!isReady || leaving) return;
-    leaving = true; clearInterval(gainT);
+    leaving = true; clearInterval(gainT); clearInterval(bar);
     try { window.K13Native?.haptic?.('medium'); } catch { /* */ }
     burstAt({ x: W / 2, y: H * .8 }, 50, true);
     root.classList.add('out');

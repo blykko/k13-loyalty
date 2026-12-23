@@ -628,7 +628,9 @@ button.tp-gbox:hover{transform:translateY(-3px)}
 .tp-patch li::before{display:none!important}.tp-patch li{padding-left:10px!important}
 /* Téléphone : tout un peu plus petit (sauf les boutons des côtés) */
 @media (max-width:720px){
-  .tg-hud{zoom:.86}
+  /* Barre du haut rétrécie par transform (pas zoom) : toutes les versions de Safari mesurent alors sa vraie
+     hauteur, et la bande des équipes reste collée dessous */
+  .tg-hud{left:0!important;right:auto!important;width:calc(100% / .86);transform:scale(.86);transform-origin:top left}
   .tg-dock{zoom:.84}
   .tg-mhead,.tg-mbody{zoom:.86}
   .tg-offer>*{zoom:.9}
