@@ -153,3 +153,12 @@
 @keyframes kpPulse{0%,100%{box-shadow:0 5px 0 #b77d0a,0 0 0 0 rgba(255,214,90,.6)}50%{box-shadow:0 5px 0 #b77d0a,0 0 0 8px rgba(255,214,90,0)}}
 @media (prefers-reduced-motion:reduce){.kp-pk,.kp-shadow,.kp-tip span,.kp-c.charged .kp-flip,.kp-flagw,.kp-halo{animation:none!important}}
 @media (max-height:640px){.kp-bemo{font-size:70px}.kp-b b{font-size:32px}.kp-bovr .kp-ovr{font-size:110px}}
+
+/* Mémoire (iPhone) : la carte du QG est masquée pendant l'ouverture, les cartes cachées du paquet aussi */
+.tg.kp-on .tg-world{display:none}
+.kp-c.far{display:none}
+/* Safari ne cache pas toujours la face arrière quand la carte a ses propres reliefs 3D (reflets qui suivent le
+   doigt) : on ne compte pas dessus, on bascule les faces à mi-rotation */
+.kp-front{visibility:hidden}
+.kp-c.flipped .kp-front{visibility:visible;transition:visibility 0s .22s}
+.kp-c.flipped .kp-back{visibility:hidden;transition:visibility 0s .22s}

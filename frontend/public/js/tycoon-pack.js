@@ -48,7 +48,7 @@
   function fit() {
     if (!el) return;
     const r = el.getBoundingClientRect(); W = r.width; H = r.height;
-    dpr = Math.min(2, window.devicePixelRatio || 1);
+    dpr = Math.min(1.5, window.devicePixelRatio || 1);
     cv.width = Math.max(1, Math.round(W * dpr)); cv.height = Math.max(1, Math.round(H * dpr));
     cx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
@@ -91,12 +91,12 @@
         cx.strokeStyle = `rgba(${c[0]},${c[1]},${c[2]},${a})`; cx.lineWidth = p.size * Math.max(0.3, p.life); cx.lineCap = 'round';
         cx.beginPath(); cx.moveTo(p.x, p.y); cx.lineTo(p.x - p.vx * 2.8, p.y - p.vy * 2.8); cx.stroke();
       } else if (p.kind === 'glow') {
-        const s = p.size * 9 * (0.5 + p.life); cx.globalAlpha = a * 0.9; cx.drawImage(sprite(c), p.x - s / 2, p.y - s / 2, s, s); cx.globalAlpha = 1;
+        const s = p.size * 6 * (0.5 + p.life); cx.globalAlpha = a * 0.6; cx.drawImage(sprite(c), p.x - s / 2, p.y - s / 2, s, s); cx.globalAlpha = 1;
       } else if (p.kind === 'star') {
         const s = p.size * 4 * (0.6 + 0.4 * Math.sin(p.tw)) * p.life;
         cx.strokeStyle = `rgba(255,255,255,${a})`; cx.lineWidth = Math.max(0.6, s * 0.16);
         cx.beginPath(); cx.moveTo(p.x - s, p.y); cx.lineTo(p.x + s, p.y); cx.moveTo(p.x, p.y - s); cx.lineTo(p.x, p.y + s); cx.stroke();
-        cx.globalAlpha = a * 0.7; const g = s * 2.6; cx.drawImage(sprite(c), p.x - g / 2, p.y - g / 2, g, g); cx.globalAlpha = 1;
+        cx.globalAlpha = a * 0.3; const g = s * 1.5; cx.drawImage(sprite(c), p.x - g / 2, p.y - g / 2, g, g); cx.globalAlpha = 1;
       } else {
         cx.globalCompositeOperation = 'source-over';
         cx.save(); cx.translate(p.x, p.y); cx.rotate(p.rot); cx.scale(1, Math.cos(p.tw * 0.6));
@@ -150,13 +150,17 @@
     if (!list.length) return;
     O = o; Q = { list, i: 0, all: [], done: new Set() };
     el.className = 'kp'; fit();
+    // Mémoire : pendant l'ouverture, la carte du QG (un très grand calque) est retirée de l'affichage.
+    // Sur iPhone, garder les deux à la fois pouvait faire fermer la page par le système (l'app se rechargeait).
+    const tg = document.getElementById('tg'); if (tg) tg.classList.add('kp-on');
     window.K13Audio && window.K13Audio.duck(true);
     if (!raf) raf = requestAnimationFrame(loop);
     startPack();
   }
   function close() {
     clearT(); parts = []; st = null;
-    if (el) { el.classList.add('hidden'); stage.innerHTML = ''; }
+    if (el) { el.classList.add('hidden'); stage.innerHTML = ''; cx && cx.clearRect(0, 0, W, H); }
+    const tg = document.getElementById('tg'); if (tg) tg.classList.remove('kp-on');
     window.K13Audio && window.K13Audio.duck(false);
     const o = O; O = null; Q = null;
     if (o && o.onClose) o.onClose();
@@ -295,6 +299,7 @@
       if (d < 0) return;
       const v = Math.min(d, 3);
       c.style.setProperty('--d', v); c.classList.toggle('under', d > 0);
+      c.classList.toggle('far', d > 2); // hors de vue : pas de calque à garder en mémoire
     });
     const ct = $('#kp-count'); if (ct) ct.textContent = `${Math.min(st.idx + 1, st.cards.length)} / ${st.cards.length}`;
   }
@@ -497,7 +502,7 @@
     const rows = Math.ceil(n / cols), availH = H - 250;
     const w = Math.round(Math.max(84, Math.min(n === 1 ? 230 : 160, (W - 36) / cols - 10, n <= 6 ? availH / rows / 1.4 - 22 : 999)));
     stage.innerHTML = `<div class="kp-sum">${label ? `<p class="kp-slabel">${esc(label)}</p>` : ''}
-      <div class="kp-grid" style="--cols:${cols}">${cards.map((c, k) => { const g = E.gameOf(c.game || 'dropzone'); return `<div class="kp-sc r-${rarOf(c)}${c === best ? ' best' : ''}" style="--d:${k}">${K.card(c, { w, fx: true })}<small>${g.emoji} ${esc(g.name)}</small></div>`; }).join('')}</div>
+      <div class="kp-grid" style="--cols:${cols}">${cards.map((c, k) => { const g = E.gameOf(c.game || 'dropzone'); return `<div class="kp-sc r-${rarOf(c)}${c === best ? ' best' : ''}" style="--d:${k}">${K.card(c, { w, fx: c === best })}<small>${g.emoji} ${esc(g.name)}</small></div>`; }).join('')}</div>
       <div class="kp-sbtns">${btns}</div></div>`;
     sfx('cup'); hap('light');
   }
