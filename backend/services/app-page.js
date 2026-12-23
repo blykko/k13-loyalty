@@ -44,7 +44,6 @@ function build(publicDir) {
     <div class="al-bar"><i class="al-fill"></i><span class="al-pct">0 %</span></div>
     <p class="al-status">Chargement…</p>
     <p class="al-tip"></p>
-    <button class="al-play" type="button">TOUCHE POUR JOUER</button>
   </div>
 </div>
 <script src="/js/app-load.js"></script>

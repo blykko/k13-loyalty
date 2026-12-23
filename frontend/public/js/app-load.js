@@ -2,8 +2,8 @@
  * Dans l'univers de l'icône : le QG sort de terre, ses salles s'allument une à une (« +1,2 M » qui sautent),
  * le compteur de pièces s'envole, le pro de l'icône surgit, les cartes de pros arrivent (l'Icône 96 se
  * retourne et brille), la coupe apparaît. Trois slogans vendent le jeu ; la barre dorée suit le vrai
- * chargement. Premier lancement : l'intro complète (~4 s) ; ensuite, une version courte.
- * K13Load.step(part, texte) : avance la barre (0 → 1) ; K13Load.ready(fn) : prêt, fn() au toucher. */
+ * chargement. Premier lancement : l'intro complète (~4 s) ; ensuite, une version courte. Puis le jeu s'ouvre seul.
+ * K13Load.step(part, texte) : avance la barre (0 → 1) ; K13Load.ready(fn) : prêt, fn() à la fin de l'intro. */
 (function () {
   'use strict';
   const root = document.getElementById('app-load');
@@ -130,23 +130,22 @@
   }
   raf = requestAnimationFrame(loop);
 
+  // Prêt et intro jouée : le jeu s'ouvre tout seul (pas de « touche pour jouer »)
   function showPlay() {
     isReady = true; clearInterval(tipT);
-    root.classList.add('ready'); $('.al-status').textContent = 'Ton QG t’attend !';
-    try { window.K13Native?.haptic?.('success'); } catch { /* */ }
+    $('.al-status').textContent = 'C’est parti !';
+    go();
   }
   function go() {
     if (!isReady || leaving) return;
     leaving = true; clearInterval(gainT);
-    try { window.K13Audio?.init?.(); window.K13Audio?.sfx('cup'); } catch { /* */ }
-    try { window.K13Native?.haptic?.('heavy'); } catch { /* */ }
+    try { window.K13Native?.haptic?.('medium'); } catch { /* */ }
     burstAt({ x: W / 2, y: H * .8 }, 50, true);
     root.classList.add('out');
     const fn = readyFn; readyFn = null;
     setTimeout(() => { if (fn) fn(); }, 160);
     setTimeout(() => { cancelAnimationFrame(raf); root.remove(); }, 700);
   }
-  root.addEventListener('pointerdown', go);
 
   window.K13Load = {
     step(part, label) { target = Math.max(target, Math.min(1, part)); if (label) $('.al-status').textContent = label; },
