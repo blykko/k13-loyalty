@@ -213,3 +213,4 @@ body.sq-open .tg-dock,body.sq-open .tg-side,body.sq-open .tg-hud{visibility:hidd
 
 /* Réserve : accès direct aux packs */
 .sq-btn.sq-buyp{background:linear-gradient(#ffe36e,#ffbf1f);color:#2a2040;border-color:#2a2040;font-weight:900}
+body.sq-open .tg-world{visibility:hidden}

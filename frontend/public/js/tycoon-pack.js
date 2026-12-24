@@ -61,12 +61,15 @@
         life: 1, decay: (o.decay ?? 0.02) * (0.6 + Math.random() * 0.8), size: (o.size ?? 2.4) * (0.5 + Math.random()), col: o.multi ? o.multi[k % o.multi.length] : col,
         kind: o.kind || 'spark', grav: o.grav ?? 0.1, drag: o.drag ?? 0.985, rot: Math.random() * 6.28, vr: (Math.random() - 0.5) * 0.3, tw: Math.random() * 6.28 });
     }
-    if (parts.length > 1100) parts.splice(0, parts.length - 1100);
+    if (parts.length > 450) parts.splice(0, parts.length - 450);
   }
   function loop() {
     raf = 0;
     if (!el || el.classList.contains('hidden')) { parts = []; return; }
-    cx.clearRect(0, 0, W, H);
+    if (cx.isContextLost && cx.isContextLost()) { raf = requestAnimationFrame(loop); return; }
+    cx.setTransform(1, 0, 0, 1, 0, 0); cx.globalAlpha = 1; cx.globalCompositeOperation = 'source-over';
+    cx.clearRect(0, 0, cv.width, cv.height);
+    cx.setTransform(dpr, 0, 0, dpr, 0, 0);
     // Rayons
     rays.k += (rays.tk - rays.k) * 0.05; rays.a += rays.speed;
     for (let i = 0; i < 3; i++) rays.col[i] += (rays.tcol[i] - rays.col[i]) * 0.06;
@@ -166,8 +169,8 @@
     if (o && o.onClose) o.onClose();
   }
   const tip = (t, on = true) => { const p = $('#kp-tip'); p.innerHTML = t ? `<span>${t}</span>` : ''; p.classList.toggle('on', !!(t && on)); };
-  function flash(kind) { const f = $('#kp-flash'); f.className = 'kp-flash'; void f.offsetWidth; f.className = `kp-flash on ${kind || ''}`; }
-  function shake(big) { stage.classList.remove('shake', 'shake2'); void stage.offsetWidth; stage.classList.add(big ? 'shake2' : 'shake'); }
+  function flash(kind) { const f = $('#kp-flash'); f.className = 'kp-flash'; void f.offsetWidth; f.className = `kp-flash on ${kind || ''}`; f.onanimationend = () => { f.className = 'kp-flash'; }; }
+  function shake(big) { stage.classList.remove('shake', 'shake2'); void stage.offsetWidth; stage.classList.add(big ? 'shake2' : 'shake'); stage.onanimationend = e => { if (e.target === stage) stage.classList.remove('shake', 'shake2'); }; }
 
   // ── 1. Le pack ─────────────────────────────────────────────────────────────────────────────────────
   function packFace(pk, n) {
@@ -335,7 +338,7 @@
       const q = rel(t);
       if (big || RANK[r] >= 2) {
         flash(RANK[r] >= 3 ? 'strong' : ''); shake(RANK[r] >= 3); hap('success');
-        emit(q.cx, q.cy, RANK[r] >= 3 ? 160 : 100, { col, speed: 11, decay: 0.018, size: 3 });
+        emit(q.cx, q.cy, RANK[r] >= 3 ? 110 : 70, { col, speed: 11, decay: 0.018, size: 3 });
         emit(q.cx, q.cy, 30, { kind: 'glow', col, speed: 5, decay: 0.02, size: 4, grav: 0 });
         emit(q.cx, q.cy, 26, { kind: 'star', col, speed: 6, decay: 0.015, size: 2.4, grav: 0.02 });
         setRays(RANK[r] >= 3 ? 0.3 : 0.22, col, 0.004);
@@ -433,7 +436,7 @@
         const p = Math.min(1, (Date.now() - t0) / dur), v = Math.round(from + (c.ovr - from) * (1 - Math.pow(1 - p, 3)));
         if (n.textContent !== String(v)) { n.textContent = v; hap('tick'); }
         if (p < 1) requestAnimationFrame(tick);
-        else { n.parentElement.classList.add('slam'); sfx('slam', r); hap('heavy'); flash(); shake(true); const q = rel(n); emit(q.cx, q.cy, 90, { col, speed: 11, decay: 0.024, size: 2.8 }); setRays(0.12, col, 0.002); }
+        else { n.parentElement.classList.add('slam'); sfx('slam', r); hap('heavy'); flash(); shake(true); const q = rel(n); emit(q.cx, q.cy, 60, { col, speed: 11, decay: 0.024, size: 2.8 }); setRays(0.12, col, 0.002); }
       };
       tick();
     }
@@ -444,12 +447,12 @@
       setRays(0.34, col, 0.005); rays.cy = 0.45;
       const card = wo.querySelector('.kp-wcard'); st.live = card; card && card.classList.add('hot');
       const x = W / 2, y = H * 0.45;
-      emit(x, y, 230, { col, speed: 14, decay: 0.013, size: 3.2 });
-      emit(x, y, 40, { kind: 'glow', col: [255, 255, 255], speed: 6, decay: 0.02, size: 4, grav: 0 });
-      emit(x, y, 40, { kind: 'star', col, speed: 8, decay: 0.012, size: 2.6, grav: 0.03 });
+      emit(x, y, 120, { col, speed: 14, decay: 0.016, size: 3.2 });
+      emit(x, y, 14, { kind: 'glow', col: [255, 255, 255], speed: 6, decay: 0.025, size: 3, grav: 0 });
+      emit(x, y, 24, { kind: 'star', col, speed: 8, decay: 0.014, size: 2.6, grav: 0.03 });
       const conf = [[255, 210, 63], [124, 92, 255], [45, 212, 191], [255, 90, 120], [255, 255, 255]];
-      for (let k = 0; k < 4; k++) later(() => emit(x + (Math.random() - 0.5) * W * 0.6, -10, 45, { kind: 'confetti', multi: conf, speed: 5, dir: Math.PI / 2, spread: 1.6, grav: 0.09, drag: 0.99, decay: 0.006, size: 4.5 }), k * 160);
-      if (c.ovr >= 90) for (let k = 0; k < 5; k++) later(() => { const fx = W * (0.15 + Math.random() * 0.7), fy = H * (0.12 + Math.random() * 0.25); emit(fx, fy, 70, { col: k % 2 ? col : [255, 230, 160], speed: 7, decay: 0.019, size: 2.4, grav: 0.06 }); sfx('impact', 0.35); hap('light'); }, 600 + k * 420);
+      for (let k = 0; k < 3; k++) later(() => emit(x + (Math.random() - 0.5) * W * 0.6, -10, 35, { kind: 'confetti', multi: conf, speed: 5, dir: Math.PI / 2, spread: 1.6, grav: 0.09, drag: 0.99, decay: 0.008, size: 4.5 }), k * 160);
+      if (c.ovr >= 90) for (let k = 0; k < 4; k++) later(() => { const fx = W * (0.15 + Math.random() * 0.7), fy = H * (0.12 + Math.random() * 0.25); emit(fx, fy, 40, { col: k % 2 ? col : [255, 230, 160], speed: 7, decay: 0.019, size: 2.4, grav: 0.06 }); sfx('impact', 0.35); hap('light'); }, 600 + k * 420);
       later(() => { if (st) { st.phase = 'walkdone'; tip('Touche pour continuer'); } }, 900);
     }
     stage.onpointerdown = null; stage.onpointerup = stage.onpointercancel = null;
@@ -502,7 +505,7 @@
     const rows = Math.ceil(n / cols), availH = H - 250;
     const w = Math.round(Math.max(84, Math.min(n === 1 ? 230 : 160, (W - 36) / cols - 10, n <= 6 ? availH / rows / 1.4 - 22 : 999)));
     stage.innerHTML = `<div class="kp-sum">${label ? `<p class="kp-slabel">${esc(label)}</p>` : ''}
-      <div class="kp-grid" style="--cols:${cols}">${cards.map((c, k) => { const g = E.gameOf(c.game || 'dropzone'); return `<div class="kp-sc r-${rarOf(c)}${c === best ? ' best' : ''}" style="--d:${k}">${K.card(c, { w, fx: c === best })}<small>${g.emoji} ${esc(g.name)}</small></div>`; }).join('')}</div>
+      <div class="kp-grid" style="--cols:${cols}">${cards.map((c, k) => { const g = E.gameOf(c.game || 'dropzone'); return `<div class="kp-sc r-${rarOf(c)}${c === best ? ' best' : ''}" style="--d:${k};width:${w}px">${K.card(c, { w, fx: c === best })}<small>${g.emoji} ${esc(g.name)}</small></div>`; }).join('')}</div>
       <div class="kp-sbtns">${btns}</div></div>`;
     sfx('cup'); hap('light');
   }

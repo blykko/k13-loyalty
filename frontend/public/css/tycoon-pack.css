@@ -83,7 +83,7 @@
 .kp-c.charged .kp-aura{opacity:1;animation:kpAura 1s ease-in-out infinite}
 .kp-c.charged .kp-flip{animation:kpWiggle 1.2s ease-in-out infinite}
 .kp-c.a-or{--ac:255,204,64}.kp-c.a-legende{--ac:45,230,200}.kp-c.a-icone{--ac:140,165,255}.kp-c.a-coach{--ac:180,150,255}
-.kp-c.a-icone .kp-aura{background:conic-gradient(from 0deg,rgba(255,95,109,.9),rgba(255,195,113,.9),rgba(71,245,163,.9),rgba(62,197,255,.9),rgba(180,107,255,.9),rgba(255,95,109,.9));-webkit-mask:radial-gradient(closest-side,#000 40%,transparent);mask:radial-gradient(closest-side,#000 40%,transparent);animation:kpAuraSpin 2.4s linear infinite}
+.kp-c.a-icone .kp-aura{background:radial-gradient(closest-side,rgba(255,240,190,.95),rgba(140,165,255,.6) 45%,rgba(255,95,180,.3) 65%,transparent)}
 .kp-count{position:absolute;left:50%;bottom:-38px;transform:translateX(-50%);font-weight:900;font-size:14px;padding:4px 12px;border-radius:999px;background:rgba(10,6,28,.55);border:1px solid rgba(255,255,255,.15);white-space:nowrap}
 
 /* ── Entrée de la meilleure carte ────────────────────────────────────────────── */
@@ -92,7 +92,7 @@
 .kp-b{position:absolute;left:0;right:0;top:44%;transform:translateY(-50%) scale(.6);opacity:0;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;transition:transform .45s cubic-bezier(.2,1.6,.4,1),opacity .3s;pointer-events:none}
 .kp-b.on{opacity:1;transform:translateY(-50%) scale(1)}
 .kp-bk{font-weight:900;font-size:13px;letter-spacing:6px;color:rgba(var(--rc),1);opacity:.9}
-.kp-b b{font-family:'Lilita One',sans-serif;font-weight:400;font-size:40px;line-height:1.05;letter-spacing:1px;text-shadow:0 4px 0 rgba(0,0,0,.35),0 0 24px rgba(var(--rc),.6);padding:0 16px}
+.kp-b > b{font-family:'Lilita One',sans-serif;font-weight:400;font-size:40px;line-height:1.05;letter-spacing:1px;text-shadow:0 4px 0 rgba(0,0,0,.35),0 0 24px rgba(var(--rc),.6);padding:0 16px}
 .kp-bemo{font-size:96px;line-height:1.1;filter:drop-shadow(0 8px 18px rgba(0,0,0,.5))}
 .kp-b[data-b="0"] .kp-bemo{filter:drop-shadow(0 0 24px var(--gc)) drop-shadow(0 8px 18px rgba(0,0,0,.5))}
 .kp-flagw{animation:kpWave 1.6s ease-in-out infinite;transform-origin:0 50%}
@@ -106,16 +106,16 @@
 .kp-bcard.on{transition:transform .7s cubic-bezier(.15,1.35,.35,1),opacity .2s}
 .kp-bcard:not(.on){transform:translateY(-140%) scale(.7)}
 .kp-bcard .kc{position:relative;z-index:2}
-.kp-pillar{position:absolute;left:50%;top:-60vh;width:46%;height:160vh;transform:translateX(-50%);background:linear-gradient(90deg,transparent,rgba(var(--rc),.35),rgba(255,255,255,.55),rgba(var(--rc),.35),transparent);opacity:0}
+.kp-pillar{position:absolute;left:50%;top:-45vh;width:46%;height:110vh;transform:translateX(-50%);background:radial-gradient(50% 50% at 50% 50%,rgba(255,255,255,.55),rgba(var(--rc),.35) 40%,transparent 100%);opacity:0}
 .kp-bcard.on .kp-pillar{animation:kpPillar 1.4s ease-out forwards}
-.kp-halo{position:absolute;left:50%;top:50%;width:150%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(closest-side,rgba(var(--rc),.55),transparent 70%);animation:kpHalo 2.4s ease-in-out infinite}
+.kp-halo{position:absolute;left:50%;top:50%;width:125%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(closest-side,rgba(var(--rc),.55),transparent 70%)}
 
 /* ── Récap ───────────────────────────────────────────────────────────────────── */
 .kp-sum{position:absolute;left:0;right:0;top:70px;bottom:0;display:flex;flex-direction:column;align-items:center;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding:6px 12px 22px;box-sizing:border-box}
 .kp-slabel{margin:2px 0 10px;font-weight:900;font-size:14px;letter-spacing:2px;text-transform:uppercase;opacity:.85}
 .kp-grid{display:grid;grid-template-columns:repeat(var(--cols),auto);gap:14px 10px;justify-content:center;margin:auto 0 0}
 .kp-sc{display:flex;flex-direction:column;align-items:center;gap:6px;animation:kpPop .5s cubic-bezier(.2,1.5,.4,1) both;animation-delay:calc(var(--d) * 90ms)}
-.kp-sc small{font-weight:800;font-size:12px;opacity:.85;white-space:nowrap}
+.kp-sc small{font-weight:800;font-size:11px;opacity:.85;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .kp-sc.best .kc{filter:drop-shadow(0 0 14px rgba(255,220,120,.7))}
 .kp-sc.r-legende.best .kc{filter:drop-shadow(0 0 16px rgba(45,230,200,.75))}
 .kp-sc.r-icone.best .kc{filter:drop-shadow(0 0 18px rgba(140,165,255,.85))}
@@ -137,8 +137,8 @@
 @keyframes kpDash{to{background-position:14px 0}}
 @keyframes kpFinger{0%{left:2%;opacity:0}12%{opacity:1}70%{left:88%;opacity:1}85%,100%{left:92%;opacity:0}}
 @keyframes kpTip{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
-@keyframes kpFlash{0%{opacity:.95}100%{opacity:0}}
-@keyframes kpFlashSoft{0%{opacity:.45}100%{opacity:0}}
+@keyframes kpFlash{0%{opacity:.5}100%{opacity:0}}
+@keyframes kpFlashSoft{0%{opacity:.3}100%{opacity:0}}
 @keyframes kpShake{0%,100%{translate:0 0}20%{translate:-5px 3px}40%{translate:5px -3px}60%{translate:-3px 2px}80%{translate:3px -1px}}
 @keyframes kpShake2{0%,100%{translate:0 0}15%{translate:-9px 5px}30%{translate:9px -5px}45%{translate:-7px 4px}60%{translate:6px -3px}80%{translate:-3px 1px}}
 @keyframes kpAura{0%,100%{transform:scale(.96);opacity:.75}50%{transform:scale(1.06);opacity:1}}
@@ -162,3 +162,24 @@
 .kp-front{visibility:hidden}
 .kp-c.flipped .kp-front{visibility:visible;transition:visibility 0s .22s}
 .kp-c.flipped .kp-back{visibility:hidden;transition:visibility 0s .22s}
+
+/* ── Mémoire graphique (iPhone) ─────────────────────────────────────────────────
+   iOS tue la page (et l'appli recharge) quand trop de grands calques coexistent. Pendant l'ouverture :
+   - tout le jeu dessous est caché (boutique, QG, menus), il n'y a que le pack à l'écran ;
+   - le flash et les étapes de l'entrée de la star n'existent qu'au moment où ils s'affichent ;
+   - les cartes du pack n'ont ni mélange de couleurs ni ombre filtrée (chacun crée un calque hors écran). */
+.tg.kp-on > :not(.kp){visibility:hidden!important}
+.kp-flash{display:none}
+.kp-flash.on{display:block}
+.kp-b{visibility:hidden;transition:transform .45s cubic-bezier(.2,1.6,.4,1),opacity .3s,visibility 0s .3s}
+.kp-b.on{visibility:visible;transition:transform .45s cubic-bezier(.2,1.6,.4,1),opacity .3s,visibility 0s}
+.kp-bcard.on{transition:transform .7s cubic-bezier(.15,1.35,.35,1),opacity .2s,visibility 0s}
+.kp .kc-holo,.kp .kc-glare,.kp .kc-shine{mix-blend-mode:normal}
+.kp .kc-holo{opacity:0!important}
+.kp .kc-shine{opacity:.45}
+.kp .kc-glare{background:radial-gradient(circle at calc(var(--mx) * 100%) calc(var(--my) * 100%),rgba(255,255,255,.35) 0%,rgba(255,255,255,.08) 22%,transparent 50%)}
+.kp-deck .kc-in{filter:none!important}
+.kp-c .kp-backsvg,.kp-c.under .kp-backsvg{filter:none}
+.kp-c.under .kc-shine,.kp-c.far .kc-shine{display:none}
+.kp-sum .kc-in{filter:none!important}
+.kp-sum .kc-shine{display:none}
