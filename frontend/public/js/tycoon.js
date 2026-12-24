@@ -1328,7 +1328,7 @@
       ${V.starter ? `<button class="tp-starter" data-pack="starter"><span class="tp-emo">${I('chest')}</span><span><b>Pack de départ</b><small>${V.starter.gems} 💎 + tenue Rookie exclusive · une seule fois</small></span><b class="tp-price">${(V.starter.price / 100).toFixed(2).replace('.', ',')} €</b></button>` : ''}
       ${V.packs.length ? `<div class="tp-packs">${V.packs.map(p => `<button class="tp-pack" data-pack="${p.id}">${p.tag ? `<em>${esc(p.tag)}</em>` : ''}<span class="tp-gemico">${I('gem')}</span><b>${N(p.gems)}</b><span class="tp-price">${(p.price / 100).toFixed(2).replace('.', ',')} €</span></button>`).join('')}</div>` : ''}
       <p class="tp-note">Les gemmes sont rares en jeu : paliers de PR, pass, et parfois le coffre du jour.</p>
-      <p class="tp-legal">Paiement sécurisé par Stripe. Les gemmes servent uniquement dans le jeu (skins, pass, boosts de pièces) : ni remboursables, ni échangeables contre de l'argent ou des points. Le PR ne débloque que des pièces du jeu, jamais de récompense réelle. Mineur ? Demande l'accord d'un parent.</p>`;
+      <p class="tp-legal">${document.body.classList.contains('in-app') ? '' : 'Paiement sécurisé par Stripe. '}Les gemmes servent uniquement dans le jeu (skins, pass, boosts de pièces) : ni remboursables, ni échangeables contre de l'argent ou des points. Le PR ne débloque que des pièces du jeu, jamais de récompense réelle. Mineur ? Demande l'accord d'un parent.</p>`;
   }
   function rewardsHTML(s) {
     const best = s.stats.peakPR || 0;
@@ -1877,7 +1877,7 @@
     if (V.starter) list.push({ id: 'starter', icon: 'chest', title: 'Pack de départ', price: eur(V.starter.price), pack: 'starter', perks: [`${N(V.starter.gems)} gemmes`, 'Tenue Rookie exclusive', 'Une seule fois par compte'] });
     if (V.pass.live && !V.pass.premium) list.push({ id: 'pass', icon: 'pass', title: 'Pass saison premium', price: `${N(V.pass.gems)} gemmes`, open: 'pass', perks: ['Tenue Joueur pro tout de suite', 'Skins, mascottes et boosts sur 30 paliers', 'Gemmes à récupérer en jouant'] });
     if (!(s.boostUntil > t) && V.gemShop.x2_4h) list.push({ id: 'boost', icon: 'boost', title: 'Boost ×2', price: `${V.gemShop.x2_4h.gems} gemmes`, gemshop: 'x2_4h', perks: ['Toutes tes pièces doublées', 'Pendant 4 h, même hors ligne', 'Monte tes pôles 2× plus vite'] });
-    if (V.packs.length) { const best = V.packs[Math.min(1, V.packs.length - 1)]; list.push({ id: 'gems', icon: 'gem', title: `${N(best.gems)} gemmes`, price: eur(best.price), pack: best.id, perks: ['Skins, pass, boosts', best.tag ? `${best.tag} de gemmes offertes` : 'Paiement sécurisé Stripe'] }); }
+    if (V.packs.length) { const best = V.packs[Math.min(1, V.packs.length - 1)]; list.push({ id: 'gems', icon: 'gem', title: `${N(best.gems)} gemmes`, price: eur(best.price), pack: best.id, perks: ['Skins, pass, boosts', best.tag ? `${best.tag} de gemmes offertes` : document.body.classList.contains('in-app') ? 'Paiement sécurisé' : 'Paiement sécurisé Stripe'] }); }
     return list;
   }
   const OFFER_GAP = 10 * 60e3, OFFER_SAME = 6 * 3600e3;
@@ -2036,12 +2036,13 @@
       cam.fitted = false;
       if (!(await load())) return;
       clearInterval(loop); clearInterval(sync);
-      loop = setInterval(() => { bonusTick(); tick(); if (V) { const s = live(); const L = computeLayout(s); if (structKey(s) + JSON.stringify([L.portrait, L.shown]) !== mapKey) draw(); else renderPanel(false); } }, 250);
+      loop = setInterval(() => { if (window.K13Pack?.isOpen()) return; /* en pause pendant l'ouverture d'un pack */ bonusTick(); tick(); if (V) { const s = live(); const L = computeLayout(s); if (structKey(s) + JSON.stringify([L.portrait, L.shown]) !== mapKey) draw(); else renderPanel(false); } }, 250);
       sync = setInterval(async () => {
-        if (Q.busy || Q.list.length || holdI) return;
+        if (Q.busy || Q.list.length || holdI || window.K13Pack?.isOpen()) return;
         const r = await req('GET');
         if (r.ok && !Q.busy && !Q.list.length) { apply(r); await loadAssets(); draw(); }
       }, 45000);
+      return true;
     },
     close() { clearInterval(loop); clearInterval(sync); loop = sync = null; closePanel(); closeOffer(); },
     panel(kind, tab) { if (V) { if (typeof tab === 'number' || kind === 'events' || kind === 'top') return openPanel(kind, tab); if (tab) shopTab = tab; openPanel(kind); } else pendingPanel = [kind, tab]; },

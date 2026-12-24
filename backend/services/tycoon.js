@@ -428,7 +428,14 @@ async function buyGems(userId, packId, { stripe } = {}) {
 }
 // Équipe un skin tout juste reçu (le joueur le voit tout de suite sur sa carte)
 function equip(s, id) { const c = E.COS_BY_ID[id]; if (c && s.cos.owned.includes(id)) s.cos.eq[c.kind] = id; }
+// Livraison d'un achat : si elle échoue en route, l'achat n'est pas marqué comme livré et le renvoi le reprendra
 function creditPurchase(session) {
+  try { return creditNow(session); } catch (e) {
+    try { dbRun('DELETE FROM tycoon_purchases WHERE session_id=?', [session.id]); } catch { /* */ }
+    throw e;
+  }
+}
+function creditNow(session) {
   const m = session.metadata || {};
   if (m.k13_kind !== 'gems' || session.payment_status !== 'paid') return { status: 'ignored' };
   const userId = Number(m.user_id), gems = Math.round(Number(m.gems));

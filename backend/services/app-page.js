@@ -15,7 +15,7 @@ function build(publicDir) {
   const b = src.indexOf('</main>', a) + '</main>'.length;
   if (a < 0 || b < a) throw new Error('index.html : bloc du jeu introuvable');
   const game = src.slice(a, b).replace('<main class="page" id="page-tycoon">', '<main class="page active" id="page-tycoon">');
-  const scripts = [...src.matchAll(/<script src="(\/js\/(?:errlog|i18n|tycoon[\w-]*)\.js)"><\/script>/g)].map(m => m[1]);
+  const scripts = [...src.matchAll(/<script src="(\/js\/(?:i18n|tycoon[\w-]*)\.js)"><\/script>/g)].map(m => m[1]);
   const html = `<!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -46,6 +46,7 @@ function build(publicDir) {
     <p class="al-tip"></p>
   </div>
 </div>
+<script src="/js/errlog.js"></script>
 <script src="/js/app-load.js"></script>
 <div id="app-welcome" class="auth-page tg-login hidden">
   <div class="tgl-sky"><i></i><i></i><i></i></div>

@@ -26,13 +26,34 @@ async function api(method, url, body) {
   try {
     const o = { method, headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin' };
     if (body) o.body = JSON.stringify(body);
-    const res = await fetch(url, o);
+    const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 20000); o.signal = ctl.signal;
+    const res = await fetch(url, o).finally(() => clearTimeout(tm));
     const data = await res.json().catch(() => ({ ok: false, message: 'Réponse invalide du serveur.' }));
     if (res.status === 401) { data.status = 401; window.K13App?.lost(); }
     return data;
   } catch { return { ok: false, message: 'Pas de connexion internet.' }; }
 }
 function logout() { window.K13App?.logout(); }
+
+// Mouchard : note où en est le joueur. Si iOS coupe la page au premier plan (l'app se recharge seule), la note est
+// encore là au redémarrage : on l'envoie au journal du serveur ([Client] coupure) et, si c'était pendant un pack,
+// les ouvertures suivantes passent en version allégée sur ce téléphone. Fermeture ou recharge normale : note effacée.
+(function () {
+  const KEY = 'et-trace'; let step = '', on = true;
+  const put = () => { try { if (on) localStorage.setItem(KEY, JSON.stringify({ step, t: Date.now() })); else localStorage.removeItem(KEY); } catch { /* */ } };
+  let old = null; try { old = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { /* */ }
+  if (old && window.K13Report) {
+    window.K13Report('coupure', `page coupée par le téléphone · ${old.step || 'jeu'}`, `il y a ${Math.round((Date.now() - old.t) / 1000)} s · écran ${innerWidth}x${innerHeight}@${devicePixelRatio}`);
+    if (/^pack/.test(old.step)) {
+      try { localStorage.setItem('et-lite', '1'); } catch { /* */ }
+      window.K13Cut = true;
+    }
+  }
+  window.K13Trace = s => { step = s || ''; put(); };
+  document.addEventListener('visibilitychange', () => { on = document.visibilityState === 'visible'; put(); });
+  window.addEventListener('pagehide', () => { on = false; put(); });
+  put();
+})();
 
 (function () {
   const N = window.K13Native;
@@ -44,10 +65,11 @@ function logout() { window.K13App?.logout(); }
     if (!v) { const b = new Uint8Array(32); crypto.getRandomValues(b); v = Array.from(b, x => x.toString(16).padStart(2, '0')).join(''); localStorage.setItem('gg-guest-secret', v); }
     return v;
   }
-  function enter(me) {
+  async function enter(me) {
     App.me = me; STATE.user = { id: me.id, username: me.name };
     hide('app-welcome');
-    return window.Tycoon ? window.Tycoon.open() : Promise.resolve();
+    // Le jeu n'a pas répondu : on réessaie au lieu de laisser un écran vide
+    if (window.Tycoon) for (let k = 0; !(await window.Tycoon.open()); k++) await sleep(Math.min(6000, 1500 * (k + 1)));
   }
   const L = (p, t) => { try { window.K13Load && window.K13Load.step(p, t); } catch { /* */ } };
   async function playGuest() {
@@ -87,12 +109,19 @@ function logout() { window.K13App?.logout(); }
     el('aw-apple').onclick = () => signIn('apple');
     el('aw-google').onclick = () => signIn('google');
     L(0.3, 'Connexion au serveur…');
-    const r = await api('GET', '/api/app/me');
+    // Réseau absent ou serveur muet : on réessaie, sans jamais montrer l'écran de connexion à un joueur déjà connecté
+    let r;
+    for (let k = 0; ; k++) {
+      r = await api('GET', '/api/app/me');
+      if (r.ok) break;
+      L(0.3, k < 2 ? 'Connexion au serveur…' : 'Pas de connexion : on réessaie…');
+      await sleep(Math.min(5000, 800 * (k + 1)));
+    }
     L(0.5, r.ok && r.me ? 'Chargement de ton QG…' : 'Presque prêt…');
     const ready = fn => (window.K13Load ? window.K13Load.ready(fn) : fn());
     if (r.ok && r.me) {
       try { await enter(r.me); } catch { /* le jeu affiche lui-même l'erreur */ }
-      ready(() => {});
+      ready(() => { if (window.K13Cut) toast('Ouverture interrompue : tes cartes sont bien dans ta réserve.', 'info'); });
     } else ready(() => show('app-welcome'));
   };
   App.lost = function () { if (App.me) { App.me = null; location.reload(); } };

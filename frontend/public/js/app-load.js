@@ -150,13 +150,13 @@
     root.classList.add('out');
     const fn = readyFn; readyFn = null;
     setTimeout(() => { if (fn) fn(); }, 160);
-    setTimeout(() => { cancelAnimationFrame(raf); root.remove(); }, 700);
+    setTimeout(() => { cancelAnimationFrame(raf); removeEventListener('resize', fit); cv.width = cv.height = 0; root.remove(); }, 700);
   }
 
   window.K13Load = {
     step(part, label) { target = Math.max(target, Math.min(1, part)); if (label) $('.al-status').textContent = label; },
     ready(fn) { target = 1; readyFn = fn || (() => {}); $('.al-status').textContent = 'Presque prêt…'; },
-    fail(msg) { target = 1; readyFn = () => {}; $('.al-status').textContent = msg || 'Touche pour continuer'; },
   };
-  setTimeout(() => { if (!isReady && !readyFn) window.K13Load.fail('Connexion lente… touche pour continuer'); }, 20000);
+  // Lent : on le dit, mais on n'ouvre jamais le jeu tant qu'il n'est pas prêt
+  setTimeout(() => { if (!isReady && !readyFn) $('.al-status').textContent = 'Connexion lente, encore un instant…'; }, 15000);
 })();

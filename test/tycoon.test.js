@@ -1433,8 +1433,21 @@ test('app mobile : invité, connexion Apple/Google vérifiée (JWKS), mercato r�
   assert.equal(A.webhook(ev).status, 'duplicate');
   tycoon._clearCache();
   assert.equal((await tycoon.state(g1.userId)).state.gems, g0 + 500);
-  // Suppression du compte
+  // Livraison qui échoue : le renvoi du même achat est livré, une seule fois
+  db.dbRun('INSERT INTO app_iap_intents (user_id, product, meta, created_at) VALUES (?,?,?,?)', [g1.userId, 'gg_offre', JSON.stringify({ k13_kind: 'gems', user_id: String(g1.userId), gems: '70', pack: 'x' }), Date.now()]);
+  const ev2 = { event: { ...ev.event, product_id: 'gg_offre', transaction_id: 't-2' } };
+  db.dbRun('ALTER TABLE tycoon RENAME TO tycoon_hs');
+  assert.throws(() => A.webhook(ev2));
+  db.dbRun('ALTER TABLE tycoon_hs RENAME TO tycoon');
+  assert.equal(A.webhook(ev2).status, 'credited');
+  assert.equal(A.webhook(ev2).status, 'duplicate');
+  // Achat de test d'Apple : livré, compté 0 €
+  assert.equal(A.webhook({ event: { ...ev.event, transaction_id: 't-3', environment: 'SANDBOX' } }).status, 'credited');
+  assert.equal(db.dbGet("SELECT amount_cents AS c FROM tycoon_purchases WHERE session_id LIKE '%t-3'").c, 0);
+  // Suppression du compte : plus aucune donnée personnelle
+  db.dbRun("UPDATE users SET google_id='G1', google_name='Nom', google_avatar='http://photo', email='x@y.z' WHERE id=?", [g1.userId]);
   A.deleteAccount(g1.userId);
+  assert.deepEqual({ ...db.dbGet('SELECT google_id, google_name, google_avatar, email FROM users WHERE id=?', [g1.userId]) }, { google_id: null, google_name: null, google_avatar: null, email: null });
   assert.ok(!db.dbGet('SELECT 1 AS x FROM tycoon WHERE user_id=?', [g1.userId]));
   assert.ok(/^supprime-/.test(db.dbGet('SELECT username FROM users WHERE id=?', [g1.userId]).username));
   tycoon.saveSettings({ gemsForSale: false }); tycoon._clearCache();

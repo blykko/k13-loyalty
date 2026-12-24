@@ -1,6 +1,7 @@
 /* Esport Tycoon — ouverture de packs (js/tycoon-pack.js)
-   Règle d'or pour iPhone : pas de grands calques tournés / mélangés (mix-blend, masques géants) : les rayons
-   et la lumière sont dessinés dans le canvas, le reste ne bouge qu'en transform / opacity. */
+   Règle d'or pour iPhone : aucun canvas, aucun filtre, aucun mélange de couleurs, pas de 3D imbriquée, et en
+   continu on n'anime QUE transform / opacity (rien à redessiner). Sinon le moteur graphique d'iOS plante et
+   l'app se recharge. */
 .kp{position:absolute;inset:0;z-index:30;overflow:hidden;color:#fff;-webkit-user-select:none;user-select:none;touch-action:none;-webkit-tap-highlight-color:transparent;--p1:#fff4b0;--p2:#eab52b;--p3:#7a5306}
 .kp.hidden{display:none}
 .kp-bg{position:absolute;inset:0;background:radial-gradient(100% 70% at 50% 42%,#2a1d66 0%,#140c35 52%,#06040f 100%);transition:opacity .6s}
@@ -8,7 +9,14 @@
 .kp.opened .kp-bg::after{opacity:.08}
 .kp-bg::before{content:'';position:absolute;inset:0;background:#030208;opacity:0;transition:opacity .6s;z-index:1}
 .kp.dark .kp-bg::before{opacity:.7}
-.kp-cv{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
+.kp-rayw{position:absolute;inset:0;z-index:2;pointer-events:none;transition:transform .5s}
+.kp-rays{position:absolute;left:50%;top:50%;width:320px;height:320px;margin:-160px 0 0 -160px;opacity:0;transition:opacity .5s;animation:kpRays 70s linear infinite}
+.kp-parts{position:absolute;inset:0;z-index:5;pointer-events:none}
+.kp-p{position:absolute;left:0;top:0;width:0;height:0;opacity:0}
+.kp-p.spark{width:14px;height:3px;margin:-1.5px 0 0 -7px;border-radius:2px;background:currentColor}
+.kp-p.glow{width:16px;height:16px;margin:-8px 0 0 -8px;background:radial-gradient(closest-side,#fff,currentColor 25%,transparent)}
+.kp-p.star{width:16px;height:16px;margin:-8px 0 0 -8px;background:#fff;clip-path:polygon(50% 0,56% 44%,100% 50%,56% 56%,50% 100%,44% 56%,0 50%,44% 44%)}
+.kp-p.confetti{width:9px;height:5px;margin:-2.5px 0 0 -4.5px;background:currentColor}
 .kp-stage{position:absolute;inset:0;z-index:3;display:flex;align-items:center;justify-content:center}
 .kp-stage.shake{animation:kpShake .4s cubic-bezier(.36,.07,.19,.97)}
 .kp-stage.shake2{animation:kpShake2 .55s cubic-bezier(.36,.07,.19,.97)}
@@ -28,9 +36,9 @@
 .kp-tip span{display:inline-block;max-width:84%;font-weight:900;font-size:15px;padding:9px 16px;border-radius:999px;background:rgba(10,6,28,.6);border:1px solid rgba(255,255,255,.16);animation:kpTip 1.8s ease-in-out infinite}
 
 /* ── Le pack ─────────────────────────────────────────────────────────────────── */
-.kp-pw{position:relative;display:flex;flex-direction:column;align-items:center;perspective:1000px;animation:kpDrop .7s cubic-bezier(.2,1.3,.4,1) both;transition:transform .55s cubic-bezier(.5,0,.9,.4),opacity .5s}
+.kp-pw{position:relative;display:flex;flex-direction:column;align-items:center;animation:kpDrop .7s cubic-bezier(.2,1.3,.4,1) both;transition:transform .55s cubic-bezier(.5,0,.9,.4),opacity .5s}
 .kp-pw.gone{transform:translateY(75vh) rotate(-4deg);opacity:0}
-.kp-pk{--rx:0deg;--ry:0deg;--mx:.5;--my:.5;position:relative;width:min(240px,58vw);width:min(240px,58vw,calc((100dvh - 260px) * .66));aspect-ratio:10/15;transform:rotateX(var(--rx)) rotateY(var(--ry));transition:transform .25s ease-out;animation:kpFloat 3.6s ease-in-out .7s infinite;container-type:inline-size}
+.kp-pk{--rx:0deg;--ry:0deg;--mx:.5;--my:.5;position:relative;width:min(240px,58vw);width:min(240px,58vw,calc((100dvh - 260px) * .66));aspect-ratio:10/15;transition:transform .25s ease-out;animation:kpFloat 3.6s ease-in-out .7s infinite;container-type:inline-size}
 .kp-pk.cutting{animation:kpTremble .1s linear infinite}
 .kp-pk.nudge{animation:kpNudge .5s ease}
 .kp-pk.open,.kp-pk.cut{animation:none}
@@ -45,39 +53,40 @@
 .kp-crimp{position:absolute;left:0;right:0;height:5.5%;background:repeating-linear-gradient(90deg,rgba(255,255,255,.4) 0 3px,rgba(0,0,0,.12) 3px 6px)}
 .kp-crimp.t{top:0}.kp-crimp.b{bottom:0}
 .kp-brand{position:absolute;left:0;right:0;top:22%;text-align:center;font-family:'Lilita One',sans-serif;font-size:9cqw;letter-spacing:.6cqw;color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.3)}
-.kp-brand span{display:block;font-size:13cqw;margin-bottom:1cqw;filter:drop-shadow(0 3px 4px rgba(0,0,0,.35))}
+.kp-brand span{display:block;font-size:13cqw;margin-bottom:1cqw}
 .kp-big{position:absolute;left:0;right:0;top:45%;text-align:center;font-family:'Lilita One',sans-serif;font-size:31cqw;line-height:1;color:#fff;text-shadow:0 .7cqw 0 rgba(0,0,0,.35),0 0 8cqw rgba(255,255,255,.45)}
 .kp-big.word{font-size:17cqw;top:50%}
 .kp-name{position:absolute;left:0;right:0;top:72%;text-align:center;font-weight:900;font-size:7cqw;letter-spacing:1.4cqw;color:rgba(255,255,255,.95)}
 .kp-n{position:absolute;left:0;right:0;bottom:10%;text-align:center;font-weight:900;font-size:5.5cqw;letter-spacing:1cqw;color:rgba(255,255,255,.8)}
 /* Reflets : arc-en-ciel et éclat qui suivent le doigt (petits calques, sans mélange de couleurs) */
-.kp-holo{position:absolute;inset:0;opacity:.28;background:linear-gradient(115deg,transparent 18%,rgba(255,95,109,.8) 30%,rgba(255,195,113,.8) 37%,rgba(71,245,163,.8) 44%,rgba(62,197,255,.8) 51%,rgba(180,107,255,.8) 58%,transparent 70%);background-size:260% 260%;background-position:calc(var(--mx) * 100%) calc(var(--my) * 100%)}
-.kp-glare{position:absolute;inset:0;background:radial-gradient(circle at calc(var(--mx) * 100%) calc(var(--my) * 100%),rgba(255,255,255,.55),rgba(255,255,255,.12) 25%,transparent 55%)}
+.kp-holo{position:absolute;inset:0;opacity:.24;background:linear-gradient(115deg,transparent 18%,rgba(255,95,109,.8) 30%,rgba(255,195,113,.8) 37%,rgba(71,245,163,.8) 44%,rgba(62,197,255,.8) 51%,rgba(180,107,255,.8) 58%,transparent 70%)}
+.kp-glare{position:absolute;inset:0;background:radial-gradient(circle at 30% 20%,rgba(255,255,255,.4),rgba(255,255,255,.08) 30%,transparent 55%)}
 /* Ligne de découpe */
 .kp-cut{position:absolute;left:-3%;right:-3%;top:17%;height:0;z-index:3}
-.kp-dash{position:absolute;left:3%;right:3%;top:-1px;height:2px;background:repeating-linear-gradient(90deg,rgba(255,255,255,.95) 0 8px,transparent 8px 14px);filter:drop-shadow(0 0 4px #fff);animation:kpDash .9s linear infinite}
+.kp-dash{position:absolute;left:3%;right:3%;top:-1px;height:2px;background:repeating-linear-gradient(90deg,rgba(255,255,255,.95) 0 8px,transparent 8px 14px);animation:kpDash 1s ease-in-out infinite}
 .kp-pk.cut .kp-dash,.kp-pk.open .kp-dash{opacity:0}
 .kp-line{position:absolute;left:50%;width:0;top:-3px;height:6px;border-radius:6px;background:#fff;box-shadow:0 0 10px 3px #fff,0 0 26px 8px rgba(255,214,120,.9)}
 .kp-pk.open .kp-line{opacity:0;transition:opacity .3s}
-.kp-fing{position:absolute;top:-6px;left:6%;font-style:normal;font-size:30px;pointer-events:none;animation:kpFinger 2.2s ease-in-out infinite;filter:drop-shadow(0 4px 6px rgba(0,0,0,.4))}
+.kp-fing{position:absolute;top:-6px;left:0;width:100%;text-align:left;font-style:normal;font-size:30px;pointer-events:none;animation:kpFinger 2.2s ease-in-out infinite}
 .kp-pk.cutting .kp-fing,.kp-pk.cut .kp-fing{display:none}
 /* Lumière qui sort du pack ouvert */
 .kp-leak{position:absolute;left:4%;right:4%;top:17%;height:40%;transform:translateY(-100%) scaleY(0);transform-origin:50% 100%;background:linear-gradient(to top,rgba(255,255,255,.95),rgba(255,240,200,.35) 45%,transparent);border-radius:50% 50% 0 0/30% 30% 0 0;opacity:0;transition:transform .55s ease-out,opacity .55s;pointer-events:none}
 .kp-pk.open .kp-leak{transform:translateY(-100%) scaleY(1.4);opacity:1}
 
 /* ── Les cartes ──────────────────────────────────────────────────────────────── */
-.kp-deck{position:absolute;left:50%;top:46%;width:var(--w);aspect-ratio:100/140;transform:translate(-50%,-50%);transition:transform .55s cubic-bezier(.2,1.1,.3,1),opacity .4s;perspective:1200px}
+.kp-deck{position:absolute;left:50%;top:46%;width:var(--w);aspect-ratio:100/140;transform:translate(-50%,-50%);transition:transform .55s cubic-bezier(.2,1.1,.3,1),opacity .4s}
 .kp-deck.rise{transform:translate(-50%,-18%) scale(.82)}
 .kp-deck.up{transform:translate(-50%,-50%)}
 .kp-deck.away{opacity:0;transform:translate(-50%,-50%) scale(.85)}
 .kp-c{position:absolute;inset:0;--d:0;transform:translateY(calc(var(--d) * 7px)) scale(calc(1 - var(--d) * .035));transition:transform .35s cubic-bezier(.2,1.2,.4,1)}
-.kp-flip{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .55s cubic-bezier(.3,1.25,.45,1)}
-.kp-c.flipped .kp-flip{transform:rotateY(180deg)}
-.kp-back,.kp-front{position:absolute;inset:0;-webkit-backface-visibility:hidden;backface-visibility:hidden}
-.kp-front{transform:rotateY(180deg)}
+.kp-flip{position:absolute;inset:0}
+.kp-back,.kp-front{position:absolute;inset:0}
+.kp-back{transition:transform .2s ease-in,visibility 0s .2s}
+.kp-front{transform:scaleX(0);visibility:hidden}
+.kp-c.flipped .kp-back{transform:scaleX(0);visibility:hidden}
+.kp-c.flipped .kp-front{transform:none;visibility:visible;transition:transform .3s cubic-bezier(.2,1.5,.5,1) .2s,visibility 0s .2s}
 .kp-front .kc{position:absolute;inset:0}
-.kp-backsvg{position:absolute;inset:0;width:100%;height:100%;filter:drop-shadow(0 10px 16px rgba(0,0,0,.45))}
-.kp-c.under .kp-backsvg{filter:brightness(.8) drop-shadow(0 6px 10px rgba(0,0,0,.4))}
+.kp-backsvg{position:absolute;inset:0;width:100%;height:100%}
 /* Aura des cartes rares avant de les retourner */
 .kp-aura{position:absolute;inset:-14%;border-radius:40%;opacity:0;background:radial-gradient(closest-side,rgba(var(--ac),.95),rgba(var(--ac),.35) 55%,transparent);z-index:-1;transition:opacity .4s}
 .kp-c.charged .kp-aura{opacity:1;animation:kpAura 1s ease-in-out infinite}
@@ -93,8 +102,7 @@
 .kp-b.on{opacity:1;transform:translateY(-50%) scale(1)}
 .kp-bk{font-weight:900;font-size:13px;letter-spacing:6px;color:rgba(var(--rc),1);opacity:.9}
 .kp-b > b{font-family:'Lilita One',sans-serif;font-weight:400;font-size:40px;line-height:1.05;letter-spacing:1px;text-shadow:0 4px 0 rgba(0,0,0,.35),0 0 24px rgba(var(--rc),.6);padding:0 16px}
-.kp-bemo{font-size:96px;line-height:1.1;filter:drop-shadow(0 8px 18px rgba(0,0,0,.5))}
-.kp-b[data-b="0"] .kp-bemo{filter:drop-shadow(0 0 24px var(--gc)) drop-shadow(0 8px 18px rgba(0,0,0,.5))}
+.kp-bemo{font-size:96px;line-height:1.1}
 .kp-flagw{animation:kpWave 1.6s ease-in-out infinite;transform-origin:0 50%}
 .kp-bflag{width:150px!important;height:100px!important;border-radius:10px;box-shadow:0 12px 30px rgba(0,0,0,.5),0 0 0 3px rgba(255,255,255,.85)}
 .kp-ring{position:absolute;left:50%;top:50%;width:200px;height:200px;margin:-100px 0 0 -100px;border-radius:50%;border:4px solid rgba(var(--rc),.9);opacity:0}
@@ -116,9 +124,6 @@
 .kp-grid{display:grid;grid-template-columns:repeat(var(--cols),auto);gap:14px 10px;justify-content:center;margin:auto 0 0}
 .kp-sc{display:flex;flex-direction:column;align-items:center;gap:6px;animation:kpPop .5s cubic-bezier(.2,1.5,.4,1) both;animation-delay:calc(var(--d) * 90ms)}
 .kp-sc small{font-weight:800;font-size:11px;opacity:.85;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
-.kp-sc.best .kc{filter:drop-shadow(0 0 14px rgba(255,220,120,.7))}
-.kp-sc.r-legende.best .kc{filter:drop-shadow(0 0 16px rgba(45,230,200,.75))}
-.kp-sc.r-icone.best .kc{filter:drop-shadow(0 0 18px rgba(140,165,255,.85))}
 .kp-sbtns{display:flex;flex-direction:column;gap:10px;width:min(420px,100%);margin:18px 0 auto}
 .kp-row{display:flex;gap:10px}
 .kp-btn{flex:1;font:inherit;font-weight:900;font-size:15px;padding:13px 14px;border-radius:16px;border:2px solid rgba(255,255,255,.22);background:rgba(255,255,255,.1);color:#fff;cursor:pointer}
@@ -134,8 +139,8 @@
 @keyframes kpShadow{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(.86);opacity:.7}}
 @keyframes kpTremble{0%{translate:0 0}25%{translate:1px -1px}50%{translate:-1px 1px}75%{translate:1px 1px}100%{translate:0 0}}
 @keyframes kpNudge{0%,100%{translate:0 0}20%{translate:-10px 0}40%{translate:9px 0}60%{translate:-6px 0}80%{translate:4px 0}}
-@keyframes kpDash{to{background-position:14px 0}}
-@keyframes kpFinger{0%{left:2%;opacity:0}12%{opacity:1}70%{left:88%;opacity:1}85%,100%{left:92%;opacity:0}}
+@keyframes kpDash{0%,100%{opacity:1}50%{opacity:.45}}
+@keyframes kpFinger{0%{transform:translateX(2%);opacity:0}12%{opacity:1}70%{transform:translateX(86%);opacity:1}85%,100%{transform:translateX(90%);opacity:0}}
 @keyframes kpTip{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
 @keyframes kpFlash{0%{opacity:.5}100%{opacity:0}}
 @keyframes kpFlashSoft{0%{opacity:.3}100%{opacity:0}}
@@ -150,36 +155,41 @@
 @keyframes kpPillar{0%{opacity:0;transform:translateX(-50%) scaleX(.2)}25%{opacity:1;transform:translateX(-50%) scaleX(1)}100%{opacity:0;transform:translateX(-50%) scaleX(1.4)}}
 @keyframes kpHalo{0%,100%{transform:translate(-50%,-50%) scale(.95);opacity:.8}50%{transform:translate(-50%,-50%) scale(1.08);opacity:1}}
 @keyframes kpPop{0%{opacity:0;transform:translateY(30px) scale(.6) rotate(-6deg)}100%{opacity:1;transform:none}}
-@keyframes kpPulse{0%,100%{box-shadow:0 5px 0 #b77d0a,0 0 0 0 rgba(255,214,90,.6)}50%{box-shadow:0 5px 0 #b77d0a,0 0 0 8px rgba(255,214,90,0)}}
+@keyframes kpPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.025)}}
+@keyframes kpRays{0%{transform:scale(5) rotate(0)}100%{transform:scale(5) rotate(360deg)}}
+@keyframes kpSway{0%,100%{transform:perspective(900px) rotateX(2deg) rotateY(-7deg)}50%{transform:perspective(900px) rotateX(-2deg) rotateY(7deg)}}
+@keyframes kpSheen{0%{transform:translateX(-75%)}55%,100%{transform:translateX(75%)}}
 @media (prefers-reduced-motion:reduce){.kp-pk,.kp-shadow,.kp-tip span,.kp-c.charged .kp-flip,.kp-flagw,.kp-halo{animation:none!important}}
 @media (max-height:640px){.kp-bemo{font-size:70px}.kp-b b{font-size:32px}.kp-bovr .kp-ovr{font-size:110px}}
 
-/* Mémoire (iPhone) : la carte du QG est masquée pendant l'ouverture, les cartes cachées du paquet aussi */
-.tg.kp-on .tg-world{display:none}
-.kp-c.far{display:none}
-/* Safari ne cache pas toujours la face arrière quand la carte a ses propres reliefs 3D (reflets qui suivent le
-   doigt) : on ne compte pas dessus, on bascule les faces à mi-rotation */
-.kp-front{visibility:hidden}
-.kp-c.flipped .kp-front{visibility:visible;transition:visibility 0s .22s}
-.kp-c.flipped .kp-back{visibility:hidden;transition:visibility 0s .22s}
 
-/* ── Mémoire graphique (iPhone) ─────────────────────────────────────────────────
-   iOS tue la page (et l'appli recharge) quand trop de grands calques coexistent. Pendant l'ouverture :
-   - tout le jeu dessous est caché (boutique, QG, menus), il n'y a que le pack à l'écran ;
-   - le flash et les étapes de l'entrée de la star n'existent qu'au moment où ils s'affichent ;
-   - les cartes du pack n'ont ni mélange de couleurs ni ombre filtrée (chacun crée un calque hors écran). */
+/* Cartes pendant l'ouverture : dessinées une fois, puis seulement déplacées */
+.kp .kc{perspective:none}
+.kp .kc *{filter:none!important}
+.kp .kc-in{transform:none;transform-style:flat}
+.kp .kc-holo,.kp .kc-glare,.kp .kc-shine{display:none}
+.kp-wcard .kc-in{animation:kpSway 5s ease-in-out infinite}
+.kp .held .kc-in,.kp .kp-pk.held{animation:none}
+/* Reflet arc-en-ciel qui balaie la carte montrée */
+.kp-sheen{position:absolute;inset:0;overflow:hidden;z-index:3;pointer-events:none;clip-path:polygon(9% 0,37% 0,41% 2.29%,59% 2.29%,63% 0,91% 0,100% 5%,100% 84.29%,92% 90%,62% 95%,50% 100%,38% 95%,8% 90%,0 84.29%,0 5%)}
+.kp-sheen b{position:absolute;top:0;bottom:0;left:-50%;width:200%;opacity:.5;animation:kpSheen 3.6s ease-in-out infinite;background:linear-gradient(110deg,transparent 40%,rgba(255,255,255,.75) 50%,transparent 60%)}
+.kp-sheen.icone b,.kp-sheen.legende b{background:linear-gradient(110deg,transparent 30%,rgba(255,95,109,.6) 38%,rgba(255,195,113,.6) 43%,rgba(71,245,163,.6) 48%,rgba(255,255,255,.8) 51%,rgba(62,197,255,.6) 55%,rgba(180,107,255,.6) 60%,transparent 68%)}
+.kp-c.far{display:none}
+.kp-c.a-icone .kp-aura{background:radial-gradient(closest-side,rgba(255,240,190,.95),rgba(140,165,255,.6) 45%,rgba(255,95,180,.35) 65%,transparent)}
+/* Le jeu dessous : caché et figé */
+.tg.kp-on .tg-world{display:none}
 .tg.kp-on > :not(.kp){visibility:hidden!important}
+.tg.kp-on > :not(.kp) *{animation-play-state:paused!important}
 .kp-flash{display:none}
 .kp-flash.on{display:block}
 .kp-b{visibility:hidden;transition:transform .45s cubic-bezier(.2,1.6,.4,1),opacity .3s,visibility 0s .3s}
 .kp-b.on{visibility:visible;transition:transform .45s cubic-bezier(.2,1.6,.4,1),opacity .3s,visibility 0s}
 .kp-bcard.on{transition:transform .7s cubic-bezier(.15,1.35,.35,1),opacity .2s,visibility 0s}
-.kp .kc-holo,.kp .kc-glare,.kp .kc-shine{mix-blend-mode:normal}
-.kp .kc-holo{opacity:0!important}
-.kp .kc-shine{opacity:.45}
-.kp .kc-glare{background:radial-gradient(circle at calc(var(--mx) * 100%) calc(var(--my) * 100%),rgba(255,255,255,.35) 0%,rgba(255,255,255,.08) 22%,transparent 50%)}
-.kp-deck .kc-in{filter:none!important}
-.kp-c .kp-backsvg,.kp-c.under .kp-backsvg{filter:none}
-.kp-c.under .kc-shine,.kp-c.far .kc-shine{display:none}
-.kp-sum .kc-in{filter:none!important}
-.kp-sum .kc-shine{display:none}
+/* App : le décor va jusqu'aux bords de l'écran (plus de bandes violettes en haut et en bas) */
+body.in-app #app.game-only .tg.kp-on{overflow:visible}
+body.in-app .kp{overflow:visible}
+body.in-app .kp-bg,body.in-app .kp-flash{top:calc(-1 * env(safe-area-inset-top));bottom:calc(-1 * env(safe-area-inset-bottom))}
+body.in-app .kp-spot{top:calc(-1 * env(safe-area-inset-top));height:calc(100% + env(safe-area-inset-top) + env(safe-area-inset-bottom))}
+/* Version allégée (automatique si une ouverture a déjà été coupée sur ce téléphone) */
+.kp.lite .kp-rayw,.kp.lite .kp-parts,.kp.lite .kp-halo,.kp.lite .kp-pillar,.kp.lite .kp-spot{display:none}
+.kp.lite .kp-wcard .kc-in{animation:none}

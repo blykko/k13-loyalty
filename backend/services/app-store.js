@@ -136,7 +136,10 @@ function deleteAccount(userId) {
   dbRun('DELETE FROM app_accounts WHERE user_id=?', [userId]);
   dbRun(`UPDATE users SET username=?, discord_id=NULL, discord_username=NULL, discord_avatar=NULL, discord_token=NULL, discord_refresh=NULL,
     twitch_id=NULL, twitch_login=NULL, twitch_token=NULL, twitch_refresh=NULL, epic_username=NULL WHERE id=?`, [`supprime-${userId}-${Date.now().toString(36)}`, userId]);
-  try { dbRun('UPDATE users SET email=NULL WHERE id=?', [userId]); } catch { /* colonne absente */ }
+  // Colonnes ajoutées au fil du temps : effacées une par une (absentes sur une vieille base)
+  for (const c of ['email', 'google_id', 'google_name', 'google_avatar', 'instagram_username', 'twitter_id', 'twitter_username', 'twitter_token', 'twitter_refresh', 'twitter_token_exp']) {
+    try { dbRun(`UPDATE users SET ${c}=NULL WHERE id=?`, [userId]); } catch { /* colonne absente */ }
+  }
   try { require('./tycoon')._clearCache(); } catch { /* */ }
 }
 
@@ -156,12 +159,13 @@ function webhook(body) {
   init();
   const ev = body && body.event;
   if (!ev || !PAID.has(ev.type)) return { status: 'ignored' };
-  if (ev.environment === 'SANDBOX' && process.env.IAP_ALLOW_SANDBOX !== '1' && process.env.NODE_ENV === 'production') return { status: 'sandbox_ignored' };
+  if (ev.environment === 'SANDBOX' && process.env.IAP_ALLOW_SANDBOX === '0' && process.env.NODE_ENV === 'production') return { status: 'sandbox_ignored' };
   const userId = Number(ev.app_user_id), product = String(ev.product_id || ''), tx = String(ev.transaction_id || ev.id || '');
   if (!userId || !product || !tx) return { status: 'invalid' };
   const T = require('./tycoon');
-  // L'intention la plus récente pour ce produit (2 h max) ; sinon pack de gemmes simple d'après le produit
-  const it = dbGet('SELECT * FROM app_iap_intents WHERE user_id=? AND product=? AND used_by IS NULL AND created_at>? ORDER BY id DESC', [userId, product, Date.now() - 2 * 3600e3]);
+  // Renvoi d'un achat dont la livraison avait échoué : on reprend la même intention. Sinon la plus récente pour ce
+  // produit (2 h max) ; sinon pack de gemmes simple d'après le produit
+  const it = dbGet('SELECT * FROM app_iap_intents WHERE used_by=? AND user_id=? AND product=?', [tx, userId, product]) || dbGet('SELECT * FROM app_iap_intents WHERE user_id=? AND product=? AND used_by IS NULL AND created_at>? ORDER BY id DESC', [userId, product, Date.now() - 2 * 3600e3]);
   let meta;
   if (it) { meta = JSON.parse(it.meta); dbRun('UPDATE app_iap_intents SET used_by=? WHERE id=?', [tx, it.id]); }
   else {
@@ -169,7 +173,8 @@ function webhook(body) {
     if (!pack) return { status: 'unknown_product' };
     meta = { k13_kind: 'gems', user_id: String(userId), gems: String(pack.gems), pack: pack.id };
   }
-  const cents = Math.round(Number(ev.price_in_purchased_currency ?? ev.price ?? 0) * 100);
+  // Achats de test (TestFlight, équipe de validation d'Apple) : livrés, mais comptés 0 € dans les ventes
+  const cents = ev.environment === 'SANDBOX' ? 0 : Math.round(Number(ev.price_in_purchased_currency ?? ev.price ?? 0) * 100);
   return T.creditPurchase({ id: `iap-${ev.store || 'store'}-${tx}`, payment_intent: null, payment_status: 'paid', amount_total: cents, metadata: meta });
 }
 

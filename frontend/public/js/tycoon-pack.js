@@ -6,7 +6,7 @@
  *    d'une aura de leur couleur : on touche pour les retourner. La meilleure carte (Or et plus) a son entrée :
  *    jeu, pays, poste, puis la note, puis la carte dans une explosion de lumière.
  * 4. Récap du pack ; s'il reste des packs (offres « 2 + 1 », events…), le suivant s'enchaîne dans la même scène.
- * Un seul calque canvas (rayons + particules) ; pas de grands calques transformés (iOS les découpait en rectangles).
+ * Aucun canvas, aucune 3D imbriquée, rien de redessiné en continu (sinon le moteur graphique d'iOS plante).
  *
  * K13Pack.open({ pack, cards } | { packs: [{ pack, cards, title? }] }, title?, S, again?, onTeam?, onClose?, onEnd? }) */
 (function () {
@@ -19,8 +19,8 @@
   const PACK_COL = { bronze: ['#f6cfa8', '#c0753f', '#5c2f14'], argent: ['#ffffff', '#a3b1c6', '#334155'], or: ['#fff4b0', '#eab52b', '#7a5306'], p85: ['#ffd9b0', '#f97316', '#7c2d12'], legende: ['#a7fbe9', '#14b8a6', '#063b37'], icone: ['#d2dbff', '#5b5cf0', '#1e1b4b'] };
   const rarOf = c => K.tierOf(c.ovr, c.coach || c.role === 'coach');
 
-  let el = null, stage = null, cv = null, cx = null, W = 0, H = 0, dpr = 1;
-  let parts = [], raf = 0, timers = [], O = null, Q = null, st = null;
+  let el = null, stage = null, W = 0, H = 0;
+  let timers = [], O = null, Q = null, st = null;
   const later = (fn, ms) => { const t = setTimeout(fn, ms); timers.push(t); return t; };
   const clearT = () => { timers.forEach(clearTimeout); timers = []; };
   const sfx = (n, a) => { try { O && O.S && O.S(n, a); } catch { /* */ } };
@@ -33,136 +33,83 @@
   const $ = s => el.querySelector(s);
   const rel = node => { const r = node.getBoundingClientRect(), b = el.getBoundingClientRect(); return { x: r.left - b.left, y: r.top - b.top, w: r.width, h: r.height, cx: r.left - b.left + r.width / 2, cy: r.top - b.top + r.height / 2 }; };
 
-  // ── Canvas : rayons tournants + particules ─────────────────────────────────────────────────────────
-  // Rayons : couleur et intensité visées, on y glisse doucement à chaque image
-  const rays = { a: 0, k: 0, tk: 0.05, col: [255, 255, 255], tcol: [255, 255, 255], speed: 0.0012, cy: 0.45 };
-  const sprites = {};
-  function sprite(col) {
-    const key = col.join(','); if (sprites[key]) return sprites[key];
-    const c = document.createElement('canvas'); c.width = c.height = 64;
-    const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.22, `rgba(${key},.85)`); gr.addColorStop(1, `rgba(${key},0)`);
-    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
-    return (sprites[key] = c);
+  // ── Rayons + particules, SANS canvas ───────────────────────────────────────────────────────────────
+  // Sur iPhone, un canvas redessiné 60 fois par seconde par-dessus des cartes 3D faisait planter le moteur
+  // graphique d'iOS ; après quelques plantages, iOS ferme la page et l'app se recharge. Ici rien n'est
+  // redessiné : une image de rayons et de petits éléments que le téléphone déplace (transform / opacity).
+  const lite = (() => { try { return localStorage.getItem('et-lite') === '1'; } catch { return false; } })() || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const RAY = Object.fromEntries(Object.entries(RC).map(([k, c]) => [c.join(), k]));
+  const rays = { cy: 0.45 };
+  function setRays(k, col) {
+    const r = $('.kp-rays'), src = `/img/app/pack/rays-${(col && RAY[col.join()]) || (col ? 'base' : r.dataset.k || 'base')}.webp`;
+    if (r.getAttribute('src') !== src) r.src = src;
+    r.style.opacity = Math.min(0.75, k * 2.2).toFixed(2);
+    later(() => { $('.kp-rayw').style.transform = `translateY(${((rays.cy - 0.5) * H).toFixed(0)}px)`; }, 0);
   }
-  function fit() {
-    if (!el) return;
-    const r = el.getBoundingClientRect(); W = r.width; H = r.height;
-    dpr = Math.min(1.5, window.devicePixelRatio || 1);
-    cv.width = Math.max(1, Math.round(W * dpr)); cv.height = Math.max(1, Math.round(H * dpr));
-    cx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  }
+  const POOL = 36, pool = [];
+  function fit() { if (!el) return; W = el.clientWidth; H = el.clientHeight; }
+  // n et les vitesses gardent l'échelle d'avant (par image, 60 i/s) : on en montre une partie, le chemin est calculé d'un coup
   function emit(x, y, n, o = {}) {
-    const col = o.col || [255, 220, 140];
+    if (lite || !el || !el.animate) return;
+    const box = $('.kp-parts'), col = o.col || [255, 220, 140], kind = o.kind || 'spark';
+    n = Math.max(1, Math.round(n * 0.22));
     for (let k = 0; k < n; k++) {
+      let p = pool.find(q => !q.busy);
+      if (!p) { if (pool.length >= POOL) return; p = { e: document.createElement('i'), busy: false }; pool.push(p); box.appendChild(p.e); }
       const a = o.dir !== undefined ? o.dir + (Math.random() - 0.5) * (o.spread ?? 1) : Math.random() * Math.PI * 2;
-      const v = (o.speed ?? 6) * (0.3 + Math.random() * 0.9);
-      parts.push({ x: x + (o.jx ? (Math.random() - 0.5) * o.jx : 0), y: y + (o.jy ? (Math.random() - 0.5) * o.jy : 0), vx: Math.cos(a) * v, vy: Math.sin(a) * v,
-        life: 1, decay: (o.decay ?? 0.02) * (0.6 + Math.random() * 0.8), size: (o.size ?? 2.4) * (0.5 + Math.random()), col: o.multi ? o.multi[k % o.multi.length] : col,
-        kind: o.kind || 'spark', grav: o.grav ?? 0.1, drag: o.drag ?? 0.985, rot: Math.random() * 6.28, vr: (Math.random() - 0.5) * 0.3, tw: Math.random() * 6.28 });
+      const v = (o.speed ?? 6) * (0.4 + Math.random() * 0.8), N = Math.min(110, 1 / ((o.decay ?? 0.02) * (0.7 + Math.random() * 0.6)));
+      const drag = o.drag ?? 0.985, g = o.grav ?? 0.1, size = (o.size ?? 2.4) * (0.7 + Math.random() * 0.8);
+      const at = f => { const t = N * f, d = v * (1 - Math.pow(drag, t)) / (1 - drag); return [x + Math.cos(a) * d, y + Math.sin(a) * d + g * t * t * 0.4]; };
+      const c = o.multi ? o.multi[k % o.multi.length] : col, rot = kind === 'spark' ? a : Math.random() * 6, spin = kind === 'confetti' ? 9 : 0;
+      p.busy = true; p.e.className = `kp-p ${kind}`; p.e.style.color = `rgb(${c.join()})`;
+      const sc = kind === 'glow' ? size / 3 : size / 2.6;
+      const fr = [0, 0.35, 0.7, 1].map((f, i) => { const [px, py] = at(f); return { transform: `translate(${px.toFixed(1)}px,${py.toFixed(1)}px) rotate(${(rot + spin * f).toFixed(2)}rad) scale(${(sc * (kind === 'star' ? [0.3, 1.3, 0.8, 0.1][i] : [1, 1, 0.8, 0.3][i])).toFixed(2)})`, opacity: [1, 0.95, 0.6, 0][i] }; });
+      const an = p.e.animate(fr, { duration: N * 16.7, easing: 'linear' });
+      an.onfinish = an.oncancel = () => { p.busy = false; p.e.className = 'kp-p'; };
     }
-    if (parts.length > 450) parts.splice(0, parts.length - 450);
   }
-  function loop() {
-    raf = 0;
-    if (!el || el.classList.contains('hidden')) { parts = []; return; }
-    if (cx.isContextLost && cx.isContextLost()) { raf = requestAnimationFrame(loop); return; }
-    cx.setTransform(1, 0, 0, 1, 0, 0); cx.globalAlpha = 1; cx.globalCompositeOperation = 'source-over';
-    cx.clearRect(0, 0, cv.width, cv.height);
-    cx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    // Rayons
-    rays.k += (rays.tk - rays.k) * 0.05; rays.a += rays.speed;
-    for (let i = 0; i < 3; i++) rays.col[i] += (rays.tcol[i] - rays.col[i]) * 0.06;
-    if (rays.k > 0.005) {
-      const ox = W / 2, oy = H * rays.cy, R = Math.hypot(W, H), n = 18, c = rays.col.map(Math.round).join(',');
-      cx.save(); cx.globalCompositeOperation = 'lighter';
-      const gr = cx.createRadialGradient(ox, oy, 0, ox, oy, R * 0.75);
-      gr.addColorStop(0, `rgba(${c},${rays.k})`); gr.addColorStop(0.5, `rgba(${c},${rays.k * 0.35})`); gr.addColorStop(1, `rgba(${c},0)`);
-      cx.fillStyle = gr; cx.beginPath();
-      for (let i = 0; i < n; i++) { const a = rays.a + (i / n) * Math.PI * 2, w = 0.07; cx.moveTo(ox, oy); cx.lineTo(ox + Math.cos(a - w) * R, oy + Math.sin(a - w) * R); cx.lineTo(ox + Math.cos(a + w) * R, oy + Math.sin(a + w) * R); cx.closePath(); }
-      cx.fill(); cx.restore();
-    }
-    // Poussière lumineuse qui monte doucement
-    if (Math.random() < 0.35) emit(Math.random() * W, H + 8, 1, { kind: 'glow', col: rays.col.map(Math.round), dir: -Math.PI / 2, spread: 0.5, speed: 0.8, grav: -0.004, decay: 0.005, size: 1.5 });
-    // Particules
-    cx.globalCompositeOperation = 'lighter';
-    for (const p of parts) {
-      p.x += p.vx; p.y += p.vy; p.vy += p.grav; p.vx *= p.drag; p.vy *= p.drag; p.life -= p.decay; p.rot += p.vr; p.tw += 0.25;
-      if (p.life <= 0) continue;
-      const a = Math.min(1, p.life * 1.4), c = p.col;
-      if (p.kind === 'spark') {
-        cx.strokeStyle = `rgba(${c[0]},${c[1]},${c[2]},${a})`; cx.lineWidth = p.size * Math.max(0.3, p.life); cx.lineCap = 'round';
-        cx.beginPath(); cx.moveTo(p.x, p.y); cx.lineTo(p.x - p.vx * 2.8, p.y - p.vy * 2.8); cx.stroke();
-      } else if (p.kind === 'glow') {
-        const s = p.size * 6 * (0.5 + p.life); cx.globalAlpha = a * 0.6; cx.drawImage(sprite(c), p.x - s / 2, p.y - s / 2, s, s); cx.globalAlpha = 1;
-      } else if (p.kind === 'star') {
-        const s = p.size * 4 * (0.6 + 0.4 * Math.sin(p.tw)) * p.life;
-        cx.strokeStyle = `rgba(255,255,255,${a})`; cx.lineWidth = Math.max(0.6, s * 0.16);
-        cx.beginPath(); cx.moveTo(p.x - s, p.y); cx.lineTo(p.x + s, p.y); cx.moveTo(p.x, p.y - s); cx.lineTo(p.x, p.y + s); cx.stroke();
-        cx.globalAlpha = a * 0.3; const g = s * 1.5; cx.drawImage(sprite(c), p.x - g / 2, p.y - g / 2, g, g); cx.globalAlpha = 1;
-      } else {
-        cx.globalCompositeOperation = 'source-over';
-        cx.save(); cx.translate(p.x, p.y); cx.rotate(p.rot); cx.scale(1, Math.cos(p.tw * 0.6));
-        cx.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${Math.min(1, p.life * 2)})`; cx.fillRect(-p.size, -p.size * 0.55, p.size * 2, p.size * 1.1);
-        cx.restore(); cx.globalCompositeOperation = 'lighter';
-      }
-    }
-    cx.globalCompositeOperation = 'source-over';
-    parts = parts.filter(p => p.life > 0 && p.y < H + 60 && p.y > -200);
-    shimmer();
-    raf = requestAnimationFrame(loop);
-  }
-  const setRays = (k, col, speed) => { rays.tk = k; if (col) rays.tcol = col.slice(); if (speed) rays.speed = speed; };
+  function clearParts() { for (const p of pool) { p.e.getAnimations && p.e.getAnimations().forEach(x => x.cancel()); p.busy = false; } }
 
-  // Reflets vivants : la carte du dessus (ou le pack) ondule doucement tant qu'on ne la touche pas
-  let touchAt = 0;
-  function shimmer() {
-    if (!st || Date.now() - touchAt < 1600) return;
-    const t = Date.now() / 1000;
-    const tgt = st.phase === 'pack' ? $('#kp-pk') : st.live;
-    if (!tgt) return;
-    const mx = 0.5 + Math.sin(t * 0.9) * 0.32, my = 0.5 + Math.cos(t * 0.7) * 0.25;
-    tgt.style.setProperty('--mx', mx.toFixed(3)); tgt.style.setProperty('--my', my.toFixed(3));
-    tgt.style.setProperty('--rx', `${((0.5 - my) * 10).toFixed(2)}deg`); tgt.style.setProperty('--ry', `${((mx - 0.5) * 16).toFixed(2)}deg`);
-  }
+  // Inclinaison sous le doigt : une seule transformation, rien à redessiner. Au repos, un léger balancement (CSS).
   function follow(tgt, e) {
-    if (!tgt) return;
-    const r = tgt.getBoundingClientRect();
+    if (!tgt || lite) return;
+    const box = tgt.classList.contains('kc') ? tgt.querySelector('.kc-in') : tgt; if (!box) return;
+    const r = tgt.getBoundingClientRect(); if (!r.width) return;
     const mx = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), my = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
-    tgt.style.setProperty('--mx', mx.toFixed(3)); tgt.style.setProperty('--my', my.toFixed(3));
-    tgt.style.setProperty('--rx', `${((0.5 - my) * 16).toFixed(2)}deg`); tgt.style.setProperty('--ry', `${((mx - 0.5) * 22).toFixed(2)}deg`);
-    touchAt = Date.now();
+    tgt.classList.add('held');
+    box.style.transform = `perspective(900px) rotateX(${((0.5 - my) * 14).toFixed(1)}deg) rotateY(${((mx - 0.5) * 20).toFixed(1)}deg)`;
+    clearTimeout(follow.t); follow.t = setTimeout(() => { tgt.classList.remove('held'); box.style.transform = ''; }, 1400);
   }
+  // Mouchard : si iOS coupe la page en pleine ouverture, on sait au redémarrage à quelle étape (app-shell.js)
+  const mark = s => { try { window.K13Trace && window.K13Trace(s ? `pack ${st && st.pk ? st.pk.id : ''} · ${s}` : ''); } catch { /* */ } };
 
   // ── Mise en place ──────────────────────────────────────────────────────────────────────────────────
   function mount() {
     if (el) return;
     el = document.createElement('div'); el.id = 'kp'; el.className = 'kp hidden';
-    el.innerHTML = `<div class="kp-bg"></div><canvas class="kp-cv"></canvas><div class="kp-stage" id="kp-stage"></div><div class="kp-flash" id="kp-flash"></div>
+    el.innerHTML = `<div class="kp-bg"></div><div class="kp-rayw"><img class="kp-rays" src="/img/app/pack/rays-base.webp" alt=""></div><div class="kp-stage" id="kp-stage"></div><div class="kp-parts"></div><div class="kp-flash" id="kp-flash"></div>
       <div class="kp-head"><div class="kp-title" id="kp-title"></div><button class="kp-skip" id="kp-skip" type="button"></button></div>
       <p class="kp-tip" id="kp-tip"></p>`;
     (document.getElementById('tg') || document.body).appendChild(el);
-    stage = $('#kp-stage'); cv = $('.kp-cv'); cx = cv.getContext('2d');
+    stage = $('#kp-stage'); el.classList.toggle('lite', lite);
     if (window.ResizeObserver) new ResizeObserver(() => { if (!el.classList.contains('hidden')) fit(); }).observe(el);
     else window.addEventListener('resize', () => { if (!el.classList.contains('hidden')) fit(); });
     $('#kp-skip').onclick = e => { e.stopPropagation(); skipAll(); };
   }
   function open(o) {
-    mount(); clearT(); parts = [];
+    mount(); clearT(); clearParts();
     const list = (o.packs && o.packs.length ? o.packs : [{ pack: o.pack, cards: o.cards, title: o.title }]).filter(p => p && p.cards && p.cards.length);
     if (!list.length) return;
     O = o; Q = { list, i: 0, all: [], done: new Set() };
-    el.className = 'kp'; fit();
-    // Mémoire : pendant l'ouverture, la carte du QG (un très grand calque) est retirée de l'affichage.
-    // Sur iPhone, garder les deux à la fois pouvait faire fermer la page par le système (l'app se rechargeait).
+    el.className = lite ? 'kp lite' : 'kp'; fit();
+    // Pendant l'ouverture, le jeu dessous est caché et en pause (tycoon.js)
     const tg = document.getElementById('tg'); if (tg) tg.classList.add('kp-on');
     window.K13Audio && window.K13Audio.duck(true);
-    if (!raf) raf = requestAnimationFrame(loop);
     startPack();
   }
   function close() {
-    clearT(); parts = []; st = null;
-    if (el) { el.classList.add('hidden'); stage.innerHTML = ''; cx && cx.clearRect(0, 0, W, H); }
+    clearT(); clearParts(); st = null; mark('');
+    if (el) { el.classList.add('hidden'); stage.innerHTML = ''; }
     const tg = document.getElementById('tg'); if (tg) tg.classList.remove('kp-on');
     window.K13Audio && window.K13Audio.duck(false);
     const o = O; O = null; Q = null;
@@ -207,7 +154,7 @@
     tip('Glisse ton doigt le long des pointillés pour ouvrir le pack');
     sfx('whoosh');
     later(() => { if (!st) return; sfx('impact', 0.5); hap('light'); const r = rel($('#kp-pk')); emit(r.cx, r.y + r.h, 36, { kind: 'glow', col: [200, 190, 255], speed: 3, grav: 0.02, decay: 0.03, dir: -Math.PI / 2, spread: 3 }); }, 430);
-    bindCut();
+    bindCut(); mark('sachet');
   }
   function bindCut() {
     const pk = $('#kp-pk'), line = $('#kp-line');
@@ -252,7 +199,7 @@
 
   // ── 2. Ouverture ───────────────────────────────────────────────────────────────────────────────────
   function cutDone() {
-    st.phase = 'opening';
+    st.phase = 'opening'; mark('découpe');
     const pk = $('#kp-pk'), line = $('#kp-line');
     pk.classList.remove('cutting'); pk.classList.add('cut');
     line.style.transition = 'left .12s, width .12s'; line.style.left = '0%'; line.style.width = '100%';
@@ -287,7 +234,7 @@
     const w = cardW(), n = st.cards.length;
     const deck = document.createElement('div'); deck.className = 'kp-deck rise'; deck.id = 'kp-deck'; deck.style.setProperty('--w', `${w}px`);
     deck.innerHTML = st.cards.map((c, k) => `<div class="kp-c" data-k="${k}" style="z-index:${n - k}">
-        <div class="kp-flip"><div class="kp-back">${backHTML()}<i class="kp-aura"></i></div><div class="kp-front">${K.card(c, { w, fx: true })}</div></div></div>`).join('')
+        <div class="kp-flip"><div class="kp-back">${backHTML()}<i class="kp-aura"></i></div><div class="kp-front">${K.card(c, { w })}</div></div></div>`).join('')
       + `<div class="kp-count" id="kp-count"></div>`;
     const pw = $('#kp-pw'); stage.insertBefore(deck, pw);
     layDeck();
@@ -315,7 +262,7 @@
     if (!c) return;
     if (last && st.walk) return walkout();
     const t = topEl(), r = rarOf(c);
-    st.phase = 'card'; st.flipped = false; st.live = null;
+    mark(`carte ${st.idx + 1}/${st.cards.length}`); st.phase = 'card'; st.flipped = false; st.live = null;
     if (RANK[r] >= 2) {
       // Carte rare : elle arrive de dos, enveloppée d'une aura de sa couleur ; on la retourne en touchant
       t.classList.add('charged', `a-${r}`);
@@ -330,7 +277,7 @@
     st.flipped = true; clearInterval(st.charge);
     const c = st.cards[st.idx], r = rarOf(c), t = topEl(), col = RC[r];
     t.classList.remove('charged'); t.classList.add('flipped');
-    st.live = t.querySelector('.kc'); st.live && st.live.classList.add('hot');
+    st.live = t.querySelector('.kc'); holo(st.live, r);
     sfx('flip'); hap(big ? 'heavy' : 'light');
     later(() => {
       if (!st) return;
@@ -351,6 +298,11 @@
     const last = st.idx === st.cards.length - 1;
     later(() => { if (!st) return; st.phase = 'seen'; tip(last ? 'Touche pour voir tout le pack' : 'Glisse la carte pour voir la suivante'); }, 450);
   }
+  // Reflet arc-en-ciel : une bande découpée à la forme de la carte qui glisse dessus (seulement la carte montrée)
+  function holo(card, r) {
+    if (lite || !card || !(RANK[r] >= 2)) return;
+    const h = document.createElement('i'); h.className = `kp-sheen ${r}`; h.innerHTML = '<b></b>'; card.querySelector('.kc-in').appendChild(h);
+  }
   function bindDeck() {
     let drag = null;
     stage.onpointerdown = e => {
@@ -358,7 +310,7 @@
       const t = topEl(); if (!t) return;
       drag = { x: e.clientX, y: e.clientY, t0: Date.now(), dx: 0, dy: 0, t };
       stage.setPointerCapture && stage.setPointerCapture(e.pointerId);
-      touchAt = Date.now();
+      
     };
     stage.onpointermove = e => {
       if (!st) return;
@@ -408,7 +360,7 @@
       <div class="kp-b" data-b="1"><i class="kp-ring"></i><span class="kp-bk">PAYS</span><div class="kp-flagw">${K.flag(nat.id, 150, 'kp-bflag')}</div><b>${esc(nat.name)}</b></div>
       <div class="kp-b" data-b="2"><i class="kp-ring"></i><span class="kp-bk">POSTE</span><span class="kp-bemo">${role.emoji || '🎯'}</span><b>${esc(role.name)}</b></div>
       <div class="kp-b kp-bovr" data-b="3"><i class="kp-ring"></i><span class="kp-bk">NOTE</span><b class="kp-ovr" id="kp-ovr">${Math.max(50, c.ovr - 20)}</b><small>${LBL[r]}</small></div>
-      <div class="kp-b kp-bcard" data-b="4"><i class="kp-pillar"></i><i class="kp-halo"></i>${K.card(c, { w: cardW(), fx: true, cls: 'kp-wcard' })}</div>`;
+      <div class="kp-b kp-bcard" data-b="4"><i class="kp-pillar"></i><i class="kp-halo"></i>${K.card(c, { w: cardW(), cls: 'kp-wcard' })}</div>`;
     stage.appendChild(wo);
     el.classList.add('dark'); setRays(0.05, col, 0.001);
     sfx('riser', 1.2); hap('medium');
@@ -422,7 +374,7 @@
     ];
     const go = k => {
       if (!st || st.phase !== 'walk' || k <= st.beat) return;
-      clearT(); st.beat = k;
+      clearT(); st.beat = k; mark(`entrée ${['jeu', 'pays', 'poste', 'note', 'carte'][k]}`);
       wo.querySelectorAll('.kp-b').forEach(b => b.classList.toggle('on', +b.dataset.b === k));
       beats[k]();
       if (k < 4) later(() => go(k + 1), k === 3 ? 1500 : 1150);
@@ -445,7 +397,7 @@
       el.classList.remove('dark'); el.classList.add('glory');
       sfx('reveal', r); sfx('sparkle'); hap('success'); flash('strong'); shake(true);
       setRays(0.34, col, 0.005); rays.cy = 0.45;
-      const card = wo.querySelector('.kp-wcard'); st.live = card; card && card.classList.add('hot');
+      const card = wo.querySelector('.kp-wcard'); st.live = card; holo(card, r);
       const x = W / 2, y = H * 0.45;
       emit(x, y, 120, { col, speed: 14, decay: 0.016, size: 3.2 });
       emit(x, y, 14, { kind: 'glow', col: [255, 255, 255], speed: 6, decay: 0.025, size: 3, grav: 0 });
@@ -496,7 +448,7 @@
   }
   function bindNone() { stage.onpointerdown = stage.onpointerup = stage.onpointercancel = null; stage.onpointermove = null; }
   function showGrid(cards, label, btns) {
-    clearT(); tip('', false); st.live = null;
+    clearT(); tip('', false); st.live = null; mark('récap');
     $('#kp-skip').classList.toggle('hidden', !(Q.list.length - Q.i > 1));
     el.classList.remove('dark'); el.classList.add('opened', 'sum');
     const best = cards.reduce((a, b) => (b.ovr > a.ovr ? b : a), cards[0]);
@@ -505,7 +457,7 @@
     const rows = Math.ceil(n / cols), availH = H - 250;
     const w = Math.round(Math.max(84, Math.min(n === 1 ? 230 : 160, (W - 36) / cols - 10, n <= 6 ? availH / rows / 1.4 - 22 : 999)));
     stage.innerHTML = `<div class="kp-sum">${label ? `<p class="kp-slabel">${esc(label)}</p>` : ''}
-      <div class="kp-grid" style="--cols:${cols}">${cards.map((c, k) => { const g = E.gameOf(c.game || 'dropzone'); return `<div class="kp-sc r-${rarOf(c)}${c === best ? ' best' : ''}" style="--d:${k};width:${w}px">${K.card(c, { w, fx: c === best })}<small>${g.emoji} ${esc(g.name)}</small></div>`; }).join('')}</div>
+      <div class="kp-grid" style="--cols:${cols}">${cards.map((c, k) => { const g = E.gameOf(c.game || 'dropzone'); return `<div class="kp-sc r-${rarOf(c)}${c === best ? ' best' : ''}" style="--d:${k};width:${w}px">${K.card(c, { w })}<small>${g.emoji} ${esc(g.name)}</small></div>`; }).join('')}</div>
       <div class="kp-sbtns">${btns}</div></div>`;
     sfx('cup'); hap('light');
   }
