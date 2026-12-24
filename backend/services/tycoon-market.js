@@ -179,11 +179,23 @@ function parse(row) {
 const card = id => parse(dbGet('SELECT * FROM tycoon_cards WHERE id=?', [Number(id)]));
 const nameOf = id => { const u = dbGet('SELECT username, discord_username FROM users WHERE id=?', [id]); return u ? u.discord_username || u.username : '?'; };
 
+// Le joueur d'une carte dans la partie de son orga (en jeu, en réserve ou en vente), et sa valeur avec son PR
+const manOf = w => (w.sale !== undefined ? w.box.forSale[w.sale] : w.bench !== undefined ? w.box.bench[w.bench] : w.idx >= 0 ? w.box.players[w.idx] : null);
+const prIn = (w, now) => { const p = manOf(w); return p && Array.isArray(p.cups) ? E.prOf(p, now) : 0; };
+const valueIn = (c, w, now) => E.playerValue(c.ovr, prIn(w, now), c.price);
+
 function list(userId) {
   seed();
   // Le mercato : les cartes mises en vente par les joueurs, et les tiennes
   const rows = dbAll('SELECT c.*, u.username, u.discord_username FROM tycoon_cards c LEFT JOIN users u ON u.id=c.owner_id WHERE c.active=1 AND c.owner_id IS NOT NULL AND (c.list_price IS NOT NULL OR c.owner_id=?) ORDER BY c.ovr DESC, c.id', [userId]);
-  return rows.map(r => ({ ...parse(r), ...E.cardTraits(r), owner: r.owner_id ? (r.discord_username || r.username) : null, mine: r.owner_id === userId }));
+  // PR de chaque joueur affiché : lu dans la partie de son orga (une seule lecture par orga)
+  const now = Date.now(), saves = new Map();
+  const prOfCard = r => {
+    if (!saves.has(r.owner_id)) { let s = null; try { s = JSON.parse(dbGet('SELECT data FROM tycoon WHERE user_id=?', [r.owner_id]).data); } catch { /* partie absente */ } saves.set(r.owner_id, s); }
+    const s = saves.get(r.owner_id); if (!s) return 0;
+    try { return prIn(whereCard(s, r.id), now); } catch { return 0; }
+  };
+  return rows.map(r => { const c = parse(r), pr = prOfCard(r); return { ...c, pr, value: E.playerValue(c.ovr, pr, c.price), row: r }; }).map(({ row: r, ...c }) => ({ ...c, ...E.cardTraits(r), owner: r.owner_id ? (r.discord_username || r.username) : null, mine: r.owner_id === userId }));
 }
 
 // Charge une partie et l'avance jusqu'à maintenant (mêmes bonus que le jeu)
@@ -296,8 +308,8 @@ async function act(userId, a = {}) {
       if (!c || c.owner_id !== userId) continue;
       const w = whereCard(s, id);
       if (w.bench === undefined) continue;
+      const b = Math.floor(valueIn(c, w, now) * RELEASE);
       takeOut(w);
-      const b = Math.floor(c.price * RELEASE);
       w.box.earnings = (w.box.earnings || 0) + b; back += b; n++;
       dbRun('UPDATE tycoon_cards SET owner_id=NULL, list_price=NULL, active=0 WHERE id=?', [id]);
       dbRun('INSERT INTO tycoon_transfers (card_id, from_id, to_id, price) VALUES (?,?,NULL,?)', [id, userId, b]);
@@ -382,8 +394,8 @@ async function act(userId, a = {}) {
   if (a.type === 'release') {
     const s = await open(userId, now);
     const w = whereCard(s, c.id), box = w.box;
+    const back = Math.floor(valueIn(c, w, now) * RELEASE); // avant de le sortir : son PR compte
     takeOut(w);
-    const back = Math.floor(c.price * RELEASE);
     box.earnings = (box.earnings || 0) + back;
     t.save(userId, s);
     // Vente rapide : la carte disparaît (elle ne repart pas dans un mercato du jeu)

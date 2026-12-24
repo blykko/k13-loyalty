@@ -392,18 +392,19 @@
   const rating = x => (x.players ? Math.max(0, ...x.players.map(ratingOf)) : ratingOf(x));
 
   // ── Cash cups ──────────────────────────────────────────────────────────────────
-  // PR de base (×1) comme sur Fortnite Tracker : [place max, PR]. Chaque type de cup le multiplie (×0,5 → ×5).
+  // PR de base (×1) : [place max, PR]. Chaque type de cup le multiplie (×1 → ×8). Réglé pour que le PR suive le niveau
+  // sans palier bloquant : niveau 25 ≈ 14 000, 45 ≈ 30 000, 65 ≈ 65 000, 85 ≈ 115 000, au max 200 000.
   // 1 cup ≈ 2 jours sur Fortnite : le PR d'un joueur = ses 90 dernières cups (≈ 6 mois), les plus vieilles s'effacent.
   const PR_TABLE = [[1, 1000], [2, 900], [3, 850], [4, 825], [5, 800], [6, 775], [7, 750], [8, 725], [9, 700], [10, 625], [15, 600], [20, 550], [25, 500], [30, 475],
     [40, 425], [50, 375], [60, 325], [70, 300], [80, 275], [90, 250], [100, 225], [150, 200], [200, 175], [250, 150], [300, 125], [400, 100], [500, 50],
     [1000, 20], [2500, 15], [5000, 10], [7500, 5], [10000, 0]];
   const CUPS = [
-    { id: 'open', name: 'Cash Cup ouverte', short: 'Ouverte', mult: 0.5, minPR: 0, diff: 0, players: 10000, prize: [[1, 100], [10, 40], [50, 15], [100, 5]] },
-    { id: 'cash', name: 'Cash Cup', short: 'Cash Cup', mult: 1, minPR: 1000, diff: 18, players: 15000, prize: [[1, 400], [10, 150], [50, 50], [200, 20], [500, 10]] },
-    { id: 'elite', name: 'Cash Cup Élite', short: 'Élite', mult: 2, minPR: 6000, diff: 34, players: 10000, prize: [[1, 1000], [10, 400], [50, 150], [200, 60], [1000, 15]] },
-    { id: 'qualif', name: 'FNCS · Qualifs', short: 'Qualifs', mult: 3, minPR: 18000, diff: 50, players: 10000, prize: [[1, 2500], [10, 1000], [50, 300], [300, 100], [1000, 30]] },
-    { id: 'semi', name: 'FNCS · Demi-finale', short: 'Demi', mult: 4, minPR: 40000, diff: 64, players: 5000, prize: [[1, 5000], [10, 2000], [50, 700], [300, 200], [1000, 60]] },
-    { id: 'final', name: 'FNCS · Grande finale', short: 'Finale', mult: 5, minPR: 80000, diff: 78, players: 1000, prize: [[1, 20000], [3, 10000], [10, 5000], [50, 1500], [100, 800], [300, 200]] },
+    { id: 'open', name: 'Cash Cup ouverte', short: 'Ouverte', mult: 1, fx: 0.5, minPR: 0, diff: 0, players: 10000, prize: [[1, 100], [10, 40], [50, 15], [100, 5]] },
+    { id: 'cash', name: 'Cash Cup', short: 'Cash Cup', mult: 2.5, fx: 1, minPR: 1000, diff: 18, players: 15000, prize: [[1, 400], [10, 150], [50, 50], [200, 20], [500, 10]] },
+    { id: 'elite', name: 'Cash Cup Élite', short: 'Élite', mult: 4, fx: 2, minPR: 6000, diff: 34, players: 10000, prize: [[1, 1000], [10, 400], [50, 150], [200, 60], [1000, 15]] },
+    { id: 'qualif', name: 'FNCS · Qualifs', short: 'Qualifs', mult: 6, fx: 3, minPR: 18000, diff: 50, players: 10000, prize: [[1, 2500], [10, 1000], [50, 300], [300, 100], [1000, 30]] },
+    { id: 'semi', name: 'FNCS · Demi-finale', short: 'Demi', mult: 7, fx: 4, minPR: 40000, diff: 64, players: 5000, prize: [[1, 5000], [10, 2000], [50, 700], [300, 200], [1000, 60]] },
+    { id: 'final', name: 'FNCS · Grande finale', short: 'Finale', mult: 8, fx: 5, minPR: 80000, diff: 78, players: 1000, prize: [[1, 20000], [3, 10000], [10, 5000], [50, 1500], [100, 800], [300, 200]] },
   ];
   const LEGACY_CUPS = { d4: 'Cash Cup · Division 4', d3: 'Cash Cup · Division 3', d2: 'Cash Cup · Division 2', d1: 'Cash Cup · Division 1', fncs: 'FNCS · Grande finale' };
   const cupName = id => (CUPS.find(c => c.id === id) || {}).name || LEGACY_CUPS[id] || id;
@@ -446,12 +447,42 @@
     if (k > 0) { p.tickets = Math.min(TICKET_MAX, p.tickets + k); p.ticketAt += k * TICKET_MS; }
     if (p.tickets >= TICKET_MAX) p.ticketAt = Math.max(p.ticketAt, now - TICKET_MS + 1);
   }
-  // Cup jouée par défaut : la préférée si le joueur y a accès, sinon la plus haute accessible
-  const defaultCup = (p, now) => { const pr = prOf(p, now), pref = CUPS.find(c => c.id === p.cupPref); return pref && pr >= pref.minPR ? pref.id : cupFor(pr).id; };
+  // Cup jouée par défaut : la préférée si le joueur y a accès, sinon celle qui rapporte le plus de PR à son niveau.
+  // (Avant : toujours la plus haute débloquée, même bien trop dure : le PR retombait et restait bloqué.)
+  const defaultCup = (p, now) => { const pr = prOf(p, now), pref = CUPS.find(c => c.id === p.cupPref); return pref && pr >= pref.minPR ? pref.id : bestCup(ratingOf(p), pr).id; };
+  const bestCup = (R, pr) => cupsFor(pr).reduce((b, c) => (meanPR(R, c) > meanPR(R, b) ? c : b));
   const teamTickets = (s, now) => s.players.reduce((t, p) => t + tickets(p, now).n, 0);
   // Loi normale (Box-Muller) et sa fonction de répartition
   const gauss = rnd => Math.sqrt(-2 * Math.log(Math.max(1e-12, rnd()))) * Math.cos(2 * Math.PI * rnd());
   const phi = z => 0.5 * (1 + Math.tanh(0.7978845608 * (z + 0.044715 * z * z * z)));
+  // PR moyen d'une cup pour un niveau donné (même tirage que playCup : 1,9 × tanh + hasard)
+  const phiInv = q => { let a = -7, b = 7; for (let i = 0; i < 40; i++) { const m = (a + b) / 2; if (phi(m) < q) a = m; else b = m; } return (a + b) / 2; };
+  const cutZ = {}, meanMemo = new Map();
+  function meanPR(R, cup) {
+    const r = Math.round(R), key = `${cup.id}|${r}`;
+    if (meanMemo.has(key)) return meanMemo.get(key);
+    const cuts = cutZ[cup.id] || (cutZ[cup.id] = PR_TABLE.filter(([m]) => m < cup.players).map(([m, v]) => [phiInv(1 - m / cup.players), v]));
+    const mu = 1.9 * Math.tanh((r - cup.diff) / 20);
+    let prev = 0, tot = 0;
+    for (const [z, v] of cuts) { const q = 1 - phi((z - mu) / 0.9); tot += Math.max(0, q - prev) * v; prev = Math.max(prev, q); }
+    tot = (tot + (1 - prev) * lookup(PR_TABLE, cup.players)) * cup.mult;
+    meanMemo.set(key, tot); return tot;
+  }
+  // Jeux d'équipe : le PR suit la place AFFICHÉE (2e sur 8 rapporte vraiment plus que 5e), réparti pour que la moyenne
+  // reste celle d'une cup Drop Zone au même niveau. pos → place du format (bracket : 1, 2, 3, 5, 9, 17…)
+  const PLACE_X = 0.75;
+  function teamPR(R, cup, g, N, place, table) {
+    const shown = k => (g.format === 'bracket' && k > 1 ? Math.pow(2, Math.ceil(Math.log2(k)) - 1) + 1 : k);
+    const w = pl => Math.pow(Math.max(0, 1 - Math.log2(pl) / Math.log2(N)), 1.5) + (pl < N ? 0.01 : 0);
+    const mu = 1.9 * Math.tanh((R - cup.diff) / 20), cdf = x => (x >= 1 ? 1 : 1 - phi((phiInv(1 - x) - mu) / 0.9));
+    let prev = 0, tot = 0;
+    for (let k = 1; k <= N; k++) { const q = cdf(Math.pow(k / N, 1 / PLACE_X)); tot += (q - prev) * w(shown(k)); prev = q; }
+    let p2 = 0, mean = 0;
+    for (const [m, v] of table) { const q = cdf(m / cup.players); mean += Math.max(0, q - p2) * v; p2 = Math.max(p2, q); if (m >= cup.players) break; }
+    return tot > 0 ? Math.min(lookup(table, 1), mean * w(place) / tot) * cup.mult : 0;
+  }
+  // PR vers lequel un joueur tend à son niveau actuel (90 cups dans la cup qui lui va le mieux)
+  const targetPR = R => { let pr = 0; for (let k = 0; k < CUPS.length; k++) pr = Math.max(pr, meanPR(R, bestCup(R, pr)) * PR_CUPS); return Math.min(PR_MAX, Math.round(pr / 100) * 100); };
   const playerIdx = (s, x) => { const i = Number(x || 0); if (!Number.isInteger(i) || !s.players[i]) fail('Joueur inconnu.'); return i; };
   // Une cup : la place dépend du niveau du joueur face au niveau du tournoi, avec du hasard (comme en vrai)
   function playCup(s, now, { p: pi = 0, cup: cupId, rnd = Math.random, hypeBonus = 0, table = PR_TABLE, free = false, taken = null } = {}) {
@@ -459,7 +490,7 @@
     syncTickets(p, now);
     if (!free && p.tickets < 1) fail(`${p.name} n'a plus de ticket : le prochain arrive bientôt.`);
     const chem = chemistry(s, p.team || 0), pr0 = prOf(p, now), R = ratingOf(p) + chem.bonus + chem.coach;
-    const cup = cupId ? CUPS.find(c => c.id === cupId) : cupFor(pr0);
+    const cup = cupId ? CUPS.find(c => c.id === cupId) : bestCup(R, pr0);
     if (!cup) fail('Cup inconnue.');
     if (pr0 < cup.minPR) fail(`Il faut ${prFmt(cup.minPR)} PR pour jouer la ${cup.name}.`);
     // L'écart de niveau compte, mais plafonné : même un joueur au max ne gagne pas une cup sur trois
@@ -494,7 +525,7 @@
     const minutes = (place === 1 ? 30 : place <= 10 ? 15 : place <= 100 ? 6 : place <= 1000 ? 2 : 1) * (worldPerk(s).cupCoins || 1);
     const coins = warp(s, minutes * 60, now, {});
     // Fan base du pays : les bons résultats attirent des fans
-    const fans = Math.round((place === 1 ? 400 : place <= 10 ? 90 : place <= 100 ? 20 : place <= 1000 ? 4 : 1) * cup.mult);
+    const fans = Math.round((place === 1 ? 400 : place <= 10 ? 90 : place <= 100 ? 20 : place <= 1000 ? 4 : 1) * cup.fx);
     s.fans = (s.fans || 0) + fans; s.lastPlay = now;
     return { p: i, name: p.name, cup: cup.id, cupName: cup.name, mult: cup.mult, players: cup.players, place, pr, prize, coins, fans, prTotal: pr1, prDelta: pr1 - pr0, rating: Math.round(R * 10) / 10, chem: chem.bonus };
   }
@@ -557,13 +588,13 @@
     const subs = g.size - line.length, SUB_MALUS = 4;
     const chem = chemistry(s, t), R = line.reduce((a, x) => a + ratingOf(x.p), 0) / line.length - subs * SUB_MALUS + chem.bonus + chem.coach;
     const prAvg = line.reduce((a, x) => a + prOf(x.p, now), 0) / line.length;
-    const cup = cupFor(prAvg) || CUPS[0], D = cup.diff;
+    const cup = bestCup(R, prAvg), D = cup.diff;
     // Même difficulté et même PR que les cups Drop Zone : on tire une place « virtuelle » dans une cup du même niveau
     // (même formule), puis on la ramène au format du jeu (bracket, ligue, lobby). Le PR et les gains suivent la place virtuelle.
     const z = 1.9 * Math.tanh((R - D) / 20) + gauss(rnd) * 0.9, P = cup.players;
     const v = Math.max(1, Math.min(P, Math.ceil(P * (1 - phi(z)))));
     // Un tournoi à 8 ou 32 équipes reste dur à gagner : la place est un peu plus sévère que le simple pourcentage
-    const frac = Math.pow((v - 1) / P, 0.75);
+    const frac = Math.pow((v - 1) / P, PLACE_X);
     let place, N; const rounds = [];
     if (g.format === 'bracket') {
       N = g.teams; const total = Math.round(Math.log2(N));
@@ -583,17 +614,18 @@
     } else {
       N = g.lobby; place = Math.max(1, Math.min(N, Math.ceil(frac * N + 1e-9)));
     }
-    const eq = v;
+    const eq = v, who = [];
     const prize = Math.round(lookup(cup.prize, eq) * (1 + 0.25 * (g.size - 1)));
-    const pr = Math.round(lookup(table, eq) * cup.mult * (1 + hypeBonus));
+    const pr = Math.round(teamPR(R, cup, g, N, place, table) * (1 + hypeBonus));
     for (const { p } of line) {
       syncTickets(p, now); p.tickets--; if (p.tickets === TICKET_MAX - 1) p.ticketAt = now;
       bakeIdle(p, now);
-      p.cups.push({ t: now, cup: cup.id, place: eq, pr, prize: Math.round(prize / line.length), game: g.id });
+      p.cups.push({ t: now, cup: cup.id, place, of: N, pr, prize: Math.round(prize / line.length), game: g.id });
       if (p.cups.length > PR_CUPS) p.cups = p.cups.slice(-PR_CUPS);
       p.earnings += Math.round(prize / line.length);
       p.stats.cups = (p.stats.cups || 0) + 1; if (place === 1) p.stats.wins = (p.stats.wins || 0) + 1;
       const pr1 = prOf(p, now); p.stats.peakPR = Math.max(p.stats.peakPR || 0, pr1); s.stats.peakPR = Math.max(s.stats.peakPR || 0, pr1);
+      who.push({ p: s.players.indexOf(p), name: p.name, prTotal: pr1 });
     }
     s.earnings += prize;
     s.stats.cups = (s.stats.cups || 0) + 1; if (place === 1) s.stats.wins = (s.stats.wins || 0) + 1; if (place <= Math.max(1, N / 8)) s.stats.top10 = (s.stats.top10 || 0) + 1;
@@ -602,9 +634,9 @@
     gs.played++; if (place === 1) gs.wins++; gs.best = Math.min(gs.best || Infinity, place);
     const minutes = place === 1 ? 30 : place <= N / 4 ? 12 : place <= N / 2 ? 5 : 2;
     const coins = warp(s, minutes * 60, now, {});
-    const fans = Math.round((place === 1 ? 300 : place <= N / 4 ? 60 : 10) * cup.mult);
+    const fans = Math.round((place === 1 ? 300 : place <= N / 4 ? 60 : 10) * cup.fx);
     s.fans = (s.fans || 0) + fans; s.lastPlay = now;
-    return { game: g.id, gameName: g.name, format: g.format, team: t, teamName: s.teams[t].name, players: line.map(x => x.p.name), teams: N, place, rounds, prize, pr, coins, fans, cupName: cup.name, rating: Math.round(R), opp: Math.round(D), chem: chem.bonus, coach: chem.coach, subs };
+    return { game: g.id, gameName: g.name, format: g.format, team: t, teamName: s.teams[t].name, players: line.map(x => x.p.name), who, mult: cup.mult, teams: N, place, rounds, prize, pr, coins, fans, cupName: cup.name, rating: Math.round(R), opp: Math.round(D), chem: chem.bonus, coach: chem.coach, subs };
   }
 
   // Tous les tickets d'une équipe d'un coup (les matchs s'enchaînent jusqu'à ce qu'il n'y ait plus de ticket)
@@ -842,6 +874,9 @@
   // Prix : 62 ≈ $32, 80 ≈ $290, 89 ≈ $870 ; les légendes (90+) coûtent bien plus, puisqu'un bronze peut évoluer jusqu'à 95 :
   // 90 ≈ $4 900, 95 ≈ $27 000, 97 (légendes K13) ≈ $55 000
   const cardPrice = ovr => { const o = Number(ovr), base = 25 * Math.pow(1.13, o - 60); return Math.max(10, Math.round(o >= 90 ? base * 5 * Math.pow(1.25, o - 90) : base)); };
+  // Valeur d'un joueur = sa note + son PR (il part avec ses cups : l'acheteur récupère le PR).
+  // La part du PR monte de plus en plus vite : 14 000 PR ≈ +$370, 50 000 ≈ +$2 500, 200 000 ≈ +$20 000, et jusqu'à ×4 sur la note.
+  const playerValue = (ovr, pr, base) => { const x = Math.min(1, Math.max(0, Number(pr) || 0) / PR_MAX); return Math.round((base || cardPrice(ovr)) * (1 + 3 * x) + 20000 * Math.pow(x, 1.5)); };
   // ── Packs (façon FIFA) : des joueurs tirés au hasard, rangés dans la réserve ─────────
   // Taux affichés dans la boutique. Une carte « garantie » est tirée au-dessus du seuil du pack.
   const RAR_RANGE = { bronze: [58, 69], argent: [70, 79], or: [80, 89], legende: [90, 94], icone: [95, 99] };
@@ -1463,7 +1498,7 @@
   return {
     ROOMS, SETUP, SETUP_MAX, TRAIN, CUPS, PR_TABLE, PR_CUPS, cupName, cupsFor, prDropNext, defaultCup, PR_MAX, PR_DAYS, TICKET_MS, TICKET_MAX, SPEED_AT, PROFIT_AT, TIER_AT, TIER_NAMES, TIER_X, TIER_GEMS, tierOf, nextTier, tierRewards, eventInfo, eventPoints, EVENT_REWARDS, EVENT_THEMES, eventRewardFor, evPlays, playEventCup, EVENT_PLAYS, EVENT_MS, GAMES, gameOf, FOUNDER_CARD, RAR_NAME, lookup, FORMATIONS, formationOf, defaultTeams, teamIdxOf, coachLevel, freeSlot, toRosters, moveSlot, setCoach, unsetCoach, COACH_ROLE, gameOfPlayer, gamePR, NATIONS, ROLES, natOf, regionOf, roleOf, traitsFor, cardTraits, ensureTraits, chemistry, CHEM_MAX, playSession, SESSION_MAX, teamGame, gameUnlocked, bestOf, lineup, playMatch, playMatches, FURNI_AT, MAX_LEVEL, SHIFT_MS, ABILITY, GameError,
     GEAR_MAX, GEAR_X, gearCost, stageX, HQ_X, SETUP_HOURS, repGain, moveNeed, WORLDS, worldName, WORLD_PERKS, worldPerk, REP_X, repMult, PLAYER_MAX, TEAM_MAX, TEAMS_NEW, newTeamInfo, teamPlayers, seatsOf, totalSeats, freeSeats, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, TUTO_DONE, COUNTRIES, CITIES, LAND_MOVES, LAND_NEED, landNeed, landRec, landMoves, LAND_KEYS, landOf, landUnlocked, bestEarned, allPlayers, switchLand, decayFans, ASSET_SLOTS, CARD_STATS, cardRarity, cardTalent, cardPrice, EVO_STEP, EVO_MAX, ICON_GEMS, ovrFromTalent, playerOvr, evoInfo, evolve, makeIcon, freeTeam, addCardPlayer, removePlayer, newPlayer,
-    VERSION, LAND_DAYS, landDays, playDays, migrate, create, clone, settle, act, playCup, cupFor, prOf, tickets, syncTickets, rating, setupCost, setupTierName, trainCost, trainMax, SETUP_MIN, pinPrices, PACKS, BENCH_MAX, RAR_RANGE, packOf, packPrice, packCurs, packWallet, PR_IDLE_DAYS, PR_IDLE_FADE, idleFactor, bakeIdle, STREAK, STREAK_SAVE, streakReward, streakInfo, streakClaim, PACK_DEALS, dealOf, dealBase, dealPrice, dealOffPct, dealCards, dealLive, maybeDeal, payDeal, DEAL_MIN, ICON_PRIZE_X, rollPack, payPack, benchCard, placeFromBench,
+    VERSION, LAND_DAYS, landDays, playDays, migrate, create, clone, settle, act, playCup, cupFor, prOf, bestCup, meanPR, targetPR, playerValue, tickets, syncTickets, rating, setupCost, setupTierName, trainCost, trainMax, SETUP_MIN, pinPrices, PACKS, BENCH_MAX, RAR_RANGE, packOf, packPrice, packCurs, packWallet, PR_IDLE_DAYS, PR_IDLE_FADE, idleFactor, bakeIdle, STREAK, STREAK_SAVE, streakReward, streakInfo, streakClaim, PACK_DEALS, dealOf, dealBase, dealPrice, dealOffPct, dealCards, dealLive, maybeDeal, payDeal, DEAL_MIN, ICON_PRIZE_X, rollPack, payPack, benchCard, placeFromBench,
     cost, maxBuy, nextMilestone, unlocked, furniture, cycle, payout, ratePerSec, incomePerSec, globalMult, gearMult, working,
     fillMissions, missionProgress, missionLabel, claimMission, warp, earn,
     COSMETICS, COS_BY_ID, DEFAULT_EQ, buyCosmetic, grantCosmetic, dailyShop, PASS_TIERS, PASS_XP, PASS_REWARDS, passTier, passNeed, claimPass,

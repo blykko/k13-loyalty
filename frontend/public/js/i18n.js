@@ -653,7 +653,7 @@
     // ── Pass, boutique, gemmes
     'Pass': 'Pass', 'Pass saison premium': 'Premium season pass', '⭐ Premium': '⭐ Premium', '⭐ Premium ·': '⭐ Premium ·', 'Gratuit': 'Free', 'Fin dans': 'Ends in', 'Plus que': 'Only', 'Acheté': 'Bought', 'Équipé': 'Equipped', 'Équiper': 'Equip',
     'Le pass premium est cosmétique et confort : il ne donne ni PR ni récompense réelle.': 'The premium pass is cosmetic and convenience only: it gives no PR and no real reward.',
-    'Skins, mascottes et boosts sur 30 paliers': 'Skins, mascots and boosts over 30 tiers', 'Skins, pass, boosts': 'Skins, pass, boosts', 'Pas de saison en cours.': 'No season running.', 'Pas de saison en cours, la prochaine arrive bientôt.': 'No season running, the next one is coming soon.',
+    'Skins, mascottes et boosts sur 30 paliers': 'Skins, mascots and boosts over 30 tiers', 'Skins, mascottes et boosts sur 100 paliers': 'Skins, mascots and boosts over 100 tiers', 'Skins, pass, boosts': 'Skins, pass, boosts', 'Pas de saison en cours.': 'No season running.', 'Pas de saison en cours, la prochaine arrive bientôt.': 'No season running, the next one is coming soon.',
     'Tu as déjà le pass premium.': 'You already have the premium pass.', '⭐ Pass premium activé !': '⭐ Premium pass activated!', 'Pass premium activé': 'Premium pass activated', 'Récompense du pass premium.': 'Premium pass reward.',
     'Gemmes': 'Gems', 'gemmes': 'gems', 'Acheter des pièces': 'Buy coins', 'Bonus maillot K13 : ×2 pièces à vie': 'K13 jersey bonus: ×2 coins for life', 'Et 12 h hors ligne au lieu de 6.': 'And 12 h offline instead of 6.',
     'Les gemmes sont rares en jeu : paliers de PR, pass, et parfois le coffre du jour.': 'Gems are rare in game: PR milestones, pass, and sometimes the daily chest.',

@@ -290,11 +290,10 @@ async function grantRewards(userId, s, b = {}) {
   for (const r of c.rewards) {
     if (s.rewards.includes(r.id) || (s.stats.peakPR || 0) < r.pr) continue;
     s.rewards.push(r.id);
-    const label = `K13 Tycoon : ${r.pr.toLocaleString('fr-FR')} PR`;
     if (r.type === 'coins') {
       const g = Math.max(1000, Math.round(Number(r.value) * 3600 * E.incomePerSec(s, {}, 0)));
       E.earn(s, g);
-      out.push({ ...r, text: `${label} : +${E.fmt(g)} 🪙` });
+      out.push({ ...r, text: `+${E.fmt(g)} 🪙` });
     }
   }
   return out;

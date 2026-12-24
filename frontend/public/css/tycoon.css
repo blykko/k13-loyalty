@@ -179,7 +179,7 @@ button.tg-res{cursor:pointer}
 /* Joueur */
 .tp-player,.tp-recruit{display:flex;gap:14px;align-items:center}
 .tp-recruit{flex-direction:column;text-align:center}
-.tp-face svg{display:block;border-radius:50%;border:4px solid var(--ol)}
+.tp-face:not(.tp-facecard) svg{display:block;border-radius:50%;border:4px solid var(--ol)}
 .tp-player-main{flex:1;min-width:0}
 .tp-name{display:flex;align-items:center;gap:6px}
 .tp-name b{font-family:'Lilita One',sans-serif;font-weight:400;font-size:26px}
@@ -788,7 +788,7 @@ button.tp-gbox:hover{transform:translateY(-3px)}
 /* Fenêtres : entrée avec un petit rebond ; sur téléphone, elles montent du bas */
 .tg-card{animation:tgPopIn .32s cubic-bezier(.2,1.3,.4,1) both}
 @keyframes tgPopIn{from{transform:translateY(18px) scale(.94);opacity:0}to{transform:none;opacity:1}}
-@media (max-width:640px){.tg-card{animation-name:tgSheet}@keyframes tgSheet{from{transform:translateY(60px);opacity:0}to{transform:none;opacity:1}}}
+@media (max-width:640px){.tg-card{animation-name:tgSheet}@keyframes tgSheet{from{transform:translateY(36px)}to{transform:none}}}
 /* Compteur de pièces : petit saut quand on encaisse */
 #tg-coins{display:inline-block;transition:transform .12s}
 #tg-coins.bump{animation:tgBump .35s ease-out}
@@ -1165,3 +1165,21 @@ html.calm .tp-deal{animation:none}
 html.calm .tg-adbub{animation:none}
 .tp-adbtn{width:100%;margin:6px 0;background:linear-gradient(#bbf7d0,#22c55e)}
 .tp-adli{background:#f0fdf4}
+
+/* Résultats de cup : même écran pour tous les jeux, teinté à la couleur du jeu */
+.tp-fn{--c:#7c5cff}
+.tp-fnhead::before{content:'';position:absolute;left:0;right:0;top:0;height:5px;background:var(--c)}
+.tp-fnemo{display:block;font-size:56px;line-height:1.2}
+.tp-fnplace em{font-style:normal;font-size:.32em;color:#fff;opacity:.75;margin-left:6px;text-shadow:none}
+.tp-fnbadge small{font-size:.68em;opacity:.8}
+.tp-fnp small.tp-fntot{opacity:1;color:#ffd84d;font-weight:800}
+.tp-fnnote{margin:8px 0 0;padding:8px 12px;border-radius:12px;background:rgba(255,190,60,.16);border:1px solid rgba(255,190,60,.4);font-size:13px;font-weight:700}
+.tp-fnround .tp-bracket{margin:6px 0}
+.tp-fnbtns.two{display:grid;grid-template-columns:1fr 1.3fr;gap:10px}
+.tp-fnbtns .tp-big{margin:0}
+/* Bouton Pass (à droite, sous Pays) */
+.tg-passbtn{position:relative;background:linear-gradient(180deg,#ffe88a,#ffb52e)}
+.tg-passbtn small{font:12px 'Lilita One',sans-serif;color:#2a2040;line-height:1}
+.tg-passbtn em{font:900 10px Nunito,sans-serif;color:#2a2040;opacity:.75;line-height:1.1}
+.tg-passbtn.hidden{display:none}
+.tg-passbtn .tg-dot{position:absolute;top:-4px;right:-4px}

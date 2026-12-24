@@ -77,14 +77,14 @@ test('moteur : équipe (recrutement, setup et entraînement par joueur)', () => 
   assert.equal(E.rating(s), 100, 'niveau de l\'équipe = meilleur joueur');
 });
 
-test('moteur : cups ×0,5 → ×5, tableau de PR, tickets, PR = 90 dernières cups (il baisse)', () => {
+test('moteur : cups ×1 → ×8, tableau de PR, tickets, PR = 90 dernières cups (il baisse)', () => {
   const s = E.create(0);
   const me = s.players[0];
   assert.equal(E.tickets(me, 0).n, 8);
-  // Débutant : Cash Cup ouverte (×0,5) ; la toute première cup se passe bien
+  // Débutant : Cash Cup ouverte (×1) ; la toute première cup se passe bien
   const r = E.playCup(s, 0, { rnd: seq([0.5, 0.25]) });
   assert.equal(r.cup, 'open');
-  assert.equal(r.mult, 0.5);
+  assert.equal(r.mult, 1);
   assert.ok(r.place > 1 && r.place <= 100, `1re cup : place ${r.place}`);
   for (let k = 0; k < 7; k++) E.playCup(s, 0);
   assert.throws(() => E.playCup(s, 0), /plus de ticket/);
@@ -100,18 +100,18 @@ test('moteur : cups ×0,5 → ×5, tableau de PR, tickets, PR = 90 dernières cu
   assert.ok(E.playCup(E.create(0), 0, { cup: 'open', rnd: seq([0.5, 0.25]) }).place > 1);
   const w = E.playCup(t, 0, { cup: 'open', rnd: seq([1e-6, 0]) });
   assert.equal(w.place, 1);
-  assert.equal(w.pr, 500, 'top 1 = 1000 PR ×0,5');
+  assert.equal(w.pr, 1000, 'top 1 = 1000 PR ×1');
   assert.equal(w.prize, 100);
   assert.equal(p.earnings, 100);
   assert.equal(t.earnings, 100, 'earnings de l\'équipe');
   assert.equal(p.stats.wins, 1);
   const bonus = E.playCup(t, 0, { cup: 'open', rnd: seq([1e-6, 0]), hypeBonus: 0.2 });
-  assert.equal(bonus.pr, 600, 'Hype : +20 % de PR');
+  assert.equal(bonus.pr, 1200, 'Hype : +20 % de PR');
   assert.equal(bonus.prize, 100, 'les earnings ne sont jamais gonflés');
   // Tableau personnalisé (admin)
   const cus = E.playCup(t, 0, { cup: 'open', rnd: seq([1e-6, 0]), table: [[1, 2000], [10000, 0]] });
-  assert.equal(cus.pr, 1000);
-  assert.equal(E.prOf(p, 0), 2100);
+  assert.equal(cus.pr, 2000);
+  assert.equal(E.prOf(p, 0), 4200);
   // 1 cup ≈ 2 jours : seules les 90 dernières comptent, les plus vieilles s'effacent
   p.cups = Array.from({ length: 90 }, () => ({ t: 0, cup: 'cash', place: 1, pr: 1000, prize: 0 }));
   assert.equal(E.prOf(p, 0), 90000);
@@ -1476,4 +1476,33 @@ test('packs : des pros variés (pas toujours la même carte), même dans les jeu
   const ids = M.generate(12, { ovrs: Array(12).fill(96), owner: uid });
   const pros = new Set(ids.map(id => db.dbGet('SELECT pro_id FROM tycoon_cards WHERE id=?', [id]).pro_id));
   assert.ok(pros.size >= 10, `${pros.size} pros différents sur 12 cartes`);
+});
+
+test('PR : il monte avec le niveau sans palier bloquant, et la cup automatique est la plus rentable', () => {
+  const t = [5, 15, 25, 35, 45, 55, 65, 75, 85, 95].map(E.targetPR);
+  for (let k = 1; k < t.length; k++) assert.ok(t[k] > t[k - 1], `niveau plus haut = plus de PR (${t})`);
+  assert.ok(t[2] > 10000 && t[4] > 25000 && t[6] > 55000 && t[8] > 100000 && t[9] >= 190000, String(t));
+  // Débloquer une cup trop dure ne fait plus retomber : un niveau 15 avec 6 000 PR reste en cup ouverte
+  assert.equal(E.bestCup(15, 6000).id, 'open');
+  assert.equal(E.bestCup(95, 90000).id, 'final');
+  // Les autres jeux suivent la même courbe
+  const run = game => { const s = E.create(0), p = s.players[0]; p.game = game; s.teams[0].game = game; p.train = 100; for (const x of E.SETUP) p.setup[x.id] = 5; let q = 7; const rnd = () => (q = (q * 16807) % 2147483647) / 2147483647;
+    for (let k = 1; k <= 120; k++) { p.tickets = 8; game === 'dropzone' ? E.playCup(s, k * 9e5, { rnd }) : E.playMatch(s, k * 9e5, { team: 0, rnd }); } return E.prOf(p, 120 * 9e5); };
+  const a = run('dropzone'), b = run('board');
+  assert.ok(b > a * 0.7 && b < a * 1.4, `Drop Zone ${a}, Board Brawl ${b}`);
+});
+
+test('valeur d\'un joueur : le PR compte à la vente rapide et sur le mercato', async () => {
+  assert.equal(E.playerValue(90, 0), E.cardPrice(90));
+  assert.ok(E.playerValue(75, 200000) > E.playerValue(75, 0) * 20);
+  const M = require('../backend/services/tycoon-market');
+  const [c0, c1] = M.generate(2, { ovrs: [75, 75], owner: uid }), now = Date.now(), s0 = saved(); s0.bench = [];
+  for (const id of [c0, c1]) E.benchCard(s0, { id, name: `T${id}`, ovr: 75, game: 'dropzone', nat: 'fr', role: 'igl' }, now);
+  s0.bench[1].cups = Array.from({ length: 90 }, () => ({ t: now, cup: 'elite', place: 9, pr: 1000, prize: 0 })); put(s0);
+  const l = M.list(uid), v0 = l.find(c => c.id === c0), v1 = l.find(c => c.id === c1);
+  assert.equal(v0.pr, 0); assert.equal(v1.pr, 90000); assert.ok(v1.value > v0.value * 10);
+  const e0 = saved().earnings; await M.act(uid, { type: 'release', card: c1 });
+  assert.equal(saved().earnings - e0, Math.floor(v1.value * 0.5));
+  await M.act(uid, { type: 'releasemany', cards: [c0] });
+  assert.equal(saved().earnings - e0, Math.floor(v1.value * 0.5) + Math.floor(v0.value * 0.5));
 });
