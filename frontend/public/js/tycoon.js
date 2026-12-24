@@ -72,7 +72,7 @@
   async function req(method, body, ms = 12000) {
     const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), ms);
     try {
-      const res = await fetch('/api/user/tycoon', { method, headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: body ? JSON.stringify(body) : undefined, signal: ctl.signal });
+      const res = await fetch('/api/user/tycoon', { method, headers: { 'Content-Type': 'application/json', ...(window.K13Native ? { 'X-App': window.K13Native.platform } : {}) }, credentials: 'same-origin', body: body ? JSON.stringify(body) : undefined, signal: ctl.signal });
       return await res.json().catch(() => ({ ok: false, message: 'Réponse invalide du serveur.' }));
     } catch { return { ok: false, message: 'Connexion perdue : on se recale…' }; } finally { clearTimeout(tm); }
   }
@@ -112,6 +112,8 @@
   // Achats rapides : appliqués tout de suite, envoyés en paquet ; jamais de blocage
   const Q = { list: [], busy: false, t: 0 };
   // Étiquette de niveau d'un pôle (dessinée tout de suite au bon niveau, pas « Niv. 1 » le temps de la mise à jour)
+  // Le niveau tient toujours dans sa case (80 de large), même « Niv. 1000 ★5 »
+  const lvSize = x => String(Math.min(20, Math.floor(80 / (x.length * 0.52))));
   const lvTxt = l => { const tr = E.tierOf(l); return tr ? `Niv. ${l} ★${tr}` : `Niv. ${l}`; };
   function quick(a) {
     if (!V) return false;
@@ -178,7 +180,7 @@
       ['⬆️', 'Évolution', 'Pour faire évoluer un joueur, il faut sacrifier des cartes de la même couleur que lui.'],
     ] },
     { id: '2026-12-19', title: 'Rosters par pays et coachs', items: [
-      ['🗺️', 'Rosters par pays et coachs', 'Chaque pays a un roster par jeu, avec le nombre de places du vrai format (Nitro League : 3, Clutch Protocol : 5…), plus une place de coach. Tout est ouvert : il suffit d\'y placer des joueurs.'],
+      ['🗺️', 'Rosters par pays et coachs', 'Chaque pays a un roster par jeu, avec le nombre de places du vrai format (Turbo Ball : 3, Bomb Squad : 5…), plus une place de coach. Tout est ouvert : il suffit d\'y placer des joueurs.'],
       ['🧩', 'Écran d\'équipe', 'Menu Équipe : glisse les cartes sur le terrain, vois l\'alchimie changer avant de lâcher, et achète au mercato sans changer d\'écran.'],
       ['🃏', 'Nouvelles cartes', 'Bronze, Argent, Or, Légende, Icône et Coach : de nouveaux designs avec des reflets qui suivent le doigt.'],
       ['🎁', 'Ouverture des packs', 'Déchire le pack, fais défiler tes cartes, et la meilleure a droit à son entrée : drapeau, rôle, note, puis la carte.'],
@@ -364,13 +366,124 @@
       layout = L; mapKey = key;
       renderStrip(s, L);
       placeChrome();
-      $('tg-world').innerHTML = mapSVG(s, L); offRooms = [];
+      if (L.portrait) towerDraw(s, L);
+      else {
+        const w = $('tg-world');
+        if (w.classList.contains('tg-tower')) { $('tg').insertBefore($('tg-strip'), document.querySelector('.tg-side')); w.className = 'tg-world'; }
+        w.innerHTML = mapSVG(s, L); offRooms = [];
+      }
       $('tg').style.background = A.worldLook(s.moves, s.land).lawn;
       if (refit) fit();
       applyCam();
     }
     renderPanel(false);
     tick();
+  }
+  // ── La tour (téléphone) : une salle par étage, en pleine largeur, défilement natif ────────────────
+  // Chaque étage est une coquille légère ; son dessin n'existe que près de l'écran (mémoire du téléphone).
+  const BOLT = '<svg class="tw-bolt" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 1.5 4 13.6h6.2L8.4 22.5 20 9.4h-6.8z" fill="#2a1240" stroke="#2a1240" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+  const TW = { h: 178, top: 0, keys: [], drawn: [], shown: -1 };
+  function towerDraw(s, L) {
+    const w = $('tg-world'), st = $('tg-strip');
+    if (!w.classList.contains('tg-tower')) {
+      $('tg').appendChild(st); w.className = 'tg-world tg-tower'; w.removeAttribute('style');
+      w.innerHTML = `<div class="tw-sky"></div><header class="tw-roof" id="tw-roof"></header><section class="tw-house" id="tw-house"></section><div class="tw-floors" id="tw-floors"></div><footer class="tw-ground"></footer>`;
+      $('tw-house').appendChild(st);
+      TW.keys = []; TW.drawn = []; TW.shown = -1; TW.top = 0;
+    }
+    const nx = s.rooms.findIndex(r => !r.lvl), wl = A.worldLook(s.moves, s.land);
+    setHTML2($('tw-roof'), `<svg class="tw-city" viewBox="0 0 390 74" preserveAspectRatio="xMidYMax slice" aria-hidden="true">${Array.from({ length: 24 }, (_, k) => { const h = 14 + ((k * 53) % 40); return `<rect x="${k * 17 - 4}" y="${74 - h}" width="15" height="${h}" fill="#241a4d"/>${[0, 1, 2].map(j => (k * 7 + j * 5) % 3 ? `<rect x="${k * 17 - 1 + (j % 2) * 6}" y="${78 - h + j * 9}" width="3" height="3.5" fill="#ffd76a" opacity=".7"/>` : '').join('')}`; }).join('')}<g transform="translate(338 74) scale(.42)">${A.landmark(s.moves, 0, 0, s.land)}</g></svg>
+      <div class="tw-sign"><span class="tw-flag">${A.flag(s.land || 'fr', 26)}</span><b>${esc(E.worldName(s))}</b>${s.rep ? `<i>★ ${s.rep}</i>` : ''}</div>
+      <button class="tw-move hidden" id="tw-move" data-open="move">${I('move')}<span><b>Déménager</b><small id="tw-moven"></small></span></button>`);
+    w.style.setProperty('--sky', wl.lawn);
+    if (TW.shown !== L.shown) {
+      const box = $('tw-floors');
+      for (let i = box.children.length; i < L.shown; i++) { const d = document.createElement('section'); d.className = 'tw-floor'; d.dataset.f = i; box.appendChild(d); }
+      while (box.children.length > L.shown) box.lastChild.remove();
+      TW.shown = L.shown;
+    }
+    [...$('tw-floors').children].forEach((el, i) => {
+      const r = s.rooms[i], R = E.ROOMS[i], k = r.lvl ? 'on' : i === nx ? 'plot' : 'off';
+      if (TW.keys[i] === k) return;
+      TW.keys[i] = k; TW.drawn[i] = '';
+      el.id = `tg-room-${i}`; el.style.setProperty('--c', R.color); el.className = `tw-floor ${k}`;
+      el.innerHTML = r.lvl ? `<div class="tw-scene tg-tap" data-act="run" data-i="${i}"><div class="tw-art"></div><div class="tw-hint"><span>👆 Touche pour lancer</span></div><div class="tw-fl"></div></div>
+        <button class="tw-mgr tg-mgr" data-boost="${i}" aria-label="Manager"><span class="tw-mi"></span><b></b></button>
+        <div class="tw-cyc"><i></i></div>
+        <div class="tw-bar"><button class="tw-info" data-open="pole" data-i="${i}"><b>${R.emoji} ${esc(R.name)}</b><span class="tw-mile"><i></i></span><small><span class="tw-lv"></span><span class="tw-rt"></span></small></button>
+          <button class="tw-up" data-up="${i}"><small></small><b></b></button></div>`
+        : `<button class="tw-plot tg-plotbtn" data-act="open" data-i="${i}"><span class="tw-plote">${R.emoji}</span><span class="tw-plott"><small>Prochain étage</small><b>${esc(R.name)}</b></span><span class="tw-plotc"></span></button>`;
+    });
+  }
+  const twPct = v => `${Math.max(0, Math.min(100, Math.round(v * 100)))}%`;
+  const setT = (el, v) => { if (el && el.textContent !== v) el.textContent = v; };
+  function towerTick(s, t, mods, dt) {
+    const w = $('tg-world'), box = $('tw-floors'); if (!box || !box.children.length) return;
+    const y0 = w.scrollTop, vh = w.clientHeight, off = box.offsetTop, neon = neonColor(s), fh = box.children[0].offsetHeight || TW.h;
+    let ready = 0;
+    s.rooms.forEach((p, i) => { if (p.lvl && p.mgr && p.abReady <= t) ready++; });
+    [...box.children].forEach((el, i) => {
+      const top = off + el.offsetTop, near = top < y0 + vh * 1.8 && top + fh > y0 - vh * 0.8, vis = top < y0 + vh && top + fh > y0;
+      const p = s.rooms[i], R = E.ROOMS[i];
+      if (!p.lvl) { const c = el.querySelector('.tw-plotc'); if (c) { const k = E.cost(s, i, 1), ok = k <= s.coins; setHTML2(c, `${F(k)} ${I('coin')}`); el.firstChild.classList.toggle('ok', ok); } return; }
+      const art = el.querySelector('.tw-art');
+      const key = near ? `${E.furniture(p.lvl)}|${p.gear}|${p.mgr ? 1 : 0}|${neon}` : '';
+      if (TW.drawn[i] !== key) { TW.drawn[i] = key; art.innerHTML = near ? window.K13Rooms.scene(i, p, R, neon) : ''; }
+      el.classList.toggle('vis', vis);
+      if (!vis || (panel && i % 4 !== slow)) return;
+      const on = E.working(p, t), ab = p.ab > t, cyc = E.cycle(s, i) * 1000, rate = E.ratePerSec(s, i, mods, t) * (ab ? (E.worldPerk(s).abilityX || E.ABILITY.x) : 1);
+      const tr = E.tierOf(p.lvl), nm = E.nextMilestone(p.lvl), pm = [0, ...E.SPEED_AT, ...E.PROFIT_AT].filter(x => x <= p.lvl).reduce((a, b) => Math.max(a, b), 0);
+      setT(el.querySelector('.tw-lv'), `Niv. ${p.lvl}${nm ? `/${nm}` : ''}${tr ? ` ★${tr}` : ''}`);
+      setT(el.querySelector('.tw-rt'), on ? `${F(rate)}/s` : 'En pause');
+      el.querySelector('.tw-mile i').style.width = nm ? twPct((p.lvl - pm) / (nm - pm)) : '100%';
+      el.classList.toggle('boosted', ab); el.classList.toggle('idle', !on);
+      const frac = !on ? 0 : cyc < 700 ? 1 : ((t % cyc) / cyc); el.querySelector('.tw-cyc i').style.transform = `scaleX(${frac.toFixed(3)})`;
+      // Amélioration directe
+      const k = qtyOf(s, i), c = E.cost(s, i, k), up = el.querySelector('.tw-up'), max = p.lvl >= E.MAX_LEVEL;
+      up.disabled = max; up.classList.toggle('ok', !max && c <= s.coins);
+      setT(up.firstChild, max ? 'Niveau' : `Améliorer${k > 1 ? ` ×${k}` : ''}`); setHTML2(up.lastChild, max ? 'MAX' : `${F(c)} ${I('coin')}`);
+      // Manager : recruter, booster, en cours, en recharge
+      const m = el.querySelector('.tw-mgr'), st = !p.mgr ? (R.mgr <= s.coins ? 'hire can' : 'hire') : ab ? 'run' : p.abReady > t ? 'wait' : 'go';
+      if (m.dataset.st !== st) { m.dataset.st = st; m.className = `tw-mgr tg-mgr ${st}`; m.firstChild.innerHTML = !p.mgr ? '👔' : ab ? '🔥' : st === 'wait' ? '⏳' : BOLT; }
+      setHTML2(m.lastChild, !p.mgr ? `${F(R.mgr)}` : ab ? mmss(p.ab - t) : st === 'wait' ? mins(p.abReady - t) : `×${E.worldPerk(s).abilityX || E.ABILITY.x}`);
+      m.style.setProperty('--p', ab ? twPct((p.ab - t) / (E.ABILITY.ms * (E.worldPerk(s).abilityMs || 1))) : st === 'wait' ? twPct(1 - (p.abReady - t) / E.ABILITY.cooldown) : '100%');
+      if (on && dt) {
+        acc[i] = (acc[i] || 0) + rate * dt; acc[`t${i}`] = (acc[`t${i}`] || 0) + dt;
+        if (acc[`t${i}`] >= Math.max(1.6, cyc / 1000)) { towerFloat(el, acc[i]); acc[i] = 0; acc[`t${i}`] = 0; }
+      }
+    });
+    const rg = E.repGain(s), mv = $('tw-move'); if (mv) { mv.classList.toggle('hidden', !(rg >= 1 && E.openPoles(s) >= 4)); setT($('tw-moven'), `+${rg}★ pour toujours`); }
+    const ba = $('tw-all'); ba.classList.toggle('hidden', ready < 2 || (s.tuto || 0) < E.TUTO_DONE); setT(ba.lastElementChild, String(ready));
+    setT($('tw-qty').firstElementChild, { 1: '×1', 10: '×10', next: 'Palier', max: 'Max' }[qty] || '×1');
+    $('tw-qty').classList.toggle('hidden', (s.tuto || 0) < E.TUTO_DONE);
+  }
+  function towerFloat(el, amount, cls = '') {
+    const f = el.querySelector('.tw-fl'); if (!f || f.children.length > 2 || !(amount > 0 || cls)) return;
+    const e = document.createElement('span'); e.className = cls; e.style.left = `${18 + Math.random() * 48}%`; e.textContent = cls ? amount : `+${F(amount)}`;
+    f.appendChild(e); setTimeout(() => e.remove(), 1300);
+  }
+  // Le manager : un toucher suffit (recruter, ou lancer le boost ×3)
+  function boostRoom(i) {
+    const s = live(), p = s.rooms[i], t = now(), R = E.ROOMS[i];
+    if (!p.lvl) return;
+    if (!p.mgr) { if (R.mgr > s.coins) return soft(`${R.mgrName} coûte ${F(R.mgr)} pièces : il fera tourner la salle tout seul.`); if (quick({ type: 'hire', i })) { S('buy'); toast(`👔 ${R.mgrName} recruté : ${R.name} tourne tout seul !`, 'success'); draw(); } return; }
+    if (p.ab > t) return soft(`Boost en cours : encore ${mmss(p.ab - t)}.`);
+    if (p.abReady > t) return soft(`${R.mgrName} se repose : prêt dans ${mins(p.abReady - t)}.`);
+    if (quick({ type: 'ability', i })) { S('win'); soft(`⚡ ${R.name} : production ×${E.worldPerk(s).abilityX || E.ABILITY.x} pendant ${mins(E.ABILITY.ms * (E.worldPerk(s).abilityMs || 1))} !`); window.K13Native?.haptic?.('success'); }
+  }
+  function boostAll() {
+    const s = V.state, t = now(); let n = 0; E.settle(s, t, V.mods);
+    s.rooms.forEach((p, i) => { if (!p.lvl || !p.mgr || p.abReady > t) return; try { E.act(s, { type: 'ability', i }, t); Q.list.push({ type: 'ability', i }); n++; } catch { /* pas prêt */ } });
+    if (!n) return;
+    clearTimeout(Q.t); Q.t = setTimeout(flush, 160); S('top1'); boom(); toast(`⚡ ${n} salles boostées : production ×${E.worldPerk(s).abilityX || E.ABILITY.x} !`, 'success'); track('tap', { k: 'boostall', n }); tick();
+  }
+  function upRoom(i) {
+    const s = live(), k = qtyOf(s, i), c = E.cost(s, i, k);
+    if (c > s.coins) { soft(`Il manque ${F(c - s.coins)} pièces pour améliorer ${E.ROOMS[i].name}.`); return false; }
+    if (!quick({ type: 'level', i, k: qty === 'max' || qty === 'next' ? qty : Number(qty) })) return false;
+    const el = $(`tg-room-${i}`); if (el) { towerFloat(el, `Niv. +${k}`, 'lvl'); const a = el.querySelector('.tw-up'); a.classList.remove('hit'); void a.offsetWidth; a.classList.add('hit'); }
+    window.K13Native?.haptic?.('light');
+    return true;
   }
   function mapSVG(s, L) {
     const th = A.theme(s.cos.eq.theme, s.land || 'fr'), neon = neonColor(s), M = L.M;
@@ -448,10 +561,10 @@
       <rect x="9" y="${H - 9}" width="${W - 18}" height="9" fill="#2a2040" opacity=".55"/><rect id="tg-wb-${i}" x="9" y="${H - 9}" width="0" height="9" fill="#ffd23f"/>
       <g class="tg-hint hidden" id="tg-hint-${i}" pointer-events="none"><g class="tg-bob">${A.rr(W / 2 - 74, 110, 148, 40, 14, '#ffffff')}${A.txt(W / 2, 137, '👆 Touche pour lancer', 15, '#2a2040')}</g></g>
       <g class="tg-lvl" data-open="pole" data-i="${i}" style="cursor:pointer">${A.rr(14, H - 62, 112, 48, 14, '#ffd23f')}
-        <text id="tg-lv-${i}" x="62" y="${H - 38}" font-size="${lvTxt(lvl).length > 11 ? 16 : 20}" fill="#2a2040" text-anchor="middle" font-family="Lilita One, sans-serif">${lvTxt(lvl)}</text>
+        <text id="tg-lv-${i}" x="62" y="${H - 38}" font-size="${lvSize(lvTxt(lvl))}" fill="#2a2040" text-anchor="middle" font-family="Lilita One, sans-serif">${lvTxt(lvl)}</text>
         <text id="tg-rt-${i}" x="62" y="${H - 20}" font-size="14" fill="#2a2040" text-anchor="middle" font-family="Lilita One, sans-serif"></text>
         <g class="tg-up" id="tg-up-${i}"><circle cx="112" cy="${H - 62}" r="15" fill="#3ccf4e" stroke="#2a2040" stroke-width="3"/><path d="M104 ${H - 60} L112 ${H - 70} L120 ${H - 60} M112 ${H - 70} L112 ${H - 54}" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none"/></g></g>
-      <g class="tg-mgr" data-open="pole" data-i="${i}" style="cursor:pointer" id="tg-mg-${i}">${A.rr(W - 66, H - 62, 52, 48, 14, '#ffffff')}<g transform="translate(${W - 59} ${H - 57}) scale(0.8)">${A.ICONS.staff.replace(/<\/?svg[^>]*>/g, '')}</g><text id="tg-mgt-${i}" x="${W - 22}" y="${H - 18}" font-size="15" text-anchor="middle"></text></g>
+      <g class="tg-mgr" data-boost="${i}" style="cursor:pointer" id="tg-mg-${i}">${A.rr(W - 66, H - 62, 52, 48, 14, '#ffffff')}<g transform="translate(${W - 59} ${H - 57}) scale(0.8)">${A.ICONS.staff.replace(/<\/?svg[^>]*>/g, '')}</g><text id="tg-mgt-${i}" x="${W - 22}" y="${H - 18}" font-size="15" text-anchor="middle"></text></g>
     </g>`;
   }
 
@@ -459,6 +572,7 @@
   function fit() {
     if (!layout) return;
     const box = tgBox(), top = 74, bottom = 96;
+    if (layout.portrait) { cam.fitted = true; return; }
     if (layout.portrait) { const g = phoneGutter(box.width); cam.z = Math.min(0.9, Math.max(0.3, (box.width - 2 * g) / layout.bw)); cam.x = (box.width - layout.ww * cam.z) / 2; cam.y = phoneTop() - (layout.M - 4) * cam.z; cam.fitted = true; return; }
     const vw = box.width, vh = box.height - top - bottom;
     // Téléphone : largeur fixe (le local tient entre les deux colonnes de boutons), on ne fait que défiler verticalement
@@ -487,6 +601,11 @@
     // la bande des joueurs reste toujours collée dessous
     if (!chromeRO && window.ResizeObserver) { chromeRO = new ResizeObserver(() => requestAnimationFrame(placeChrome)); chromeRO.observe(hud); chromeRO.observe($('tg')); }
     const hb = hud.getBoundingClientRect().bottom - box.top;
+    if (layout?.portrait) {
+      st.style.top = ''; const sd = document.querySelectorAll('.tg-side'); sd.forEach(e => { e.style.top = `${Math.round(hb)}px`; });
+      const w = $('tg-world'), top = Math.round(hb + (sd[0]?.offsetHeight || 52)); if (w.classList.contains('tg-tower')) w.style.top = `${top}px`;
+      return;
+    }
     st.style.top = `${Math.round(hb)}px`;
     const below = !st.classList.contains('hidden') ? st.getBoundingClientRect().bottom - box.top : hb;
     document.querySelectorAll('.tg-side').forEach(e => { e.style.top = `${Math.round(below + 8)}px`; });
@@ -535,6 +654,7 @@
   }
   let moveT = 0, moving = false;
   function applyCam() {
+    if (layout?.portrait) return; // tour : défilement natif
     clampCam();
     const w = $('tg-world');
     w.style.transform = `translate(${Math.round(cam.x)}px, ${Math.round(cam.y)}px) scale(${cam.z})`;
@@ -550,7 +670,7 @@
   }
   const pts = new Map(); let drag = null, moved = false, pinch = null;
   function onDown(e) {
-    if (e.target.closest('.tg-hud, .tg-modal, .tg-dock, .tg-side, .tg-strip, .tg-flyer')) return;
+    if (e.target.closest('.tg-hud, .tg-modal, .tg-dock, .tg-side, .tg-strip, .tg-flyer, .tg-tower, .tg-tools')) return;
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pts.size === 1) { drag = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y }; moved = false; }
     if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), z: cam.z }; }
@@ -628,6 +748,9 @@
     const tk = E.teamTickets(s, t);
     $('tg-cupn').textContent = tk;
     $('tg-cupbtn').classList.toggle('ready', tk > 0);
+    slow = (slow + 1) % 4;
+    if (layout.portrait) towerTick(s, t, mods, dt);
+    else {
     // Pôles : seuls ceux visibles à l'écran sont mis à jour (un local de 70 pôles faisait tout figer)
     const vb = tgBox(), z = cam.z, M = layout ? layout.M : 0, T0 = layout ? layout.T || 0 : 0;
     const seen = r => { if (!r) return false; const x = cam.x + (M + r.x) * z, y = cam.y + (M + T0 + r.y) * z; return x < vb.width + 40 && x + A.W * z > -40 && y < vb.height + 40 && y + A.H * z > -40; };
@@ -635,7 +758,6 @@
     const nVis = s.rooms.reduce((a, p, i) => a + (p.lvl && seen(layout.rooms[i]) ? 1 : 0), 0), wasStill = $('tg-world').classList.contains('tg-still');
     const still = wasStill ? nVis > STILL_AT - 3 : nVis > STILL_AT;
     if (wasStill !== still) $('tg-world').classList.toggle('tg-still', still);
-    slow = (slow + 1) % 4;
     s.rooms.forEach((p, i) => {
       if (!p.lvl) return;
       const vis = !layout || seen(layout.rooms[i]);
@@ -645,7 +767,7 @@
       // Fiche ouverte par-dessus la carte, geste en cours, ou très dézoomé : moins (ou pas) de mises à jour
       if (moving || (panel && i % 8 !== slow * 2) || (still && i % 4 !== slow)) return;
       const lv = $(`tg-lv-${i}`); if (!lv) return;
-      { const txt = lvTxt(p.lvl); if (lv.textContent !== txt) { lv.textContent = txt; lv.setAttribute('font-size', txt.length > 11 ? '16' : '20'); } }
+      { const txt = lvTxt(p.lvl); if (lv.textContent !== txt) { lv.textContent = txt; lv.setAttribute('font-size', lvSize(txt)); } }
       $(`tg-up-${i}`).classList.toggle('on', E.cost(s, i, 1) <= s.coins);
       const on = E.working(p, t), cyc = E.cycle(s, i) * 1000, rate = E.ratePerSec(s, i, mods, t) * (p.ab > t ? (E.worldPerk(s).abilityX || E.ABILITY.x) : 1);
       $(`tg-rt-${i}`).textContent = on ? `${F(rate)}/s` : 'EN PAUSE';
@@ -673,6 +795,7 @@
       const ok = E.cost(s, nextI, 1) <= s.coins;
       { const t = `Ouvrir · ${F(E.cost(s, nextI, 1))}`; if (plotc.textContent !== t) { plotc.textContent = t; const pc = $('tg-plotcoin'); if (pc) pc.setAttribute('transform', `translate(${Math.round(A.W / 2 - 10 + A.textW(t, 19) / 2 + 13)} ${A.H / 2 + 17})`); } }
       plotc.closest('.tg-plotbtn')?.classList.toggle('ok', ok);
+    }
     }
     // Joueurs
     s.players.forEach((p, k) => { const el = $(`tg-pprt-${k}`); if (el) el.textContent = `${E.prFmt(E.prOf(p, t))} PR`; });
@@ -725,13 +848,13 @@
   const TUTO = [
     { kind: 'info', title: 'Bienvenue dans ton QG 👋', text: 'Tu diriges une orga esport. Ton local fait gagner des pièces, et tes joueurs jouent des cups pour gagner du PR et grimper au classement.' },
     { kind: 'do', sel: '#tg-room-0 .tg-tap', title: 'Lance ton premier live', text: 'Touche ton studio stream : le live démarre et rapporte des pièces.', done: s => s.rooms[0].mgr || s.rooms[0].lvl > 1 || E.working(s.rooms[0], now()) },
-    { kind: 'do', sel: '#tg-room-0 .tg-lvl', title: 'Améliore le studio', text: 'Touche « Niv. 1 » pour ouvrir le studio.', inPanel: { kind: 'pole', sel: '#pp-buy', text: 'Touche « Améliorer » : plus de viewers, plus de pièces à chaque live. Monte-le au niveau 3.' }, wait: s => (E.cost(s, 0, 1) > s.coins ? `Attends d'avoir ${F(E.cost(s, 0, 1))} pièces (relance le live en attendant).` : ''), done: s => s.rooms[0].lvl >= 3 || s.rooms[0].mgr },
-    { kind: 'do', sel: '#tg-room-0 .tg-mgr', title: 'Recrute un manager', text: 'Touche le bouton du staff : un manager relance le live tout seul, même quand tu n\'es pas là.', inPanel: { kind: 'pole', sel: '#pp-staff', text: 'Recrute-le ici. Ton QG tournera même quand tu dors.' }, wait: s => (E.ROOMS[0].mgr > s.coins ? `Il coûte ${F(E.ROOMS[0].mgr)} pièces : améliore et relance le studio en attendant.` : ''), done: s => s.rooms[0].mgr },
+    { kind: 'do', sel: '#tg-room-0 .tg-lvl', phone: '#tg-room-0 .tw-up', title: 'Améliore le studio', text: 'Touche le bouton d\'amélioration : plus de viewers, plus de pièces à chaque live. Monte le studio au niveau 3.', inPanel: { kind: 'pole', sel: '#pp-buy', text: 'Touche « Améliorer » : plus de viewers, plus de pièces à chaque live. Monte-le au niveau 3.' }, wait: s => (E.cost(s, 0, 1) > s.coins ? `Attends d'avoir ${F(E.cost(s, 0, 1))} pièces (relance le live en attendant).` : ''), done: s => s.rooms[0].lvl >= 3 || s.rooms[0].mgr },
+    { kind: 'do', sel: '#tg-room-0 .tg-mgr', title: 'Recrute un manager', text: 'Touche le bouton du manager : il relance le live tout seul, même quand tu n\'es pas là. Ensuite, le même bouton lancera son boost ×3.', inPanel: { kind: 'pole', sel: '#pp-staff', text: 'Recrute-le ici. Ton QG tournera même quand tu dors.' }, wait: s => (E.ROOMS[0].mgr > s.coins ? `Il coûte ${F(E.ROOMS[0].mgr)} pièces : améliore et relance le studio en attendant.` : ''), done: s => s.rooms[0].mgr },
     { kind: 'info', sel: '.tg-hud', title: 'Tes ressources', text: 'En haut : tes pièces (et ce qu\'elles rapportent par seconde), tes gemmes 💎 et le PR de ton meilleur joueur.' },
     { kind: 'do', sel: '#tg-cupbtn', title: 'Ta première cup', text: 'Ton joueur a des tickets 🎟️ (1 toutes les 15 min). Touche le gros bouton « Jouer » pour lancer sa première cup.', inPanel: { kind: 'cup', sel: '#tp-cupall, [data-match]', text: 'Touche ce bouton : tes joueurs jouent et gagnent du PR et des earnings.' }, done: s => s.stats.cups > 0 },
     { kind: 'info', sel: '.tg-player', title: 'Ton joueur', text: 'Touche-le pour acheter son setup (souris, écran, PC…) et l\'entraîner. Plus il est fort, mieux il se classe en cup.' },
     { kind: 'do', sel: '.tg-plotbtn', title: 'Agrandis ton local', text: 'Ouvre un 2e pôle : chaque pôle rapporte des pièces en plus.', wait: s => (E.cost(s, 1, 1) > s.coins ? `Il faut ${F(E.cost(s, 1, 1))} pièces : ton studio les gagne tout seul.` : ''), done: s => s.rooms[1].lvl > 0 },
-    { kind: 'info', sel: '.tg-dock', title: 'Le menu', text: 'Équipe (joueurs et divisions), Packs, Events (event du soir, défis, pass) et Boutique. Les boutons sur les côtés : coffre du jour, classement, mercato…' },
+    { kind: 'info', sel: '.tg-dock', title: 'Le menu', text: 'Équipe (joueurs et divisions), Packs, Events (event du soir, défis, pass) et Boutique. Les boutons en haut : coffre du jour, classement, mercato…' },
     { kind: 'info', title: 'À toi de jouer 🚀', text: 'Fais tourner ton QG, monte tes joueurs et vise le haut du classement. Perdu ? La bulle « À faire » au-dessus du menu te dit toujours quoi faire.' },
   ];
   let tutoScrolled = -1;
@@ -750,12 +873,12 @@
     if (!d) return tutoStep(E.TUTO_DONE);
     if (d.done && d.done(s, t)) { if (inP) closePanel(); return tutoStep(st + 1); }
     const root = $('tg').getBoundingClientRect();
-    const el = d.sel ? document.querySelector(d.sel) : null;
+    const el = d.sel ? document.querySelector((layout?.portrait && !inP && d.phone) || d.sel) : null;
     // Amène la cible à l'écran une fois par étape (téléphone : défilement vertical)
     if (el && tutoScrolled !== st) {
       tutoScrolled = st;
       const b = el.getBoundingClientRect();
-      if (b.top < root.top + 80 || b.bottom > root.bottom - 120) { cam.y += (root.top + root.height / 2) - (b.top + b.height / 2); applyCam(); }
+      if (b.top < root.top + 80 || b.bottom > root.bottom - 120) { if (layout?.portrait) { if (el.closest('.tg-tower')) $('tg-world').scrollTop += (b.top + b.height / 2) - (root.top + root.height * 0.42); } else cam.y += (root.top + root.height / 2) - (b.top + b.height / 2); applyCam(); }
     }
     let r = el ? el.getBoundingClientRect() : null;
     if (r && (r.width < 2 || r.bottom < root.top || r.top > root.bottom)) r = null;
@@ -942,7 +1065,7 @@
     return `<div class="tp-player"><div class="tp-face tp-facecard">${window.K13Cards.card({ id: p.card || k + 1, name: p.name, ovr: E.playerOvr(p), nat: p.nat, role: p.role, game: p.game, look: p.look }, { w: 104, cls: 'hov mini' })}</div>
         <div class="tp-player-main"><div class="tp-name"><b>${esc(p.name)}</b><button class="tp-ico" data-rename="${k}" title="Renommer">✏️</button></div>
           <div class="tp-renamebox hidden" id="tp-renamebox"><input id="tp-rename" maxlength="16" value="${esc(p.name)}"/><button class="tp-btn green" id="tp-renameok" data-p="${k}">OK</button></div>
-          <span class="tp-chip">Accès jusqu'à : ${esc(cup.name)}</span>
+          <span class="tp-chip">Accès jusqu'à : ${esc(E.cupName(cup.id, p.game))}</span>
           <div class="tp-rating"><span>Niveau</span><b>${R.toFixed(1).replace('.', ',')}</b><small>/100</small></div><div class="tp-bar"><i style="width:${R}%"></i></div></div></div>
       <div class="tp-tracker"><div>${I('pr')}<b>${E.prFmt(pr)}</b><small>PR (${E.PR_CUPS} cups)</small></div><div>${I('usd')}<b>${E.usd(p.earnings)}</b><small>Earnings</small></div><div><b>${p.stats.cups}</b><small>cups · ${p.stats.wins} top 1</small></div></div>
       ${evoHTML(s, k)}
@@ -954,7 +1077,7 @@
       <h4>Setup</h4><p class="tp-note">Ses prix sont fixés à son arrivée dans l'orga, d'après tes revenus à ce moment-là. Ils repartent à zéro quand tu déménages.${k ? ` Joueur n°${k + 1} : ×${N(Math.pow(8, k))} par rapport au 1er joueur.` : ''}</p>
       <div class="tp-setup">${E.SETUP.map(it => { const l = p.setup[it.id] || 0; return `<div class="tp-it">${SI(it)}<b>${l ? esc(E.setupTierName(it, l)) : `Sans ${it.name.toLowerCase()}`}</b><span class="tp-dots small">${Array.from({ length: E.SETUP_MAX }, (_, n) => `<i class="${n < l ? 'on' : ''}"></i>`).join('')}</span>${l >= E.SETUP_MAX ? '<span class="tp-max">MAX</span>' : `<button class="tp-btn green" data-setup="${it.id}" data-p="${k}">${F(E.setupCost(it, l, s, k))} ${I('coin')}</button>`}</div>`; }).join('')}</div>
       <div class="tp-train">${I('train')}<div><b>Entraînement ${p.train}/${E.TRAIN.max}</b><small>Aim, build, stratégie : +0,3 de niveau</small></div>${p.train >= E.TRAIN.max ? '<span class="tp-max">MAX</span>' : `<button class="tp-btn green" data-train="${k}">${F(E.trainCost(p.train, s, k))} ${I('coin')}</button><button class="tp-btn gold tp-trmax" data-trainmax="${k}">Max</button>`}</div>
-      ${hist.length ? `<h4>Dernières cups</h4><div class="tp-hist">${hist.map(c => `<div><span>${esc(E.cupName(c.cup))}</span><b>#${N(c.place)}${c.of ? `/${c.of}` : ""}</b><span>+${N(c.pr)} PR</span><span class="usd">${c.prize ? E.usd(c.prize) : '—'}</span></div>`).join('')}</div>` : ''}`;
+      ${hist.length ? `<h4>Dernières cups</h4><div class="tp-hist">${hist.map(c => `<div><span>${esc(E.cupName(c.cup, c.game || p.game))}</span><b>#${N(c.place)}${c.of ? `/${c.of}` : ""}</b><span>+${N(c.pr)} PR</span><span class="usd">${c.prize ? E.usd(c.prize) : '—'}</span></div>`).join('')}</div>` : ''}`;
   }
   // Série journalière : 7 jours de récompenses qui montent ; un jour raté remet à 1 (sauvetage possible en gemmes)
   const streakLbl = r => [r.pack ? E.packOf(r.pack).name : '', r.gems ? `${r.gems} 💎` : ''].filter(Boolean).join(' + ');
@@ -1009,7 +1132,7 @@
     const subs = Math.max(0, g.size - ready), tk = Math.max(0, ...E.teamPlayers(s, ti).map(p => E.tickets(p, t).n));
     return `<div class="tp-matchbox" style="--c:${g.color}"><div><b>${FMT_LBL[g.format]} · ${fmt}</b><small><span>${ready}/${g.size} joueur(s) prêt(s), 1 ticket chacun par tournoi.</span>${subs && ready ? ` <span>${subs} place(s) vide(s) : -4 de niveau par place.</span>` : ''}${gs ? ` <span>${gs.played} tournois · ${gs.wins} titre(s) · meilleur : #${gs.best}</span>` : ''}</small></div><div class="tp-mbtns"><button class="tp-btn gold" data-matchall="${ti}" ${ready >= 1 ? '' : 'disabled'}>Tout jouer${tk ? ` · ${tk} ${I('ticket')}` : ''}</button><button class="tp-btn" data-match="${ti}" ${ready >= 1 ? '' : 'disabled'}>1 tournoi</button></div></div>`;
   }
-  // Jeux d'équipe : un tournoi, ou tous les tickets d'un coup (même écran de résultats que Drop Zone)
+  // Jeux d'équipe : un tournoi, ou tous les tickets d'un coup (même écran de résultats que Drop Royale)
   const playMatchUI = ti => playTeam(ti, false), playAllMatchesUI = ti => playTeam(ti, true);
   async function playTeam(ti, all) {
     const s0 = live(), g = E.teamGame(s0, ti), box = resLoad(all ? `${g.name} : l'équipe joue tous ses tickets…` : `${g.name} · ${s0.teams[ti].name}`, g);
@@ -1063,7 +1186,7 @@
       <button class="tp-big" id="tp-recruit" data-team="${ri.team}" ${okPoles && ri.cost <= s.coins ? '' : 'disabled'}><span>Débloquer la place</span><b>${F(ri.cost)} ${I('coin')}</b></button></div>`;
   }
   const cupSelect = (s, k) => { const p = s.players[k], pr = E.prOf(p, now()), cur = E.defaultCup(p, now());
-    return `<select class="tp-sel" data-cupsel="${k}"><option value="" ${p.cupPref ? '' : 'selected'}>Auto : ${esc(E.CUPS.find(c => c.id === (p.cupPref ? E.bestCup(E.ratingOf(p), pr).id : cur)).name)}</option>${E.CUPS.map(c => `<option value="${c.id}" ${c.id === p.cupPref ? 'selected' : ''} ${pr >= c.minPR ? '' : 'disabled'}>${esc(c.name)} · PR ×${String(c.mult).replace('.', ',')}${pr >= c.minPR ? '' : ` (${E.prFmt(c.minPR)} PR)`}</option>`).join('')}</select>`; };
+    return `<select class="tp-sel" data-cupsel="${k}"><option value="" ${p.cupPref ? '' : 'selected'}>Auto : ${esc(E.cupName(p.cupPref ? E.bestCup(E.ratingOf(p), pr).id : cur, p.game))}</option>${E.CUPS.map(c => `<option value="${c.id}" ${c.id === p.cupPref ? 'selected' : ''} ${pr >= c.minPR ? '' : 'disabled'}>${esc(E.cupName(c.id, p.game))} · PR ×${String(c.mult).replace('.', ',')}${pr >= c.minPR ? '' : ` (${E.prFmt(c.minPR)} PR)`}</option>`).join('')}</select>`; };
   let cupGame = 'dropzone';
   const myGames = s => { const used = new Set(s.players.map(p => p.game || 'dropzone')); const l = E.GAMES.filter(g => used.has(g.id)); return l.length ? l : [E.GAMES[0]]; };
   // Difficulté du tournoi pour ce niveau : même échelle pour tous les jeux
@@ -1077,7 +1200,7 @@
     if (!E.GAMES.some(g => g.id === cupGame)) cupGame = [...have][0] || 'dropzone';
     const g = E.gameOf(cupGame);
     const tkOf = id => s.players.filter(p => (p.game || 'dropzone') === id).reduce((a, p) => a + E.tickets(p, t).n, 0);
-    const tabs = `<div class="tp-tabs tp-gtabs tp-cuptabs">${E.GAMES.map(x => { const n = tkOf(x.id); return `<button data-cupgame="${x.id}" class="${x.id === cupGame ? 'on' : ''} ${have.has(x.id) ? '' : 'empty'}" style="--c:${x.color}"><span>${x.emoji}</span> <span>${esc(x.name)}</span>${have.has(x.id) ? `<em class="tp-gtk">${n}</em>` : ''}</button>`; }).join('')}</div>`;
+    const tabs = `<div class="tp-tabs tp-gtabs tp-cuptabs">${E.GAMES.map(x => { const n = tkOf(x.id); return `<button data-cupgame="${x.id}" class="${x.id === cupGame ? 'on' : ''} ${have.has(x.id) ? '' : 'empty'}" style="--c:${x.color}"><span>${x.emoji}</span> <span class="tp-gn">${esc(x.name)}<small>${esc(x.genre)}</small></span>${have.has(x.id) ? `<em class="tp-gtk">${n}</em>` : ''}</button>`; }).join('')}</div>`;
     const steps = `<div class="tp-steps"><span><i>1</i>Chaque joueur a des ${I('ticket')} tickets (1 toutes les 15 min)</span><span><i>2</i>Un ticket = un tournoi : PR + earnings</span><span><i>3</i>Plus de PR = des tournois plus gros, et un joueur qui vaut plus cher</span></div>`;
     const head = `<div class="tp-ghead" style="--c:${g.color}"><span>${g.emoji}</span><div><b>${esc(g.name)}</b><small>${esc(g.genre)} · ${esc(g.desc)}</small></div><button class="tp-btn" data-open="top" data-arg="${g.id}" title="Classement">🏆</button></div>`;
     // Jeu sans joueur : on explique comment commencer
@@ -1091,7 +1214,7 @@
         const R = pl.reduce((a, p) => a + E.rating(p), 0) / pl.length - subs * 4 + ch.bonus + ch.coach; // même calcul que playMatch
         const cup = E.bestCup(R, pl.reduce((a, p) => a + E.prOf(p, t), 0) / pl.length);
         return `<div class="tp-teambox"><div class="tp-teamhead"><b>${esc(tm.name)}</b><small>${pl.length}/${g.seats} joueurs</small></div>
-          <div class="tp-next"><small>Prochain tournoi</small><b>${esc(cup.name)}</b><span>PR ×${String(cup.mult).replace('.', ',')}</span></div>${levelTag(R, cup.diff)}${matchBox(s, ti, t)}
+          <div class="tp-next"><small>Prochain tournoi</small><b>${esc(E.cupName(cup.id, g.id))}</b><span>PR ×${String(cup.mult).replace('.', ',')}</span></div>${levelTag(R, cup.diff)}${matchBox(s, ti, t)}
           <div class="tp-roster">${pl.map(p => { const tk = E.tickets(p, t); return `<div class="tp-pcard cup">${A.portrait({ ...lookOf(s, p), bg: '#ffe9a8' }, 44)}<span><b>${esc(p.name)} · ${E.prFmt(E.prOf(p, t))} PR</b><small>${traitTag(p)} ${tk.n}/${E.TICKET_MAX} ${I('ticket')}${tk.next ? ` · +1 dans ${mins(tk.next - t)}` : ''}</small></span></div>`; }).join('')}</div></div>`;
       }).join('') || `<div class="tp-empty"><b>Aucune équipe ${esc(g.name)} complète</b><button class="tp-btn gold" data-open="team" data-arg="${g.id}">Mon équipe</button></div>`}${steps}`;
     }
@@ -1308,7 +1431,7 @@
     return tabs + `<div class="tp-gembal">${I('gem')} ${N(s.gems)} gemmes</div>
       ${V.flash && !V.flash.bought ? `<button class="tp-starter flash" data-pack="flash"><span class="tp-emo">${I('boost')}</span><span><b>⚡ ${esc(V.flash.name)} · offre éclair</b><small>${flashPerks(V.flash).map(x => `<span>${esc(x)}</span>`).join(' · ')}</small><small class="tp-flashleft" data-flashleft="${V.flash.endsAt}">Encore ${left(V.flash.endsAt - Date.now())}</small></span><b class="tp-price">${eur(V.flash.price)}</b></button>` : V.flash?.bought ? `<p class="tp-note">⚡ Offre éclair déjà prise : la suivante arrive dans ${left(V.flash.endsAt - Date.now())}.</p>` : ''}
       ${V.starter ? `<button class="tp-starter" data-pack="starter"><span class="tp-emo">${I('chest')}</span><span><b>Pack de départ</b><small>${V.starter.gems} 💎 + tenue Rookie exclusive · une seule fois</small></span><b class="tp-price">${(V.starter.price / 100).toFixed(2).replace('.', ',')} €</b></button>` : ''}
-      ${V.packs.length ? `<div class="tp-packs">${V.packs.map(p => `<button class="tp-pack" data-pack="${p.id}">${p.tag ? `<em>${esc(p.tag)}</em>` : ''}<span class="tp-gemico">${I('gem')}</span><b>${N(p.gems)}</b><span class="tp-price">${(p.price / 100).toFixed(2).replace('.', ',')} €</span></button>`).join('')}</div>` : ''}
+      ${V.packs.length ? `<div class="tp-packs">${V.packs.map((p, gi) => `<button class="tp-pack" data-pack="${p.id}">${p.tag ? `<em>${esc(p.tag)}</em>` : ''}<span class="tp-gemico g${gi + 1}">${I('gem').repeat(Math.min(5, gi * 2 + 1))}</span><b>${N(p.gems)}</b><span class="tp-price">${(p.price / 100).toFixed(2).replace('.', ',')} €</span></button>`).join('')}</div>` : ''}
       <p class="tp-note">Les gemmes sont rares en jeu : paliers de PR, pass, et parfois le coffre du jour.</p>
       <p class="tp-legal">${document.body.classList.contains('in-app') ? '' : 'Paiement sécurisé par Stripe. '}Les gemmes servent uniquement dans le jeu (skins, pass, boosts de pièces) : ni remboursables, ni échangeables contre de l'argent ou des points. Le PR ne débloque que des pièces du jeu, jamais de récompense réelle. Mineur ? Demande l'accord d'un parent.</p>`;
   }
@@ -1641,7 +1764,7 @@
     S(o.place === 1 ? 'top1' : o.good ? 'win' : 'lose');
     if (o.big) boom();
   }
-  // Cups Drop Zone : un joueur, l'event du soir ou toute l'équipe
+  // Cups Drop Royale : un joueur, l'event du soir ou toute l'équipe
   function cupResults(rounds, r, opts = {}) {
     const g = E.gameOf('dropzone'), list = rounds.flat(), best = list.reduce((b, x) => (x.place < b.place ? x : b), list[0]), by = {};
     for (const x of list) { const o = by[x.p] = by[x.p] || { name: x.name, p: x.p, n: 0, best: Infinity, pr: 0, usd: 0, top10: 0 }; o.n++; o.best = Math.min(o.best, x.place); o.pr += x.pr; o.usd += x.prize; o.total = x.prTotal; if (x.place <= 10) o.top10++; }
@@ -1664,7 +1787,7 @@
       again: evt ? (x.evLeft > 0 ? `<button class="tp-big" data-evcup="${k}"><span>Rejouer</span><b>${x.evLeft}</b></button>` : `<button class="tp-big" data-open="events" data-arg="event"><span>Classement</span></button>`) : tk > 0 ? `<button class="tp-big" data-cup="${k}"><span>Rejouer</span><b>${tk} ${I("ticket")}</b></button>` : '' });
   }
   async function playAll() {
-    const box = resLoad('Toute l\'équipe Drop Zone joue ses tickets…', E.gameOf('dropzone'));
+    const box = resLoad('Toute l\'équipe Drop Royale joue ses tickets…', E.gameOf('dropzone'));
     const [r] = await Promise.all([call({ type: 'cupall' }), sleep(900)]);
     if (!r) { box.classList.add('hidden'); return; }
     const rounds = r.result.rounds || [r.result.results], best = cupResults(rounds, r);
@@ -1691,12 +1814,19 @@
     fire();
     holdT = setTimeout(() => { holdI = setInterval(() => { if (b.disabled) return stopHold(); fire(); }, 110); }, 380); // appui long = achat en rafale
   });
+  // Tour : le toucher simple passe par « click » (faire défiler n'achète jamais) ; un appui long achète en rafale
+  let upHeld = false;
+  document.addEventListener('pointerdown', e => {
+    const b = e.target.closest?.('#tg [data-up]'); upHeld = false; if (!b || b.disabled) return;
+    const i = Number(b.dataset.up); stopHold();
+    holdT = setTimeout(() => { upHeld = true; holdI = setInterval(() => { if (!upRoom(i)) stopHold(); }, 120); }, 420);
+  });
   ['pointerup', 'pointercancel', 'blur'].forEach(ev => document.addEventListener(ev, stopHold, true));
   document.addEventListener('click', e => {
     const root = $('tg');
     if (!root || !root.contains(e.target) || !V) return;
     if (moved) return; // c'était un glisser sur le plan
-    const t = e.target.closest('button, a, [data-act], [data-open], [data-player]');
+    const t = e.target.closest('button, a, [data-act], [data-open], [data-player], [data-boost]');
     if (!t || t.dataset.level !== undefined) return;
     const d = t.dataset;
     tapLog(t, d);
@@ -1704,6 +1834,10 @@
     // Achat en gemmes sans assez de gemmes : on le dit et on ouvre l'achat de gemmes
     { const need = d.gems !== undefined ? Number(d.gems) : t.id === 'tp-passbuy' ? V.pass.gems : 0;
       if (need && V && need > (V.state.gems || 0)) return needGems(need - (V.state.gems || 0)); }
+    if (d.boost !== undefined) return boostRoom(Number(d.boost));
+    if (d.up !== undefined) { if (upHeld) { upHeld = false; return; } upRoom(Number(d.up)); return; }
+    if (t.id === 'tw-all') return boostAll();
+    if (t.id === 'tw-qty') { const o = ['1', '10', 'next', 'max']; qty = o[(o.indexOf(String(qty)) + 1) % o.length]; return tick(); }
     if (d.page) { closePanel(); return; }
     if (t.id === 'tg-mclose' || d.act === 'close') return closePanel();
     if (d.open) { if (d.mkgo) mkTab = d.mkgo; if (d.tab) { if (d.open === 'top') topTab = d.tab; else shopTab = d.tab; } closeOffer(); $('tg-cupres').classList.add('hidden'); return openPanel(d.open, d.i !== undefined ? Number(d.i) : d.arg !== undefined ? ((d.open === 'events' || d.open === 'top' || d.open === 'team') ? d.arg : Number(d.arg)) : undefined); }
@@ -1782,7 +1916,7 @@
     if (d.evtab) { evTab = d.evtab; if (evTab === 'event') resync(); renderPanel(true); $('tg-mbody').scrollTop = 0; return; }
     if (t.id === 'tp-evclaim') { t.disabled = true; call({ type: 'evclaim' }).then(r => { if (!r) { t.disabled = false; return; } const cards = r.result.claimed.flatMap(c => c.cards); track('event_claim', { n: cards.length, best: Math.max(...cards.map(c => c.ovr)) }); boom(); S('top1'); renderPanel(true); eventPacks(r.result.claimed.slice()); }); return; }
     if (t.id === 'tp-cupall') return playAll();
-    if (t.closest && t.closest('#tg-goal')) { let g = null; try { g = JSON.parse($('tg-goal').dataset.goal || 'null'); } catch { /* */ } if (!g) return; track('goal', { k: g.open || 'cup' }); if (g.cup) return openPanel('cup'); if (g.tab) shopTab = g.tab; return openPanel(g.open, g.i !== undefined ? g.i : g.arg); }
+    if (t.closest && t.closest('#tg-goal')) { let g = null; try { g = JSON.parse($('tg-goal').dataset.goal || 'null'); } catch { /* */ } if (!g) return; track('goal', { k: g.open || 'cup' }); if (g.cup) return openPanel('cup'); if (g.open === 'pole' && layout?.portrait) { const f = $(`tg-room-${g.i}`); if (f) { f.scrollIntoView({ block: 'center', behavior: 'smooth' }); f.classList.remove('look'); void f.offsetWidth; f.classList.add('look'); } return; } if (g.tab) shopTab = g.tab; return openPanel(g.open, g.i !== undefined ? g.i : g.arg); }
     if (t.id === 'tg-cupbtn') return openPanel('cup');
     if (d.cupok) { $('tg-cupres').classList.add('hidden'); if (megaPending && megaPending.endsAt > Date.now()) { const m = megaPending; megaPending = null; setTimeout(() => showMega(m), 400); } else if (Math.random() < 0.35) setTimeout(() => offer('cup'), 500); return; }
     if (d.shoptab) { shopTab = d.shoptab; if (shopTab === 'packs') dealPeek(); return renderPanel(true); }
@@ -1915,6 +2049,7 @@
       if (!it.ok) return soft(it.message || 'Achat indisponible.');
       const res = await window.K13Native.purchase(it.product);
       if (res === 'cancelled') return;
+      if (res === 'unset') return soft('Les achats ne sont pas encore activés sur cette version de test.');
       if (res !== 'ok') return soft('Achat impossible pour le moment, réessaie.');
       toast('✅ Achat validé ! Ta livraison arrive dans quelques secondes.', 'success');
       [3e3, 8e3, 20e3, 60e3].forEach(ms => setTimeout(() => resync(), ms));
@@ -1947,7 +2082,7 @@
   document.addEventListener('pointercancel', onUp);
   let wheelT = 0;
   function onWheel(e) {
-    if (!layout || e.target.closest('.tg-modal')) return;
+    if (!layout || e.target.closest('.tg-modal, .tg-tower')) return;
     e.preventDefault();
     const box = $('tg').getBoundingClientRect();
     if (layout.portrait) { cam.y -= e.deltaY; applyCam(); return; }
@@ -2024,7 +2159,7 @@
     panel(kind, tab) { if (V) { if (typeof tab === 'number' || kind === 'events' || kind === 'top') return openPanel(kind, tab); if (tab) shopTab = tab; openPanel(kind); } else pendingPanel = [kind, tab]; },
     resync: () => resync(),
     // Amène un élément du plan au centre de l'écran (tests, tuto)
-    reveal(sel) { const el = document.querySelector(sel); if (!el) return false; const b = el.getBoundingClientRect(), root = $('tg').getBoundingClientRect(); cam.y += (root.top + root.height / 2) - (b.top + b.height / 2); if (!layout?.portrait) cam.x += (root.left + root.width / 2) - (b.left + b.width / 2); applyCam(); return true; },
+    reveal(sel) { const el = document.querySelector(sel); if (!el) return false; const b = el.getBoundingClientRect(), root = $('tg').getBoundingClientRect(); if (layout?.portrait) { $('tg-world').scrollTop += (b.top + b.height / 2) - (root.top + root.height / 2); return true; } cam.y += (root.top + root.height / 2) - (b.top + b.height / 2); if (!layout?.portrait) cam.x += (root.left + root.width / 2) - (b.left + b.width / 2); applyCam(); return true; },
     hidePanel: () => closePanel(),
     patch: () => showPatch(true),
     bonus: () => spawnBonus(),

@@ -402,12 +402,20 @@
     { id: 'open', name: 'Cash Cup ouverte', short: 'Ouverte', mult: 1, fx: 0.5, minPR: 0, diff: 0, players: 10000, prize: [[1, 100], [10, 40], [50, 15], [100, 5]] },
     { id: 'cash', name: 'Cash Cup', short: 'Cash Cup', mult: 2.5, fx: 1, minPR: 1000, diff: 18, players: 15000, prize: [[1, 400], [10, 150], [50, 50], [200, 20], [500, 10]] },
     { id: 'elite', name: 'Cash Cup Élite', short: 'Élite', mult: 4, fx: 2, minPR: 6000, diff: 34, players: 10000, prize: [[1, 1000], [10, 400], [50, 150], [200, 60], [1000, 15]] },
-    { id: 'qualif', name: 'FNCS · Qualifs', short: 'Qualifs', mult: 6, fx: 3, minPR: 18000, diff: 50, players: 10000, prize: [[1, 2500], [10, 1000], [50, 300], [300, 100], [1000, 30]] },
-    { id: 'semi', name: 'FNCS · Demi-finale', short: 'Demi', mult: 7, fx: 4, minPR: 40000, diff: 64, players: 5000, prize: [[1, 5000], [10, 2000], [50, 700], [300, 200], [1000, 60]] },
-    { id: 'final', name: 'FNCS · Grande finale', short: 'Finale', mult: 8, fx: 5, minPR: 80000, diff: 78, players: 1000, prize: [[1, 20000], [3, 10000], [10, 5000], [50, 1500], [100, 800], [300, 200]] },
+    { id: 'qualif', name: 'Royale Series · Qualifs', short: 'Qualifs', mult: 6, fx: 3, minPR: 18000, diff: 50, players: 10000, prize: [[1, 2500], [10, 1000], [50, 300], [300, 100], [1000, 30]] },
+    { id: 'semi', name: 'Royale Series · Demi-finale', short: 'Demi', mult: 7, fx: 4, minPR: 40000, diff: 64, players: 5000, prize: [[1, 5000], [10, 2000], [50, 700], [300, 200], [1000, 60]] },
+    { id: 'final', name: 'Royale Series · Grande finale', short: 'Finale', mult: 8, fx: 5, minPR: 80000, diff: 78, players: 1000, prize: [[1, 20000], [3, 10000], [10, 5000], [50, 1500], [100, 800], [300, 200]] },
   ];
-  const LEGACY_CUPS = { d4: 'Cash Cup · Division 4', d3: 'Cash Cup · Division 3', d2: 'Cash Cup · Division 2', d1: 'Cash Cup · Division 1', fncs: 'FNCS · Grande finale' };
-  const cupName = id => (CUPS.find(c => c.id === id) || {}).name || LEGACY_CUPS[id] || id;
+  const LEGACY_CUPS = { d4: 'Cash Cup · Division 4', d3: 'Cash Cup · Division 3', d2: 'Cash Cup · Division 2', d1: 'Cash Cup · Division 1', fncs: 'Royale Series · Grande finale' };
+  // Chaque jeu a ses propres tournois (mêmes 6 niveaux, du plus ouvert à la grande finale)
+  const GAME_CUPS = {
+    nitro: ['Tournoi du garage', 'Open 3 contre 3', 'Coupe régionale', 'Turbo Major · Qualifs', 'Turbo Major · Playoffs', 'Championnat du monde Turbo'],
+    board: ['Lobby ouvert', 'Coupe des 8', 'Coupe des stratèges', 'Grand Lobby · Qualifs', 'Grand Lobby · Demi-finale', 'Championnat du monde Arena'],
+    clutch: ['Open 5 contre 5', 'Ligue espoirs', 'Ligue pro', 'Major · Qualifs', 'Major · Playoffs', 'Mondial tactique'],
+    lanes: ['Ligue amateur', 'Ligue régionale', 'Ligue pro', 'Playoffs d\'Europe', 'Mondial des Lanes · Demi-finale', 'Mondial des Lanes · Finale'],
+    frontline: ['Open 4 contre 4', 'Ligue espoirs 4v4', 'Ligue pro 4v4', 'Major 4v4 · Qualifs', 'Major 4v4 · Demi-finale', 'Championnat du monde 4v4'],
+  };
+  const cupName = (id, game) => { const k = CUPS.findIndex(c => c.id === id); return (GAME_CUPS[game] || [])[k] || (CUPS[k] || {}).name || LEGACY_CUPS[id] || id; };
   const PR_MAX = 200000, PR_CUPS = 90, PR_DAYS = 180;
   const TICKET_MS = 15 * 60e3, TICKET_MAX = 8;
   const lookup = (table, place) => { for (const [max, v] of table) if (place <= max) return v; return 0; };
@@ -469,7 +477,7 @@
     meanMemo.set(key, tot); return tot;
   }
   // Jeux d'équipe : le PR suit la place AFFICHÉE (2e sur 8 rapporte vraiment plus que 5e), réparti pour que la moyenne
-  // reste celle d'une cup Drop Zone au même niveau. pos → place du format (bracket : 1, 2, 3, 5, 9, 17…)
+  // reste celle d'une cup Drop Royale au même niveau. pos → place du format (bracket : 1, 2, 3, 5, 9, 17…)
   const PLACE_X = 0.75;
   function teamPR(R, cup, g, N, place, table) {
     const shown = k => (g.format === 'bracket' && k > 1 ? Math.pow(2, Math.ceil(Math.log2(k)) - 1) + 1 : k);
@@ -530,7 +538,7 @@
     return { p: i, name: p.name, cup: cup.id, cupName: cup.name, mult: cup.mult, players: cup.players, place, pr, prize, coins, fans, prTotal: pr1, prDelta: pr1 - pr0, rating: Math.round(R * 10) / 10, chem: chem.bonus };
   }
 
-  // « Toute l'équipe » : chaque manche, tous les joueurs Drop Zone qui ont un ticket jouent ensemble
+  // « Toute l'équipe » : chaque manche, tous les joueurs Drop Royale qui ont un ticket jouent ensemble
   // (même cup = même lobby : places toutes différentes), jusqu'à ce qu'il n'y ait plus de ticket.
   const SESSION_MAX = 400;
   function playSession(s, now, { rnd = Math.random, hypeBonus = 0, table = PR_TABLE, cupOf = null, each = null } = {}) {
@@ -551,15 +559,15 @@
   }
 
   // ── Esport Tycoon : une division par jeu ─────────────────────────────────────────────
-  // Chaque équipe joue à un jeu. Drop Zone (battle royale) garde les cash cups individuelles ; les autres jeux
+  // Chaque équipe joue à un jeu. Drop Royale (battle royale) garde les cash cups individuelles ; les autres jeux
   // se jouent en équipe complète, chacun avec son format. Noms inventés (pas de licence d'éditeur).
   const GAMES = [
-    { id: 'dropzone', name: 'Drop Zone', genre: 'Battle royale', size: 1, seats: 3, format: 'cups', emoji: '🪂', color: '#7c5cff', desc: 'Grandes cups à classement : chaque joueur joue seul, des milliers d\'adversaires.' },
-    { id: 'nitro', name: 'Nitro League', genre: 'Foot en voiture', size: 3, seats: 3, format: 'bracket', teams: 32, bo: 5, emoji: '🚗', color: '#0ea5e9', poles: 5, desc: 'Tournoi à élimination en BO5, à 3 contre 3.' },
-    { id: 'board', name: 'Board Brawl', genre: 'Auto-battler', size: 1, seats: 2, format: 'lobby', lobby: 8, emoji: '♟️', color: '#f59e0b', poles: 7, desc: 'Lobbys de 8 joueurs : il faut finir dans le top 4.' },
-    { id: 'clutch', name: 'Clutch Protocol', genre: 'FPS tactique', size: 5, seats: 5, format: 'bracket', teams: 64, bo: 3, emoji: '🎯', color: '#ef4444', poles: 10, desc: 'Gros bracket en BO3, à 5 contre 5 : la cohésion paie.' },
-    { id: 'lanes', name: 'Lanes of Valor', genre: 'MOBA', size: 5, seats: 5, format: 'league', teams: 8, bo: 3, emoji: '🛡️', color: '#22c55e', poles: 16, desc: 'Ligue de 8 équipes en BO3 : la régularité sur 7 matchs.' },
-    { id: 'frontline', name: 'Frontline Ops', genre: 'FPS', size: 4, seats: 4, format: 'bracket', teams: 16, bo: 5, emoji: '💥', color: '#64748b', poles: 22, desc: 'Bracket court en BO5, à 4 contre 4 : chaque série est une finale.' },
+    { id: 'dropzone', name: 'Drop Royale', genre: 'Battle royale', size: 1, seats: 3, format: 'cups', emoji: '🪂', color: '#7c5cff', desc: 'Grandes cups à classement : chaque joueur joue seul, des milliers d\'adversaires.' },
+    { id: 'nitro', name: 'Turbo Ball', genre: 'Foot en voiture', size: 3, seats: 3, format: 'bracket', teams: 32, bo: 5, emoji: '🚗', color: '#0ea5e9', poles: 5, desc: 'Tournoi à élimination en BO5, à 3 contre 3.' },
+    { id: 'board', name: 'Auto Arena', genre: 'Auto-battler', size: 1, seats: 2, format: 'lobby', lobby: 8, emoji: '♟️', color: '#f59e0b', poles: 7, desc: 'Lobbys de 8 joueurs : il faut finir dans le top 4.' },
+    { id: 'clutch', name: 'Bomb Squad', genre: 'FPS tactique', size: 5, seats: 5, format: 'bracket', teams: 64, bo: 3, emoji: '🎯', color: '#ef4444', poles: 10, desc: 'Gros bracket en BO3, à 5 contre 5 : la cohésion paie.' },
+    { id: 'lanes', name: 'Three Lanes', genre: 'MOBA', size: 5, seats: 5, format: 'league', teams: 8, bo: 3, emoji: '🛡️', color: '#22c55e', poles: 16, desc: 'Ligue de 8 équipes en BO3 : la régularité sur 7 matchs.' },
+    { id: 'frontline', name: 'Frontline', genre: 'FPS', size: 4, seats: 4, format: 'bracket', teams: 16, bo: 5, emoji: '💥', color: '#64748b', poles: 22, desc: 'Bracket court en BO5, à 4 contre 4 : chaque série est une finale.' },
   ];
   const gameOf = id => GAMES.find(g => g.id === id) || GAMES[0];
   const gameOfPlayer = (s, p) => gameOf(p.game || ((s.teams || [])[p.team || 0] || {}).game);
@@ -579,7 +587,7 @@
   function playMatch(s, now, { team: t = 0, p: pi, rnd = Math.random, hypeBonus = 0, table = PR_TABLE } = {}) {
     if (!s.teams[t]) fail('Équipe inconnue.');
     const g = teamGame(s, t);
-    if (g.format === 'cups') fail('Cette équipe joue à Drop Zone : lance ses cash cups.');
+    if (g.format === 'cups') fail('Cette équipe joue à Drop Royale : lance ses cash cups.');
     let line = lineup(s, t, now, g.size);
     if (g.size === 1 && pi !== undefined) { const x = line.find(l => l.i === Number(pi)) || null; line = x ? [x] : []; }
     if (!line.length) fail(g.size === 1 ? 'Ce joueur n\'a plus de ticket.' : 'Aucun joueur de ce roster n\'a de ticket.');
@@ -589,7 +597,7 @@
     const chem = chemistry(s, t), R = line.reduce((a, x) => a + ratingOf(x.p), 0) / line.length - subs * SUB_MALUS + chem.bonus + chem.coach;
     const prAvg = line.reduce((a, x) => a + prOf(x.p, now), 0) / line.length;
     const cup = bestCup(R, prAvg), D = cup.diff;
-    // Même difficulté et même PR que les cups Drop Zone : on tire une place « virtuelle » dans une cup du même niveau
+    // Même difficulté et même PR que les cups Drop Royale : on tire une place « virtuelle » dans une cup du même niveau
     // (même formule), puis on la ramène au format du jeu (bracket, ligue, lobby). Le PR et les gains suivent la place virtuelle.
     const z = 1.9 * Math.tanh((R - D) / 20) + gauss(rnd) * 0.9, P = cup.players;
     const v = Math.max(1, Math.min(P, Math.ceil(P * (1 - phi(z)))));
@@ -636,7 +644,7 @@
     const coins = warp(s, minutes * 60, now, {});
     const fans = Math.round((place === 1 ? 300 : place <= N / 4 ? 60 : 10) * cup.fx);
     s.fans = (s.fans || 0) + fans; s.lastPlay = now;
-    return { game: g.id, gameName: g.name, format: g.format, team: t, teamName: s.teams[t].name, players: line.map(x => x.p.name), who, mult: cup.mult, teams: N, place, rounds, prize, pr, coins, fans, cupName: cup.name, rating: Math.round(R), opp: Math.round(D), chem: chem.bonus, coach: chem.coach, subs };
+    return { game: g.id, gameName: g.name, format: g.format, team: t, teamName: s.teams[t].name, players: line.map(x => x.p.name), who, mult: cup.mult, teams: N, place, rounds, prize, pr, coins, fans, cupName: cupName(cup.id, g.id), rating: Math.round(R), opp: Math.round(D), chem: chem.bonus, coach: chem.coach, subs };
   }
 
   // Tous les tickets d'une équipe d'un coup (les matchs s'enchaînent jusqu'à ce qu'il n'y ait plus de ticket)

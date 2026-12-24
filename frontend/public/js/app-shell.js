@@ -24,7 +24,7 @@ function toast(msg, type = 'info') {
 }
 async function api(method, url, body) {
   try {
-    const o = { method, headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin' };
+    const o = { method, headers: { 'Content-Type': 'application/json', ...(window.K13Native ? { 'X-App': window.K13Native.platform } : {}) }, credentials: 'same-origin' };
     if (body) o.body = JSON.stringify(body);
     const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 20000); o.signal = ctl.signal;
     const res = await fetch(url, o).finally(() => clearTimeout(tm));

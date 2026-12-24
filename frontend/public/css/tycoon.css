@@ -1026,7 +1026,7 @@ button.tp-gbox:hover{transform:translateY(-3px)}
 
 /* ── Animations calmes (par défaut) : le décor ne bouge plus, les boutons ne clignotent plus ──
    Les animations dans le grand SVG de la carte le redessinent en entier à chaque image : c'est ce qui ralentit. */
-.calm #tg-world *,.calm .tg-flyer{animation:none!important}
+.calm #tg-world:not(.tg-tower) *,.calm .tg-flyer{animation:none!important}
 .calm .tg-round.move,.calm .tg-round.chest,.calm .tg-round.starter,.calm .tg-cupbtn.ready,.calm .tp-mission .tp-btn.ready,.calm .tp-big.pulse,.calm #pp-buy:not(:disabled),.calm .tp-evclaim,.calm .tg-evpill.live,.calm .tp-evdotlive,.calm .tg-update{animation:none!important}
 .calm .tg-cupbtn.ready,.calm .tg-round.chest,.calm .tg-round.move,.calm .tg-round.starter{box-shadow:0 0 0 4px #ffd84d,0 6px 0 rgba(0,0,0,.25)}
 .calm .tp-big.gold:not(:disabled)::before,.calm .tp-bar i::after,.calm .tp-megacoins b,.calm .tp-offer-ico .tg-svgi,.calm .tp-holo{animation:none!important}

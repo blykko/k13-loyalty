@@ -142,7 +142,7 @@
       if (pick) {
         const val = [...pick].reduce((n, id) => { const q = (s.bench || []).find(p => p.card === id); return n + (q ? Math.floor(E.playerValue(q.ovr, E.prOf(q, U.now())) / 2) : 0); }, 0);
         const lst = b.filter(x => !x.p.founder);
-        list = (lst.length ? lst.map(x => `<div class="sq-item sq-pickit${pick.has(x.p.card) ? ' on' : ''}" data-sqpick="${x.p.card}">${K.card(x, { w, cls: pick.has(x.p.card) ? '' : 'dim' })}<i class="sq-check">${pick.has(x.p.card) ? '✓' : ''}</i><span class="sq-iinfo"><span>+${E.usd(Math.floor(E.cardPrice(x.ovr) / 2))}</span></span></div>`).join('')
+        list = (lst.length ? lst.map(x => `<div class="sq-item sq-pickit${pick.has(x.p.card) ? ' on' : ''}" data-sqpick="${x.p.card}">${K.card(x, { w, cls: pick.has(x.p.card) ? '' : 'dim' })}<i class="sq-check">${pick.has(x.p.card) ? '✓' : ''}</i><span class="sq-iinfo"><span>+${E.usd(Math.floor(E.playerValue(x.ovr, E.prOf(x.p, U.now())) / 2))}</span></span></div>`).join('')
           : '<p class="sq-none">Aucun joueur à vendre avec ces filtres.</p>');
         top = `<div class="sq-pickbar"><span class="sq-pickhint">Coche les joueurs à vendre :</span><button class="sq-btn" data-sqpk="dups">Doublons</button><button class="sq-btn" data-sqpk="low">Sous 75</button><button class="sq-btn" data-sqpk="all">Tout</button><button class="sq-btn" data-sqpk="none">Aucun</button></div>`;
         bot = `<div class="sq-pickgo"><button class="sq-btn" data-sqpk="cancel">Annuler</button><button class="sq-btn sq-sellgo${pick.size ? '' : ' off'}" data-sqpk="sell">Vendre ${pick.size} · +${E.usd(val)}</button></div>`;
@@ -165,7 +165,11 @@
       list = m.length ? m.map(c => `<div class="sq-item">${K.card(c, { w, cls: 'hov', attrs: `data-sqsale="${c.id}"` })}<button class="sq-price sale" data-sqsale="${c.id}">${E.usd(c.list_price)}</button><span class="sq-iinfo"><span>En vente</span></span></div>`).join('')
         : `<p class="sq-none"><span>Aucun joueur en vente.</span> <span>Touche un joueur (terrain ou réserve) puis « Vendre ».</span></p>`;
     }
+    // On garde la position dans la liste (tri, sélection, achat…) : elle ne revient au début que si on change d'onglet ou de filtre
+    const old = root.querySelector('#sq-list'), view = [side, game, onlyGame, rar, sort].join(), pos = old && el.dataset.view === view ? [old.scrollLeft, old.scrollTop] : null;
+    el.dataset.view = view;
     el.innerHTML = `${tabs}${top}<div class="sq-list${side !== 'club' ? ' mk' : ''}${list.includes('sq-none') ? ' isempty' : ''}" id="sq-list">${list}</div>${bot}<p class="sq-earn"><span>Earnings : <b>${E.usd(s.earnings || 0)}</b></span></p>`;
+    if (pos) { const l = root.querySelector('#sq-list'); l.scrollLeft = pos[0]; l.scrollTop = pos[1]; }
   }
   async function loadMarket(force) {
     if (!force && market && Date.now() - marketAt < 30e3) return renderSide();
@@ -297,7 +301,7 @@
     const d = t.dataset;
     if (d.sq === 'close') return close();
     if (d.sq === 'sheetx') return hideSheet();
-    if (d.sq === 'help') return sheet(`<div class="sq-helpbox"><b>Comment ça marche</b><ul><li><span>Chaque pays a un roster par jeu, avec le nombre de places du vrai format (Nitro League : 3, Clutch Protocol : 5…), plus un coach.</span></li><li><span>Un joueur ne joue qu'à son jeu.</span></li><li><span>Alchimie (un petit plus, les stats et le setup comptent davantage) : d'abord des rôles variés avec un IGL, puis les liens du terrain (vert = même pays, orange = même région). Un coach du même pays ajoute de l'alchimie, et sa note donne du niveau en cup.</span></li><li><span>Glisse une carte sur une place : l'alchimie s'affiche avant de lâcher.</span></li></ul><div class="sq-sbtns"><button class="sq-btn gold" data-sq="sheetx">Compris</button></div></div>`);
+    if (d.sq === 'help') return sheet(`<div class="sq-helpbox"><b>Comment ça marche</b><ul><li><span>Chaque pays a un roster par jeu, avec le nombre de places du vrai format (Turbo Ball : 3, Bomb Squad : 5…), plus un coach.</span></li><li><span>Un joueur ne joue qu'à son jeu.</span></li><li><span>Alchimie (un petit plus, les stats et le setup comptent davantage) : d'abord des rôles variés avec un IGL, puis les liens du terrain (vert = même pays, orange = même région). Un coach du même pays ajoute de l'alchimie, et sa note donne du niveau en cup.</span></li><li><span>Glisse une carte sur une place : l'alchimie s'affiche avant de lâcher.</span></li></ul><div class="sq-sbtns"><button class="sq-btn gold" data-sq="sheetx">Compris</button></div></div>`);
     if (d.sq === 'packs') { close(); return U.openPanel('shop', 'packs'); }
     if (d.sqpick) { const id = Number(d.sqpick); pick.has(id) ? pick.delete(id) : pick.add(id); U.S('tap'); return renderSide(); }
     if (d.sqpk) return pickAct(d.sqpk, t);

@@ -163,6 +163,8 @@ router.post('/delete', (req, res) => {
 // ── Jeux ───────────────────────────────────────────────────────────────────────
 // ── K13 Tycoon ─────────────────────────────────────────────────────────────────
 const tycoon = require('../services/tycoon');
+// Tout le jeu sait s'il est ouvert dans l'app (achats Apple / Google, pubs AdMob), quel que soit le chemin appelé
+router.use('/tycoon', (req, res, next) => tycoon.withApp(req.get('X-App'), next));
 const tycoonErr = (res, e) => (e instanceof require('../../frontend/public/js/tycoon-engine').GameError
   ? res.json({ ok: false, message: e.message }) : (console.warn('[Tycoon]', e.message), res.status(500).json({ ok: false, message: 'Erreur du jeu, réessaie.' })));
 router.get('/tycoon', async (req, res) => { try { res.json(await tycoon.state(req.session.userId)); } catch (e) { tycoonErr(res, e); } });

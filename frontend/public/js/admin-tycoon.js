@@ -272,7 +272,7 @@ async function loadProsAdmin() {
     <td data-pst style="width:22px"></td></tr>`;
   const pages = Math.max(1, Math.ceil(r.total / r.per));
   const counts = E.GAMES.map(g => `${g.emoji} ${r.games[g.id] || 0}`).join(' · ');
-  box.innerHTML = `<p class="muted" style="font-size:12px;margin:0 0 8px">Toutes les cartes du jeu sont de vrais joueurs (Fortnite Tracker pour Drop Zone, rosters Liquipedia pour les autres). Une carte = un exemplaire : il peut y avoir plusieurs fois le même joueur. Change le pays, le rôle ou la note : c'est enregistré tout de suite et appliqué à tous ses exemplaires (la note seulement pour ceux qui n'ont pas évolué). Décoché = ne sort plus des packs ni du mercato. ${counts}</p>
+  box.innerHTML = `<p class="muted" style="font-size:12px;margin:0 0 8px">Toutes les cartes du jeu sont de vrais joueurs (Fortnite Tracker pour Drop Royale, rosters Liquipedia pour les autres). Une carte = un exemplaire : il peut y avoir plusieurs fois le même joueur. Change le pays, le rôle ou la note : c'est enregistré tout de suite et appliqué à tous ses exemplaires (la note seulement pour ceux qui n'ont pas évolué). Décoché = ne sort plus des packs ni du mercato. ${counts}</p>
     <div class="toolbar" style="flex-wrap:wrap;gap:6px">
       <input class="fi" id="proa-q" placeholder="Rechercher un pseudo…" value="${esc(PROA.q)}" style="min-width:0;width:180px"/>
       <select class="fi" id="proa-game" style="min-width:0;width:160px"><option value="">Tous les jeux</option>${opt(G, PROA.game)}</select>

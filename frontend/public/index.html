@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="/css/tycoon-cards.css"/>
   <link rel="stylesheet" href="/css/tycoon-squad.css"/>
   <link rel="stylesheet" href="/css/tycoon-pack.css"/>
+  <link rel="stylesheet" href="/css/tycoon-night.css"/>
   <script>try{var d=localStorage.getItem('k13-dark');if(d==='1'||(d===null&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('dark')}catch(e){}</script>
 </head>
 <body>
@@ -222,6 +223,7 @@
         <button class="tg-evbtn" data-open="events" data-tip="Event du soir à 18 h 30, réseaux et pass saison"><span data-ico="event"></span><small>Events</small><i class="tg-dot hidden" id="dot-defis"></i><i class="tg-evpill hidden" id="tg-evpill"></i></button>
         <button data-open="top" data-tip="Classement : les meilleures orgas, ton rang et tes paliers"><span data-ico="top"></span><small>Classement</small></button>
       </nav>
+      <div class="tg-tools"><button class="tw-all hidden" id="tw-all" type="button" aria-label="Tout booster"><span><svg class="tw-bolt" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 1.5 4 13.6h6.2L8.4 22.5 20 9.4h-6.8z" fill="#2a1240"/></svg></span><small>Tout booster</small><i>0</i></button><button class="tw-qty" id="tw-qty" type="button" aria-label="Quantité d'achat"><b>×1</b><small>Achat</small></button></div>
       <button class="tg-goal hidden" id="tg-goal" type="button"></button>
       <div class="tg-tip hidden" id="tg-tip"></div>
       <div class="tg-offer hidden" id="tg-offer"></div>
@@ -285,6 +287,7 @@
 <script src="/js/app.js"></script>
 <script src="/js/tycoon-engine.js"></script>
 <script src="/js/tycoon-art.js"></script>
+<script src="/js/tycoon-rooms.js"></script>
 <script src="/js/tycoon-audio.js"></script>
 <script src="/js/tycoon-cards.js"></script>
 <script src="/js/tycoon-squad.js"></script>

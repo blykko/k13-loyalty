@@ -151,9 +151,10 @@
     return `<g class="tg-hd">
       <circle cx="${x - 19}" cy="${y + 3}" r="5" fill="${skin}" stroke="${OL}" stroke-width="3"/><circle cx="${x + 19}" cy="${y + 3}" r="5" fill="${skin}" stroke="${OL}" stroke-width="3"/>
       <circle cx="${x}" cy="${y}" r="19" fill="${skin}" stroke="${OL}" stroke-width="3"/>
-      ${hair(x, y, st, st === 3 ? (o.cap || hc) : hc)}
-      <g class="tg-eye"><ellipse cx="${x - 7}" cy="${y + 2}" rx="2.8" ry="3.6" fill="${OL}"/><ellipse cx="${x + 7}" cy="${y + 2}" rx="2.8" ry="3.6" fill="${OL}"/>
-      <circle cx="${x - 6}" cy="${y + 0.6}" r="1" fill="#fff"/><circle cx="${x + 8}" cy="${y + 0.6}" r="1" fill="#fff"/></g>
+      <path d="M${x - 17.5} ${y + 6} A18 18 0 0 0 ${x + 17.5} ${y + 6} A20 20 0 0 1 ${x - 17.5} ${y + 6}Z" fill="#000" opacity=".10"/><path d="M${x - 17.5} ${y - 3} Q${x} ${y - 14} ${x + 17.5} ${y - 3} L${x + 17.5} ${y - 8} Q${x} ${y - 20} ${x - 17.5} ${y - 8}Z" fill="#000" opacity=".16"/>
+      ${hair(x, y, st, st === 3 ? (o.cap || hc) : hc)}<path d="M${x - 13} ${y - 16} Q${x - 7} ${y - 21} ${x + 1} ${y - 21}" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" opacity=".28"/>
+      <g class="tg-eye"><ellipse cx="${x - 7}" cy="${y + 2}" rx="3.1" ry="4.1" fill="${OL}"/><ellipse cx="${x + 7}" cy="${y + 2}" rx="3.1" ry="4.1" fill="${OL}"/>
+      <circle cx="${x - 6}" cy="${y + 0.6}" r="1.3" fill="#fff"/><circle cx="${x + 8}" cy="${y + 0.6}" r="1.3" fill="#fff"/></g>
       <circle cx="${x - 12}" cy="${y + 9}" r="3.4" fill="#ff7b9c" opacity=".45"/><circle cx="${x + 12}" cy="${y + 9}" r="3.4" fill="#ff7b9c" opacity=".45"/>
       <path d="M${x - 5} ${y + 10} Q${x} ${y + 14} ${x + 5} ${y + 10}" fill="none" stroke="${OL}" stroke-width="2.4" stroke-linecap="round"/>
       ${o.headset ? `<path d="M${x - 21} ${y + 2} Q${x - 22} ${y - 25} ${x} ${y - 25} Q${x + 22} ${y - 25} ${x + 21} ${y + 2}" fill="none" stroke="${OL}" stroke-width="5"/><path d="M${x - 21} ${y + 2} Q${x - 22} ${y - 25} ${x} ${y - 25} Q${x + 22} ${y - 25} ${x + 21} ${y + 2}" fill="none" stroke="#3b3355" stroke-width="2.5"/>
@@ -164,7 +165,7 @@
   // Perso assis derrière son bureau, face à nous (x, y = haut du bureau)
   function torso(x, y, shirt, shirt2) {
     return `<path d="M${x - 23} ${y + 8} L${x - 23} ${y - 18} Q${x - 23} ${y - 32} ${x - 9} ${y - 32} L${x + 9} ${y - 32} Q${x + 23} ${y - 32} ${x + 23} ${y - 18} L${x + 23} ${y + 8}Z" fill="${shirt}" stroke="${OL}" stroke-width="3" stroke-linejoin="round"/>
-      <path d="M${x - 7} ${y - 31} L${x} ${y - 22} L${x + 7} ${y - 31}" fill="none" stroke="${shirt2}" stroke-width="3.5" stroke-linecap="round"/>`;
+      <path d="M${x - 7} ${y - 31} L${x} ${y - 22} L${x + 7} ${y - 31}" fill="none" stroke="${shirt2}" stroke-width="3.5" stroke-linecap="round"/><path d="M${x + 8} ${y - 30.5} L${x + 9} ${y - 30.5} Q${x + 21.5} ${y - 30.5} ${x + 21.5} ${y - 18} L${x + 21.5} ${y + 6.5} L${x + 11} ${y + 6.5}Z" fill="#000" opacity=".14"/><path d="M${x - 18.5} ${y - 1} L${x - 18.5} ${y - 18} Q${x - 18.5} ${y - 25} ${x - 14} ${y - 27}" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".35"/>`;
   }
   function seated(x, y, o) {
     return `${torso(x, y, o.shirt, o.shirt2)}${head(x, y - 52, o)}`;
@@ -477,5 +478,5 @@
     if (L('pc') >= 1) s += pcTower(70, 36, L('pc') >= 4 ? neon : '', L('pc') >= 7 ? '#0f172a' : '#374151');
     return `<svg viewBox="-66 -96 156 146" width="${size}" height="${Math.round(size * 0.94)}" aria-hidden="true">${s}</svg>`;
   }
-  window.TycoonArt = { coin, textW, deskPlayer, ICONS, icon, worldLook, landmark, flag, landDeco, cactus, mascot, THEMES_LIST: THEMES, W, H, WALL, OL, THEMES, theme, mix, esc, SKINS, HAIRS, DEFS, portrait, worker, pole, gamingRoom, plot, tree, bush, standing, rr, txt, shadow };
+  window.TycoonArt = { coin, textW, deskPlayer, ICONS, icon, worldLook, landmark, flag, landDeco, cactus, mascot, THEMES_LIST: THEMES, W, H, WALL, OL, THEMES, theme, mix, esc, SKINS, HAIRS, DEFS, portrait, worker, seated, hands, monitorBack, laptop, chairBack, plant, trophy, sofa, tripodCam, softbox, ringLight, micArm, pcTower, coffee, cone, pole, gamingRoom, plot, tree, bush, standing, rr, txt, shadow };
 }());

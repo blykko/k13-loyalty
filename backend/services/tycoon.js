@@ -348,7 +348,7 @@ function megaValue(s, m) {
 }
 function megaOffer(userId, s, now = Date.now()) {
   const m = s.mega;
-  if (!m || m.endsAt <= now || !process.env.STRIPE_SECRET_KEY || !settings().gemsForSale) return null;
+  if (!m || m.endsAt <= now || !canSell() || !settings().gemsForSale) return null;
   if (dbGet('SELECT 1 AS x FROM tycoon_purchases WHERE user_id=? AND flash=?', [userId, m.id])) return null;
   return m;
 }
@@ -367,7 +367,7 @@ function playMega(userId, s, now = Date.now()) {
 }
 function maybeMega(userId, s, reason, now = Date.now(), { force = false } = {}) {
   const def = MEGA[reason];
-  if (!def || !process.env.STRIPE_SECRET_KEY || !settings().gemsForSale) return null;
+  if (!def || !canSell() || !settings().gemsForSale) return null;
   if ((s.tuto || 0) < E.TUTO_DONE) return null; // jamais pendant le tuto
   const day = T.parisDate(), log = (s.megaLog || []).filter(x => x.day === day);
   if (!force && (log.length >= MEGA_PER_DAY || (s.mega && now - s.mega.at < MEGA_GAP_H * 3600e3))) return null;
@@ -547,7 +547,7 @@ const starterTaken = (userId, s, c) => s.cos.owned.includes(c.starter.cos);
 
 // Version du site (le jeu affiche « mise à jour dispo » quand elle change)
 const APP_VERSION = (() => { try { return require('fs').readFileSync(require('path').join(__dirname, '../../VERSION'), 'utf8').split('|')[0].trim() || String(Date.now()); } catch { return String(Date.now()); } })();
-// Un joueur d'une équipe d'un autre jeu ne joue pas les cash cups Drop Zone
+// Un joueur d'une équipe d'un autre jeu ne joue pas les cash cups Drop Royale
 function noTeamGame(s, pi) {
   const p = s.players[pi]; if (!p) return;
   const g = E.teamGame(s, p.team || 0);
@@ -588,6 +588,13 @@ async function claimEvent(userId, s, now) {
   return { claimed: got };
 }
 
+// Requête venue de l'app (iOS / Android) : les achats passent par Apple / Google, pas par Stripe, et les pubs par AdMob
+const appCtx = new (require('async_hooks').AsyncLocalStorage)();
+const inApp = () => !!appCtx.getStore();
+const canSell = () => !!process.env.STRIPE_SECRET_KEY || inApp();
+const adsOn = c => c.ads.enabled || inApp();
+const withApp = (app, fn) => (app ? appCtx.run(app, fn) : fn());
+
 function view(userId, s, b, h, passLive, extra = {}) {
   const c = settings(), now = Date.now();
   const pr = E.prOf(s, now);
@@ -599,16 +606,16 @@ function view(userId, s, b, h, passLive, extra = {}) {
     prTable: c.prTable, k13: k13Shop(userId, s, b, h),
     assetsV: assets().v,
     chestReady: s.chestDay !== T.parisDate(), chestGems: c.chestGems, chestMinutes: c.chestMinutes, streak: E.streakInfo(s, ...streakDays(now)),
-    ads: c.ads.enabled ? { client: c.ads.client, test: c.ads.test, left: Math.max(0, c.ads.perDay - adCount(s)), shopMinutes: c.ads.shopMinutes, boostMinutes: c.ads.boostMinutes, tripleX: c.ads.tripleX,
+    ads: adsOn(c) ? { client: c.ads.client, test: c.ads.test, left: Math.max(0, c.ads.perDay - adCount(s)), shopMinutes: c.ads.shopMinutes, boostMinutes: c.ads.boostMinutes, tripleX: c.ads.tripleX,
       triple: s.adOffer && s.adOffer.until > Date.now() ? s.adOffer : null } : null,
     socials: SOCIALS.filter(k => c.socials[k]).map(k => ({ id: k, url: c.socials[k], done: (s.socials || []).includes(k) })), socialGems: c.socialGems,
     gemShop: c.gemShop, exchange: { ...c.exchange, today: exchangedToday(userId) },
-    packs: c.gemsForSale && process.env.STRIPE_SECRET_KEY ? c.packs : [],
-    starter: c.gemsForSale && process.env.STRIPE_SECRET_KEY && !starterTaken(userId, s, c) ? c.starter : null,
+    packs: c.gemsForSale && canSell() ? c.packs : [],
+    starter: c.gemsForSale && canSell() && !starterTaken(userId, s, c) ? c.starter : null,
     lands: E.COUNTRIES.map(x => { const act = (s.land || 'fr') === x.id, l = act ? s : (s.lands || {})[x.id]; return { ...x, active: act, unlocked: E.landUnlocked(s, x.id), started: !!l, need: E.landNeed(s, x.id), days: E.landDays(s, x.id), fans: l ? Math.round(l.fans || 0) : 0, earned: l ? l.earnedTotal || 0 : 0, moves: l ? l.moves || 0 : 0 }; }),
     bestEarned: E.bestEarned(s),
     mega: megaOffer(userId, s, now),
-    flash: process.env.STRIPE_SECRET_KEY ? flashOffer(userId, s) : null,
+    flash: canSell() ? flashOffer(userId, s) : null,
     pass: { ...c.pass, live: passLive, tier: E.passTier(s), xp: s.pass.xp, tierStart: E.passNeed(E.passTier(s)), tierNext: E.passNeed(Math.min(E.PASS_TIERS, E.passTier(s) + 1)), tiers: E.PASS_TIERS, premium: s.pass.premium, claimedFree: s.pass.free, claimedPrem: s.pass.prem, rewards: E.PASS_REWARDS },
     cosmetics: cosmeticsView(s, b),
     rewards: c.rewards.map(r => ({ ...r, done: s.rewards.includes(r.id), cosName: r.type === 'cos' ? E.COS_BY_ID[r.value]?.name : null })),
@@ -634,7 +641,7 @@ async function state(userId) {
   playMega(userId, s, now);
   const away = now - before;
   // Retour après une absence : on propose de tripler la récolte en regardant une pub (10 min pour le faire)
-  if (c.ads.enabled && away > 5 * 60e3 && gained > 0) s.adOffer = { kind: 'triple', coins: Math.round(gained * (c.ads.tripleX - 1)), base: gained, until: now + 10 * 60e3 };
+  if (adsOn(c) && away > 5 * 60e3 && gained > 0) s.adOffer = { kind: 'triple', coins: Math.round(gained * (c.ads.tripleX - 1)), base: gained, until: now + 10 * 60e3 };
   save(userId, s);
   return view(userId, s, b, h, passLive, {
     unlocked, hypeGift: gift, delivered,
@@ -680,7 +687,7 @@ async function action(userId, a = {}) {
       break;
     }
     case 'match': {
-      // Jeux d'équipe (Nitro League, Clutch Protocol…) : toute l'équipe joue un tournoi dans le format du jeu
+      // Jeux d'équipe (Turbo Ball, Bomb Squad…) : toute l'équipe joue un tournoi dans le format du jeu
       result = E.playMatch(s, now, { team: Number(a.team) || 0, p: a.p === undefined ? undefined : Number(a.p), hypeBonus: h.bonus, table: c.prTable });
       if (passLive) s.pass.xp += 15 * result.players.length;
       break;
@@ -724,7 +731,7 @@ async function action(userId, a = {}) {
       break;
     }
     case 'cupall': {
-      // Toute l'équipe Drop Zone joue tous ses tickets, manche par manche : les joueurs d'une même cup sont
+      // Toute l'équipe Drop Royale joue tous ses tickets, manche par manche : les joueurs d'une même cup sont
       // dans le même lobby (jamais deux fois la même place). Les autres jeux gardent leurs tickets pour leurs matchs.
       const rounds = E.playSession(s, now, { hypeBonus: h.bonus, table: c.prTable, each: () => { if (passLive) s.pass.xp += 15; } });
       if (!rounds.length) throw new E.GameError('Plus de ticket : le prochain arrive bientôt.');
@@ -758,7 +765,7 @@ async function action(userId, a = {}) {
     case 'ad': {
       // Pub récompensée regardée jusqu'au bout (le client ne l'envoie qu'après la fin de la pub) : limites côté serveur
       const A = c.ads;
-      if (!A.enabled) throw new E.GameError('Pas de pub pour le moment.');
+      if (!adsOn(c)) throw new E.GameError('Pas de pub pour le moment.');
       if (adCount(s) >= A.perDay) throw new E.GameError('Plus de pub aujourd\'hui : reviens demain !');
       if (s.adLast && now - s.adLast < A.gapSec * 1000) throw new E.GameError('Attends quelques secondes avant la pub suivante.');
       const kind = String(a.kind || 'shop');
@@ -902,7 +909,7 @@ function cheat(q, kind, value) {
       // Offre limitée envoyée tout de suite (sans attendre l'écart de 15 min) ; valeur = jackpot, rush, tickets, daily ou move
       const reason = MEGA[String(value || '').trim()] ? String(value).trim() : 'jackpot';
       const m = maybeMega(u.id, s, reason, now, { force: true });
-      if (!m) throw new E.GameError(!process.env.STRIPE_SECRET_KEY || !settings().gemsForSale ? 'Offre impossible : les gemmes ne sont pas en vente (Stripe).' : 'Offre impossible : le membre n\'a pas fini le tuto.');
+      if (!m) throw new E.GameError(!canSell() || !settings().gemsForSale ? 'Offre impossible : les gemmes ne sont pas en vente (Stripe).' : 'Offre impossible : le membre n\'a pas fini le tuto.');
       msg = `Offre « ${m.name} » envoyée : elle s'affiche dans la minute, pendant 10 min`;
       break;
     }
@@ -1055,4 +1062,4 @@ function stats() {
   };
 }
 
-module.exports = { purchaseMeta, storeProduct, playerBoard, gameLeaderboard, fansBoard, flashOffer, megaOffer, maybeMega, playMega, MEGA, BONUS, load, save, modsFor, hypeOf, state, action, leaderboard, settings, saveSettings, assets, setAsset, stats, cheat, adminGet, adminSave, adminUndo, sanitize, creditHype, k13Price, creditPurchase, refundPurchase, buyGems, grantRewards, bonusesOf, hypeWeek, HYPE_REASONS, DEFAULTS, _clearCache: () => { gameBoards.at = 0; modsCache.clear(); rate.clear(); cache = null; assetsCache = null; } };
+module.exports = { withApp, purchaseMeta, storeProduct, playerBoard, gameLeaderboard, fansBoard, flashOffer, megaOffer, maybeMega, playMega, MEGA, BONUS, load, save, modsFor, hypeOf, state, action, leaderboard, settings, saveSettings, assets, setAsset, stats, cheat, adminGet, adminSave, adminUndo, sanitize, creditHype, k13Price, creditPurchase, refundPurchase, buyGems, grantRewards, bonusesOf, hypeWeek, HYPE_REASONS, DEFAULTS, _clearCache: () => { gameBoards.at = 0; modsCache.clear(); rate.clear(); cache = null; assetsCache = null; } };

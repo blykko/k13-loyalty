@@ -98,7 +98,7 @@ router.post('/account/delete', requireUser, (req, res) => {
 });
 // Achat intégré : le serveur fige le contenu, l'app lance l'achat du produit renvoyé
 router.post('/iap/intent', requireUser, (req, res) => {
-  try { res.json({ ok: true, ...A.intent(req.session.userId, String(req.body.pack || '')) }); } catch (e) { fail(res, e); }
+  try { res.json({ ok: true, ...require('../services/tycoon').withApp('app', () => A.intent(req.session.userId, String(req.body.pack || ''))) }); } catch (e) { fail(res, e); }
 });
 // Webhook RevenueCat (en-tête Authorization réglé dans RevenueCat = REVENUECAT_WEBHOOK_SECRET)
 router.post('/revenuecat', (req, res) => {

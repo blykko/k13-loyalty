@@ -56,7 +56,7 @@ test('moteur : équipe (recrutement, setup et entraînement par joueur)', () => 
   assert.ok(E.rating(s) > E.RECRUIT[0].talent);
   assert.equal(E.setupTierName(E.SETUP.find(x => x.id === 'screen'), 1), 'Écran 60 Hz');
   assert.equal(E.setupTierName(E.SETUP.find(x => x.id === 'screen'), 10), 'Écran 540 Hz');
-  // Rosters : tous ouverts, places du vrai format (Drop Zone : 3), plus de places à débloquer
+  // Rosters : tous ouverts, places du vrai format (Drop Royale : 3), plus de places à débloquer
   assert.throws(() => E.act(s, { type: 'recruit' }, 0), /ouverts/);
   assert.equal(E.freeTeam(s, undefined, 'dropzone'), 0);
   assert.equal(E.freeSeats(s), 2 + 3 + 2 + 5 + 5 + 4);
@@ -535,7 +535,7 @@ test('mercato : carte unique, achat au jeu, revente entre membres en earnings, l
   for (const k of [1, 2]) s.players.push({ ...E.newPlayer(k, 0, `F${k}`), card: -50 - k, team: 0, slot: k, game: 'dropzone' });
   put(s);
   const sb = saved(); sb.bench = Array.from({ length: E.BENCH_MAX }, (_, k) => ({ ...E.newPlayer(0, 0, `B${k}`), card: -1 - k })); put(sb);
-  await assert.rejects(() => M.act(uid, { type: 'buy', card: c.id }), /réserve pleine/, 'roster Drop Zone plein (3 places) et réserve pleine');
+  await assert.rejects(() => M.act(uid, { type: 'buy', card: c.id }), /réserve pleine/, 'roster Drop Royale plein (3 places) et réserve pleine');
   const s0 = saved(); s0.bench = []; s0.earnings = 0; s0.players = s0.players.slice(0, 1); put(s0);
   await assert.rejects(() => M.act(uid, { type: 'buy', card: c.id }), /Il te faut/);
   const s1 = saved(); s1.earnings = c.price + 100; put(s1);
@@ -875,7 +875,7 @@ test('packs : taux affichés respectés (100 000 tirages), carte garantie, pas d
 test('packs et réserve : ouverture, placer, mettre en réserve, vendre et revendre depuis la réserve', async () => {
   const E = require('../frontend/public/js/tycoon-engine.js');
   const M = require('../backend/services/tycoon-market');
-  // Roster Drop Zone plein : fondateur + 2 joueurs (3 places)
+  // Roster Drop Royale plein : fondateur + 2 joueurs (3 places)
   const fill = st => { st.players = st.players.filter(p => p.founder).slice(0, 1); st.players[0].team = 0; st.players[0].slot = 0; st.players[0].game = 'dropzone'; for (const k of [1, 2]) st.players.push({ ...E.newPlayer(k, 0, `F${k}`), card: -50 - k, team: 0, slot: k, game: 'dropzone' }); st.players.forEach((p, k) => { p.id = k; }); return st; };
   const s0 = fill(saved()); s0.gems = 2100; s0.bench = []; s0.forSale = []; s0.earnings = 0; put(s0);
   const nCards = db.dbGet('SELECT COUNT(*) AS n FROM tycoon_cards').n;
@@ -1015,7 +1015,7 @@ test('divisions par jeu : équipe complète, formats bracket / ligue / lobby, ti
   assert.equal(m0.subs, 4); assert.equal(m0.players.length, 1);
   E.removePlayer(s, s.players.length - 1);
   for (let k = 0; k < 5; k++) E.addCardPlayer(s, { id: 500 + k, name: `C${k}`, ovr: 80, game: 'clutch' }, t, 0);
-  assert.throws(() => E.addCardPlayer(s, { id: 599, name: 'DZ', ovr: 80 }, t, 0), /Drop Zone/);
+  assert.throws(() => E.addCardPlayer(s, { id: 599, name: 'DZ', ovr: 80 }, t, 0), /Drop Royale/);
   let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   const places = {};
   for (let k = 0; k < 400; k++) {
@@ -1030,14 +1030,14 @@ test('divisions par jeu : équipe complète, formats bracket / ligue / lobby, ti
   s.players.forEach(p => { p.tickets = 3; p.ticketAt = 0; });
   E.playMatch(s, 0, { team: t, rnd });
   assert.deepEqual(E.teamPlayers(s, t).map(p => p.tickets), [2, 2, 2, 2, 2]);
-  assert.equal(s.players[0].tickets, 3, 'le joueur Drop Zone n\'a rien joué');
+  assert.equal(s.players[0].tickets, 3, 'le joueur Drop Royale n\'a rien joué');
   // Ligue et lobby
   const lg = E.teamIdxOf(s, 'board');
   E.addCardPlayer(s, { id: 600, name: 'Solo', ovr: 75, game: 'board' }, lg, 0);
   const solo = s.players.length - 1;
   const m2 = E.playMatch(s, 0, { team: lg, p: solo, rnd });
   assert.equal(m2.teams, 8); assert.ok(m2.place >= 1 && m2.place <= 8);
-  assert.throws(() => E.playMatch(s, 0, { team: 0 }), /Drop Zone/);
+  assert.throws(() => E.playMatch(s, 0, { team: 0 }), /Drop Royale/);
   assert.equal(E.bestOf(0.5, 5).toFixed(3), '0.500'); assert.ok(E.bestOf(0.6, 5) > E.bestOf(0.6, 3));
   assert.ok(s.gameStats.clutch.played >= 401);
 });
@@ -1089,10 +1089,10 @@ test('alchimie : liens du terrain (même pays), rôles avec IGL, coach ; bonus d
   const wc = E.chemistry(s, t);
   assert.equal(wc.coach, 5); assert.ok(wc.score > noIgl.score);
   assert.equal(E.coachLevel({ ovr: 50 }), 1);
-  // La cup utilise l'alchimie + coach (Drop Zone, fondateur seul)
+  // La cup utilise l'alchimie + coach (Drop Royale, fondateur seul)
   const r = E.playCup(s, 0, { p: 0 });
   assert.equal(r.chem, 0);
-  // Traits stables d'une carte, Drop Zone par défaut, K13 = France, coach
+  // Traits stables d'une carte, Drop Royale par défaut, K13 = France, coach
   assert.deepEqual(E.cardTraits({ id: 42 }), E.cardTraits({ id: 42 }));
   assert.equal(E.cardTraits({ id: 7 }).game, 'dropzone');
   assert.equal(E.cardTraits({ id: 7, nat: 'fr' }).nat, 'fr');
@@ -1115,20 +1115,20 @@ test('toute l\'équipe : manches jusqu\'au dernier ticket, jamais deux joueurs �
   let seed = 3; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   const rounds = E.playSession(s, 0, { rnd, cupOf: () => 'open' });
   assert.equal(rounds.length, E.TICKET_MAX, 'une manche par ticket');
-  assert.equal(rounds.flat().length, 3 * E.TICKET_MAX, 'tous les tickets du roster Drop Zone (3 joueurs)');
+  assert.equal(rounds.flat().length, 3 * E.TICKET_MAX, 'tous les tickets du roster Drop Royale (3 joueurs)');
   for (const rd of rounds) assert.equal(new Set(rd.map(x => x.place)).size, rd.length, 'places toutes différentes');
   assert.equal(E.tickets(c, 0).n, E.TICKET_MAX, 'le joueur Clutch garde ses tickets');
   // Placement : un joueur ne va que dans une équipe de son jeu
   const nt = E.teamIdxOf(s, 'nitro');
   for (let k = 0; k < 3; k++) { const p = E.newPlayer(s.players.length, 0, `N${k}`); Object.assign(p, { game: 'nitro', team: nt, slot: k }); s.players.push(p); }
   s.bench = [{ ...E.newPlayer(0, 0, 'Bz'), card: 77, game: 'nitro', nat: 'fr', role: 'igl' }];
-  assert.throws(() => E.act(s, { type: 'place', card: 77 }, 0), /Nitro League/);
+  assert.throws(() => E.act(s, { type: 'place', card: 77 }, 0), /Turbo Ball/);
   assert.equal(E.freeTeam(s, undefined, 'clutch'), ct);
   assert.throws(() => E.act(s, { type: 'teamgame', team: 1, game: 'nitro' }, 0), /son jeu/);
   assert.ok(E.gamePR(s.players, 'dropzone', 0) > 0); assert.equal(E.gamePR(s.players, 'clutch', 0), 0);
 });
 
-test('migration vers les rosters : 5 joueurs Drop Zone → 3 dans le roster, 2 en réserve ; premier jeu au choix', () => {
+test('migration vers les rosters : 5 joueurs Drop Royale → 3 dans le roster, 2 en réserve ; premier jeu au choix', () => {
   const E = require('../frontend/public/js/tycoon-engine.js');
   const s = E.create(0);
   s.teams = [{ name: 'Mon Orga', seats: 5 }];
@@ -1142,7 +1142,7 @@ test('migration vers les rosters : 5 joueurs Drop Zone → 3 dans le roster, 2 e
   assert.deepEqual(E.teamPlayers(s, 0).map(p => p.slot).sort(), [0, 1, 2]);
   assert.ok(s.bench.every(p => p.card), 'seules des cartes vont en réserve');
   assert.throws(() => E.act(s, { type: 'startgame', game: 'nitro' }, 0), /déjà choisi/);
-  // Nouvelle orga : choisit Nitro League
+  // Nouvelle orga : choisit Turbo Ball
   const n = E.create(0); E.migrate(n, 0, 'x');
   E.act(n, { type: 'startgame', game: 'nitro' }, 0);
   assert.equal(n.players[0].team, E.teamIdxOf(n, 'nitro')); assert.equal(n.players[0].game, 'nitro');
@@ -1489,7 +1489,7 @@ test('PR : il monte avec le niveau sans palier bloquant, et la cup automatique e
   const run = game => { const s = E.create(0), p = s.players[0]; p.game = game; s.teams[0].game = game; p.train = 100; for (const x of E.SETUP) p.setup[x.id] = 5; let q = 7; const rnd = () => (q = (q * 16807) % 2147483647) / 2147483647;
     for (let k = 1; k <= 120; k++) { p.tickets = 8; game === 'dropzone' ? E.playCup(s, k * 9e5, { rnd }) : E.playMatch(s, k * 9e5, { team: 0, rnd }); } return E.prOf(p, 120 * 9e5); };
   const a = run('dropzone'), b = run('board');
-  assert.ok(b > a * 0.7 && b < a * 1.4, `Drop Zone ${a}, Board Brawl ${b}`);
+  assert.ok(b > a * 0.7 && b < a * 1.4, `Drop Royale ${a}, Auto Arena ${b}`);
 });
 
 test('valeur d\'un joueur : le PR compte à la vente rapide et sur le mercato', async () => {
@@ -1505,4 +1505,28 @@ test('valeur d\'un joueur : le PR compte à la vente rapide et sur le mercato', 
   assert.equal(saved().earnings - e0, Math.floor(v1.value * 0.5));
   await M.act(uid, { type: 'releasemany', cards: [c0] });
   assert.equal(saved().earnings - e0, Math.floor(v1.value * 0.5) + Math.floor(v0.value * 0.5));
+});
+
+// ── App iOS / Android ───────────────────────────────────────────────────────────
+test("app : offres payantes et pubs visibles sur tous les chemins du jeu, rien sur le site sans Stripe", async () => {
+  tycoon.saveSettings({ gemsForSale: true }); tycoon._clearCache();
+  const express = require('express'), http = require('node:http'), db = require('../backend/models/db');
+  db.dbRun("INSERT INTO users (username, points) VALUES ('appli', 0)");
+  const uid = db.dbGet("SELECT id FROM users WHERE username='appli'").id;
+  const app = express(); app.use(express.json(), (req, res, next) => { req.session = { userId: uid }; next(); }); app.use('/api/user', require('../backend/routes/user'));
+  const srv = http.createServer(app); await new Promise(r => srv.listen(0, r));
+  const call = (path, app, body) => fetch(`http://127.0.0.1:${srv.address().port}/api/user${path}`, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', ...(app ? { 'X-App': app } : {}) }, body: body && JSON.stringify(body) }).then(r => r.json());
+  try {
+    for (const [path, body] of [['/tycoon'], ['/tycoon', { type: 'seen', k: 'x' }], ['/tycoon/market', { type: 'dealpeek' }]]) {
+      const r = await call(path, 'ios', body);
+      assert.ok(r.packs?.length && r.ads, `offres et pubs dans l'app : ${path} ${body?.type || ''}`);
+      await new Promise(r => setTimeout(r, 120));
+    }
+    const w = await call('/tycoon');
+    assert.equal(w.packs.length, 0, 'site sans Stripe : aucune offre');
+  } finally { srv.close(); }
+});
+test('cups : chaque jeu a ses propres tournois, sans doublon', () => {
+  const all = E.GAMES.flatMap(g => E.CUPS.map(c => E.cupName(c.id, g.id)));
+  assert.ok(all.every(Boolean)); assert.equal(new Set(E.GAMES.map(g => E.cupName(E.CUPS[E.CUPS.length - 1].id, g.id))).size, E.GAMES.length);
 });

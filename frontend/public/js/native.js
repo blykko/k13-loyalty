@@ -52,7 +52,7 @@
       await P.Purchases.purchaseStoreProduct({ product: products[0] });
       return 'ok';
     } catch (e) {
-      if (e && /non configurés/.test(e.message || '')) return 'error';
+      if (e && /non configurés/.test(e.message || '')) return 'unset';
       if (e && (e.userCancelled || e.code === '1' || /cancel/i.test(e.message || ''))) return 'cancelled';
       console.warn('[Achat]', e && e.message);
       return 'error';
