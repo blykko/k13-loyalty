@@ -161,6 +161,7 @@
   function tilt(root = document) {
     if (root.__kcTilt) return; root.__kcTilt = true;
     root.addEventListener('pointermove', e => {
+      if (e.pointerType === 'touch') return; // au doigt : pas de reflets, ils pèsent lourd sur téléphone et gênent le glisser
       const el = e.target.closest && e.target.closest('.kc.fx, .kc.hov');
       if (el !== active) { reset(active); active = el; if (el) el.classList.add('hot'); }
       if (el) setFx(el, e.clientX, e.clientY);

@@ -39,6 +39,12 @@
     document.getElementById('tg').appendChild(root);
     root.addEventListener('click', onClick);
     root.addEventListener('pointerdown', onDown);
+    // Doigt : écouteurs posés d'avance et non passifs, sinon iOS ne laisse pas la page bloquer le défilement
+    root.addEventListener('touchstart', onTouch, { passive: false });
+    root.addEventListener('touchmove', () => {}, { passive: false });
+    root.addEventListener('contextmenu', e => { if (e.target.closest('[data-drag]')) e.preventDefault(); }); // appui long sur Android
+    // Le terrain change de hauteur avec la réserve : les cartes suivent
+    if (window.ResizeObserver) { let h = 0; new ResizeObserver(() => { const n = root.querySelector('#sq-pitch').clientHeight; if (n && Math.abs(n - h) > 3) { h = n; if (isOpen() && !drag) renderPitch(); } }).observe(root.querySelector('#sq-pitch')); }
     root.addEventListener('change', e => { if (e.target.id === 'sq-sort') { sort = e.target.value; renderSide(); } if (e.target.id === 'sq-rar') { rar = e.target.value; renderSide(); } if (e.target.id === 'sq-only') { onlyGame = e.target.checked; renderSide(); } });
     K.tilt(root);
   }
@@ -58,10 +64,12 @@
     if (!s.startGame && !(s.stats.cups > 0)) chooser();
     else if (!s.welcomePack && U.welcomePack) U.welcomePack(); // pack de bienvenue pas encore ouvert (anciens joueurs compris)
   }
-  function close() { if (!root) return; root.classList.add('hidden'); document.body.classList.remove('sq-open'); hideSheet(); }
+  function close() { if (!root) return; cleanup(); root.classList.add('hidden'); document.body.classList.remove('sq-open'); hideSheet(); }
   const isOpen = () => root && !root.classList.contains('hidden');
 
-  function render() { if (!isOpen()) return; renderGames(); renderPitch(); renderSide(); }
+  // Tant qu'une carte est touchée, on ne redessine rien (elle disparaîtrait sous le doigt) : ce sera fait juste après
+  let late = false;
+  function render() { if (!isOpen()) return; if (drag) { late = true; return; } renderGames(); renderPitch(); renderSide(); }
   function renderGames() {
     const s = S(), land = E.COUNTRIES.find(c => c.id === (s.land || 'fr')) || E.COUNTRIES[0];
     root.querySelector('#sq-land').innerHTML = `${K.flag(land.id, 18)} <span>QG ${esc(land.name)}</span>`;
@@ -127,10 +135,11 @@
   const RARS = [['all', 'Rareté'], ['icone', 'Icône'], ['legende', 'Légende'], ['or', 'Or'], ['argent', 'Argent'], ['bronze', 'Bronze']];
   function renderSide() {
     if (!isOpen()) return;
+    if (drag) { late = true; return; }
     const s = S(), g = E.gameOf(game), el = root.querySelector('#sq-side');
     const sales = (s.forSale || []).length;
-    const tabs = `<div class="sq-stabs"><button data-sqside="club" class="${side === 'club' ? 'on' : ''}"><span>Réserve</span> <small>${(s.bench || []).length}/${E.BENCH_MAX}</small></button><button data-sqside="market" class="${side === 'market' ? 'on' : ''}"><span>Mercato</span></button><button data-sqside="sales" class="${side === 'sales' ? 'on' : ''}"><span>Mes ventes</span>${sales ? ` <small>${sales}</small>` : ''}</button></div>
-      <div class="sq-filters"><label class="sq-only"><input type="checkbox" id="sq-only" ${onlyGame ? 'checked' : ''}> <span>${g.emoji} ${esc(g.name)}</span></label>
+    const tabs = `<div class="sq-stabs"><button data-sqside="club" class="${side === 'club' ? 'on' : ''}"><span>Réserve</span> <small>${(s.bench || []).length}/${E.BENCH_MAX}</small></button><button data-sqside="market" class="${side === 'market' ? 'on' : ''}"><span>Mercato</span></button><button data-sqside="sales" class="${side === 'sales' ? 'on' : ''}"><span>Mes ventes</span>${sales ? ` <small>${sales}</small>` : ''}</button></div>`;
+    const filters = `<div class="sq-filters"><label class="sq-only"><input type="checkbox" id="sq-only" aria-label="Seulement ce jeu" ${onlyGame ? 'checked' : ''}> <span>${g.emoji} <i>${esc(g.name)}</i></span></label>
       <select id="sq-rar" aria-label="Rareté">${RARS.map(([k, l]) => `<option value="${k}" ${rar === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
       <select id="sq-sort" aria-label="Tri"><option value="ovr" ${sort === 'ovr' ? 'selected' : ''}>Note</option><option value="nat" ${sort === 'nat' ? 'selected' : ''}>Pays</option><option value="role" ${sort === 'role' ? 'selected' : ''}>Rôle</option>${side !== 'club' ? `<option value="price" ${sort === 'price' ? 'selected' : ''}>Prix</option>` : ''}</select></div>`;
     let list = '', top = '', bot = '';
@@ -148,7 +157,7 @@
         bot = `<div class="sq-pickgo"><button class="sq-btn" data-sqpk="cancel">Annuler</button><button class="sq-btn sq-sellgo${pick.size ? '' : ' off'}" data-sqpk="sell">Vendre ${pick.size} · +${E.usd(val)}</button></div>`;
       } else {
       // Toujours un accès direct aux packs depuis la réserve (c'est là qu'on a envie de nouveaux joueurs)
-      top = `<div class="sq-pickbar"><button class="sq-btn sq-buyp" data-sq="packs">🎴 Acheter des packs</button>${b.length ? '<button class="sq-btn sq-tri" data-sqpk="start">🧹 Faire le tri</button>' : ''}</div>`;
+      top = `<div class="sq-pickbar"><button class="sq-btn sq-buyp" data-sq="packs">🎴 Packs</button>${b.length ? '<button class="sq-btn sq-tri" data-sqpk="start">🧹 Trier</button>' : ''}</div>`;
       list = (b.length ? b.map(x => {
         const other = x.game !== game && !x.p.founder;
         return `<div class="sq-item${other ? ' other' : ''}">${K.card(x, { w, cls: `hov${other ? ' dim' : ''}`, attrs: `data-drag="b" data-card="${x.p.card}"` })}<span class="sq-iinfo">${x.p.founder ? '<span>Fondateur · tous les jeux</span>' : other ? `<span>${E.gameOf(x.game).emoji} ${esc(E.gameOf(x.game).name)}</span>` : x.coach ? '<span>Coach</span>' : `<span>${esc(E.roleOf(x.role).name)}</span>`}</span></div>`;
@@ -168,7 +177,7 @@
     // On garde la position dans la liste (tri, sélection, achat…) : elle ne revient au début que si on change d'onglet ou de filtre
     const old = root.querySelector('#sq-list'), view = [side, game, onlyGame, rar, sort].join(), pos = old && el.dataset.view === view ? [old.scrollLeft, old.scrollTop] : null;
     el.dataset.view = view;
-    el.innerHTML = `${tabs}${top}<div class="sq-list${side !== 'club' ? ' mk' : ''}${list.includes('sq-none') ? ' isempty' : ''}" id="sq-list">${list}</div>${bot}<p class="sq-earn"><span>Earnings : <b>${E.usd(s.earnings || 0)}</b></span></p>`;
+    el.innerHTML = `${tabs}${pick ? `${filters}${top}` : `<div class="sq-tools">${filters}${top}</div>`}<div class="sq-list${side !== 'club' ? ' mk' : ''}${list.includes('sq-none') ? ' isempty' : ''}" id="sq-list">${list}</div>${bot}<p class="sq-earn"><span>Earnings : <b>${E.usd(s.earnings || 0)}</b></span></p>`;
     if (pos) { const l = root.querySelector('#sq-list'); l.scrollLeft = pos[0]; l.scrollTop = pos[1]; }
   }
   async function loadMarket(force) {
@@ -325,16 +334,54 @@
   }
 
   // ── Glisser-déposer (souris et doigt) ─────────────────────────────────────────
+  // Au doigt, on écoute l'élément touché lui-même : un geste reste attaché à lui jusqu'au bout, même quand le terrain se
+  // redessine et que cet élément a quitté la page (sur iPhone, plus rien n'arrive alors à window).
   let drag = null, dragged = false;
-  function onDown(e) {
-    const el = e.target.closest('[data-drag]');
-    if (!el || e.button > 0) return;
-    drag = { el, kind: el.dataset.drag, pid: el.dataset.pid !== undefined ? Number(el.dataset.pid) : null, card: el.dataset.card !== undefined ? Number(el.dataset.card) : null, x: e.clientX, y: e.clientY, on: false, over: null };
+  const haptic = k => { try { window.K13Native?.haptic?.(k); } catch { /* */ } };
+  const listIsRow = () => getComputedStyle(root.querySelector('#sq-list')).gridAutoFlow.startsWith('column');
+  function begin(el, x, y, touch) {
+    drag = { el, kind: el.dataset.drag, pid: el.dataset.pid !== undefined ? Number(el.dataset.pid) : null, card: el.dataset.card !== undefined ? Number(el.dataset.card) : null, x, y, cx: x, cy: y, on: false, over: null, touch };
     dragged = false;
+  }
+  function onDown(e) { // souris et stylet
+    const el = e.target.closest('[data-drag]');
+    if (!el || e.button > 0 || e.pointerType === 'touch') return;
+    cleanup(); begin(el, e.clientX, e.clientY, false);
     window.addEventListener('pointermove', onMove, { passive: false });
     window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onUp);
+    window.addEventListener('pointercancel', onCancel);
   }
+  function onTouch(e) {
+    const el = e.target.closest('[data-drag]');
+    if (drag && drag.on) { e.preventDefault(); return; } // un 2e doigt ne change rien
+    cleanup();
+    if (!el || e.touches.length > 1) return;
+    const t = e.changedTouches[0], node = e.target; begin(el, t.clientX, t.clientY, true);
+    drag.node = node; drag.tid = t.identifier;
+    // Appui un peu long : la carte se décolle, on peut alors aller dans tous les sens
+    drag.hold = setTimeout(() => { if (drag && !drag.on) { lift(); move(drag.cx, drag.cy); } }, 230);
+    node.addEventListener('touchmove', onTouchMove, { passive: false }); node.addEventListener('touchend', onTouchEnd, { passive: false }); node.addEventListener('touchcancel', onCancel);
+  }
+  const mine = e => [...e.changedTouches].find(t => t.identifier === drag.tid);
+  function onTouchMove(e) {
+    const t = drag && mine(e); if (!t) return;
+    if (!drag.on) {
+      const dx = Math.abs(t.clientX - drag.x), dy = Math.abs(t.clientY - drag.y);
+      if (Math.hypot(dx, dy) < 8) return;
+      // Dans la réserve, le geste dans le sens de la liste la fait défiler ; l'autre sens (ou l'appui long) prend la carte
+      if (drag.kind !== 'p' && drag.kind !== 'coach' && (listIsRow() ? dx > dy : dy > dx * 1.3)) return cleanup();
+      lift();
+    }
+    if (e.cancelable) e.preventDefault();
+    if (Math.hypot(t.clientX - drag.x, t.clientY - drag.y) >= 8) drag.moved = true;
+    move(t.clientX, t.clientY);
+  }
+  function onTouchEnd(e) {
+    if (!drag || !mine(e)) return;
+    if (drag.on && drag.moved) { if (e.cancelable) e.preventDefault(); return onUp(); } // pas de clic derrière
+    cleanup(); // simple toucher, même lent : la fiche s'ouvre (le clic arrive juste après)
+  }
+  function onCancel() { const on = drag && drag.on; cleanup(); if (on) render(); } // appel, geste du système : rien n'est posé
   function itemOf(dd) {
     const s = U.V.state;
     if (dd.kind === 'p') return s.players[dd.pid];
@@ -345,29 +392,42 @@
   }
   function onMove(e) {
     if (!drag) return;
-    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-    if (!drag.on) {
-      if (Math.hypot(dx, dy) < 8) return;
-      // Dans la liste (défilement vertical au doigt) : on ne prend la carte que si le geste est surtout horizontal ou après un appui
-      if (e.pointerType !== 'mouse' && drag.kind !== 'p' && drag.kind !== 'coach') {
-        const horiz = getComputedStyle(root.querySelector('#sq-list')).gridAutoFlow.startsWith('column');
-        if (horiz ? Math.abs(dx) > Math.abs(dy) : Math.abs(dy) > Math.abs(dx) * 1.3) { cleanup(); return; }
-      }
-      drag.on = true; dragged = true;
-      const it = itemOf(drag); drag.item = it ? E.ensureTraits({ ...it }) : null;
-      const g = root.querySelector('#sq-ghost');
-      g.innerHTML = drag.el.outerHTML; g.classList.remove('hidden');
-      drag.el.classList.add('dragging');
-      root.classList.add('dragging');
-      mark(true); U.S('tap');
-    }
-    e.preventDefault();
+    if (!drag.on) { if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 8) return; lift(); }
+    e.preventDefault(); move(e.clientX, e.clientY);
+  }
+  // La carte se décolle
+  function lift() {
+    clearTimeout(drag.hold); drag.on = true; dragged = true;
+    const it = itemOf(drag); drag.item = it ? E.ensureTraits({ ...it }) : null;
     const g = root.querySelector('#sq-ghost');
-    g.style.transform = `translate(${e.clientX}px, ${e.clientY}px) translate(-50%, -60%) rotate(${Math.max(-8, Math.min(8, dx / 30))}deg)`;
-    const under = document.elementFromPoint(e.clientX, e.clientY);
-    const slot = under && under.closest('[data-slot]'), sideEl = under && under.closest('#sq-side');
-    const over = slot ? slot.dataset.slot : sideEl ? 'side' : null;
-    if (over !== drag.over) { drag.over = over; hover(over); }
+    g.innerHTML = drag.el.outerHTML; g.classList.remove('hidden');
+    drag.el.classList.add('dragging');
+    root.classList.add('dragging');
+    mark(true); U.S('tap'); haptic('medium');
+    if (drag.touch) requestAnimationFrame(edge);
+  }
+  function move(x, y) {
+    drag.cx = x; drag.cy = y;
+    root.querySelector('#sq-ghost').style.transform = `translate(${x}px, ${y}px) translate(-50%, -60%) rotate(${Math.max(-8, Math.min(8, (x - drag.x) / 30))}deg)`;
+    const over = target(x, y);
+    if (over !== drag.over) { drag.over = over; hover(over); if (over !== null && validSlot(over)) haptic('tick'); }
+  }
+  // Ce qu'il y a sous le doigt ; sur le terrain, la place la plus proche suffit (pas besoin de viser juste)
+  function target(x, y) {
+    const under = document.elementFromPoint(x, y), slot = under && under.closest('[data-slot]');
+    if (slot) return slot.dataset.slot;
+    if (under && under.closest('#sq-side')) return 'side';
+    if (!under || !under.closest('#sq-pitch')) return null;
+    let best = null, d = Infinity;
+    root.querySelectorAll('#sq-pitch [data-slot]').forEach(e => { const r = e.getBoundingClientRect(), q = Math.hypot(r.left + r.width / 2 - x, r.top + r.height / 2 - y); if (q < r.width * 1.1 && q < d) { d = q; best = e.dataset.slot; } });
+    return best;
+  }
+  // Petit écran : près du haut ou du bas, la page avance toute seule
+  function edge() {
+    if (!drag || !drag.on) return;
+    const b = root.getBoundingClientRect(), v = drag.cy < b.top + 70 ? -7 : drag.cy > b.bottom - 60 ? 7 : 0;
+    if (v && root.scrollHeight > root.clientHeight + 4) { const y0 = root.scrollTop; root.scrollTop += v; if (root.scrollTop !== y0) move(drag.cx, drag.cy); }
+    requestAnimationFrame(edge);
   }
   // Places où l'on peut lâcher
   function validSlot(over) {
@@ -383,7 +443,9 @@
   function hover(over) {
     root.querySelectorAll('.sq-slot.over').forEach(el => el.classList.remove('over'));
     root.querySelector('#sq-side').classList.remove('over');
-    if (!over || !validSlot(over)) { renderPitchKeep(); return; }
+    const own = drag.kind === 'p' && drag.item && String(drag.item.slot) === over; // sur sa propre place : rien à montrer
+    if (!over || own || !validSlot(over)) { if (drag.pv) { drag.pv = false; renderPitchKeep(); } return; }
+    drag.pv = true;
     if (over === 'side') { root.querySelector('#sq-side').classList.add('over'); return renderPitchKeep(previewOut()); }
     root.querySelector(`[data-slot="${over}"]`)?.classList.add('over');
     renderPitchKeep(previewIn(over));
@@ -413,21 +475,24 @@
   function onUp() {
     const dd = drag; cleanup();
     if (!dd || !dd.on) return;
+    if (late) { late = false; renderGames(); renderSide(); }
     setTimeout(() => { dragged = false; }, 0);
     const over = dd.over;
     renderPitch();
     if (!over || !(() => { drag = dd; const v = validSlot(over); drag = null; return v; })()) { if (over && over !== 'side') U.soft(dd.item && dd.item.role === 'coach' ? 'Un coach va sur la place de coach.' : `Ce joueur ne joue pas à ${E.gameOf(game).name}.`); return; }
     if (over === 'side') return dd.kind === 'coach' ? (U.quick({ type: 'uncoach', team: teamOf(U.V.state, game) }), render()) : toBench(dd.pid);
-    if (dd.kind === 'p') return moveSlot(dd.pid, Number(over));
+    if (dd.kind === 'p') return dd.item && dd.item.slot === Number(over) ? undefined : moveSlot(dd.pid, Number(over));
     if (dd.kind === 'b') return over === 'coach' ? setCoach(dd.card) : placeBench(dd.card, Number(over));
     if (dd.kind === 'm') return buy(dd.card, over === 'coach' ? undefined : Number(over));
   }
   function cleanup() {
     window.removeEventListener('pointermove', onMove);
     window.removeEventListener('pointerup', onUp);
-    window.removeEventListener('pointercancel', onUp);
+    window.removeEventListener('pointercancel', onCancel);
+    if (drag) { clearTimeout(drag.hold); const n = drag.node; if (n) { n.removeEventListener('touchmove', onTouchMove); n.removeEventListener('touchend', onTouchEnd); n.removeEventListener('touchcancel', onCancel); } if (drag.touch && drag.on) setTimeout(() => { dragged = false; }, 0); }
     if (root) { root.querySelector('#sq-ghost').classList.add('hidden'); root.classList.remove('dragging'); root.querySelectorAll('.dragging,.can,.over').forEach(el => el.classList.remove('dragging', 'can', 'over')); }
     drag = null;
+    if (late) setTimeout(() => { if (late && !drag) { late = false; render(); } }, 350); // mise à jour arrivée pendant le geste
   }
 
   window.addEventListener('resize', () => { if (isOpen()) renderPitch(); });

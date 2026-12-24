@@ -98,7 +98,10 @@
     const r = await api('GET', '/api/user/tycoon/assets');
     if (r.ok) { ASSETS = r.assets || {}; assetsV = V.assetsV; document.querySelectorAll('#tg [data-ico]').forEach(el => { el.innerHTML = I(el.dataset.ico); }); }
   }
-  function apply(r) { if (r.ads !== undefined) window.K13Ads?.init(r.ads); patchCheck(r); if (r.mega && r.mega.id !== megaShown && r.mega.endsAt > r.now) setTimeout(() => { if (V?.mega?.id === r.mega.id && $('tg-cupres').classList.contains('hidden')) showMega(r.mega); else megaPending = r.mega; }, 900); V = r; offset = r.now - Date.now(); if (window.K13Match?.running() || $('tg-cupres').querySelector('.rs-load')) later.push(...(r.unlocked || [])); else for (const u of r.unlocked || []) celebrate(u); if (typeof updateBalance === 'function' && r.balance !== undefined) updateBalance(r.balance); window.K13Notif?.sync(); if (window.K13Squad) setTimeout(() => window.K13Squad.render(), 0); }
+  function apply(r) { if (r.ads !== undefined) window.K13Ads?.init(r.ads); patchCheck(r); if (r.mega && r.mega.id !== megaShown && r.mega.endsAt > r.now) setTimeout(() => { if (V?.mega?.id === r.mega.id && $('tg-cupres').classList.contains('hidden') && !fullscreen()) showMega(r.mega); else megaPending = r.mega; }, 900); V = r; offset = r.now - Date.now(); if (window.K13Match?.running() || $('tg-cupres').querySelector('.rs-load')) later.push(...(r.unlocked || [])); else for (const u of r.unlocked || []) celebrate(u); if (typeof updateBalance === 'function' && r.balance !== undefined) updateBalance(r.balance); window.K13Notif?.sync(); if (window.K13Squad) setTimeout(() => window.K13Squad.render(), 0); }
+  // Écran d'équipe ou ouverture de pack : aucune offre ne vient par-dessus (elle attend le retour au QG)
+  const fullscreen = () => document.body.classList.contains('sq-open') || !!window.K13Pack?.isOpen?.();
+  setInterval(() => { if (megaPending && V && !fullscreen() && ['tg-cupres', 'tg-offer'].every(id => $(id).classList.contains('hidden'))) { const m = megaPending; megaPending = null; if (m.endsAt > now() + 30e3) showMega(m); } }, 2500);
   const later = []; // nouvelles reçues pendant un match : annoncées avec les résultats
   const newsTxt = u => (u.type === 'promo' ? `${N(u.pr)} PR atteints !` : `${u.pr ? `${N(u.pr)} PR : ` : ''}${u.text}`);
   const news = () => later.splice(0).map(newsTxt);
@@ -1850,7 +1853,7 @@
   const ls = { get: k => { try { return Number(localStorage.getItem(k)) || 0; } catch { return 0; } }, set: (k, v) => { try { localStorage.setItem(k, String(v)); } catch {} } };
   function offer(reason) {
     if (!V || panel || !$('tg-cupres').classList.contains('hidden') || !$('page-tycoon')?.classList.contains('active')) return;
-    if ((V.state.tuto || 0) < E.TUTO_DONE) return; // jamais d'offre pendant le tuto
+    if ((V.state.tuto || 0) < E.TUTO_DONE || fullscreen()) return; // jamais d'offre pendant le tuto, ni par-dessus l'équipe ou un pack
     if (Date.now() - ls.get('k13t-offer') < OFFER_GAP) return;
     const s = live(), list = offers(s, now());
     const pick = reason === 'poor' ? list.find(o => o.id === 'boost') : list.find(o => Date.now() - ls.get(`k13t-offer-${o.id}`) > OFFER_SAME);

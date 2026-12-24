@@ -776,6 +776,7 @@
     "Achat": "Buy",
     "Plus de PR = des tournois plus gros, et un joueur qui vaut plus cher": "More PR = bigger tournaments, and a player worth more",
     // ── Jouer, rivale, matchs animés, rappels
+    "🎴 Packs": "🎴 Packs", "🧹 Trier": "🧹 Tidy up", "Seulement ce jeu": "This game only",
     "Sauvegarder avec Apple": "Save with Apple",
     "Ajouter Apple": "Add Apple",
     " Sauvegarder avec Apple": " Save with Apple",
