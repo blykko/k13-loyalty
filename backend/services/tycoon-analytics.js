@@ -76,7 +76,7 @@ function analytics(days = 14) {
   const tutoMax = new Map();
   for (const e of ev.filter(x => x.name === 'tuto')) { let st = 0; try { st = JSON.parse(e.data).step; } catch {} tutoMax.set(e.user_id, Math.max(tutoMax.get(e.user_id) ?? 0, st)); }
   const tutoStarted = tutoMax.size;
-  const tuto = Array.from({ length: 10 }, (_, k) => ({ step: k + 1, n: [...tutoMax.values()].filter(v => v >= k + 1).length }));
+  const tuto = Array.from({ length: 8 }, (_, k) => ({ step: k + 1, n: [...tutoMax.values()].filter(v => v >= k + 1).length }));
   const tutoSkipped = [...tutoMax.values()].filter(v => v === E.TUTO_DONE).length;
 
   // ── Fenêtres ouvertes, offres ──

@@ -16,8 +16,12 @@
   // Animations : « calmes » par défaut (rien ne bouge sans raison, fluide sur les petites configs) ; complètes au choix
   const FX = { get: () => 'calm', set: v => { try { localStorage.setItem('k13-fx', v); } catch { /* */ } FX.apply(); }, apply: () => document.documentElement.classList.toggle('calm', FX.get() !== 'full') };
   FX.apply();
+  const lite = () => !!window.K13Gfx?.lite; // graphismes « fluide » (tycoon-gfx.js)
+  let rev = 0; // change à chaque action et à chaque réponse du serveur : le reste du temps, rien à recalculer
   const now = () => Date.now() + offset;
-  const live = () => { const s = E.clone(V.state); E.settle(s, now(), V.mods); return s; };
+  // L'état à l'instant présent, pour l'affichage (à lire seulement). Avant, toute la partie était recopiée à chaque
+  // appel, plusieurs fois par seconde : c'était la première cause de saccades sur téléphone.
+  const live = () => { const s = E.view(V.state); E.settle(s, now(), V.mods); return s; };
   const mins = ms => { const m = Math.ceil(ms / 60e3); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}` : `${m} min`; };
   const RAR = { commun: '#94a3b8', rare: '#3b82f6', 'épique': '#a855f7', 'légendaire': '#f59e0b', exclusif: '#21d4c6' };
   const KIND_ICO = { outfit: '👕', theme: '🏠', neon: '💡', mascot: '🐾' };
@@ -28,9 +32,13 @@
   window.K13Icon = I;
   // La zone de jeu ne doit jamais défiler (un focus ou un scrollIntoView la décalait : fenêtres coupées, tuto mal placé)
   // (iOS fait aussi défiler les blocs « overflow:hidden » quand on touche un menu déroulant : on les remet en place)
+  // Un bloc déjà reconnu comme défilant n'est plus jamais interrogé : sinon chaque pas de défilement forçait une mise en page
+  const mayScroll = new WeakMap();
   document.addEventListener('scroll', e => {
-    const t = e.target; if (!t || t.nodeType !== 1 || !(t.scrollTop || t.scrollLeft)) return;
-    if (t.id === 'tg' || (t.closest('#tg') && /hidden|clip/.test(getComputedStyle(t).overflowY + getComputedStyle(t).overflowX) && !/auto|scroll/.test(getComputedStyle(t).overflowY + getComputedStyle(t).overflowX))) { t.scrollTop = 0; t.scrollLeft = 0; }
+    const t = e.target; if (!t || t.nodeType !== 1) return;
+    let ok = mayScroll.get(t);
+    if (ok === undefined) { const c = getComputedStyle(t), o = c.overflowX + c.overflowY; ok = t.id !== 'tg' && (/auto|scroll/.test(o) || !/hidden|clip/.test(o) || !t.closest('#tg')); mayScroll.set(t, ok); }
+    if (!ok && (t.scrollTop || t.scrollLeft)) { t.scrollTop = 0; t.scrollLeft = 0; }
   }, true); // les messages (toasts) affichent les vraies icônes du jeu à la place des emoji 🪙 💎
   const SI = it => { const u = ASSETS[`setup:${it.id}`]; return u ? `<img class="ic" src="${esc(u)}" alt="">` : `<span class="ic">${A.icon(it.id)}</span>`; };
   const eur = c => `${(c / 100).toFixed(2).replace('.', ',')} €`;
@@ -83,7 +91,7 @@
     apply(r);
     if (r.offline) offlineCard(r.offline);
     if (r.delivered) showDelivered(r.delivered);
-    track('session', { w: innerWidth, h: innerHeight, touch: matchMedia('(pointer:coarse)').matches ? 1 : 0, tuto: r.state.tuto, cups: r.state.stats.cups, poles: E.openPoles(r.state) });
+    track('session', { w: innerWidth, h: innerHeight, touch: matchMedia('(pointer:coarse)').matches ? 1 : 0, tuto: r.state.tuto, cups: r.state.stats.cups, poles: E.openPoles(r.state), lite: lite() ? 1 : 0 });
     if (r.hypeGift) setTimeout(() => toast(`⚡ Bonus : +${F(r.hypeGift.coins)} pièces`, 'success'), 600);
     await loadAssets();
     window.K13Load?.step(0.92, 'Tes joueurs arrivent…');
@@ -98,9 +106,9 @@
     const r = await api('GET', '/api/user/tycoon/assets');
     if (r.ok) { ASSETS = r.assets || {}; assetsV = V.assetsV; document.querySelectorAll('#tg [data-ico]').forEach(el => { el.innerHTML = I(el.dataset.ico); }); }
   }
-  function apply(r) { if (r.ads !== undefined) window.K13Ads?.init(r.ads); patchCheck(r); if (r.mega && r.mega.id !== megaShown && r.mega.endsAt > r.now) setTimeout(() => { if (V?.mega?.id === r.mega.id && $('tg-cupres').classList.contains('hidden') && !fullscreen()) showMega(r.mega); else megaPending = r.mega; }, 900); V = r; offset = r.now - Date.now(); if (window.K13Match?.running() || $('tg-cupres').querySelector('.rs-load')) later.push(...(r.unlocked || [])); else for (const u of r.unlocked || []) celebrate(u); if (typeof updateBalance === 'function' && r.balance !== undefined) updateBalance(r.balance); window.K13Notif?.sync(); if (window.K13Squad) setTimeout(() => window.K13Squad.render(), 0); }
+  function apply(r) { if (r.ads !== undefined) window.K13Ads?.init(r.ads); patchCheck(r); if (r.mega && r.mega.id !== megaShown && r.mega.endsAt > r.now) setTimeout(() => { if (V?.mega?.id === r.mega.id && $('tg-cupres').classList.contains('hidden') && !fullscreen()) showMega(r.mega); else megaPending = r.mega; }, 900); V = r; rev++; offset = r.now - Date.now(); if (window.K13Match?.running() || $('tg-cupres').querySelector('.rs-load')) later.push(...(r.unlocked || [])); else for (const u of r.unlocked || []) celebrate(u); if (typeof updateBalance === 'function' && r.balance !== undefined) updateBalance(r.balance); window.K13Notif?.sync(); if (window.K13Squad) setTimeout(() => window.K13Squad.render(), 0); }
   // Écran d'équipe ou ouverture de pack : aucune offre ne vient par-dessus (elle attend le retour au QG)
-  const fullscreen = () => document.body.classList.contains('sq-open') || !!window.K13Pack?.isOpen?.();
+  const fullscreen = () => document.body.classList.contains('sq-open') || !!window.K13Pack?.isOpen?.() || !!window.K13Start?.isOpen();
   setInterval(() => { if (megaPending && V && !fullscreen() && ['tg-cupres', 'tg-offer'].every(id => $(id).classList.contains('hidden'))) { const m = megaPending; megaPending = null; if (m.endsAt > now() + 30e3) showMega(m); } }, 2500);
   const later = []; // nouvelles reçues pendant un match : annoncées avec les résultats
   const newsTxt = u => (u.type === 'promo' ? `${N(u.pr)} PR atteints !` : `${u.pr ? `${N(u.pr)} PR : ` : ''}${u.text}`);
@@ -124,6 +132,7 @@
     if (!V) return false;
     let res;
     try { const s = V.state, t = now(); E.settle(s, t, V.mods); res = E.act(s, a, t); } catch (e) { soft(e.message); return false; }
+    rev++;
     if (res && res.tiers && res.tiers.length) setTimeout(() => { for (const x of res.tiers) { toast(`⭐ ${E.ROOMS[a.i].name} : palier ${x.name} ! Production ×${String(E.TIER_X).replace('.', ',')} · +${x.gems} 💎`, 'success'); track('tier', { i: a.i, tier: x.tier }); } S('top1'); boom(); draw(); }, 0);
     Q.list.push(a); clearTimeout(Q.t); Q.t = setTimeout(flush, 160);
     S(a.type === 'level' || a.type === 'train' || a.type === 'setup' || a.type === 'gear' ? 'level' : a.type === 'hire' || a.type === 'recruit' || a.type === 'place' ? 'buy' : 'tap');
@@ -163,6 +172,13 @@
 
   // ── Patch notes : affichées une fois à chaque mise à jour ──────────────────────────
   const PATCHNOTES = [
+    { id: '2026-12-25', title: 'Équipes au complet et jeu bien plus fluide', items: [
+      ['👥', 'Équipe au complet', 'Comme en vrai, une équipe joue seulement quand toutes ses places sont prises. « Compléter » place tes meilleurs joueurs d\'un coup.'],
+      ['⚡', 'Bien plus fluide', 'Le jeu s\'ouvre plus vite et demande beaucoup moins au téléphone. Réglage « Graphismes » dans « Mon compte ».'],
+      ['🎴', 'Ouverture des packs', 'Tes cartes sortent vraiment du pack, et leur dos a changé.'],
+      ['🏠', 'Ton QG', 'Les boutons du bas ont leur rangée : plus rien ne recouvre les étages. Tes thèmes et ta mascotte se voient enfin sur téléphone.'],
+      ['🔴', 'Moins de pastilles', 'Elles s\'allument seulement pour une récompense à prendre, ou une nouveauté que tu peux te payer.'],
+    ] },
     { id: '2026-12-24', title: 'Matchs animés et rivale de la semaine', items: [
       ['🎬', 'Matchs animés', 'Ton meilleur tournoi se joue sous tes yeux : largage, buts, bombe, zones… Pressé ? Touche « Passer », ou coupe-les dans « Mon compte ».'],
       ['🏆', 'Tout jouer', 'Un bouton lance tous les tournois de toutes tes équipes, et un seul écran te montre les résultats.'],
@@ -289,23 +305,17 @@
     $('tg').appendChild(el);
     bonusEl = el;
     track('bonus', { a: 'show' });
-    // Déplacement en JavaScript (les animations CSS sont coupées si Windows réduit les animations)
+    // Tout le trajet est donné d'avance (il ondule un peu) : le téléphone l'anime seul, le jeu n'a rien à calculer
     const ltr = Math.random() < 0.5, y0 = 150 + Math.random() * span, y1 = 150 + Math.random() * span;
-    const x0 = ltr ? -110 : box.width + 20, x1 = ltr ? box.width + 20 : -110, T = 9000, t0 = performance.now();
-    let got = false, raf = 0;
-    const step = t => {
-      if (got || !el.isConnected) return;
-      const k = Math.min(1, (t - t0) / T);
-      el.style.transform = `translate(${Math.round(x0 + (x1 - x0) * k)}px, ${Math.round(y0 + (y1 - y0) * k + Math.sin((t - t0) / 220) * 10)}px)`;
-      if (k >= 1) return done();
-      raf = requestAnimationFrame(step);
-    };
-    const done = () => { if (bonusEl !== el) return; cancelAnimationFrame(raf); el.remove(); bonusEl = null; bonusNext = Date.now() + BONUS_GAP + Math.random() * 60e3; };
-    raf = requestAnimationFrame(step);
+    const x0 = ltr ? -110 : box.width + 20, x1 = ltr ? box.width + 20 : -110, T = 9000, n = 36;
+    const way = Array.from({ length: n + 1 }, (_, k) => ({ transform: `translate(${(x0 + (x1 - x0) * k / n).toFixed(1)}px, ${(y0 + (y1 - y0) * k / n + Math.sin(k / n * T / 220) * 10).toFixed(1)}px)` }));
+    let got = false; const run = el.animate(way, { duration: T, easing: 'linear', fill: 'both' });
+    const done = () => { if (bonusEl !== el) return; el.remove(); bonusEl = null; bonusNext = Date.now() + BONUS_GAP + Math.random() * 60e3; };
+    run.onfinish = () => { if (!got) done(); };
     el.addEventListener('click', async e => {
       e.stopPropagation();
       if (got) return;
-      got = true; cancelAnimationFrame(raf);
+      got = true; run.pause();
       el.classList.add('got');
       track('bonus', { a: 'tap' });
       setTimeout(done, 450);
@@ -396,30 +406,34 @@
   // ── La tour (téléphone) : une salle par étage, en pleine largeur, défilement natif ────────────────
   // Chaque étage est une coquille légère ; son dessin n'existe que près de l'écran (mémoire du téléphone).
   const BOLT = '<svg class="tw-bolt" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 1.5 4 13.6h6.2L8.4 22.5 20 9.4h-6.8z" fill="#2a1240" stroke="#2a1240" stroke-width="1.5" stroke-linejoin="round"/></svg>';
-  const TW = { h: 178, top: 0, keys: [], drawn: [], shown: -1 };
+  const TW = { keys: [], drawn: [], shown: -1, refs: [], tops: null, vh: 0, y: 0, at: 0, raf: 0 }; // y : position du défilement (tenue à jour par l'écouteur, jamais relue : ça forcerait une mise en page)
+  // Pendant que ça défile, le jeu ne touche à rien : le téléphone garde tout son temps pour le défilement
+  const scrolling = () => performance.now() - TW.at < 180;
   function towerDraw(s, L) {
     const w = $('tg-world'), st = $('tg-strip');
     if (!w.classList.contains('tg-tower')) {
       $('tg').appendChild(st); w.className = 'tg-world tg-tower'; w.removeAttribute('style');
       w.innerHTML = `<div class="tw-sky"></div><header class="tw-roof" id="tw-roof"></header><section class="tw-house" id="tw-house"></section><div class="tw-floors" id="tw-floors"></div><footer class="tw-ground"></footer>`;
       $('tw-house').appendChild(st);
-      TW.keys = []; TW.drawn = []; TW.shown = -1; TW.top = 0;
+      TW.keys = []; TW.drawn = []; TW.refs = []; TW.shown = -1;
+      if (!w.dataset.scroll) { w.dataset.scroll = '1'; w.addEventListener('scroll', () => { TW.y = w.scrollTop; TW.at = performance.now(); towerAsk(); }, { passive: true }); }
+      if (window.ResizeObserver) { const ro = new ResizeObserver(() => { TW.tops = null; towerAsk(); }); ro.observe($('tw-house')); ro.observe(w); }
     }
     const nx = s.rooms.findIndex(r => !r.lvl), wl = A.worldLook(s.moves, s.land);
-    setHTML2($('tw-roof'), `<svg class="tw-city" viewBox="0 0 390 74" preserveAspectRatio="xMidYMax slice" aria-hidden="true">${Array.from({ length: 24 }, (_, k) => { const h = 14 + ((k * 53) % 40); return `<rect x="${k * 17 - 4}" y="${74 - h}" width="15" height="${h}" fill="#241a4d"/>${[0, 1, 2].map(j => (k * 7 + j * 5) % 3 ? `<rect x="${k * 17 - 1 + (j % 2) * 6}" y="${78 - h + j * 9}" width="3" height="3.5" fill="#ffd76a" opacity=".7"/>` : '').join('')}`; }).join('')}<g transform="translate(338 74) scale(.42)">${A.landmark(s.moves, 0, 0, s.land)}</g></svg>
+    setHTML2($('tw-roof'), `<svg class="tw-city" viewBox="0 0 390 74" preserveAspectRatio="xMidYMax slice" aria-hidden="true">${Array.from({ length: 24 }, (_, k) => { const h = 14 + ((k * 53) % 40); return `<rect x="${k * 17 - 4}" y="${74 - h}" width="15" height="${h}" fill="#241a4d"/>${[0, 1, 2].map(j => (k * 7 + j * 5) % 3 ? `<rect x="${k * 17 - 1 + (j % 2) * 6}" y="${78 - h + j * 9}" width="3" height="3.5" fill="#ffd76a" opacity=".7"/>` : '').join('')}`; }).join('')}<g class="tw-lm" transform="translate(338 74) scale(.42)">${A.landmark(s.moves, 0, 0, s.land)}</g></svg>
       <div class="tw-sign"><span class="tw-flag">${A.flag(s.land || 'fr', 26)}</span><b>${esc(E.worldName(s))}</b>${s.rep ? `<i>★ ${s.rep}</i>` : ''}</div>
       <button class="tw-move hidden" id="tw-move" data-open="move">${I('move')}<span><b>Déménager</b><small id="tw-moven"></small></span></button>`);
     w.style.setProperty('--sky', wl.lawn);
+    const box = $('tw-floors');
     if (TW.shown !== L.shown) {
-      const box = $('tw-floors');
       for (let i = box.children.length; i < L.shown; i++) { const d = document.createElement('section'); d.className = 'tw-floor'; d.dataset.f = i; box.appendChild(d); }
       while (box.children.length > L.shown) box.lastChild.remove();
-      TW.shown = L.shown;
+      TW.shown = L.shown; TW.refs.length = Math.min(TW.refs.length, L.shown);
     }
-    [...$('tw-floors').children].forEach((el, i) => {
+    [...box.children].forEach((el, i) => {
       const r = s.rooms[i], R = E.ROOMS[i], k = r.lvl ? 'on' : i === nx ? 'plot' : 'off';
       if (TW.keys[i] === k) return;
-      TW.keys[i] = k; TW.drawn[i] = '';
+      TW.keys[i] = k; TW.drawn[i] = ''; TW.tops = null;
       el.id = `tg-room-${i}`; el.style.setProperty('--c', R.color); el.className = `tw-floor ${k}`;
       el.innerHTML = r.lvl ? `<div class="tw-scene tg-tap" data-act="run" data-i="${i}"><div class="tw-art"></div><div class="tw-hint"><span>👆 Touche pour lancer</span></div><div class="tw-fl"></div></div>
         <button class="tw-mgr tg-mgr" data-boost="${i}" aria-label="Manager"><span class="tw-mi"></span><b></b></button>
@@ -427,52 +441,102 @@
         <div class="tw-bar"><button class="tw-info" data-open="pole" data-i="${i}"><b>${R.emoji} ${esc(R.name)}</b><span class="tw-mile"><i></i></span><small><span class="tw-lv"></span><span class="tw-rt"></span></small></button>
           <button class="tw-up" data-up="${i}"><small></small><b></b></button></div>`
         : `<button class="tw-plot tg-plotbtn" data-act="open" data-i="${i}"><span class="tw-plote">${R.emoji}</span><span class="tw-plott"><small>Prochain étage</small><b>${esc(R.name)}</b></span><span class="tw-plotc"></span></button>`;
+      const q = c => el.querySelector(c);
+      // Tout ce qui change est repéré une fois pour toutes : plus aucune recherche dans la page pendant le jeu
+      TW.refs[i] = r.lvl ? { el, art: q('.tw-art'), lv: q('.tw-lv'), rt: q('.tw-rt'), mile: q('.tw-mile i'), cyc: q('.tw-cyc i'), up: q('.tw-up'), mgr: q('.tw-mgr'), fl: q('.tw-fl'), vis: false, on: null, ab: null, bar: '', mw: '', mp: '' } : { el, plot: q('.tw-plotc') };
     });
+    towerAsk();
   }
   const twPct = v => `${Math.max(0, Math.min(100, Math.round(v * 100)))}%`;
   const setT = (el, v) => { if (el && el.textContent !== v) el.textContent = v; };
-  function towerTick(s, t, mods, dt) {
-    const w = $('tg-world'), box = $('tw-floors'); if (!box || !box.children.length) return;
-    const y0 = w.scrollTop, vh = w.clientHeight, off = box.offsetTop, neon = neonColor(s), fh = box.children[0].offsetHeight || TW.h;
+  // Positions des étages : mesurées une fois (nouvel étage, changement de taille), jamais pendant le jeu
+  function towerMeasure() {
+    const w = $('tg-world'), box = $('tw-floors'); if (!box) return false;
+    const off = box.offsetTop; TW.vh = w.clientHeight; TW.y = w.scrollTop;
+    TW.tops = [...box.children].map(el => [off + el.offsetTop, el.offsetHeight]);
+    return TW.vh > 0;
+  }
+  // Dessine les étages proches de l'écran, un par image au plus : jamais un gros blocage d'un coup.
+  // Les étages très loin sont vidés (mémoire du téléphone).
+  function towerAsk() { if (!TW.raf) TW.raf = requestAnimationFrame(towerPaint); }
+  function towerPaint() {
+    TW.raf = 0;
+    if (!V || !layout?.portrait || !$('tw-floors')) return;
+    if (!TW.tops && !towerMeasure()) { TW.tops = null; return; }
+    const s = V.state, y = TW.y, vh = TW.vh, neon = neonColor(s), todo = [], look = { theme: s.cos.eq.theme, mascot: s.cos.eq.mascot };
+    TW.tops.forEach(([top, h], i) => {
+      const r = TW.refs[i], p = s.rooms[i]; if (!r || !r.art || !p.lvl) return;
+      const d = top > y + vh ? top - y - vh : top + h < y ? y - top - h : 0; // distance à l'écran
+      if (d > vh * 3) { if (TW.drawn[i]) { TW.drawn[i] = ''; r.art.textContent = ''; } return; }
+      if (d > vh * 1.6) return;
+      const key = `${E.furniture(p.lvl)}|${p.gear}|${p.mgr ? 1 : 0}|${neon}|${look.theme}|${i ? '' : look.mascot}`;
+      if (TW.drawn[i] !== key) todo.push([d, i, key]);
+    });
+    if (!todo.length) return;
+    todo.sort((x, z) => x[0] - z[0]);
+    const t0 = performance.now(); let n = 0;
+    for (const [d, i, key] of todo) {
+      if (n && (d > 0 || performance.now() - t0 > 7)) break;
+      TW.drawn[i] = key; TW.refs[i].art.innerHTML = window.K13Rooms.scene(i, s.rooms[i], E.ROOMS[i], neon, look); n++;
+    }
+    if (n < todo.length) towerAsk();
+  }
+  // Fenêtre ouverte par-dessus, match, pack : la tour se met au repos (plus une seule animation derrière)
+  function towerRest() { for (const r of TW.refs) if (r && r.vis) { r.vis = false; r.el.classList.remove('vis'); r.cyc.style.animation = 'none'; r.bar = ''; } }
+  // Les chiffres et boutons d'un étage (niveau, production, prix, manager)
+  function towerText(s, t, mods, r, i, p, on, ab, rate, boost) {
+    const R = E.ROOMS[i]; r.txt = true;
+    const tr = E.tierOf(p.lvl), nm = E.nextMilestone(p.lvl), pm = [0, ...E.SPEED_AT, ...E.PROFIT_AT].filter(x => x <= p.lvl).reduce((c, d) => Math.max(c, d), 0);
+    setT(r.lv, `Niv. ${p.lvl}${nm ? `/${nm}` : ''}${tr ? ` ★${tr}` : ''}`);
+    setT(r.rt, on ? `${F(rate)}/s` : 'En pause');
+    const mw = nm ? twPct((p.lvl - pm) / (nm - pm)) : '100%'; if (r.mw !== mw) { r.mw = mw; r.mile.style.width = mw; }
+    // Amélioration directe
+    const k = qtyOf(s, i), c = E.cost(s, i, k), up = r.up, max = p.lvl >= E.MAX_LEVEL;
+    if (up.disabled !== max) up.disabled = max;
+    up.classList.toggle('ok', !max && c <= s.coins);
+    setT(up.firstChild, max ? 'Niveau' : `Améliorer${k > 1 ? ` ×${k}` : ''}`); setHTML2(up.lastChild, max ? 'MAX' : `${F(c)} ${I('coin')}`);
+    // Manager : recruter, booster, en cours, en recharge
+    const m = r.mgr, st = !p.mgr ? (R.mgr <= s.coins ? 'hire can' : 'hire') : ab ? 'run' : p.abReady > t ? 'wait' : 'go';
+    if (m.dataset.st !== st) { m.dataset.st = st; m.className = `tw-mgr tg-mgr ${st}`; m.firstChild.innerHTML = !p.mgr ? '👔' : ab ? '🔥' : st === 'wait' ? '⏳' : BOLT; }
+    setHTML2(m.lastChild, !p.mgr ? `${F(R.mgr)}` : ab ? mmss(p.ab - t) : st === 'wait' ? mins(p.abReady - t) : `×${boost}`);
+    const mp = ab ? twPct((p.ab - t) / (E.ABILITY.ms * (E.worldPerk(s).abilityMs || 1))) : st === 'wait' ? twPct(1 - (p.abReady - t) / E.ABILITY.cooldown) : '100%';
+    if (r.mp !== mp) { r.mp = mp; m.style.setProperty('--p', mp); }
+  }
+  function towerTick(s, t, mods, dt, full) {
+    if (!TW.tops && !towerMeasure()) { TW.tops = null; return; }
+    if (scrolling()) return;
+    const y = TW.y, vh = TW.vh, boost = E.worldPerk(s).abilityX || E.ABILITY.x;
     let ready = 0;
-    s.rooms.forEach((p, i) => { if (p.lvl && p.mgr && p.abReady <= t) ready++; });
-    [...box.children].forEach((el, i) => {
-      const top = off + el.offsetTop, near = top < y0 + vh * 1.8 && top + fh > y0 - vh * 0.8, vis = top < y0 + vh && top + fh > y0;
-      const p = s.rooms[i], R = E.ROOMS[i];
-      if (!p.lvl) { const c = el.querySelector('.tw-plotc'); if (c) { const k = E.cost(s, i, 1), ok = k <= s.coins; setHTML2(c, `${F(k)} ${I('coin')}`); el.firstChild.classList.toggle('ok', ok); } return; }
-      const art = el.querySelector('.tw-art'); if (!art) return; // étage tout juste acheté : redessiné juste après
-      const key = near ? `${E.furniture(p.lvl)}|${p.gear}|${p.mgr ? 1 : 0}|${neon}` : '';
-      if (TW.drawn[i] !== key) { TW.drawn[i] = key; art.innerHTML = near ? window.K13Rooms.scene(i, p, R, neon) : ''; }
-      el.classList.toggle('vis', vis);
-      if (!vis || (panel && i % 4 !== slow)) return;
-      const on = E.working(p, t), ab = p.ab > t, cyc = E.cycle(s, i) * 1000, rate = E.ratePerSec(s, i, mods, t) * (ab ? (E.worldPerk(s).abilityX || E.ABILITY.x) : 1);
-      const tr = E.tierOf(p.lvl), nm = E.nextMilestone(p.lvl), pm = [0, ...E.SPEED_AT, ...E.PROFIT_AT].filter(x => x <= p.lvl).reduce((a, b) => Math.max(a, b), 0);
-      setT(el.querySelector('.tw-lv'), `Niv. ${p.lvl}${nm ? `/${nm}` : ''}${tr ? ` ★${tr}` : ''}`);
-      setT(el.querySelector('.tw-rt'), on ? `${F(rate)}/s` : 'En pause');
-      el.querySelector('.tw-mile i').style.width = nm ? twPct((p.lvl - pm) / (nm - pm)) : '100%';
-      el.classList.toggle('boosted', ab); el.classList.toggle('idle', !on);
-      const frac = !on ? 0 : cyc < 700 ? 1 : ((t % cyc) / cyc); el.querySelector('.tw-cyc i').style.transform = `scaleX(${frac.toFixed(3)})`;
-      // Amélioration directe
-      const k = qtyOf(s, i), c = E.cost(s, i, k), up = el.querySelector('.tw-up'), max = p.lvl >= E.MAX_LEVEL;
-      up.disabled = max; up.classList.toggle('ok', !max && c <= s.coins);
-      setT(up.firstChild, max ? 'Niveau' : `Améliorer${k > 1 ? ` ×${k}` : ''}`); setHTML2(up.lastChild, max ? 'MAX' : `${F(c)} ${I('coin')}`);
-      // Manager : recruter, booster, en cours, en recharge
-      const m = el.querySelector('.tw-mgr'), st = !p.mgr ? (R.mgr <= s.coins ? 'hire can' : 'hire') : ab ? 'run' : p.abReady > t ? 'wait' : 'go';
-      if (m.dataset.st !== st) { m.dataset.st = st; m.className = `tw-mgr tg-mgr ${st}`; m.firstChild.innerHTML = !p.mgr ? '👔' : ab ? '🔥' : st === 'wait' ? '⏳' : BOLT; }
-      setHTML2(m.lastChild, !p.mgr ? `${F(R.mgr)}` : ab ? mmss(p.ab - t) : st === 'wait' ? mins(p.abReady - t) : `×${E.worldPerk(s).abilityX || E.ABILITY.x}`);
-      m.style.setProperty('--p', ab ? twPct((p.ab - t) / (E.ABILITY.ms * (E.worldPerk(s).abilityMs || 1))) : st === 'wait' ? twPct(1 - (p.abReady - t) / E.ABILITY.cooldown) : '100%');
+    for (const p of s.rooms) if (p.lvl && p.mgr && p.abReady <= t) ready++;
+    TW.refs.forEach((r, i) => {
+      if (!r || !TW.tops[i]) return;
+      const [top, h] = TW.tops[i], p = s.rooms[i];
+      if (!r.art) { if (full && r.plot) { const k = E.cost(s, i, 1); setHTML2(r.plot, `${F(k)} ${I('coin')}`); r.el.firstChild.classList.toggle('ok', k <= s.coins); } return; }
+      const vis = top < y + vh && top + h > y, near = top < y + vh * 2 && top + h > y - vh, txt = (full && near) || (vis && !r.vis) || !r.txt;
+      if (r.vis !== vis) { r.vis = vis; r.el.classList.toggle('vis', vis); if (!vis) { r.cyc.style.animation = 'none'; r.bar = ''; } }
+      if (!p.lvl || !(vis || txt)) return;
+      const on = E.working(p, t), ab = p.ab > t, cyc = Math.round(E.cycle(s, i) * 1000), rate = E.ratePerSec(s, i, mods, t) * (ab ? boost : 1);
+      if (txt) towerText(s, t, mods, r, i, p, on, ab, rate, boost);
+      if (!vis) return;
+      if (r.on !== on) { r.on = on; r.el.classList.toggle('idle', !on); }
+      if (r.ab !== ab) { r.ab = ab; r.el.classList.toggle('boosted', ab); }
+      // La barre du live avance toute seule (animation du navigateur, fluide), le jeu ne la pousse plus à la main
+      const bar = !on ? 'off' : cyc < 700 ? 'full' : `${cyc}`;
+      if (r.bar !== bar) { r.bar = bar; r.cyc.style.animation = !on || bar === 'full' ? 'none' : `twCyc ${cyc}ms linear -${Math.round(t % cyc)}ms infinite`; r.cyc.style.transform = bar === 'full' ? 'scaleX(1)' : ''; }
       if (on && dt) {
         acc[i] = (acc[i] || 0) + rate * dt; acc[`t${i}`] = (acc[`t${i}`] || 0) + dt;
-        if (acc[`t${i}`] >= Math.max(1.6, cyc / 1000)) { towerFloat(el, acc[i]); acc[i] = 0; acc[`t${i}`] = 0; }
+        if (acc[`t${i}`] >= Math.max(lite() ? 3.2 : 1.8, cyc / 1000)) { towerFloat(r.el, acc[i]); acc[i] = 0; acc[`t${i}`] = 0; }
       }
     });
-    const rg = E.repGain(s), mv = $('tw-move'); if (mv) { mv.classList.toggle('hidden', !(rg >= 1 && E.openPoles(s) >= 4)); setT($('tw-moven'), `+${rg}★ pour toujours`); }
-    const ba = $('tw-all'); ba.classList.toggle('hidden', ready < 2 || (s.tuto || 0) < E.TUTO_DONE); setT(ba.lastElementChild, String(ready));
+    if (!full) return;
+    const rg = E.repGain(s), mv = $('tw-move'); if (mv) { const on = rg >= 1 && E.openPoles(s) >= 4; mv.classList.toggle('hidden', !on); $('tw-roof').classList.toggle('mv', on); setT($('tw-moven'), `+${rg} ★`); }
+    $('tw-all').classList.toggle('hidden', ready < 2);
     setT($('tw-qty').firstElementChild, { 1: '×1', 10: '×10', next: 'Palier', max: 'Max' }[qty] || '×1');
-    $('tw-qty').classList.toggle('hidden', (s.tuto || 0) < E.TUTO_DONE);
+    // Pas de rangée pendant le tuto : le QG prend toute la place
+    { const bar = (s.tuto || 0) >= E.TUTO_DONE, b = $('tg-bar'); if (b.classList.contains('hidden') === bar) { b.classList.toggle('hidden', !bar); $('tg-world').classList.toggle('hasbar', bar); TW.tops = null; towerAsk(); } else if ($('tg-world').classList.contains('hasbar') !== bar) $('tg-world').classList.toggle('hasbar', bar); }
   }
   function towerFloat(el, amount, cls = '') {
-    const f = el.querySelector('.tw-fl'); if (!f || f.children.length > 2 || !(amount > 0 || cls)) return;
+    const f = el.querySelector('.tw-fl'); if (!f || f.children.length > (lite() ? 0 : 1) + (cls ? 2 : 0) || !(amount > 0 || cls)) return;
     const e = document.createElement('span'); e.className = cls; e.style.left = `${18 + Math.random() * 48}%`; e.textContent = cls ? amount : `+${F(amount)}`;
     f.appendChild(e); setTimeout(() => e.remove(), 1300);
   }
@@ -489,7 +553,7 @@
     const s = V.state, t = now(); let n = 0; E.settle(s, t, V.mods);
     s.rooms.forEach((p, i) => { if (!p.lvl || !p.mgr || p.abReady > t) return; try { E.act(s, { type: 'ability', i }, t); Q.list.push({ type: 'ability', i }); n++; } catch { /* pas prêt */ } });
     if (!n) return;
-    clearTimeout(Q.t); Q.t = setTimeout(flush, 160); S('top1'); boom(); toast(`⚡ ${n} salles boostées : production ×${E.worldPerk(s).abilityX || E.ABILITY.x} !`, 'success'); track('tap', { k: 'boostall', n }); tick();
+    rev++; clearTimeout(Q.t); Q.t = setTimeout(flush, 160); S('top1'); boom(); toast(`⚡ ${n} salles boostées : production ×${E.worldPerk(s).abilityX || E.ABILITY.x} !`, 'success'); track('tap', { k: 'boostall', n }); tick();
   }
   function upRoom(i) {
     const s = live(), k = qtyOf(s, i), c = E.cost(s, i, k);
@@ -708,25 +772,26 @@
 
   // ── À chaque image : chiffres, boutons, production ─────────────────────────────
   const acc = {};
-  let lastTick = 0, slow = 0;
+  let lastTick = 0, slow = 0, seenRev = -1, seenAt = 0;
   const STILL_AT = 12;
   // « Que faire maintenant ? » : une seule chose claire à faire, touche-la et le jeu t'y emmène
-  let goalAt = 0;
   function goalOf(s, t) {
-    const ready = E.readyTeams(s, t), tk = E.teamTickets(s, t), go = { ico: 'cup', txt: `Tout jouer · ${ready.length} équipe${ready.length > 1 ? 's' : ''} prête${ready.length > 1 ? 's' : ''}`, short: `Tout jouer · ${ready.length} équipe${ready.length > 1 ? 's' : ''}`, cup: 1 };
+    const ready = E.readyTeams(s, t), n = ready.length, tk = E.teamTickets(s, t), full = s.teams.some((_, k) => E.fullTeam(s, k));
     if ((s.rivalDue || []).length) return { ico: 'chest', txt: 'Rivale battue : récupère ta récompense', short: 'Ta récompense', open: 'events', arg: 'rivale' };
-    if (tk >= ready.length * 4 && tk) return go;
-    const bench = (s.bench || []).filter(p => p.role !== 'coach');
-    for (const p of bench) { const g = p.game || 'dropzone', ti = (s.teams || []).findIndex(x => (x.game || 'dropzone') === g); if (ti >= 0 && E.seatsOf(s, ti) > E.teamPlayers(s, ti).length) return { ico: 'team', txt: `Place ${p.name} dans ton équipe ${E.gameOf(g).name}`, short: `Placer ${p.name}`, open: 'team', arg: g }; }
-    if (E.PACKS.some(pk => bench.length + pk.n <= E.BENCH_MAX && E.packCurs(pk).some(c => E.packWallet(s, c) >= E.packPrice(s, pk, c)))) return { ico: 'pack', txt: 'Tu peux ouvrir un pack de joueurs', short: 'Ouvrir un pack', open: 'shop', tab: 'packs' };
-    const up = s.rooms.map((r, i) => ({ r, i })).filter(x => x.r.lvl > 0 && E.cost(s, x.i, 1) <= s.coins).sort((a, b) => a.r.lvl - b.r.lvl)[0];
-    if (up) return { ico: 'coin', txt: `Améliore ${E.ROOMS[up.i].name} (+ de pièces)`, short: 'Améliorer un pôle', open: 'pole', i: up.i };
-    if (tk) return go;
+    if (!full) return { ico: 'team', txt: 'Complète une équipe pour jouer des tournois', short: 'Complète ton équipe', open: 'cup' };
+    const f = fillable(s);
+    if (f) return { ico: 'team', txt: `Place ${f.p.name} dans ton équipe ${E.gameOf(f.g).name}`, short: `Place ${f.p.name}`, open: 'team', arg: f.g };
+    if (tk && tk >= n * 4) return { ico: 'cup', txt: `Tout jouer · ${n} équipe${n > 1 ? 's' : ''} prête${n > 1 ? 's' : ''}`, short: n > 1 ? `Tout jouer · ${n} équipes` : `Joue tes ${tk} tickets`, cup: 1 };
+    // Au début seulement : quoi faire de ses pièces (ensuite, les boutons verts des salles suffisent)
+    if ((s.stats.cups || 0) < 25) { const up = s.rooms.map((r, i) => ({ r, i })).filter(x => x.r.lvl > 0 && E.cost(s, x.i, 1) <= s.coins).sort((x, y) => x.r.lvl - y.r.lvl)[0]; if (up) return { ico: 'coin', txt: `Améliore ${E.ROOMS[up.i].name} (+ de pièces)`, short: `Améliore ${E.ROOMS[up.i].name}`, open: 'pole', i: up.i }; }
+    if (V.chestReady) return { ico: 'chest', txt: 'Ouvre ton coffre du jour', short: 'Ouvre ton coffre du jour', open: 'streak' };
+    const nx = s.rooms.findIndex(r => !r.lvl);
+    if (nx > 0) return { ico: 'coin', txt: `Prochain pôle : ${E.ROOMS[nx].name}`, short: `Prochain étage : ${E.ROOMS[nx].name}`, open: 'pole', i: nx };
     return null;
   }
   function goalTick(s, t) {
-    const el = $('tg-goal'); if (!el || Date.now() - goalAt < 1500) return; goalAt = Date.now();
-    const busy = ['tg-modal', 'tg-offer', 'tg-cupres'].some(id => !$(id).classList.contains('hidden')) || (s.tuto || 0) < E.TUTO_DONE || $('tg-tuto');
+    const el = $('tg-goal'); if (!el) return;
+    const busy = (s.tuto || 0) < E.TUTO_DONE || (!layout?.portrait && ['tg-modal', 'tg-offer', 'tg-cupres'].some(id => !$(id).classList.contains('hidden')));
     const g = busy ? null : goalOf(s, t);
     el.classList.toggle('hidden', !g);
     if (!g) return;
@@ -734,24 +799,55 @@
     if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; }
     el.dataset.goal = JSON.stringify(g);
   }
+  // Fenêtre, équipe, match ou résultats plein écran (téléphone) : le QG est caché derrière, on ne le met plus à jour
+  const covered = () => !!layout?.portrait && (!!panel || document.body.classList.contains('sq-open') || !$('tg-cupres').classList.contains('hidden'));
+  let wasCovered = false;
+  // Scène plein écran par-dessus (équipe, match, résultats, pack) : ce qui est caché dessous n'est plus dessiné du tout.
+  // « content-visibility » ne coûte rien à poser ; « visibility » obligeait à recalculer tout le QG (50 ms à chaque fois).
+  const CV = !!(window.CSS && CSS.supports && CSS.supports('content-visibility', 'hidden'));
+  const behind = (el, on) => { if (!el) return; if (CV) el.style.contentVisibility = on ? 'hidden' : ''; else el.style.visibility = on ? 'hidden' : ''; };
+  let coverKey = '000';
+  function cover() {
+    const box = $('tg-cupres'), pk = $('tg').classList.contains('kp-on'), sq = document.body.classList.contains('sq-open'), full = !box.classList.contains('hidden') && box.classList.contains('fn'), res = full && !!layout?.portrait;
+    const key = [pk, sq, res].map(Number).join(''); if (key === coverKey) return; coverKey = key;
+    behind($('tg-world'), pk || sq || res); behind($('tg-squad'), pk || res); behind($('tg-modal'), pk || res);
+    const ts = document.getElementById('toast'); if (ts) ts.dataset.at = full ? 'top' : '';
+    seenAt = 0; if (!pk) tick();
+  }
+  { const mo = new MutationObserver(cover), o = { attributes: true, attributeFilter: ['class'] }; mo.observe($('tg-cupres'), o); mo.observe($('tg'), o); mo.observe(document.body, o); }
+  // Quatre fois par seconde, seulement ce qui bouge vraiment (pièces, salles à l'écran). Le reste (boutons, pastilles, prix) :
+  // une fois par seconde, ou tout de suite si une action vient de changer la partie.
   function tick() {
-    if (!V || !layout) return;
-    const s = live(), t = now(), mods = V.mods, dt = lastTick ? Math.min(2, (t - lastTick) / 1000) : 0;
-    lastTick = t;
-    $('tg-coins').textContent = F(s.coins);
+    if (!V || !layout) return null;
+    const s = live(), t = now(), mods = V.mods, dt = lastTick ? Math.min(2, (t - lastTick) / 1000) : 0, hid = covered();
+    lastTick = t; slow = (slow + 1) % 4;
+    if (hid !== wasCovered) { wasCovered = hid; if (hid) towerRest(); else seenAt = 0; }
+    const full = rev !== seenRev || t - seenAt >= 1000;
+    if (full) { seenRev = rev; seenAt = t; }
+    if (!hid) {
+      const c = $('tg-coins'), v = F(s.coins); if (c.textContent !== v) { c.textContent = v; fitText(c); }
+      if (full) hudTick(s, t, mods);
+      if (layout.portrait) towerTick(s, t, mods, dt, full); else mapTick(s, t, mods, dt);
+    }
+    if (full || !layout.portrait) updatePanel(s, t);
+    if ((s.tuto || 0) < E.TUTO_DONE || !$('tg-tcard').classList.contains('hidden')) tuto(s, t);
+    return s;
+  }
+  // PR d'un joueur : 90 tournois à additionner, recalculé seulement s'il a rejoué (ou une fois par minute)
+  const prMemo = new WeakMap();
+  function prQ(p, t) { const k = `${p.cups.length}|${(p.cups[p.cups.length - 1] || {}).t}|${Math.floor(t / 60e3)}`, h = prMemo.get(p); if (h && h[0] === k) return h[1]; const v = E.prOf(p, t); prMemo.set(p, [k, v]); return v; }
+  function hudTick(s, t, mods) {
     goalTick(s, t);
-    const ips = E.incomePerSec(s, mods, t);
-    $('tg-ips').textContent = `${F(ips)}/s${s.rep ? ` · ★${s.rep}` : ''}`;
-    fitText($('tg-coins'));
-    $('tg-gems').textContent = N(s.gems);
+    setT($('tg-ips'), `${F(E.incomePerSec(s, mods, t))}/s${s.rep && !layout.portrait ? ` · ★${s.rep}` : ''}`);
+    setT($('tg-gems'), N(s.gems));
     const land = E.landOf(s);
-    if ($('tg-flag').dataset.land !== land.id) { $('tg-flag').dataset.land = land.id; $('tg-flag').innerHTML = A.flag(land.id, 18); $('tg').style.setProperty('--land', land.color); $('tg').style.setProperty('--hue', `${land.hue || 0}deg`); $('tg-landflag').innerHTML = A.flag(land.id, 30); }
-    $('tg-usd').textContent = E.usd(s.earnings);
-    $('tg-fans').textContent = fansFmt(s.fans);
-    $('dot-lands').classList.toggle('hidden', !(V.lands || []).some(l => l.unlocked && !l.started));
-    $('tg-pr').textContent = E.prFmt(E.prOf(s, t));
-    if (layout.portrait) s.players.forEach((p, k) => { const e = $(`tg-spr-${k}`); if (e) e.textContent = `${E.prFmt(E.prOf(p, t))} PR`; });
-    { const b = $('tg-sttk'); if (b) { const n = E.teamTk(s, stripTeam, t), h = E.teamPlayers(s, stripTeam).length ? `${n}/${E.TICKET_MAX} ${I('ticket')}` : ''; b.classList.toggle('off', !n); setHTML2(b, h); } }
+    if ($('tg-flag').dataset.land !== land.id) { $('tg-flag').dataset.land = land.id; $('tg-flag').innerHTML = A.flag(land.id, 18); $('tg').style.setProperty('--land', land.color); $('tg').style.setProperty('--hue', `${land.hue || 0}deg`); $('tg-landflag').innerHTML = A.flag(land.id, 26); }
+    setT($('tg-usd'), E.usd(s.earnings));
+    setT($('tg-fans'), fansFmt(s.fans));
+    setT($('tg-pr'), E.prFmt(Math.max(0, ...s.players.map(p => prQ(p, t)))));
+    if (layout.portrait) s.players.forEach((p, k) => { const e = $(`tg-spr-${k}`); if (e) setT(e, `${E.prFmt(prQ(p, t))} PR`); });
+    else s.players.forEach((p, k) => { const e = $(`tg-pprt-${k}`); if (e) setT(e, `${E.prFmt(prQ(p, t))} PR`); });
+    { const b = $('tg-sttk'); if (b) { const fu = E.fullTeam(s, stripTeam), n = E.teamTk(s, stripTeam, t); b.classList.toggle('off', fu && !n); b.classList.toggle('miss', !fu); setHTML2(b, fu ? `${n}/${E.TICKET_MAX} ${I('ticket')}` : `${E.teamPlayers(s, stripTeam).length}/${E.seatsOf(s, stripTeam)} ${I('team')}`); } }
     setHTML('tg-boost', `${I('boost')}<b>${s.boostUntil > t ? mins(s.boostUntil - t) : '×2'}</b>`);
     $('tg-boost').classList.toggle('on', s.boostUntil > t);
     const rg = E.repGain(s);
@@ -761,15 +857,51 @@
     $('tg-offerbtn').classList.toggle('hidden', !top);
     if (top) setHTML('tg-offerbtn', `<span class="tg-offi">${I(top.icon)}</span><span class="tg-offt"><b>${esc(top.title)}</b><small>${esc(top.price)}</small></span>`);
     adBubble(s, t);
-    { const st = V.streak || {}, ch = $('tg-chest'); ch.classList.remove('hidden'); ch.classList.toggle('ready', !!V.chestReady); ch.classList.toggle('risk', !!st.risk);
-      const n = st.claimed ? st.streak : st.risk ? st.streak : Math.max(0, st.next - 1); const b = $('tg-chestn'); if (b && b.textContent !== String(n)) b.textContent = n; }
-    // Pastille de « Jouer » : le nombre d'équipes prêtes (6 au plus), pas le total des tickets
-    const rdy = E.readyTeams(s, t).length;
-    setT($('tg-cupn'), rdy ? String(rdy) : ''); $('tg-cupn').classList.toggle('hidden', !rdy);
+    const ri = E.recruitInfo(s);
+    document.querySelector('.tg-recruit')?.classList.toggle('ok', !!ri && E.openPoles(s) >= ri.poles && ri.cost <= s.coins);
+    $('tg-passbtn').classList.toggle('hidden', !V.pass.live);
+    { const P = V.pass, f = P.live ? `${P.tier}/${P.rewards.length}` : ''; setT($('tg-passn'), f); }
+    badges(s, t);
+  }
+  // ── Pastilles : seulement ce que le joueur peut prendre MAINTENANT et gratuitement, ou une nouveauté pas encore vue.
+  // Jamais pour les réseaux, ni pour ce qu'il ne peut pas se payer ; et une pastille déjà vue ne revient pas.
+  const seen = { get() { try { return JSON.parse(localStorage.getItem('et-seen') || '{}'); } catch { return {}; } }, set(k, v) { const o = seen.get(); o[k] = v; try { localStorage.setItem('et-seen', JSON.stringify(o)); } catch { /* */ } } };
+  // Le meilleur pack que ses earnings permettent (rien si la réserve est pleine)
+  const bestPack = s => E.PACKS.reduce((a, pk, k) => ((s.bench || []).length + pk.n <= E.BENCH_MAX && pk.price.earn && E.packWallet(s, 'earn') >= E.packPrice(s, pk, 'earn') ? k + 1 : a), 0);
+  const newLands = () => (V.lands || []).filter(l => l.unlocked && !l.started).map(l => l.id);
+  function markSeen(kind) { if (!V) return; if (kind === 'shop') seen.set('pack', bestPack(live())); if (kind === 'lands') seen.set('lands', newLands()); seenAt = 0; }
+  function badges(s, t) {
+    const put = (id, on) => $(id)?.classList.toggle('hidden', !on), done = (s.tuto || 0) >= E.TUTO_DONE, sn = seen.get();
+    // Jouer : doré quand une équipe peut jouer ; sinon, le temps avant le prochain ticket
+    const rdy = E.readyTeams(s, t).length, nxt = rdy ? 0 : E.nextTicketAt(s, t);
+    setT($('tg-cupn'), nxt ? mins(nxt - t) : ''); put('tg-cupn', !!nxt);
     $('tg-cupbtn').classList.toggle('ready', rdy > 0);
-    slow = (slow + 1) % 4;
-    if (layout.portrait) towerTick(s, t, mods, dt);
-    else {
+    // Série : le coffre du jour attend
+    { const st = V.streak || {}, ch = $('tg-chest'), n = st.claimed ? st.streak : st.risk ? st.streak : Math.max(0, st.next - 1); ch.classList.remove('hidden'); ch.classList.toggle('ready', !!V.chestReady); ch.classList.toggle('risk', !!st.risk); setT($('tg-chestl'), n > 0 ? `Série ${n}` : 'Série'); put('dot-chest', done && !!V.chestReady); }
+    // Équipe : une place vide qu'un joueur de la réserve peut prendre tout de suite
+    put('dot-team', done && !!fillable(s));
+    // Boutique : un meilleur pack que d'habitude est à portée de ses earnings, tant qu'il n'est pas allé voir
+    const bp = bestPack(s); if (bp < (sn.pack || 0)) seen.set('pack', bp);
+    put('dot-packs', done && bp > (sn.pack || 0));
+    // Events : une récompense à prendre
+    put('dot-defis', (V.event?.pending || []).length > 0 || (s.rivalDue || []).length > 0);
+    const P = V.pass;
+    put('dot-pass', P.live && P.rewards.some(r => r.tier <= P.tier && ((r.free && !P.claimedFree.includes(r.tier)) || (P.premium && r.prem && !P.claimedPrem.includes(r.tier)))));
+    put('dot-lands', done && newLands().some(l => !(sn.lands || []).includes(l)));
+    // Event du soir : affiché seulement pendant l'heure où on peut jouer, s'il reste des manches
+    const pill = $('tg-evpill'), ev = E.eventInfo(t);
+    if (pill) { const on = ev.live && done && E.evPlays(s, ev.day) < E.EVENT_PLAYS; pill.classList.toggle('hidden', !on); pill.classList.toggle('live', on); if (on) setT(pill, `🔥 ${hm(ev.end - t)}`); }
+  }
+  // Une place vide d'une équipe + un joueur de la réserve qui peut la prendre : { p, g, ti } ou null
+  function fillable(s) {
+    for (const p of s.bench || []) {
+      if (p.role === 'coach') continue;
+      const g = p.game || 'dropzone', ti = (s.teams || []).findIndex(x => (x.game || 'dropzone') === g);
+      if (ti >= 0 && E.seatsOf(s, ti) > E.teamPlayers(s, ti).length) return { p, g, ti };
+    }
+    return null;
+  }
+  function mapTick(s, t, mods, dt) {
     // Pôles : seuls ceux visibles à l'écran sont mis à jour (un local de 70 pôles faisait tout figer)
     const vb = tgBox(), z = cam.z, M = layout ? layout.M : 0, T0 = layout ? layout.T || 0 : 0;
     const seen = r => { if (!r) return false; const x = cam.x + (M + r.x) * z, y = cam.y + (M + T0 + r.y) * z; return x < vb.width + 40 && x + A.W * z > -40 && y < vb.height + 40 && y + A.H * z > -40; };
@@ -815,35 +947,12 @@
       { const t = `Ouvrir · ${F(E.cost(s, nextI, 1))}`; if (plotc.textContent !== t) { plotc.textContent = t; const pc = $('tg-plotcoin'); if (pc) pc.setAttribute('transform', `translate(${Math.round(A.W / 2 - 10 + A.textW(t, 19) / 2 + 13)} ${A.H / 2 + 17})`); } }
       plotc.closest('.tg-plotbtn')?.classList.toggle('ok', ok);
     }
-    }
-    // Joueurs
-    s.players.forEach((p, k) => { const el = $(`tg-pprt-${k}`); if (el) el.textContent = `${E.prFmt(E.prOf(p, t))} PR`; });
-    const ri = E.recruitInfo(s);
-    document.querySelector('.tg-recruit')?.classList.toggle('ok', !!ri && E.openPoles(s) >= ri.poles && ri.cost <= s.coins);
-    // Points rouges
-    const canMission = s.missions.some(m => E.missionProgress(s, m) >= m.goal);
-    const P = V.pass, ev = E.eventInfo(t);
-    const passReady = P.live && P.rewards.some(r => r.tier <= P.tier && ((r.free && !P.claimedFree.includes(r.tier)) || (P.premium && r.prem && !P.claimedPrem.includes(r.tier))));
-    $('dot-defis').classList.toggle('hidden', !((V.socials || []).some(x => !x.done) || (V.event?.pending || []).length || (s.rivalDue || []).length));
-    $('dot-pass').classList.toggle('hidden', !passReady); $('tg-passbtn').classList.toggle('hidden', !P.live);
-    { const f = P.live ? `${P.tier}/${P.rewards.length}` : ''; if ($('tg-passn').textContent !== f) $('tg-passn').textContent = f; }
-    const pill = $('tg-evpill');
-    if (pill) {
-      const soon = !ev.live && ev.start - t < 3 * 3600e3;
-      pill.classList.toggle('hidden', !(ev.live || soon));
-      pill.classList.toggle('live', ev.live);
-      const txt = ev.live ? `🔥 ${hm(ev.end - t)}` : `${hm(ev.start - t)}`;
-      if (pill.textContent !== txt) pill.textContent = txt;
-    }
-    $('dot-packs')?.classList.toggle('hidden', !((s.tuto || 0) >= E.TUTO_DONE && E.PACKS.some(pk => (s.bench || []).length + pk.n <= E.BENCH_MAX && E.packCurs(pk).some(c => E.packWallet(s, c) >= E.packPrice(s, pk, c)))));
-    $('dot-team').classList.toggle('hidden', !(ri && E.openPoles(s) >= ri.poles && ri.cost <= s.coins));
-    updatePanel(s, t);
-    tuto(s, t);
   }
   // Le chiffre rétrécit s'il est trop long pour sa case
-  function fitText(el) { const n = el.textContent.length; el.style.fontSize = n > 7 ? '0.82em' : ''; }
+  function fitText(el) { const v = el.textContent.length > 7 ? '0.82em' : ''; if (el.style.fontSize !== v) el.style.fontSize = v; }
   const htmlCache = {};
-  function setHTML2(el, h) { if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } }
+  const htmlOf = new WeakMap();
+  function setHTML2(el, h) { if (htmlOf.get(el) !== h) { htmlOf.set(el, h); el.innerHTML = h; } }
   function setHTML(id, h) { const e = $(id); if (e && htmlCache[id] !== h) { htmlCache[id] = h; e.innerHTML = h; } }
   let floats = 0;
   function floatCoin(i, amount) {
@@ -863,21 +972,20 @@
   }
 
   // ── Tuto de démarrage : une étape à la fois, une carte toujours lisible (haut ou bas selon l'écran) ──
+  // Dans l'ordre où on découvre le jeu : l'équipe qu'on vient d'ouvrir, son premier tournoi, puis le QG qui paie tout.
   // kind « info » : bouton Suivant ; kind « do » : passe tout seul quand le joueur a fait l'action
   const TUTO = [
-    { kind: 'info', title: 'Bienvenue dans ton QG 👋', text: 'Tu diriges une orga esport. Ton local fait gagner des pièces, et tes joueurs jouent des cups pour gagner du PR et grimper au classement.' },
-    { kind: 'do', sel: '#tg-room-0 .tg-tap', title: 'Lance ton premier live', text: 'Touche ton studio stream : le live démarre et rapporte des pièces.', done: s => s.rooms[0].mgr || s.rooms[0].lvl > 1 || E.working(s.rooms[0], now()) },
-    { kind: 'do', sel: '#tg-room-0 .tg-lvl', phone: '#tg-room-0 .tw-up', title: 'Améliore le studio', text: 'Touche le bouton d\'amélioration : plus de viewers, plus de pièces à chaque live. Monte le studio au niveau 3.', inPanel: { kind: 'pole', sel: '#pp-buy', text: 'Touche « Améliorer » : plus de viewers, plus de pièces à chaque live. Monte-le au niveau 3.' }, wait: s => (E.cost(s, 0, 1) > s.coins ? `Attends d'avoir ${F(E.cost(s, 0, 1))} pièces (relance le live en attendant).` : ''), done: s => s.rooms[0].lvl >= 3 || s.rooms[0].mgr },
-    { kind: 'do', sel: '#tg-room-0 .tg-mgr', title: 'Recrute un manager', text: 'Touche le bouton du manager : il relance le live tout seul, même quand tu n\'es pas là. Ensuite, le même bouton lancera son boost ×3.', inPanel: { kind: 'pole', sel: '#pp-staff', text: 'Recrute-le ici. Ton QG tournera même quand tu dors.' }, wait: s => (E.ROOMS[0].mgr > s.coins ? `Il coûte ${F(E.ROOMS[0].mgr)} pièces : améliore et relance le studio en attendant.` : ''), done: s => s.rooms[0].mgr },
-    { kind: 'info', sel: '.tg-hud', title: 'Tes ressources', text: 'En haut : tes pièces (et ce qu\'elles rapportent par seconde), tes gemmes 💎 et le PR de ton meilleur joueur.' },
-    { kind: 'do', sel: '#tg-cupbtn', title: 'Ta première cup', text: 'Ton équipe a des tickets 🎟️ (1 toutes les 15 min). Touche le gros bouton « Jouer » pour lancer sa première cup.', inPanel: { kind: 'cup', sel: '#tp-playall', text: 'Touche « Tout jouer » : ton équipe joue et gagne du PR et des earnings.' }, done: s => s.stats.cups > 0 },
-    { kind: 'info', sel: '.tg-player', title: 'Ton joueur', text: 'Touche-le pour acheter son setup (souris, écran, PC…) et l\'entraîner. Plus il est fort, mieux il se classe en cup.' },
-    { kind: 'do', sel: '.tg-plotbtn', title: 'Agrandis ton local', text: 'Ouvre un 2e pôle : chaque pôle rapporte des pièces en plus.', wait: s => (E.cost(s, 1, 1) > s.coins ? `Il faut ${F(E.cost(s, 1, 1))} pièces : ton studio les gagne tout seul.` : ''), done: s => s.rooms[1].lvl > 0 },
-    { kind: 'info', sel: '.tg-dock', title: 'Le menu', text: 'Équipe (joueurs et divisions), Packs, Events (event du soir, défis, pass) et Boutique. Les boutons en haut : coffre du jour, classement, mercato…' },
-    { kind: 'info', title: 'À toi de jouer 🚀', text: 'Fais tourner ton QG, monte tes joueurs et vise le haut du classement. Perdu ? La bulle « À faire » au-dessus du menu te dit toujours quoi faire.' },
+    { kind: 'info', sel: '.tg-player', phone: '#tg-strip', title: s => `Ton équipe ${E.teamGame(s, myTeam(s)).name}`, text: s => (E.fullTeam(s, myTeam(s)) ? 'Elle est au complet : elle peut déjà jouer des tournois.' : 'Il lui manque des joueurs : ouvre ton pack offert.'), btn: s => (E.fullTeam(s, myTeam(s)) ? '' : 'Ouvrir mon pack') },
+    { kind: 'do', sel: '#tg-cupbtn', title: 'Ton premier tournoi', text: 'Touche « Jouer ». Un tournoi coûte 1 ticket 🎟️, et les tickets reviennent tout seuls.', done: s => s.stats.cups > 0 },
+    { kind: 'do', sel: '#tg-room-0 .tg-tap', title: 'Ton QG rapporte des pièces', text: 'Touche ton studio stream : le live démarre et les pièces tombent.', done: s => s.rooms[0].mgr || s.rooms[0].lvl > 1 || E.working(s.rooms[0], now()) },
+    { kind: 'do', sel: '#tg-room-0 .tg-lvl', phone: '#tg-room-0 .tw-up', title: 'Améliore le studio', text: 'Touche « Améliorer » : plus de viewers, plus de pièces à chaque live. Monte-le au niveau 3.', inPanel: { kind: 'pole', sel: '#pp-buy', text: 'Touche « Améliorer » : plus de viewers, plus de pièces à chaque live. Monte-le au niveau 3.' }, wait: s => (E.cost(s, 0, 1) > s.coins ? `Attends d'avoir ${F(E.cost(s, 0, 1))} pièces (relance le live en attendant).` : ''), done: s => s.rooms[0].lvl >= 3 || s.rooms[0].mgr },
+    { kind: 'do', sel: '#tg-room-0 .tg-mgr', title: 'Recrute un manager', text: 'Il relance le live tout seul, même quand tu n\'es pas là. Ensuite, le même bouton lance son boost ×3.', inPanel: { kind: 'pole', sel: '#pp-staff', text: 'Recrute-le ici. Ton QG tournera même quand tu dors.' }, wait: s => (E.ROOMS[0].mgr > s.coins ? `Il coûte ${F(E.ROOMS[0].mgr)} pièces : améliore et relance le studio en attendant.` : ''), done: s => s.rooms[0].mgr },
+    { kind: 'do', sel: '.tg-plotbtn', title: 'Ouvre un 2e étage', text: 'Chaque étage rapporte des pièces en plus.', wait: s => (E.cost(s, 1, 1) > s.coins ? `Il faut ${F(E.cost(s, 1, 1))} pièces : ton studio les gagne tout seul.` : ''), done: s => s.rooms[1].lvl > 0 },
+    { kind: 'info', sel: '.tg-dock', title: 'Le menu', text: 'Équipe : tes joueurs. Boutique : les packs, pour monter une équipe dans chaque jeu. Events : le rendez-vous du soir et ta rivale.' },
+    { kind: 'info', title: 'À toi de jouer 🚀', text: 'Fais grandir ton QG, complète tes équipes et grimpe au classement. Perdu ? La ligne au-dessus du menu te dit quoi faire.' },
   ];
   let tutoScrolled = -1;
-  function tutoStep(n) { if (quick({ type: 'tuto', step: n })) { track('tuto', { step: n }); tutoScrolled = -1; } }
+  function tutoStep(n) { if (quick({ type: 'tuto', step: n })) { track('tuto', { step: n }); tutoScrolled = -1; if (n >= E.TUTO_DONE && layout?.portrait) $('tg-world').scrollTo({ top: 0, behavior: 'smooth' }); } }
   function tuto(s, t) {
     const card = $('tg-tcard'), spot = $('tg-spot');
     const st = s.tuto === undefined ? 0 : s.tuto;
@@ -885,11 +993,11 @@
     const d0 = TUTO[st];
     // Dans une fenêtre : le tuto ne continue que si l'étape s'y passe (ex. bouton Améliorer du studio)
     const inP = panel && d0?.inPanel && panel.kind === d0.inPanel.kind;
-    if (!s.startGame && !(s.stats.cups > 0) && !tuto.chose && window.K13Squad && !panel) { tuto.chose = true; setTimeout(() => window.K13Squad.open(), 600); }
-    if (window.K13Squad && window.K13Squad.isOpen()) return hide();
+    if (window.K13Start?.isOpen() || window.K13Pack?.isOpen() || window.K13Squad?.isOpen()) return hide(); // choix du jeu, pack ou équipe à l'écran
     if (st >= E.TUTO_DONE || (panel && !inP) || !$('tg-cupres').classList.contains('hidden') || !$('tg-offer').classList.contains('hidden')) return hide();
     const d = inP ? { ...d0, ...d0.inPanel } : d0;
     if (!d) return tutoStep(E.TUTO_DONE);
+    const str = x => (typeof x === 'function' ? x(s) : x);
     if (d.done && d.done(s, t)) { if (inP) closePanel(); return tutoStep(st + 1); }
     const root = $('tg').getBoundingClientRect();
     const el = d.sel ? document.querySelector((layout?.portrait && !inP && d.phone) || d.sel) : null;
@@ -900,19 +1008,21 @@
       if (b.top < root.top + 80 || b.bottom > root.bottom - 120) { if (layout?.portrait) { if (el.closest('.tg-tower')) $('tg-world').scrollTop += (b.top + b.height / 2) - (root.top + root.height * 0.42); } else cam.y += (root.top + root.height / 2) - (b.top + b.height / 2); applyCam(); }
     }
     let r = el ? el.getBoundingClientRect() : null;
+    // Vieux moteurs Android : dans une fenêtre (style « zoom »), les positions sont données avant réduction
+    if (r && inP) { const k = $('tg-mbody').getBoundingClientRect().width / $('tg-modal').clientWidth; if (k > 1.05) r = { left: r.left / k, top: r.top / k, right: r.right / k, bottom: r.bottom / k, width: r.width / k, height: r.height / k }; }
     if (r && (r.width < 2 || r.bottom < root.top || r.top > root.bottom)) r = null;
     if (r) {
       const pad = 8;
       Object.assign(spot.style, { left: `${r.left - root.left - pad}px`, top: `${r.top - root.top - pad}px`, width: `${r.width + 2 * pad}px`, height: `${r.height + 2 * pad}px` });
       spot.classList.remove('hidden', 'full');
     } else { spot.classList.remove('hidden'); spot.classList.add('full'); }
-    const wait = d.wait ? d.wait(s) : '';
-    const key = `${st}|${wait}|${inP ? 1 : 0}`;
+    const wait = d.wait ? d.wait(s) : '', special = d.btn ? d.btn(s) : '';
+    const key = `${st}|${wait}|${inP ? 1 : 0}|${special}`;
     if (card.dataset.key !== key) {
       card.dataset.key = key;
       card.innerHTML = `<div class="tg-tdots">${TUTO.map((_, k) => `<i class="${k < st ? 'on' : k === st ? 'cur' : ''}"></i>`).join('')}</div>
-        <b>${esc(d.title)}</b><p>${esc(d.text)}</p>${wait ? `<p class="tg-twait">⏳ ${esc(wait)}</p>` : ''}
-        <div class="tg-tbtns"><button type="button" class="tg-tskip" data-tuto="skip">${st === TUTO.length - 1 ? '' : 'Passer le tuto'}</button>${d.kind === 'info' ? `<button type="button" class="tp-btn gold" data-tuto="next">${st === TUTO.length - 1 ? 'C\'est parti !' : 'Suivant'}</button>` : '<span class="tg-tdo">👆 À toi !</span>'}</div>`;
+        <b>${esc(str(d.title))}</b><p>${esc(str(d.text))}</p>${wait ? `<p class="tg-twait">⏳ ${esc(wait)}</p>` : ''}
+        <div class="tg-tbtns"><button type="button" class="tg-tskip" data-tuto="skip">${st === TUTO.length - 1 ? '' : 'Passer le tuto'}</button>${d.kind === 'info' ? `<button type="button" class="tp-btn gold" data-tuto="${special ? 'pack' : 'next'}">${special || (st === TUTO.length - 1 ? 'C\'est parti !' : 'Suivant')}</button>` : '<span class="tg-tdo">👆 À toi !</span>'}</div>`;
     }
     card.classList.remove('hidden');
     // La carte va là où elle ne cache pas la cible : en bas si la cible est en haut, et inversement
@@ -928,12 +1038,13 @@
     if ((kind === 'events' && arg === 'pass')) { kind = 'pass'; arg = undefined; } else if (kind === 'defis' || kind === 'missions' || kind === 'reseaux') { evTab = 'reseaux'; kind = 'events'; } else if (kind === 'events' && typeof arg === 'string') evTab = arg;
     if (kind === 'events' && evTab === 'event') resync();
     if (kind === 'rewards') { kind = 'top'; arg = undefined; topMode = 'rewards'; topTab = 'pr'; } else if (kind === 'top') { topTab = typeof arg === 'string' ? arg : 'pr'; if (arg === undefined) topMode = topMode === 'rewards' ? 'orgs' : topMode; }
-    unmountDefis(); panel = { kind, arg }; $('tg-modal').classList.remove('hidden'); renderPanel(true); $('tg-mbody').scrollTop = 0; if (kind === 'events' && evTab === 'defis' && typeof loadAll === 'function') loadAll().catch(() => {}); }
+    markSeen(kind); unmountDefis(); panel = { kind, arg }; $('tg-modal').classList.remove('hidden'); if (covered()) { wasCovered = true; towerRest(); } renderPanel(true); $('tg-mbody').scrollTop = 0; if (kind === 'events' && evTab === 'defis' && typeof loadAll === 'function') loadAll().catch(() => {}); }
   // En sortant d'une fenêtre : une offre limitée toutes les 15 à 20 min environ (le serveur décide)
   let offerAskAt = 0;
   function closePanel() {
     const was = !!panel;
     unmountDefis(); panel = null; $('tg-modal').classList.add('hidden');
+    if (was) { seenAt = 0; tick(); }
     if (!was || !V || (V.state.tuto || 0) < E.TUTO_DONE) return;
     const last = Math.max(V.state.mega?.at || 0, offerAskAt);
     if (Date.now() - last < (45 + Math.random() * 15) * 60e3 || !$('tg-offer').classList.contains('hidden') || Q.busy || Q.list.length) return;
@@ -948,8 +1059,10 @@
     const pick = el => { if (!el) return null; const ph = document.createComment('k13-acc'); el.parentNode.insertBefore(ph, el); borrowed.push([el, ph]); return el; };
     const me = (typeof STATE !== 'undefined' && STATE.user) || {};
     body.innerHTML = `<div class="tp-acc-head"><span class="nav-avatar" id="tp-acc-av"><span>${esc((me.discord_username || me.username || '?')[0] || '?')}</span></span><div><b>${esc(me.discord_username || me.username || '')}</b><small>${window.K13App ? (window.K13App.me?.guest ? 'Invité' : 'Partie sauvegardée') : 'Membre'}</small></div><button class="tp-btn" data-acc="logout">Se déconnecter</button></div>
+      ${window.K13App ? '<div id="tp-acc-save"></div>' : ''}
       <h4>Langue</h4><div class="tp-tabs tp-lang"><button data-setlang="fr" class="${window.K13_LANG !== 'en' ? 'on' : ''}">Français</button><button data-setlang="en" class="${window.K13_LANG === 'en' ? 'on' : ''}">English</button></div>
       <h4>Son</h4><div class="tp-tabs tp-lang"><button data-audio="sfx" class="${window.K13Audio?.get('sfx') ? 'on' : ''}">🔊 Bruitages</button><button data-audio="music" class="${window.K13Audio?.get('music') ? 'on' : ''}">🎵 Musique</button></div>
+      <h4>Graphismes</h4><div class="tp-tabs tp-lang">${[['auto', 'Auto'], ['low', 'Fluides'], ['high', 'Complets']].map(([k, l]) => `<button data-setgfx="${k}" class="${window.K13Gfx?.mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>
       <h4>Matchs animés</h4><div class="tp-tabs tp-lang"><button data-setmatch="1" class="${window.K13Match?.on() ? 'on' : ''}">Montrer</button><button data-setmatch="0" class="${window.K13Match?.on() ? '' : 'on'}">Résultat direct</button></div>
       <div id="tp-acc-notif"></div>
       <p class="tp-note"><button class="tp-btn" data-patch="1">📰 Voir les nouveautés</button></p>
@@ -959,7 +1072,7 @@
       <p class="tp-note"><a href="/leaderboard" target="_blank">Classement du site</a></p>`}`;
     window.K13Notif?.mount($('tp-acc-notif'));
     // App mobile : sauvegarde Apple / Google, déconnexion, suppression du compte (gérés par app-shell.js)
-    if (window.K13App) { window.K13App.mountAccount($('tp-acc-app')); return; }
+    if (window.K13App) { window.K13App.mountAccount($('tp-acc-save'), $('tp-acc-app')); return; }
     const av = document.querySelector('#tg-avatar img'); if (av) $('tp-acc-av').innerHTML = `<img src="${av.src}" alt=""/>`;
     for (const id of ['accounts-row', 'epic-form', 'socials-form']) { const n = pick(document.getElementById(id)); if (n) $('tp-acc-links').appendChild(n); }
     const ref = pick(document.getElementById('ref-link')?.closest('.card')); if (ref) $('tp-acc-ref').appendChild(ref);
@@ -1007,9 +1120,9 @@
     return `<div class="tp-gift"><b>Cadeau du jour</b><small>Choisis 1 coffre sur 3 : jusqu'à ${N(g.max)} Hype</small><div class="tp-gift-boxes">${[0, 1, 2].map(n => `<button class="tp-gbox" data-gift="${n}" ${giftBusy ? 'disabled' : ''}>${I('chest', 'big')}</button>`).join('')}</div></div>`;
   }
   let panelKey = '';
-  function renderPanel(force) {
+  function renderPanel(force, view) {
     if (!panel || !V) return;
-    const s = live();
+    const s = view || live();
     // Ne pas reconstruire pendant un appui long (sinon le bouton disparaît sous le doigt)
     const key = JSON.stringify([panel, panelSig(s)]);
     if (!force && (key === panelKey || holdI)) return;
@@ -1024,10 +1137,10 @@
       recruit: () => { head.innerHTML = `${I('team')} Débloquer une place`; body.innerHTML = recruitHTML(s); },
       cup: () => { head.innerHTML = `${I('cup')} Jouer`; body.innerHTML = window.K13Play.html(s); },
       hype: () => { head.innerHTML = `${I('hype')} Bonus Hype`; body.innerHTML = hypeHTML(); },
-      events: () => { head.innerHTML = `${I('event')} Events`; if (evTab === 'defis') evTab = 'reseaux'; body.innerHTML = evTabs(s) + (evTab === 'event' ? window.K13Play.event(s) : evTab === 'rivale' ? window.K13Play.rival(s) : evTab === 'pass' ? passHTML() : socialsHTML()); },
+      events: () => { head.innerHTML = `${I('event')} Events`; if (evTab === 'defis') evTab = 'reseaux'; if (evTab === 'reseaux' && !(V.socials || []).length) evTab = 'event'; body.innerHTML = evTabs(s) + (evTab === 'event' ? window.K13Play.event(s) : evTab === 'rivale' ? window.K13Play.rival(s) : evTab === 'pass' ? passHTML() : socialsHTML()); },
       missions: () => { head.innerHTML = `${I('defis')} Défis`; body.innerHTML = missionsHTML(s); mountDefis(); },
       defis: () => { head.innerHTML = `${I('defis')} Défis`; body.innerHTML = missionsHTML(s); mountDefis(); },
-      move: () => { head.innerHTML = `${I('move')} Déménager`; body.innerHTML = moveHTML(s); },
+      move: () => { head.innerHTML = `${I('move')} Déménager`; body.innerHTML = moveHTML(s); fitLandmark(); },
       pass: () => { head.innerHTML = `${I('pass')} ${esc(V.pass.name)}`; body.innerHTML = passHTML(); },
       shop: () => { head.innerHTML = `${I('shop')} Boutique`; body.innerHTML = shopHTML(s); },
       rewards: () => { head.innerHTML = `${I('rewards')} Paliers de PR`; body.innerHTML = rewardsHTML(s); },
@@ -1089,7 +1202,7 @@
           <div class="tp-renamebox hidden" id="tp-renamebox"><input id="tp-rename" maxlength="16" value="${esc(p.name)}"/><button class="tp-btn green" id="tp-renameok" data-p="${k}">OK</button></div>
           <span class="tp-chip">Accès jusqu'à : ${esc(E.cupName(cup.id, p.game))}</span>
           <div class="tp-rating"><span>Niveau</span><b>${R.toFixed(1).replace('.', ',')}</b><small>/100</small></div><div class="tp-bar"><i style="width:${R}%"></i></div></div></div>
-      <div class="tp-tracker"><div>${I('pr')}<b>${E.prFmt(pr)}</b><small>PR (${E.PR_CUPS} cups)</small></div><div>${I('usd')}<b>${E.usd(p.earnings)}</b><small>Earnings</small></div><div><b>${p.stats.cups}</b><small>cups · ${p.stats.wins} top 1</small></div></div>
+      <div class="tp-tracker"><div>${I('pr')}<b>${E.prFmt(pr)}</b><small>PR (${E.PR_CUPS} cups)</small></div><div>${I('usd')}<b>${E.usd(p.earnings)}</b><small>Earnings</small></div><div>${I('cup')}<b>${p.stats.cups}</b><small>cups · ${p.stats.wins} top 1</small></div></div>
       ${evoHTML(s, k)}
       ${p.card && s.players.length > 1 ? `<button class="tp-btn tp-tobench" data-tobench="${k}">🪑 Mettre en réserve (libère sa place)</button>` : ''}
       <div class="tp-cuprow">${cupSelect(s, k)}</div>
@@ -1112,7 +1225,7 @@
       : `<p class="tp-shead">🔥 <b>${st.next > 1 ? `Jour ${st.next} : ta série continue !` : st.lost ? `Série perdue (${st.lost} jours). On repart !` : 'Ouvre ton coffre chaque jour'}</b><small>Chaque jour d'affilée, une meilleure récompense. Le 7e jour : un Pack Légende.</small></p>`;
     const btns = st.claimed ? '' : st.risk
       ? `<button class="tp-big gold" data-streak="keep"><span>Sauver ma série</span><b>Jour ${st.saveNext} · ${E.STREAK_SAVE} ${I('gem')}</b></button><button class="tp-btn tp-sreset" data-streak="reset">Non merci, recommencer au jour 1</button>`
-      : `<button class="tp-big gold" data-streak="go"><span>Ouvrir le coffre du jour</span><b>${esc(streakLbl(E.streakReward(st.next)))} + ${V.chestMinutes} min de revenus</b></button>`;
+      : `<button class="tp-big gold" data-streak="go"><span>Ouvrir le coffre du jour<small>${esc(streakLbl(E.streakReward(st.next)))} + ${V.chestMinutes} min de revenus</small></span><b>${I('chest')}</b></button>`;
     return `${head}<div class="tp-sdays">${days}</div>${btns}<p class="tp-note">Le coffre se recharge à minuit. Record : ${N(s.streakBest || st.streak || 0)} jour${(s.streakBest || st.streak || 0) > 1 ? "s" : ""}.</p>`;
   }
   async function claimStreak(keep) {
@@ -1190,20 +1303,20 @@
       $('pp-rate').textContent = F(E.ratePerSec(s, i, V.mods, t) * (r.ab > t ? (E.worldPerk(s).abilityX || E.ABILITY.x) : 1));
       $('pp-buyl').textContent = r.lvl >= E.MAX_LEVEL ? 'Niveau max' : `Améliorer ×${k}`;
       $('pp-buyc').innerHTML = `${F(c)} ${I('coin')}`;
-      const s2 = E.clone(s); s2.rooms[i].lvl = Math.min(E.MAX_LEVEL, r.lvl + k);
+      const s2 = { ...s, rooms: s.rooms.map((x, j) => (j === i ? { ...x, lvl: Math.min(E.MAX_LEVEL, r.lvl + k) } : x)) };
       $('pp-gain').textContent = `+${F(E.ratePerSec(s2, i, V.mods, t) - E.ratePerSec(s, i, V.mods, t))} /s`;
       $('pp-buy').disabled = c > s.coins || r.lvl >= E.MAX_LEVEL;
       const ti = E.tierOf(r.lvl), nt = E.nextTier(r.lvl), pt = ti ? E.TIER_AT[ti - 1] : 0;
       setHTML2($('pp-tier'), `<span class="tp-stars">${E.TIER_NAMES.map((n, j) => `<i class="${j < ti ? 'on' : ''}" title="${n}">★</i>`).join('')}</span><span class="tp-tiertxt">${nt ? `<span>Palier ${E.TIER_NAMES[ti]} au niveau ${nt}</span> <small>×${String(E.TIER_X).replace('.', ',')} production · +${E.TIER_GEMS[ti]} 💎</small>` : '<span>Palier Diamant atteint</span>'}</span><span class="tp-tierbar"><i style="width:${nt ? Math.floor((r.lvl - pt) / (nt - pt) * 100) : 100}%"></i></span>`);
-      const st = $('pp-staff');
-      if (!r.mgr) { st.innerHTML = `Recruter · ${F(R.mgr)} ${I('coin')}`; st.disabled = R.mgr > s.coins; st.className = 'tp-btn green'; $('pp-stxt').textContent = 'Lance le pôle tout seul, même hors ligne'; }
-      else if (r.ab > t) { st.textContent = `⚡ ×3 · ${mins(r.ab - t)}`; st.disabled = true; st.className = 'tp-btn'; $('pp-stxt').textContent = 'Coup de boost en cours'; }
-      else if (r.abReady > t) { st.textContent = `Prêt dans ${mins(r.abReady - t)}`; st.disabled = true; st.className = 'tp-btn'; $('pp-stxt').textContent = 'Coup de boost ×3 en recharge'; }
-      else { st.textContent = '⚡ Boost ×3 (5 min)'; st.disabled = false; st.className = 'tp-btn gold'; $('pp-stxt').textContent = 'Production ×3 pendant 5 min'; }
+      const st = $('pp-staff'), staff = (h, off, cls, note) => { setHTML2(st, h); st.disabled = off; const c = `tp-btn ${cls}`.trim(); if (st.className !== c) st.className = c; setHTML2($('pp-stxt'), note); };
+      if (!r.mgr) staff(`Recruter · ${F(R.mgr)} ${I('coin')}`, R.mgr > s.coins, 'green', 'Lance le pôle tout seul, même hors ligne');
+      else if (r.ab > t) staff(`⚡ ×3 · ${mins(r.ab - t)}`, true, '', 'Coup de boost en cours');
+      else if (r.abReady > t) staff(`Prêt dans ${mins(r.abReady - t)}`, true, '', 'Coup de boost ×3 en recharge');
+      else staff(`${BOLT}<span>Boost ×3 (5 min)</span>`, false, 'gold', 'Production ×3 pendant 5 min');
       r.gear.forEach((g, j) => {
-        $(`pp-gd-${j}`).innerHTML = Array.from({ length: E.GEAR_MAX }, (_, n) => `<i class="${n < g ? 'on' : ''}"></i>`).join('');
+        setHTML2($(`pp-gd-${j}`), Array.from({ length: E.GEAR_MAX }, (_, n) => `<i class="${n < g ? 'on' : ''}"></i>`).join(''));
         const b = $(`pp-g-${j}`);
-        if (g >= E.GEAR_MAX) { b.textContent = 'MAX'; b.disabled = true; } else { const gc = E.gearCost(i, j, g); b.innerHTML = `${F(gc)} ${I('coin')}`; b.disabled = gc > s.coins; }
+        if (g >= E.GEAR_MAX) { setHTML2(b, 'MAX'); b.disabled = true; } else { const gc = E.gearCost(i, j, g); setHTML2(b, `${F(gc)} ${I('coin')}`); b.disabled = gc > s.coins; }
       });
     } else if (panel.kind === 'events') {
       const el = $('ev-left'); if (el) { const ev = E.eventInfo(t); el.textContent = ev.live ? hm(ev.end - t) : hm(ev.start - t); }
@@ -1249,25 +1362,15 @@
   let evTab = 'event';
   const hm = ms => { const m = Math.max(0, Math.ceil(ms / 60e3)); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}` : `${m} min`; };
   function evTabs(s) {
-    const ev = E.eventInfo(now());
-    const defDot = (V.socials || []).some(x => !x.done);
-    const evDot = ev.live || (V.event?.pending || []).length > 0;
-    return `<div class="tp-tabs tp-evtabs">${[['event', '🔥', 'Event du soir', evDot], ['rivale', '🥊', 'Rivale', (s.rivalDue || []).length > 0], ['reseaux', '💎', 'Réseaux', defDot]].map(([k, e, l, d]) => `<button data-evtab="${k}" class="${evTab === k ? 'on' : ''}"><span>${e}</span> <span>${l}</span>${d ? '<i class="tp-tabdot"></i>' : ''}</button>`).join('')}</div>`;
+    const evDot = (V.event?.pending || []).length > 0;
+    return `<div class="tp-tabs tp-evtabs">${[['event', '🔥', 'Event du soir', evDot], ['rivale', '🥊', 'Rivale', (s.rivalDue || []).length > 0], ...((V.socials || []).length ? [['reseaux', '💎', 'Réseaux', false]] : [])].map(([k, e, l, d]) => `<button data-evtab="${k}" class="${evTab === k ? 'on' : ''}"><span>${e}</span> <span>${l}</span>${d ? '<i class="tp-tabdot"></i>' : ''}</button>`).join('')}</div>`;
   }
   // Réseaux du jeu : suivre = des gemmes (une fois par réseau)
   const SOC = { tiktok: ['TikTok', '#111', 'Suivre'], x: ['X', '#000', 'Suivre'], instagram: ['Instagram', '#d6249f', 'Suivre'], youtube: ['YouTube', '#ff0000', "S'abonner"], twitch: ['Twitch', '#9146ff', 'Suivre'], discord: ['Discord', '#5865f2', 'Rejoindre'] };
-  const SOC_ICO = {
-    tiktok: '<path d="M14 3h3c.2 2 1.6 3.6 3.6 3.8v3c-1.4 0-2.7-.4-3.7-1.1V15a5.5 5.5 0 1 1-5.5-5.5v3a2.5 2.5 0 1 0 2.6 2.5z" fill="#fff"/>',
-    x: '<path d="M4 4h4.5l3.8 5.3L17 4h2.6l-6 7 6.6 9H15.7l-4.2-5.8L6.4 20H3.8l6.4-7.4z" fill="#fff"/>',
-    instagram: '<rect x="4" y="4" width="16" height="16" rx="5" fill="none" stroke="#fff" stroke-width="2"/><circle cx="12" cy="12" r="3.6" fill="none" stroke="#fff" stroke-width="2"/><circle cx="16.8" cy="7.2" r="1.2" fill="#fff"/>',
-    youtube: '<rect x="2.5" y="6" width="19" height="12" rx="4" fill="#fff"/><path d="M10 9.2v5.6l5-2.8z" fill="#ff0000"/>',
-    twitch: '<path d="M5 3 4 6.5V19h4v2.5h2.5L13 19h3.5L20 15.5V3zm13 11.5L16 16.5h-3.5L10 19v-2.5H7V5h11z" fill="#fff"/><path d="M11 8h2v4.5h-2zM15 8h2v4.5h-2z" fill="#fff"/>',
-    discord: '<path d="M19 6.3A16 16 0 0 0 15 5l-.5 1a14 14 0 0 0-5 0L9 5a16 16 0 0 0-4 1.3C2.6 10 2 13.6 2.3 17.2A16 16 0 0 0 7.2 19.6l1-1.6a10 10 0 0 1-1.6-.8l.4-.3a11.4 11.4 0 0 0 10 0l.4.3-1.6.8 1 1.6a16 16 0 0 0 4.9-2.4c.4-4.2-.7-7.8-2.7-10.9zM9 15c-1 0-1.8-.9-1.8-2S8 11 9 11s1.8.9 1.8 2S10 15 9 15zm6 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2z" fill="#fff"/>',
-  };
   function socialsHTML() {
     const L = V.socials || [];
     if (!L.length) return '<p class="tp-note">Bientôt : suis le jeu sur ses réseaux pour gagner des gemmes.</p>';
-    return `<p class="tp-note">Suis le jeu sur ses réseaux : +${V.socialGems} ${I('gem')} par réseau, une seule fois.</p><div class="tp-socials">${L.map(x => { const [n, c, verb] = SOC[x.id] || [x.id, '#333', 'Suivre']; return `<div class="tp-soc${x.done ? ' done' : ''}"><span class="tp-socico" style="background:${c}"><svg viewBox="0 0 24 24" width="26" height="26">${SOC_ICO[x.id] || ''}</svg></span><b>${esc(n)}</b>${x.done ? `<span class="tp-socok">✓ +${V.socialGems} ${I('gem')}</span>` : `<button class="tp-btn gold" data-social="${x.id}" data-url="${esc(x.url)}">${verb} · +${V.socialGems} ${I('gem')}</button>`}</div>`; }).join('')}</div>`;
+    return `<p class="tp-note">Suis le jeu sur ses réseaux : +${V.socialGems} ${I('gem')} par réseau, une seule fois.</p><div class="tp-socials">${L.map(x => { const [n, c, verb] = SOC[x.id] || [x.id, '#333', 'Suivre']; return `<div class="tp-soc${x.done ? ' done' : ''}"><span class="tp-socico" style="background:${c}">${window.K13Logos.svg(x.id)}</span><b>${esc(n)}</b>${x.done ? `<span class="tp-socok">✓ +${V.socialGems} ${I('gem')}</span>` : `<button class="tp-btn gold" data-social="${x.id}" data-url="${esc(x.url)}">${verb} · +${V.socialGems} ${I('gem')}</button>`}</div>`; }).join('')}</div>`;
   }
   function missionsHTML(s) {
     return `<div class="tp-defis-top">${I('hype')}<span>Chaque défi K13 te donne de la <b>Hype</b> : des pièces tout de suite et un bonus sur le PR de tes joueurs.</span></div>
@@ -1276,29 +1379,40 @@
       ${giftHTML()}
       <h4>Défis K13</h4>${defisRealHTML()}`;
   }
+  // Vue d'une ville : ses immeubles la nuit et son monument (écran « Déménager »)
+  function cityView(moves, land) {
+    const B = (k, x, w, h, c) => `<rect x="${x}" y="${132 - h}" width="${w}" height="${h}" rx="2" fill="${c}"/>${Array.from({ length: Math.floor(h / 13) }, (_, j) => [0, 1].map(q => ((k * 7 + j * 5 + q * 3) % 4 ? `<rect x="${x + 4 + q * (w / 2 - 1)}" y="${138 - h + j * 12}" width="5" height="6" rx="1" fill="#ffd76a" opacity=".75"/>` : '')).join('')).join('')}`;
+    return `<svg class="tp-city" viewBox="0 0 340 132" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs><linearGradient id="tpsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b1f63"/><stop offset=".65" stop-color="#6a45b8"/><stop offset="1" stop-color="#ff9f6b"/></linearGradient></defs><rect width="340" height="132" fill="url(#tpsky)"/>
+      ${Array.from({ length: 15 }, (_, k) => B(k, k * 24 - 8, 22, 26 + ((k * 53) % 42), '#33246f')).join('')}<g id="tp-lm">${A.landmark(moves, 0, 0, land)}</g></svg>`;
+  }
+  // Le monument prend la place prévue, quelle que soit sa taille d'origine
+  function fitLandmark() {
+    const g = $('tp-lm'); if (!g || !g.getBBox) return;
+    const b = g.getBBox(); if (!(b.width > 0 && b.height > 0)) return;
+    const k = Math.min(104 / b.height, 118 / b.width);
+    g.setAttribute('transform', `translate(${(262 - (b.x + b.width / 2) * k).toFixed(1)} ${(129 - (b.y + b.height) * k).toFixed(1)}) scale(${k.toFixed(3)})`);
+  }
   function moveHTML(s) {
-    const g = E.repGain(s);
-    return `<div class="tp-movehero">${I('move', 'big')}<div><b>+${g} ★</b><small>étoiles de réputation</small></div></div>
-      <div class="tp-worlds"><span>📍 ${esc(E.worldName(s))}</span><b>→</b><span class="next">📍 ${esc(E.worldName(s, (s.moves || 0) + 1))}</span></div>
-      <div class="tp-perk">${I('star')}<span><b>Bonus de ${esc(E.worldName(s, (s.moves || 0) + 1))}</b><small>${esc(E.worldPerk({ moves: (s.moves || 0) + 1 }).text)}</small></span></div>
-      <div class="tp-worldprev">${A.landmark ? `<svg viewBox="-95 -240 190 250" width="110" height="140">${A.landmark((s.moves || 0) + 1, 0, 0)}</svg>` : ''}<small>Nouveau décor, nouveau monument, nouveau bonus</small></div>
-      <p class="tp-note">Ton local devient trop petit : déménage dans une nouvelle ville, avec un plus grand local. Tes pôles, leur staff, leurs équipements, tes pièces et le setup et l'entraînement de tes joueurs repartent de zéro (ils gardent leur PR), mais tes étoiles multiplient tes pièces pour toujours (chaque nouvelle étoile compte un peu moins que la précédente).</p>
-      <div class="tp-tracker"><div>${I('star')}<b>${s.rep || 0} → ${(s.rep || 0) + g}</b><small>étoiles</small></div><div><b>×${E.repMult(s.rep).toFixed(2).replace('.', ',')} → ×${E.repMult((s.rep || 0) + g).toFixed(2).replace('.', ',')}</b><small>pièces</small></div><div>${I('team')}<b>Gardés</b><small>joueurs et PR</small></div></div>
-      <p class="tp-note"><span>Plus tu gagnes de pièces avant de déménager, plus tu reçois d'étoiles.</span> <span>${g < 1 ? `Il faut avoir gagné ${F(E.moveNeed(s))} pièces dans cette ville (tu en es à ${F(s.runEarned || 0)}).` : `Le prochain déménagement demandera ${F(E.moveNeed({ moves: (s.moves || 0) + 1 }))} pièces.`}</span></p>
-      <button class="tp-big gold" id="tp-move" ${g >= 1 ? '' : 'disabled'}><span>Déménager</span><b>+${g} ★</b></button>`;
+    const g = E.repGain(s), n = (s.moves || 0) + 1, city = E.worldName(s, n);
+    return `<div class="tp-cityc">${cityView(n, s.land)}<div><small>Prochaine ville</small><b>${esc(city)}</b></div></div>
+      <div class="tp-perk">${I('star')}<span><b>Bonus de ${esc(city)}</b><small>${esc(E.worldPerk({ moves: n }).text)}</small></span></div>
+      <div class="tp-tracker two"><div>${I('star')}<b>${s.rep || 0} → ${(s.rep || 0) + g}</b><small>étoiles</small></div><div>${I('coin')}<b>×${E.repMult(s.rep).toFixed(2).replace('.', ',')} → ×${E.repMult((s.rep || 0) + g).toFixed(2).replace('.', ',')}</b><small>pièces, pour toujours</small></div></div>
+      <div class="tp-keep"><p class="ok"><b>Tu gardes</b><span>Tes joueurs et leur PR, tes gemmes, tes earnings et tes skins.</span></p><p class="no"><b>Repart de zéro</b><span>Tes étages, tes managers, tes pièces, le setup et l'entraînement.</span></p></div>
+      <button class="tp-big gold" id="tp-move" ${g >= 1 ? '' : 'disabled'}><span>Déménager</span><b>+${g} ★</b></button>
+      <p class="tp-note"><span>Plus tu gagnes de pièces avant de déménager, plus tu reçois d'étoiles.</span> <span>${g < 1 ? `Il faut avoir gagné ${F(E.moveNeed(s))} pièces dans cette ville (tu en es à ${F(s.runEarned || 0)}).` : `Le prochain déménagement demandera ${F(E.moveNeed({ moves: n }))} pièces.`}</span></p>`;
   }
   function passHTML() {
     const P = V.pass;
     if (!P.live) return '<p class="tp-note">Pas de saison en cours, la prochaine arrive bientôt.</p>';
     const days = Math.max(0, Math.ceil((new Date(`${P.to}T23:59:59`) - new Date()) / 86400e3));
-    const rw = r => (!r ? '—' : r.gems ? `💎 ${r.gems}` : r.cos ? `${KIND_ICO[E.COS_BY_ID[r.cos]?.kind] || '✨'} ${esc(E.COS_BY_ID[r.cos]?.name || '')}` : r.warp ? `⏩ ${r.warp} min` : r.boost ? `🚀 ×2 ${r.boost} h` : r.tickets ? `🎟️ +${r.tickets} tickets / joueur` : '—');
+    const rw = r => (!r ? '—' : r.gems ? `💎 ${r.gems}` : r.cos ? `${KIND_ICO[E.COS_BY_ID[r.cos]?.kind] || '✨'} ${esc(E.COS_BY_ID[r.cos]?.name || '')}` : r.warp ? `⏩ ${r.warp} min` : r.boost ? `🚀 ×2 ${r.boost} h` : r.tickets ? `🎟️ +${r.tickets} tickets / équipe` : '—');
     const cell = (r, t, track) => {
       if (!r) return '<div class="tp-tier empty"></div>';
       const claimed = (track === 'prem' ? P.claimedPrem : P.claimedFree).includes(t), ok = t <= P.tier && (track === 'free' || P.premium);
       return `<div class="tp-tier ${track} ${claimed ? 'claimed' : ok ? 'ready' : 'locked'}">${rw(r)}${ok && !claimed ? `<button data-pass="${t}" data-track="${track}">Prendre</button>` : claimed ? '<i>✓</i>' : ''}</div>`;
     };
     return `<div class="tp-pass-top"><div><b>Palier ${P.tier} / ${P.tiers}</b><small>Fin dans ${days} jour(s) · cup = 15 XP, mission = 100 XP, coffre = 100 XP</small></div>
-        ${P.premium ? '<span class="tp-tag gold">⭐ Premium</span>' : `<button class="tp-btn gold" id="tp-passbuy">⭐ Premium · ${N(P.gems)} ${I('gem')}</button>`}</div>
+        ${P.premium ? '<span class="tp-tag gold">Premium</span>' : `<button class="tp-btn gold" id="tp-passbuy">Premium · ${N(P.gems)} ${I('gem')}</button>`}</div>
       <div class="tp-bar big"><i style="width:${P.tier >= P.tiers ? 100 : Math.floor((P.xp - P.tierStart) / Math.max(1, P.tierNext - P.tierStart) * 100)}%"></i></div>
       <div class="tp-pass-grid"><div></div><div class="tp-pass-h">Gratuit</div><div class="tp-pass-h prem">⭐ Premium</div>
         ${P.rewards.map(r => `<div class="tp-pass-t${r.tier === P.tier + 1 ? ' next' : ''}">${r.tier}</div>${cell(r.free, r.tier, 'free')}${cell(r.prem, r.tier, 'prem')}`).join('')}</div>
@@ -1307,8 +1421,9 @@
   function skinPreview(c) {
     if (c.secret) return '<div class="tp-prev q">?</div>';
     if (c.kind === 'outfit') return `<div class="tp-prev">${A.portrait({ skin: 1, hair: 1, hairColor: 0, shirt: c.colors[0], shirt2: c.colors[1] || '#111827', cap: c.colors[0], headset: 1, bg: '#e0f2fe' }, 76)}</div>`;
+    if (c.kind === 'theme' && layout?.portrait) { const h = window.K13Rooms.scene(20 + Object.keys(E.COS_BY_ID).indexOf(c.id), { lvl: 60, mgr: false, gear: [1, 1, 0] }, E.ROOMS[0], c.colors[1], { theme: c.id }); return `<div class="tp-prev room">${h}</div>`; }
     if (c.kind === 'theme') { const th = A.theme(c.id); return `<div class="tp-prev"><svg viewBox="0 0 80 60" width="88" height="66"><rect width="80" height="60" fill="${th.wallTop}"/><rect width="80" height="20" fill="${th.wall}"/><rect y="20" width="80" height="40" fill="${A.mix('#8b5cf6', th.mixTo, th.tint)}"/><rect x="0" y="0" width="80" height="60" fill="none" stroke="#2a2040" stroke-width="4"/><rect x="0" y="0" width="5" height="60" fill="${th.side}"/><rect x="75" y="0" width="5" height="60" fill="${th.side}"/></svg></div>`; }
-    if (c.kind === 'neon') { const col = c.colors.length > 1 ? 'url(#tp-rgb)' : c.colors[0]; return `<div class="tp-prev dark"><svg viewBox="0 0 80 40" width="88" height="44"><defs><linearGradient id="tp-rgb"><stop offset="0" stop-color="#ff0000"/><stop offset=".5" stop-color="#00ff00"/><stop offset="1" stop-color="#0000ff"/></linearGradient></defs><text x="40" y="28" text-anchor="middle" font-size="22" font-family="Lilita One" fill="${col}" style="filter:drop-shadow(0 0 5px ${c.colors[0]})">K13</text><rect x="8" y="34" width="64" height="3" rx="1.5" fill="${col}"/></svg></div>`; }
+    if (c.kind === 'neon') { const col = c.colors.length > 1 ? 'url(#tp-rgb)' : c.colors[0]; return `<div class="tp-prev dark"><svg viewBox="0 0 80 40" width="88" height="44"><defs><linearGradient id="tp-rgb"><stop offset="0" stop-color="#ff0000"/><stop offset=".5" stop-color="#00ff00"/><stop offset="1" stop-color="#0000ff"/></linearGradient></defs><text x="40" y="28" text-anchor="middle" font-size="22" font-family="Lilita One" fill="${col}" >GG</text><rect x="8" y="34" width="64" height="3" rx="1.5" fill="${col}"/></svg></div>`; }
     if (c.kind === 'mascot') return c.id === 'mascot:none' ? '<div class="tp-prev q">—</div>' : `<div class="tp-prev"><svg viewBox="-30 -50 60 60" width="70" height="70">${A.mascot(c.id, 0, 0, 1).replace('class="tg-pet"', '')}</svg></div>`;
     return '';
   }
@@ -1334,7 +1449,7 @@
     }
     if (shopTab === 'packs') return tabs + packsHTML(s);
     if (shopTab === 'skins') {
-      return tabs + `<h4>⭐ À la une aujourd'hui</h4><div class="tp-skins">${V.cosmetics.filter(c => c.featured).map(skinCard).join('')}</div>`
+      return tabs + `<h4>⭐ À la une aujourd'hui</h4><div class="tp-skins feat">${V.cosmetics.filter(c => c.featured).map(skinCard).join('')}</div>`
         + [['outfit', 'Tenues de l\'équipe'], ['theme', 'Thèmes du local'], ['neon', 'Néons'], ['mascot', 'Mascottes']].map(([k, l]) => `<h4>${KIND_ICO[k]} ${l}</h4><div class="tp-skins">${V.cosmetics.filter(c => c.kind === k && (c.src !== 'jersey' || c.owned)).map(skinCard).join('')}</div>`).join('');
     }
     if (shopTab === 'boosts') {
@@ -1352,7 +1467,7 @@
     return tabs + `<div class="tp-gembal">${I('gem')} ${N(s.gems)} gemmes</div>
       ${V.flash && !V.flash.bought ? `<button class="tp-starter flash" data-pack="flash"><span class="tp-emo">${I('boost')}</span><span><b>⚡ ${esc(V.flash.name)} · offre éclair</b><small>${flashPerks(V.flash).map(x => `<span>${esc(x)}</span>`).join(' · ')}</small><small class="tp-flashleft" data-flashleft="${V.flash.endsAt}">Encore ${left(V.flash.endsAt - Date.now())}</small></span><b class="tp-price">${eur(V.flash.price)}</b></button>` : V.flash?.bought ? `<p class="tp-note">⚡ Offre éclair déjà prise : la suivante arrive dans ${left(V.flash.endsAt - Date.now())}.</p>` : ''}
       ${V.starter ? `<button class="tp-starter" data-pack="starter"><span class="tp-emo">${I('chest')}</span><span><b>Pack de départ</b><small>${V.starter.gems} 💎 + tenue Rookie exclusive · une seule fois</small></span><b class="tp-price">${(V.starter.price / 100).toFixed(2).replace('.', ',')} €</b></button>` : ''}
-      ${V.packs.length ? `<div class="tp-packs">${V.packs.map((p, gi) => `<button class="tp-pack" data-pack="${p.id}">${p.tag ? `<em>${esc(p.tag)}</em>` : ''}<span class="tp-gemico g${gi + 1}">${I('gem').repeat(Math.min(5, gi * 2 + 1))}</span><b>${N(p.gems)}</b><span class="tp-price">${(p.price / 100).toFixed(2).replace('.', ',')} €</span></button>`).join('')}</div>` : ''}
+      ${V.packs.length ? `<div class="tp-packs">${V.packs.map((p, gi) => `<button class="tp-pack" data-pack="${p.id}">${p.tag ? `<em>${esc(p.tag)}</em>` : ''}<span class="tp-gemico gx">${I('gem').repeat(Math.min(5, gi * 2 + 1))}</span><b>${N(p.gems)}</b><span class="tp-price">${(p.price / 100).toFixed(2).replace('.', ',')} €</span></button>`).join('')}</div>` : ''}
       <p class="tp-note">Les gemmes sont rares en jeu : paliers de PR, pass, et parfois le coffre du jour.</p>
       <p class="tp-legal">${document.body.classList.contains('in-app') ? '' : 'Paiement sécurisé par Stripe. '}Les gemmes servent uniquement dans le jeu (skins, pass, boosts de pièces) : ni remboursables, ni échangeables contre de l'argent ou des points. Le PR ne débloque que des pièces du jeu, jamais de récompense réelle. Mineur ? Demande l'accord d'un parent.</p>`;
   }
@@ -1593,7 +1708,7 @@
         return `<div class="tp-land${l.active ? ' on' : ''}${l.unlocked ? '' : ' locked'}" style="--c:${l.color}">
           <span class="tp-landflag">${A.flag(l.id, 46)}</span>
           <span class="tp-landmain"><b>${esc(l.name)}</b><small><i class="tp-coinc"></i>${esc(l.coin)} · ${esc((E.CITIES[l.id] || [])[0] || '')} → ${esc((E.CITIES[l.id] || []).slice(-1)[0] || '')}${l.started ? ` · ${fansFmt(l.fans)} fans · ${l.moves} déménagement(s)` : ''}</small>
-            ${l.unlocked ? '' : `${l.days && l.days.need ? `<small class="tp-needl">📅 Jours de jeu (coffre du jour ouvert) : ${Math.min(l.days.have, l.days.need)} / ${l.days.need}</small><div class="tp-bar"><i style="width:${Math.min(100, l.days.have / l.days.need * 100)}%"></i></div>` : ''}<small>Record de pièces dans une seule ville (sans déménager) :</small>${need.map(n => `<small class="tp-needl">${A.flag(n.land, 16)} ${F(Math.min(n.have, n.need))} / ${F(n.need)}</small><div class="tp-bar"><i style="width:${Math.min(100, Math.log10(Math.max(1, n.have)) / Math.log10(n.need) * 100)}%"></i></div>`).join('')}`}</span>
+            ${l.unlocked ? '' : `${l.days && l.days.need ? `<small class="tp-needl">📅 Coffres du jour ouverts : ${Math.min(l.days.have, l.days.need)} / ${l.days.need}</small><div class="tp-bar"><i style="width:${Math.min(100, l.days.have / l.days.need * 100)}%"></i></div>` : ''}<small>Record de pièces dans une seule ville (sans déménager) :</small>${need.map(n => `<small class="tp-needl">${A.flag(n.land, 16)} ${F(Math.min(n.have, n.need))} / ${F(n.need)}</small><div class="tp-bar"><i style="width:${Math.min(100, Math.log10(Math.max(1, n.have)) / Math.log10(n.need) * 100)}%"></i></div>`).join('')}`}</span>
           ${l.active ? '<span class="tp-chip">Tu y es</span>' : l.unlocked ? `<button class="tp-btn gold" data-land="${l.id}">${l.started ? 'Y aller' : 'Ouvrir'}</button>` : `<span class="tp-chip">${I('lock')}</span>`}
         </div>`;
       }).join('')}</div>
@@ -1700,7 +1815,7 @@
     if (d.boost !== undefined) return boostRoom(Number(d.boost));
     if (d.up !== undefined) { if (upHeld) { upHeld = false; return; } upRoom(Number(d.up)); return; }
     if (t.id === 'tw-all') return boostAll();
-    if (t.id === 'tw-qty') { const o = ['1', '10', 'next', 'max']; qty = o[(o.indexOf(String(qty)) + 1) % o.length]; return tick(); }
+    if (t.id === 'tw-qty') { const o = ['1', '10', 'next', 'max']; qty = o[(o.indexOf(String(qty)) + 1) % o.length]; seenAt = 0; return tick(); }
     if (d.page) { closePanel(); return; }
     if (t.id === 'tg-mclose' || d.act === 'close') return closePanel();
     if (d.open) { if (d.mkgo) mkTab = d.mkgo; if (d.tab) { if (d.open === 'top') topTab = d.tab; else shopTab = d.tab; } closeOffer(); $('tg-cupres').classList.add('hidden'); if (t.tagName === 'A') e.preventDefault(); if (d.open === 'cup') window.K13Play.open(d.game); return openPanel(d.open, d.i !== undefined ? Number(d.i) : d.arg !== undefined ? ((d.open === 'events' || d.open === 'top' || d.open === 'team') ? d.arg : Number(d.arg)) : undefined); }
@@ -1733,6 +1848,7 @@
     if (d.mktab) { mkTab = d.mktab; mkShow = 24; return renderMarket(false); }
     if (d.fx) { FX.set(d.fx); mapKey = ''; draw(); t.parentElement.querySelectorAll('[data-fx]').forEach(b => b.classList.toggle('on', b.dataset.fx === d.fx)); track('fx', { v: d.fx }); return; }
     if (d.notif) return window.K13Notif.click(d.notif);
+    if (d.setgfx) { window.K13Gfx.set(d.setgfx); t.parentNode.querySelectorAll('[data-setgfx]').forEach(b => b.classList.toggle('on', b === t)); track('gfx', { m: d.setgfx }); return; }
     if (d.setmatch) { const on = d.setmatch === '1'; window.K13Match.set(on); t.parentNode.querySelectorAll('[data-setmatch]').forEach(b => b.classList.toggle('on', b === t)); track('audio', { k: 'match', on }); return; }
     if (d.audio) { const on = !window.K13Audio?.get(d.audio); window.K13Audio?.set(d.audio, on); t.classList.toggle('on', on); track('audio', { k: d.audio, on }); return; }
     if (d.openpack) return openPack(d.openpack, d.cur);
@@ -1776,7 +1892,11 @@
     if (d.evtab) { evTab = d.evtab; if (evTab !== 'reseaux') resync(); renderPanel(true); $('tg-mbody').scrollTop = 0; return; }
     if (t.id === 'tp-evclaim') { t.disabled = true; call({ type: 'evclaim' }).then(r => { if (!r) { t.disabled = false; return; } const cards = r.result.claimed.flatMap(c => c.cards); track('event_claim', { n: cards.length, best: Math.max(...cards.map(c => c.ovr)) }); boom(); S('top1'); renderPanel(true); eventPacks(r.result.claimed.slice()); }); return; }
     if (t.closest && t.closest('#tg-goal')) { let g = null; try { g = JSON.parse($('tg-goal').dataset.goal || 'null'); } catch { /* */ } if (!g) return; track('goal', { k: g.open || 'cup' }); if (g.cup) return window.K13Play.play(); if (g.open === 'pole' && layout?.portrait) { const f = $(`tg-room-${g.i}`); if (f) { f.scrollIntoView({ block: 'center', behavior: 'smooth' }); f.classList.remove('look'); void f.offsetWidth; f.classList.add('look'); } return; } if (g.tab) shopTab = g.tab; return openPanel(g.open, g.i !== undefined ? g.i : g.arg); }
-    if (t.id === 'tg-cupbtn') { window.K13Play.open(); return openPanel('cup'); }
+    if (t.id === 'tg-cupbtn') {
+      const s = V.state, ti = myTeam(s);
+      if (s.tuto === 1 && !(s.stats.cups > 0) && E.teamTk(s, ti, now())) return window.K13Play.play(ti, true); // tuto : le premier tournoi démarre tout de suite
+      window.K13Play.open(); return openPanel('cup');
+    }
     if (d.cupok) { $('tg-cupres').classList.add('hidden'); if (window.K13Notif?.afterPlay()) return; if (megaPending && megaPending.endsAt > now()) { const m = megaPending; megaPending = null; setTimeout(() => showMega(m), 400); } else if (Math.random() < 0.35) setTimeout(() => offer('cup'), 500); return; }
     if (d.shoptab) { shopTab = d.shoptab; if (shopTab === 'packs') dealPeek(); return renderPanel(true); }
     if (d.claim) return call({ type: 'mission', id: Number(d.claim) }).then(r => { if (r) { soft(`🎯 +${F(r.result.gained)} 🪙${r.result.gems ? ` · +${r.result.gems} 💎` : ''}`); renderPanel(true); } });
@@ -1805,6 +1925,7 @@
     }
     if (d.offer) { track('offer_click', { id: d.offer }); closeOffer(); const o = offers(live(), now()).find(x => x.id === d.offer); if (!o) return; if (o.pack) return buyPack(o.pack); if (o.gemshop) { shopTab = 'boosts'; return openPanel('shop'); } if (o.open) { shopTab = o.tab || shopTab; return openPanel(o.open); } return; }
     if (d.later) return closeOffer();
+    if (d.tuto === 'pack') { t.disabled = true; welcomePack().finally(() => { t.disabled = false; }); return; }
     if (d.tuto) { const st = V.state.tuto || 0; tutoStep(d.tuto === 'skip' || st >= TUTO.length - 1 ? E.TUTO_DONE : st + 1); return; }
     if (d.tutoreplay) { closePanel(); tutoStep(0); return; }
     if (t.id === 'tg-offerbtn') { const o = offers(live(), now())[0]; if (o) showOffer(o); return; }
@@ -1923,7 +2044,7 @@
     } else { if (w) w.close(); soft(r.message || 'Paiement indisponible.'); }
   }
 
-  setInterval(() => document.querySelectorAll('[data-dealleft]').forEach(el => { const ms = Number(el.dataset.dealleft) - Date.now(); el.textContent = mmss(ms); if (ms <= 0) { el.removeAttribute('data-dealleft'); if (panel?.kind === 'shop') renderPanel(true); } }), 1000);
+  setInterval(() => (panel ? document.querySelectorAll('[data-dealleft]') : []).forEach(el => { const ms = Number(el.dataset.dealleft) - Date.now(); el.textContent = mmss(ms); if (ms <= 0) { el.removeAttribute('data-dealleft'); if (panel?.kind === 'shop') renderPanel(true); } }), 1000);
   // Boutique des packs ouverte : le serveur décide s'il propose une offre (pas à chaque fois)
   let peekAt = 0;
   async function dealPeek() {
@@ -1951,9 +2072,32 @@
     clearTimeout(wheelT);
   }
   window.addEventListener('resize', () => { resetBox(); if (V && $('page-tycoon')?.classList.contains('active')) { cam.fitted = false; draw(true); } });
-  if (window.ResizeObserver) new ResizeObserver(() => resetBox()).observe(document.getElementById('tg') || document.body);
+  // Le jeu peut avoir été dessiné avant que sa zone ait sa taille (page en train d'apparaître) : on recadre dès qu'elle l'a
+  if (window.ResizeObserver) new ResizeObserver(() => { const flat = BOX && (BOX.height < 60 || BOX.width < 60); resetBox(); if (flat && V && layout) { cam.fitted = false; draw(true); } }).observe(document.getElementById('tg') || document.body);
 
-  // Pack de bienvenue : dès le choix du premier jeu, on fait ouvrir un vrai pack (offert, une seule fois)
+  // Échauffement, pendant l'écran de chargement : la fenêtre « Jouer » et une carte sont mises en page une fois, cachées. Le
+  // téléphone a alors chargé polices et emojis, et la première fenêtre ouverte ne se fige plus. Puis les fonds de cartes, au calme.
+  function warm() {
+    try {
+      const s = live(), d = document.createElement('div'); d.setAttribute('aria-hidden', 'true');
+      d.style.cssText = 'position:absolute;inset:0;overflow:hidden;visibility:hidden;pointer-events:none;z-index:-1';
+      d.innerHTML = `<div class="tg-card"><div class="tg-mbody">${window.K13Play.html(s)}</div></div>${window.K13Cards.card({ id: 1, name: 'Aé', ovr: 80, game: 'dropzone' }, { w: 104, mini: true })}`;
+      d.querySelectorAll('[id]').forEach(e => e.removeAttribute('id'));
+      $('tg').appendChild(d); void d.offsetWidth; d.remove();
+    } catch { /* jamais bloquant */ }
+    (window.requestIdleCallback || (f => setTimeout(f, 1500)))(() => { for (const t of ['bronze', 'argent', 'or', 'legende', 'icone']) { const i = new Image(); i.src = `/img/app/cards/${t}.webp`; if (i.decode) i.decode().catch(() => {}); } }, { timeout: 6000 });
+  }
+  // Nouveau joueur : il choisit son jeu, puis ouvre le pack de ses coéquipiers (même jeu, équipe complète tout de suite)
+  const isNew = s => !(s.stats.cups > 0) && (s.tuto || 0) < E.TUTO_DONE;
+  const myTeam = s => Math.max(0, E.teamIdxOf(s, s.startGame || 'dropzone'));
+  function startFlow() {
+    const s = V.state; if (!isNew(s) || !window.K13Start) return;
+    if (s.startGame) { if (!s.welcomePack) welcomePack(); return; }
+    window.K13Start.open(async g => {
+      if (!V.state.startGame && !quick({ type: 'startgame', game: g })) return;
+      stripTeam = 0; stripPick = false; track('startgame', { g }); await welcomePack();
+    });
+  }
   let welcomeBusy = false;
   async function welcomePack() {
     if (welcomeBusy || !V || V.state.welcomePack || !window.K13Pack) return;
@@ -1964,17 +2108,19 @@
       const r = await api('POST', '/api/user/tycoon/market', { type: 'welcome' });
       if (!r.ok) return;
       apply(r); draw(); mkCards = r.market.cards;
-      const p = r.market.pack;
-      track('welcome_pack', {});
+      const p = r.market.pack, g = p && p.starter ? E.gameOf(p.starter) : null;
+      track('welcome_pack', { g: g ? g.id : '' });
       if (!p || !p.cards || !p.cards.length) return p && p.full ? toast(`🎁 Pack de bienvenue : réserve pleine, +${p.gems} 💎`, 'success') : null;
-      window.K13Pack.open({ pack: E.packOf(p.id), cards: p.cards, S, again: null, title: '🎁 Pack de bienvenue<small>Tes premiers pros, offerts</small>',
+      if (g) window.K13Pack.open({ pack: { id: 'or', name: 'Équipe', sub: g.name, emo: g.emoji, col: [A.mix(g.color, '#ffffff', 0.62), g.color, A.mix(g.color, '#0b0719', 0.62)] }, cards: p.cards, S,
+        title: `Ton équipe ${esc(g.name)}<small>Tes coéquipiers, offerts</small>`, done: { label: `C'est parti !` }, onClose: () => { seenAt = 0; tick(); } });
+      else window.K13Pack.open({ pack: E.packOf(p.id), cards: p.cards, S, again: null, title: '🎁 Pack de bienvenue<small>Un Pack Or offert</small>',
         onTeam: best => window.K13Squad && window.K13Squad.open(best && best.game),
         onClose: () => window.K13Squad && window.K13Squad.render() });
     } finally { welcomeBusy = false; }
   }
   // Pont pour les tournois (tycoon-play.js)
   window.K13Notif?.init({ get V() { return V; }, live, now, track, openPanel: (k, a) => openPanel(k, a) });
-  window.K13Play.init({ get V() { return V; }, live, now, call, soft, S, track, boom, mins, hm, lookOf, traitTag, cupSelect, packArt, news, closePanel, openPanel: (k, a) => openPanel(k, a), renderPanel: f => renderPanel(f) });
+  window.K13Play.init({ get V() { return V; }, live, now, call, quick, soft, S, track, boom, mins, hm, lookOf, traitTag, cupSelect, packArt, news, closePanel, openPanel: (k, a) => openPanel(k, a), renderPanel: f => renderPanel(f) });
   // Pont pour l'écran d'équipe (tycoon-squad.js)
   if (window.K13Squad) window.K13Squad.init({
     get V() { return V; }, live, now, quick, api, soft, S, track, boom, toast: (m, t) => toast(m, t),
@@ -2009,8 +2155,16 @@
       document.querySelectorAll('#tg [data-ico]').forEach(el => { el.innerHTML = I(el.dataset.ico); });
       cam.fitted = false;
       if (!(await load())) return;
+      startFlow();
       clearInterval(loop); clearInterval(sync);
-      loop = setInterval(() => { if (window.K13Pack?.isOpen()) return; /* en pause pendant l'ouverture d'un pack */ bonusTick(); tick(); if (V) { const s = live(); const L = computeLayout(s); if (structKey(s) + JSON.stringify([L.portrait, L.shown]) !== mapKey) draw(); else renderPanel(false); } }, 250);
+      // En pause pendant l'ouverture d'un pack ou un match : toute la puissance du téléphone est pour l'animation
+      let drawnRev = rev, n = 0;
+      loop = setInterval(() => {
+        if (window.K13Pack?.isOpen() || window.K13Start?.isOpen() || window.K13Match?.running() || document.visibilityState !== 'visible') return;
+        const s = tick(); if (!s) return;
+        if (++n % 4 === 0) bonusTick();
+        if (rev !== drawnRev || n % 40 === 0) { drawnRev = rev; draw(); } else if (panel && n % 4 === 0) renderPanel(false, s);
+      }, 250);
       sync = setInterval(async () => {
         if (Q.busy || Q.list.length || holdI || window.K13Pack?.isOpen()) return;
         const r = await req('GET');
@@ -2019,11 +2173,32 @@
       return true;
     },
     close() { clearInterval(loop); clearInterval(sync); loop = sync = null; closePanel(); closeOffer(); },
+    // Résolu quand le jeu peut être montré : polices chargées, salles à l'écran dessinées, chiffres en place
+    async drawn() {
+      const frame = () => Promise.race([new Promise(r => requestAnimationFrame(r)), sleep(120)]);
+      try { await Promise.race([document.fonts.ready, sleep(1200)]); } catch { /* */ }
+      for (let k = 0; k < 40; k++) {
+        await frame();
+        if (!layout?.portrait || (TW.tops && TW.tops.every(([top], i) => top > TW.vh || !TW.refs[i]?.art || TW.drawn[i]))) break;
+      }
+      placeChrome(); seenAt = 0; tick(); warm(); await frame();
+    },
     panel(kind, tab) { if (V) { if (typeof tab === 'number' || kind === 'events' || kind === 'top') return openPanel(kind, tab); if (tab) shopTab = tab; openPanel(kind); } else pendingPanel = [kind, tab]; },
     resync: () => resync(),
     // Amène un élément du plan au centre de l'écran (tests, tuto)
     reveal(sel) { const el = document.querySelector(sel); if (!el) return false; const b = el.getBoundingClientRect(), root = $('tg').getBoundingClientRect(); if (layout?.portrait) { $('tg-world').scrollTop += (b.top + b.height / 2) - (root.top + root.height / 2); return true; } cam.y += (root.top + root.height / 2) - (b.top + b.height / 2); if (!layout?.portrait) cam.x += (root.left + root.width / 2) - (b.left + b.width / 2); applyCam(); return true; },
     hidePanel: () => closePanel(),
+    // « Retour » d'Android : ferme ce qui est au-dessus, une couche à la fois (faux = il n'y a plus rien à fermer)
+    back() {
+      if (!V) return false;
+      if (window.K13Pack?.isOpen()) { window.K13Pack.back(); return true; }
+      const box = $('tg-cupres');
+      if (!box.classList.contains('hidden')) { if (window.K13Match?.running()) window.K13Match.stop(); else (box.querySelector('[data-cupok]') || box.querySelector('[data-revclose]'))?.click(); return true; }
+      if (!$('tg-offer').classList.contains('hidden')) { closeOffer(); return true; }
+      if (window.K13Squad?.isOpen()) { window.K13Squad.back(); return true; }
+      if (panel) { if (panel.kind === 'cup' && window.K13Play.game) { window.K13Play.open(); renderPanel(true); } else closePanel(); return true; }
+      return false;
+    },
     patch: () => showPatch(true),
     bonus: () => spawnBonus(),
   };

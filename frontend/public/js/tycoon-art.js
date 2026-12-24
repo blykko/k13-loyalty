@@ -79,9 +79,9 @@
     ],
   };
   const worldLook = (n, land) => { const L = LAND_LOOK[land || 'fr']; return L ? L[(n || 0) % L.length] : WORLD_LOOK[(n || 0) % WORLD_LOOK.length]; };
-  // Drapeaux dessinés (les drapeaux emoji ne s'affichent pas sur Windows)
+  // Drapeaux dessinés (les drapeaux emoji ne s'affichent pas sur Windows). Coins ronds par le style (.tg-flagsvg).
   function flag(id, w = 28) {
-    const h = Math.round(w * 2 / 3), b = c => `<svg viewBox="0 0 30 20" width="${w}" height="${h}" class="tg-flagsvg" aria-hidden="true"><clipPath id="fc${id}"><rect width="30" height="20" rx="3"/></clipPath><g clip-path="url(#fc${id})">${c}</g><rect width="30" height="20" rx="3" fill="none" stroke="rgba(0,0,0,.25)"/></svg>`;
+    const h = Math.round(w * 2 / 3), b = c => `<svg viewBox="0 0 30 20" width="${w}" height="${h}" class="tg-flagsvg" aria-hidden="true">${c}<rect width="30" height="20" rx="3" fill="none" stroke="rgba(0,0,0,.25)"/></svg>`;
     if (id === 'us') return b(`<rect width="30" height="20" fill="#fff"/>${[0, 2, 4, 6, 8, 10, 12].map(k => `<rect y="${k * 20 / 13}" width="30" height="${20 / 13}" fill="#b22234"/>`).join('')}<rect width="13" height="10.8" fill="#3c3b6e"/>${[[3, 3], [7, 3], [11, 3], [5, 6], [9, 6], [3, 9], [7, 9], [11, 9]].map(([x, y]) => `<circle cx="${x - 0.5}" cy="${y - 0.6}" r=".7" fill="#fff"/>`).join('')}`);
     if (id === 'kr') return b(`<rect width="30" height="20" fill="#fff"/><path d="M10 10 a5 5 0 0 1 10 0Z" fill="#cd2e3a"/><path d="M10 10 a5 5 0 0 0 10 0Z" fill="#0047a0"/><circle cx="12.5" cy="10" r="2.5" fill="#cd2e3a"/><circle cx="17.5" cy="10" r="2.5" fill="#0047a0"/>${[[5, 5, 35], [25, 5, -35], [5, 15, -35], [25, 15, 35]].map(([x, y, r]) => `<g transform="rotate(${r} ${x} ${y})"><rect x="${x - 3}" y="${y - 2}" width="6" height="1" fill="#000"/><rect x="${x - 3}" y="${y - .5}" width="6" height="1" fill="#000"/><rect x="${x - 3}" y="${y + 1}" width="6" height="1" fill="#000"/></g>`).join('')}`);
     if (id === 'jp') return b(`<rect width="30" height="20" fill="#fff"/><circle cx="15" cy="10" r="6" fill="#bc002d"/>`);

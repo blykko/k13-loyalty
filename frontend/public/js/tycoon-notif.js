@@ -20,7 +20,7 @@
   const morning = t => { const d = new Date(t); if (d.getHours() >= 23) d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); return d.getTime(); };
   const hour = t => { const d = new Date(t); return window.K13_LANG === 'en' ? d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : `${d.getHours()} h ${String(d.getMinutes()).padStart(2, '0')}`; };
   function plan(s, now, p) {
-    const out = [], teams = (s.teams || []).filter((_, t) => E.teamPlayers(s, t).length).length;
+    const out = [], teams = (s.teams || []).filter((_, t) => E.fullTeam(s, t)).length; // une équipe incomplète ne joue pas : rien à rappeler
     if (!teams || (s.tuto || 0) < E.TUTO_DONE) return out;
     // Les 3 prochains events : 10 min avant. Ensuite, silence : on n'insiste pas auprès de quelqu'un qui ne revient pas.
     if (p.ev) {

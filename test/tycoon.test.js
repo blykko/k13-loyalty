@@ -10,6 +10,8 @@ process.env.K13_DB_PATH = path.join(tmp, 'k13.db');
 delete process.env.STRIPE_SECRET_KEY;
 const E = require('../frontend/public/js/tycoon-engine');
 const seq = list => { let n = 0; return () => list[n++ % list.length]; };
+// Complète l'équipe (recrues gratuites) : une équipe incomplète ne joue pas
+const full = (s, t = s.players[0].team || 0, now = 0) => { E.fillTeam(s, t, now, true); return s; };
 
 // ── Moteur ────────────────────────────────────────────────────────────────────
 test('moteur : pôles (lancer, staff, paliers, équipements), hors ligne plafonné', () => {
@@ -78,7 +80,7 @@ test('moteur : équipe (recrutement, setup et entraînement par joueur)', () => 
 });
 
 test('moteur : cups ×1 → ×8, tableau de PR, tickets, PR = 90 dernières cups (il baisse)', () => {
-  const s = E.create(0);
+  const s = full(E.create(0));
   const me = s.players[0];
   const tm = s.teams[0];
   assert.equal(E.tickets(tm, 0).n, 8); assert.equal(me.tickets, undefined, 'les tickets sont à l\'équipe, pas au joueur');
@@ -95,11 +97,11 @@ test('moteur : cups ×1 → ×8, tableau de PR, tickets, PR = 90 dernières cups
   assert.throws(() => E.playCup(s, 100 * 3600e3, { cup: 'final' }), /Il faut 80/, 'les grosses cups demandent du PR');
 
   // Joueur au top : il gagne, avec les vrais montants du tableau ×multiplicateur
-  const t = E.create(0), p = t.players[0];
+  const t = full(E.create(0)), p = t.players[0];
   for (const x of E.SETUP) p.setup[x.id] = 10;
   p.train = 100; p.stats.cups = 5000; t.stats.cups = 5000;
   // tirage moyen : même au max, pas de victoire assurée (top 1 rare) ; tirage chanceux : victoire
-  assert.ok(E.playCup(E.create(0), 0, { cup: 'open', rnd: seq([0.5, 0.25]) }).place > 1);
+  assert.ok(E.playCup(full(E.create(0)), 0, { cup: 'open', rnd: seq([0.5, 0.25]) }).place > 1);
   const w = E.playCup(t, 0, { cup: 'open', rnd: seq([1e-6, 0]) });
   assert.equal(w.place, 1);
   assert.equal(w.pr, 1000, 'top 1 = 1000 PR ×1');
@@ -217,7 +219,7 @@ test('moteur : une partie v4 passe en v5 sans rien perdre', () => {
     missionSeq: 2, missionsDone: 7, chestDay: '', rewards: ['p2k'], cos: { owned: ['outfit:k13', 'outfit:cyber'], eq: { outfit: 'outfit:cyber' } }, pass: { id: 'S1', xp: 500, premium: true, free: [], prem: [] } };
   const s = E.migrate(v4, 1000, 'Mao');
   assert.equal(s.v, E.VERSION);
-  assert.equal(s.players.length, 1);
+  assert.equal(s.players.filter(x => !x.rookie).length, 1); assert.ok(E.fullTeam(s, 0), 'son équipe est complétée, elle peut toujours jouer');
   const p = s.players[0];
   assert.equal(p.name, 'Mao');
   assert.equal(p.setup.chair, 5); assert.equal(p.setup.pc, 0); assert.equal(p.train, 30);
@@ -272,7 +274,7 @@ test('serveur : partie, actions vérifiées, coffre = série journalière', asyn
   assert.equal(v.state.players[0].name, 'joueur', 'le joueur 1 porte le pseudo du membre');
   assert.equal(v.pr, 0);
   assert.equal(v.cup.id, 'open');
-  assert.equal(v.tickets.n, 8);
+  assert.equal(E.tickets(v.state.teams[0], Date.now()).n, 8); assert.equal(E.readyTeams(v.state, Date.now()).length, 0, 'seul, le fondateur ne peut pas encore jouer');
   assert.equal(v.prTable[0][1], 1000);
   assert.equal(v.starter, null, 'pas de vente sans Stripe');
   await assert.rejects(() => tycoon.action(uid, { type: 'level', i: 0, k: 5 }), /Pas assez de pièces/);
@@ -292,6 +294,9 @@ test('serveur : Hype sans bonus en jeu, cups, PR, vraies récompenses une fois',
   assert.equal(h1.week, h0.week + 12500);
   assert.equal(h1.bonus, 0, 'jeu général : la Hype (points K13) ne donne plus de bonus');
 
+  await assert.rejects(() => tycoon.action(uid, { type: 'cup', p: 0 }), /il manque 2 joueurs/);
+  await assert.rejects(() => tycoon.action(uid, { type: 'play' }), /Complète d'abord une équipe/);
+  put(full(saved(), 0, Date.now()));
   const r = await tycoon.action(uid, { type: 'cup', p: 0 });
   assert.ok(r.result.place >= 1 && r.result.cupName);
   assert.equal(r.tickets.n, 7);
@@ -301,7 +306,7 @@ test('serveur : Hype sans bonus en jeu, cups, PR, vraies récompenses une fois',
   assert.equal(all.tickets.n, 0);
   await assert.rejects(() => tycoon.action(uid, { type: 'play' }), /Plus de ticket/);
   await assert.rejects(() => tycoon.action(uid, { type: 'play', team: 0 }), /Plus de ticket/);
-  await assert.rejects(() => tycoon.action(uid, { type: 'play', team: 3 }), /Place d'abord un joueur/);
+  await assert.rejects(() => tycoon.action(uid, { type: 'play', team: 3 }), /Équipe incomplète/);
   // Page ouverte avant la mise à jour : l'ancienne action marche encore, avec les mêmes règles
   await assert.rejects(() => tycoon.action(uid, { type: 'cupall' }), /Plus de ticket/);
   // Meilleur PR à 16 000 : paliers 2 000 et 15 000 → des pièces seulement, aucun code promo
@@ -412,7 +417,7 @@ test('serveur : classement façon tracker, sauvegarde conservée, réglages', as
   tycoon._clearCache();
   const lb = tycoon.leaderboard(uid);
   assert.equal(lb.top[0].me, true);
-  assert.equal(lb.top[0].team, 2);
+  assert.equal(lb.top[0].team, saved().players.length);
   assert.ok('pr' in lb.top[0] && 'earnings' in lb.top[0] && Array.isArray(lb.top[0].games), 'général = PR total des orgas, tous jeux');
   assert.equal(lb.rank, 1);
   assert.throws(() => tycoon.saveSettings({ rewards: [{ pr: 999999, type: 'coins', value: 5 }] }), /PR entre/);
@@ -511,11 +516,11 @@ test('tickets en gemmes (jamais en pièces), prix boutique K13 fixe, classement 
   await assert.rejects(() => tycoon.action(uid, { type: 'gemshop', item: 'tickets_team' }), /Il te faut/);
   const s1 = saved(); s1.gems = 1000; put(s1);
   const r = await tycoon.action(uid, { type: 'gemshop', item: 'tickets_team' });
-  assert.equal(r.state.gems, 1000 - 12 * s1.players.length, '12 gemmes par joueur placé');
-  assert.equal(r.state.teams.filter((_, t) => E.teamPlayers(r.state, t).length).every(t => E.tickets(t, Date.now()).n === E.TICKET_MAX), true);
+  assert.equal(r.state.gems, 1000 - 12 * E.eventPlayers(s1).length, '12 gemmes par joueur des équipes complètes');
+  assert.equal(r.state.teams.filter((_, t) => E.fullTeam(r.state, t)).every(t => E.tickets(t, Date.now()).n === E.TICKET_MAX), true);
   await assert.rejects(() => tycoon.action(uid, { type: 'gemshop', item: 'tickets_team' }), /déjà pleins/);
   // Une seule équipe : on ne paie que ses joueurs
-  const so = saved(); empty(so); so.gems = 1000; put(so); const t1 = so.players[0].team, n1 = E.teamPlayers(so, t1).length;
+  const so = saved(); empty(so); so.gems = 1000; put(so); const t1 = so.teams.findIndex((_, t) => E.fullTeam(so, t)), n1 = E.teamPlayers(so, t1).length;
   const one = await tycoon.action(uid, { type: 'gemshop', item: 'tickets_team', team: t1 });
   assert.equal(one.state.gems, 1000 - 12 * n1); assert.equal(E.tickets(one.state.teams[t1], Date.now()).n, E.TICKET_MAX);
   // Prix K13 identique quelle que soit la progression
@@ -706,7 +711,7 @@ test('pays : parties séparées, pièces à part, retour avec gain hors ligne ; 
   assert.equal(E.allPlayers(s).length, 2);
   // Fans : montent avec une cup, baissent si inactif
   const s2 = E.create(t, 'x');
-  const c = E.playCup(s2, t, { p: 0, rnd: () => 0.5 });
+  full(s2, undefined, t); const c = E.playCup(s2, t, { p: 0, rnd: () => 0.5 });
   assert.ok(c.fans > 0 && s2.fans === c.fans);
   const f0 = s2.fans; s2.fans = 10000; E.decayFans(s2, t + 3 * 864e5);
   assert.ok(s2.fans < 10000 && s2.fans > 8000, `−5 %/jour après 24 h (${s2.fans})`); void f0;
@@ -833,7 +838,7 @@ test('missions impossibles remplacées (pôle au niveau max, joueur parti)', () 
 });
 
 test('équilibrage : top 1 rare même au max, matériel plus cher quand le local grandit', () => {
-  const t = E.create(0), p = t.players[0];
+  const t = full(E.create(0)), p = t.players[0];
   for (const x of E.SETUP) p.setup[x.id] = 10;
   p.train = 100; p.stats.cups = 5000; p.talent = 14;
   let wins = 0, n = 4000;
@@ -1008,17 +1013,18 @@ test('event du soir : 18 h 30 heure de Paris (hiver comme été), 5 manches sans
   const t = Date.parse('2026-12-17T17:40:00Z'), p = s.players[0]; s.teams[0].tickets = 0; s.teams[0].ticketAt = t;
   E.addCardPlayer(s, { id: 900, name: 'Deux', ovr: 80, game: 'nitro' }, E.teamIdxOf(s, 'nitro'), t);
   assert.throws(() => E.playEventRound(s, Date.parse('2026-12-17T12:00:00Z')), /18 h 30/);
+  assert.throws(() => E.playEventRound(s, t), /Complète d'abord une équipe/); full(s, 0, t); s.teams[0].tickets = 0; s.teams[0].ticketAt = t;
   for (let k = 0; k < E.EVENT_PLAYS; k++) {
     const r = E.playEventRound(s, t + k);
-    assert.equal(r.round.length, 2, 'tous les joueurs placés jouent, tous jeux confondus'); assert.ok(r.evPoints >= 16 && r.evDay === '2026-12-17'); assert.equal(r.evLeft, E.EVENT_PLAYS - k - 1);
+    assert.equal(r.round.length, 3, 'les joueurs des équipes complètes (celui de Turbo Ball est seul : il ne joue pas)'); assert.ok(r.evPoints >= 24 && r.evDay === '2026-12-17'); assert.equal(r.evLeft, E.EVENT_PLAYS - k - 1);
     assert.equal(r.evPoints, r.round.reduce((a, x) => a + E.eventPoints(x.place), 0));
   }
   assert.equal(E.tickets(s.teams[0], t).n, 0, 'aucun ticket utilisé');
   // Changer de joueurs ne redonne pas de manche
-  s.bench = [{ ...E.newPlayer(0, 0, 'Trois'), card: 901, ovr: 80, game: 'dropzone', nat: 'fr', role: 'flex' }]; E.act(s, { type: 'place', card: 901 }, t);
+  s.bench = [{ ...E.newPlayer(0, 0, 'Trois'), card: 901, ovr: 80, game: 'dropzone', nat: 'fr', role: 'flex' }]; E.act(s, { type: 'bench', p: s.players.findIndex(x => x.rookie) }, t); E.act(s, { type: 'place', card: 901 }, t);
   assert.throws(() => E.playEventRound(s, t + 10), /5 manches/);
   // Soirée commencée avant la mise à jour (compteur par joueur) : les cups jouées comptent
-  const o = E.create(0); o.players[0].ev = { day: '2026-12-17', n: 4 }; assert.equal(E.playEventRound(o, t).evLeft, 0);
+  const o = full(E.create(0)); o.players[0].ev = { day: '2026-12-17', n: 4 }; assert.equal(E.playEventRound(o, t).evLeft, 0);
   assert.equal(E.eventPoints(1), 120); assert.equal(E.eventRewardFor(1).pack, 'legende'); assert.equal(E.eventRewardFor(5).pack, 'p85'); assert.equal(E.eventRewardFor(500).pack, 'argent'); assert.equal(E.eventRewardFor(5000).pack, 'bronze');
 });
 
@@ -1029,11 +1035,10 @@ test('divisions par jeu : équipe complète, formats bracket / ligue / lobby, ti
   assert.throws(() => E.act(s, { type: 'newteam', game: 'frontline' }, 0), /ouverts/);
   const t = E.teamIdxOf(s, 'clutch');
   assert.equal(E.teamGame(s, t).size, 5); assert.equal(E.seatsOf(s, t), 5);
-  assert.throws(() => E.playMatch(s, 0, { team: t }), /Aucun joueur/); assert.equal(E.tickets(s.teams[t], 0).n, E.TICKET_MAX, 'aucun ticket perdu');
-  // Roster incomplet : un joueur libre (niveau 20) complète l'équipe
+  assert.throws(() => E.playMatch(s, 0, { team: t }), /il manque 5 joueurs/); assert.equal(E.tickets(s.teams[t], 0).n, E.TICKET_MAX, 'aucun ticket perdu');
+  // Roster incomplet : il ne joue pas, et ne perd aucun ticket
   E.addCardPlayer(s, { id: 499, name: 'Seul', ovr: 80, game: 'clutch' }, t, 0);
-  const m0 = E.playMatch(s, 0, { team: t });
-  assert.equal(m0.subs, 4); assert.equal(m0.players.length, 1);
+  assert.throws(() => E.playMatch(s, 0, { team: t }), /il manque 4 joueurs/); assert.equal(E.teamTk(s, t, 0), 0); assert.equal(E.tickets(s.teams[t], 0).n, E.TICKET_MAX);
   E.removePlayer(s, s.players.length - 1);
   for (let k = 0; k < 5; k++) E.addCardPlayer(s, { id: 500 + k, name: `C${k}`, ovr: 80, game: 'clutch' }, t, 0);
   assert.throws(() => E.addCardPlayer(s, { id: 599, name: 'DZ', ovr: 80 }, t, 0), /Drop Royale/);
@@ -1062,11 +1067,11 @@ test('divisions par jeu : équipe complète, formats bracket / ligue / lobby, ti
   E.addCardPlayer(s, { id: 601, name: 'Duo', ovr: 75, game: 'board' }, lg, 0);
   for (let k = 0; k < 40; k++) { E.fillTickets(s, 0); const [m1, m2] = E.playTicket(s, 0, { team: lg, rnd }); assert.equal(m1.teams, 8); assert.ok(m1.place >= 1 && m2.place <= 8 && m1.place < m2.place); }
   assert.equal(s.teams[lg].tickets, E.TICKET_MAX - 1, 'un seul ticket pour les deux');
-  // Tout jouer : tous les tickets de toutes les équipes qui ont des joueurs
+  // Tout jouer : tous les tickets de toutes les équipes complètes (Drop Royale n'a que le fondateur : elle attend)
   E.fillTickets(s, 0);
   const all = E.playAllGames(s, 0, { rnd });
-  assert.deepEqual(all.map(g => g.game), ['dropzone', 'board', 'clutch']); assert.ok(all.every(g => g.played === E.TICKET_MAX));
-  assert.equal(all[1].matches.length, 16); assert.equal(E.teamTickets(s, 0), 0); assert.throws(() => E.playAllGames(s, 0), /Plus de ticket/);
+  assert.deepEqual(all.map(g => g.game), ['board', 'clutch']); assert.ok(all.every(g => g.played === E.TICKET_MAX));
+  assert.equal(all[0].matches.length, 16); assert.equal(E.teamTickets(s, 0), 0); assert.throws(() => E.playAllGames(s, 0), /Plus de ticket/);
   E.fillTickets(s, 0);
   assert.throws(() => E.playMatch(s, 0, { team: 0 }), /Drop Royale/);
   assert.equal(E.bestOf(0.5, 5).toFixed(3), '0.500'); assert.ok(E.bestOf(0.6, 5) > E.bestOf(0.6, 3));
@@ -1125,7 +1130,7 @@ test('alchimie : liens du terrain (même pays), rôles avec IGL, coach ; bonus d
   assert.equal(wc.coach, 5); assert.ok(wc.score > noIgl.score);
   assert.equal(E.coachLevel({ ovr: 50 }), 1);
   // La cup utilise l'alchimie + coach (Drop Royale, fondateur seul)
-  const r = E.playCup(s, 0, { p: 0 });
+  const r = E.playCup(s, 0, { p: 0, free: true });
   assert.equal(r.chem, 0);
   // Traits stables d'une carte, Drop Royale par défaut, K13 = France, coach
   assert.deepEqual(E.cardTraits({ id: 42 }), E.cardTraits({ id: 42 }));
@@ -1181,7 +1186,8 @@ test('migration vers les rosters : 5 joueurs Drop Royale → 3 dans le roster, 2
   const n = E.create(0); E.migrate(n, 0, 'x');
   E.act(n, { type: 'startgame', game: 'nitro' }, 0);
   assert.equal(n.players[0].team, E.teamIdxOf(n, 'nitro')); assert.equal(n.players[0].game, 'nitro');
-  assert.equal(E.playMatch(n, 0, { team: n.players[0].team }).subs, 2, 'il joue avec 2 joueurs libres');
+  assert.throws(() => E.playMatch(n, 0, { team: n.players[0].team }), /il manque 2 joueurs/);
+  assert.equal(E.playMatch(full(n), 0, { team: n.players[0].team }).players.length, 3);
 });
 
 test('classement mondial des joueurs d\'un jeu', async () => {
@@ -1315,7 +1321,7 @@ test('jeu esport général : plus de noms K13, tournois en équipe enchaînés, 
   assert.ok(E.ROOMS.every(r => !/K13/.test(r.name)));
   // Tous les tickets d'un coup : les tournois s'enchaînent tant qu'il reste des tickets
   const nt = E.teamIdxOf(s, 'nitro');
-  E.addCardPlayer(s, { id: 801, name: 'Un', ovr: 80, game: 'nitro' }, nt, 0);
+  for (let k = 0; k < 3; k++) E.addCardPlayer(s, { id: 801 + k, name: `Un${k}`, ovr: 80, game: 'nitro' }, nt, 0);
   const list = E.playMatches(s, 0, { team: nt });
   assert.equal(list.length, E.TICKET_MAX); assert.throws(() => E.playMatches(s, 0, { team: nt }), /ticket/);
   // Réseaux : +gemmes une seule fois, lien vide = caché
@@ -1488,14 +1494,72 @@ test('app mobile : invité, connexion Apple/Google vérifiée (JWKS), mercato r�
   tycoon.saveSettings({ gemsForSale: false }); tycoon._clearCache();
 });
 
-test('pack de bienvenue : un Pack Or offert une seule fois, dans la réserve', async () => {
+test('pack de départ : les coéquipiers du jeu choisi, à leur place, et l\'orga joue son premier tournoi (les 6 jeux)', async () => {
   const M = require('../backend/services/tycoon-market');
-  const s0 = saved(); s0.bench = []; delete s0.welcomePack; put(s0);
+  for (const g of E.GAMES) {
+    db.dbRun('INSERT INTO users (username, points) VALUES (?, 0)', [`debut-${g.id}`]);
+    const id = db.dbGet('SELECT id FROM users WHERE username=?', [`debut-${g.id}`]).id, me = () => tycoon.load(id, Date.now());
+    await tycoon.state(id);
+    await tycoon.action(id, { type: 'batch', actions: [{ type: 'startgame', game: g.id }] });
+    await assert.rejects(() => tycoon.action(id, { type: 'play' }), /Complète d'abord une équipe/, 'seul, le fondateur ne joue pas');
+    const r = await M.act(id, { type: 'welcome' }), s = me(), ti = E.teamIdxOf(s, g.id);
+    assert.equal(r.pack.starter, g.id); assert.equal(r.pack.cards.length, g.seats - 1, `${g.id} : exactement les places qui manquent`);
+    assert.ok(r.pack.cards.every(c => c.game === g.id && !c.coach), 'que des joueurs du jeu choisi');
+    assert.equal(new Set(r.pack.cards.map(c => c.name)).size, g.seats - 1, 'tous différents'); assert.ok(Math.max(...r.pack.cards.map(c => c.ovr)) >= 80, 'une carte Or');
+    assert.ok(E.fullTeam(s, ti)); assert.equal(s.bench.length, 0, 'ils ont pris leur place'); assert.deepEqual(E.teamPlayers(s, ti).map(p => p.slot).sort(), [...Array(g.seats).keys()]);
+    assert.ok(new Set(E.teamPlayers(s, ti).map(p => p.role)).size >= Math.min(3, g.seats), 'des rôles différents');
+    await assert.rejects(() => M.act(id, { type: 'welcome' }), /déjà/);
+    const p = await tycoon.action(id, { type: 'play', team: ti, one: true }), x = p.result.games[0], best = x.rounds ? x.rounds[0][0] : x.matches[0];
+    assert.ok(best.place <= (x.rounds ? 100 : 3), `${g.id} : le premier tournoi se passe bien (${best.place}e)`);
+    assert.equal(E.teamTk(me(), ti, Date.now()), 7);
+  }
+  // Ancien joueur dont l'équipe est déjà complète : un vrai Pack Or, dans la réserve
+  const s0 = full(saved(), undefined, Date.now()); s0.startGame = s0.teams[s0.players[0].team || 0].game; s0.bench = []; delete s0.welcomePack; put(s0);
   const r = await M.act(uid, { type: 'welcome' });
-  assert.equal(r.pack.id, 'or'); assert.equal(r.pack.cards.length, 3);
-  const me = saved();
-  assert.ok(me.welcomePack > 0); assert.equal(me.bench.length, 3);
-  await assert.rejects(() => M.act(uid, { type: 'welcome' }), /déjà/);
+  assert.equal(r.pack.id, 'or'); assert.equal(r.pack.starter, undefined); assert.equal(saved().bench.length, 3);
+});
+
+test('équipe complète obligatoire : réserve, recrues gratuites seulement si on est bloqué, anciennes parties complétées une fois', () => {
+  const s = E.create(0, 'x'); E.migrate(s, 0, 'x');
+  assert.equal(E.teamPlayers(s, 0).length, 1, 'une nouvelle partie n\'est pas complétée toute seule'); assert.equal(E.missingIn(s, 0), 2); assert.equal(E.teamTk(s, 0, 0), 0); assert.deepEqual(E.readyTeams(s, 0), []);
+  assert.throws(() => E.playRound(s, 0, { team: 0 }), /il manque 2 joueurs/); assert.throws(() => E.playAllGames(s, 0), /Complète d'abord une équipe/); assert.equal(E.tickets(s.teams[0], 0).n, 8, 'aucun ticket perdu');
+  assert.equal(E.nextTicketAt(s, 1e9), null, 'pas de rappel pour une équipe qui ne peut pas jouer');
+  // La réserve d'abord : le meilleur du bon jeu, jamais un coach ni un autre jeu
+  s.bench = [[901, 60, 'dropzone'], [902, 88, 'dropzone'], [903, 95, 'nitro']].map(([card, ovr, game]) => ({ ...E.newPlayer(0, 0, `B${card}`), card, ovr, game, nat: 'fr', role: 'flex' })).concat({ ...E.newPlayer(0, 0, 'Prof'), card: 904, ovr: 97, game: 'dropzone', nat: 'fr', role: 'coach' });
+  assert.throws(() => E.act(s, { type: 'fill', team: E.teamIdxOf(s, 'clutch') }, 0), /Aucun joueur Bomb Squad/);
+  const f = E.act(s, { type: 'fill', team: 0 }, 0); assert.deepEqual(f.placed, ['B902', 'B901']); assert.equal(f.missing, 0); assert.ok(E.fullTeam(s, 0)); assert.equal(s.bench.length, 2);
+  assert.throws(() => E.act(s, { type: 'fill', team: 0 }, 0), /déjà complète/);
+  // Une équipe complète existe : plus de recrue gratuite (il faut des packs ou le mercato)
+  const n = E.teamIdxOf(s, 'nitro'); const g = E.act(s, { type: 'fill', team: n, free: true }, 0); assert.deepEqual([g.placed.length, g.free.length, g.missing], [1, 0, 2]);
+  assert.throws(() => E.act(s, { type: 'fill', team: n, free: true }, 0), /Aucun joueur Turbo Ball/);
+  // Bloqué (plus aucune équipe complète) : les recrues arrivent, sans valeur, et ne vont jamais en réserve
+  E.act(s, { type: 'bench', p: E.teamPlayers(s, 0).at(-1).id }, 0); s.bench = []; assert.ok(E.canRookies(s));
+  const h = E.act(s, { type: 'fill', team: n, free: true }, 0); assert.equal(h.free.length, 2); assert.ok(E.fullTeam(s, n)); assert.ok(!E.canRookies(s));
+  const rk = s.players.find(p => p.rookie); assert.ok(rk.card < 0 && rk.game === 'nitro' && rk.nat && rk.role); assert.equal(E.playMatch(s, 0, { team: n }).players.length, 3);
+  assert.deepEqual(E.act(s, { type: 'bench', p: rk.id }, 0), { left: rk.name }); assert.equal(s.bench.length, 0); assert.ok(!E.fullTeam(s, n));
+  // Partie d'avant la règle : chaque équipe commencée est complétée une seule fois, les vides restent vides
+  const o = E.create(0, 'x'); E.migrate(o, 0, 'x'); delete o.fullRule; o.stats.cups = 40;
+  E.addCardPlayer(o, { id: 950, name: 'Vieux', ovr: 80, game: 'clutch' }, E.teamIdxOf(o, 'clutch'), 0);
+  E.migrate(o, 0, 'x'); const c = E.teamIdxOf(o, 'clutch');
+  assert.ok(E.fullTeam(o, 0) && E.fullTeam(o, c)); assert.equal(E.teamPlayers(o, E.teamIdxOf(o, 'nitro')).length, 0); assert.equal(E.teamPlayers(o, c).filter(p => p.rookie).length, 4);
+  E.act(o, { type: 'bench', p: E.teamPlayers(o, c).find(p => p.rookie).id }, 0); E.migrate(o, 0, 'x'); assert.ok(!E.fullTeam(o, c), 'une fois seulement');
+});
+
+test('serveur : compléter une équipe d\'un toucher (recrues gratuites comprises)', async () => {
+  db.dbRun('INSERT INTO users (username, points) VALUES (?, 0)', ['bloque']); const id = db.dbGet("SELECT id FROM users WHERE username='bloque'").id;
+  await tycoon.state(id);
+  const a = await tycoon.action(id, { type: 'batch', actions: [{ type: 'fill', team: 0 }] }); assert.match(a.result.error, /Aucun joueur Drop Royale/, 'sans « free », la réserve seulement');
+  const r = await tycoon.action(id, { type: 'batch', actions: [{ type: 'fill', team: 0, free: true }] }); assert.equal(r.result.error, null); assert.ok(E.fullTeam(r.state, 0));
+  const again = await tycoon.action(id, { type: 'batch', actions: [{ type: 'fill', team: 1, free: true }] }); assert.match(again.result.error, /Aucun joueur Turbo Ball/, 'une équipe est prête : plus de recrue gratuite');
+  const p = await tycoon.action(id, { type: 'play', team: 0, one: true }); assert.equal(p.result.games[0].played, 1);
+});
+
+test('packs : 4 cartes sur 10 aident à finir une équipe commencée', () => {
+  const M = require('../backend/services/tycoon-market'), s = full(E.create(0, 'x')); E.addCardPlayer(s, { id: 990, name: 'Seul', ovr: 70, game: 'lanes' }, E.teamIdxOf(s, 'lanes'), 0);
+  assert.deepEqual(M.needGames(s), ['lanes']);
+  const ids = M.generate(400, { ovrs: Array(400).fill(62), owner: uid, need: ['lanes'] }), n = ids.filter(id => db.dbGet('SELECT game FROM tycoon_cards WHERE id=?', [id]).game === 'lanes').length;
+  assert.ok(n > 150 && n < 260, `${n} sur 400 (attendu : environ 200)`);
+  db.dbRun(`DELETE FROM tycoon_cards WHERE id IN (${ids.join()})`);
 });
 
 test('app : code de retour Discord / Google à usage unique', () => {
@@ -1521,7 +1585,7 @@ test('PR : il monte avec le niveau sans palier bloquant, et la cup automatique e
   assert.equal(E.bestCup(15, 6000).id, 'open');
   assert.equal(E.bestCup(95, 90000).id, 'final');
   // Les autres jeux suivent la même courbe
-  const run = game => { const s = E.create(0), p = s.players[0]; p.game = game; s.teams[0].game = game; p.train = 100; for (const x of E.SETUP) p.setup[x.id] = 5; let q = 7; const rnd = () => (q = (q * 16807) % 2147483647) / 2147483647;
+  const run = game => { const s = E.create(0), p = s.players[0]; p.game = game; s.teams[0].game = game; full(s); p.train = 100; for (const x of E.SETUP) p.setup[x.id] = 5; let q = 7; const rnd = () => (q = (q * 16807) % 2147483647) / 2147483647;
     for (let k = 1; k <= 120; k++) { E.fillTickets(s, k * 9e5); game === 'dropzone' ? E.playCup(s, k * 9e5, { rnd }) : E.playMatch(s, k * 9e5, { team: 0, rnd }); } return E.prOf(p, 120 * 9e5); };
   const a = run('dropzone'), b = run('board');
   assert.ok(b > a * 0.7 && b < a * 1.4, `Drop Royale ${a}, Auto Arena ${b}`);
@@ -1576,7 +1640,7 @@ test('rivale : semaine de Paris, objectif réglé sur l\'orga, points par tourno
   assert.equal(new Set(E.RIVALS.map(r => r.name)).size, E.RIVALS.length);
   // Barème : mêmes seuils pour une cup à 10 000 joueurs et un bracket de 32
   assert.deepEqual([1, 10, 100, 1000, 5000].map(p => E.duelPoints(p, 10000)), E.DUEL_PTS); assert.deepEqual([1, 3, 5, 9, 17].map(p => E.duelPoints(p, 32)), E.DUEL_PTS);
-  const mon = w.start + 10 * 3600e3, s = E.create(mon, 'x'); E.migrate(s, mon, 'x');
+  const mon = w.start + 10 * 3600e3, s = E.create(mon, 'x'); E.migrate(s, mon, 'x'); full(s, 0, mon);
   assert.equal(E.syncRival(s, mon), null, 'jamais pendant le tuto'); assert.equal(E.rivalInfo(s, mon), null);
   s.tuto = E.TUTO_DONE; s.stats.cups = 3;
   assert.ok(E.syncRival(s, mon).goal >= 60); assert.equal(E.syncRival(s, mon + 3600e3), null, 'une seule par semaine');
@@ -1606,7 +1670,7 @@ test('rivale : l\'estimation des points colle à ce qu\'on marque vraiment', () 
   assert.ok(Math.abs(sum / 60 / est - 1) < 0.15, `estimé ${est.toFixed(0)}, réel ${(sum / 60).toFixed(0)}`);
 });
 test('serveur : rivale battue → un pack et des gemmes, une seule fois', async () => {
-  const s = saved(); s.tuto = E.TUTO_DONE; s.stats.cups = Math.max(5, s.stats.cups); s.bench = []; delete s.rival; delete s.rivalDue; delete s.rivalRec; E.fillTickets(s, Date.now()); put(s);
+  const s = saved(); s.tuto = E.TUTO_DONE; s.stats.cups = Math.max(5, s.stats.cups); s.bench = []; delete s.rival; delete s.rivalDue; delete s.rivalRec; E.fillTickets(s, Date.now()); put(full(s, undefined, Date.now()));
   const v = await tycoon.state(uid);
   assert.ok(v.rival && v.rival.goal >= 60 && v.rival.pts === 0 && v.rival.name);
   await assert.rejects(() => tycoon.action(uid, { type: 'rivalclaim' }), /Rien à récupérer/);

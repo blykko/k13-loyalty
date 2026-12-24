@@ -1,0 +1,105 @@
+/* Écran de chargement et accueil de l'app (js/app-load.js, services/app-page.js) : le QG se construit, les pros arrivent.
+   Ce fichier est écrit directement dans la page : l'écran s'affiche avant même que le jeu soit téléchargé.
+   Compatible avec les vieux moteurs Android (2021) : pas de translate/rotate/scale séparés, pas de dvh seul, pas de filtre.
+   Tout ce qui bouge est une image ou un petit bloc déplacé (transform / opacity), sans aucun calcul du jeu.
+   --k règle la vitesse de l'intro : 1 au tout premier lancement, plus court ensuite. --sw : largeur de la scène. */
+html{background:#1f1743}
+/* Le jeu reste caché tant qu'il n'est pas entièrement dessiné (app-shell.js retire « booting ») */
+body.booting #app{visibility:hidden}
+.al,.aw{position:fixed;left:0;top:0;right:0;bottom:0;overflow:hidden;color:#fff;box-sizing:border-box;-webkit-user-select:none;user-select:none;font-family:Nunito,system-ui,sans-serif;background:#1f1743 radial-gradient(95% 62% at 50% 40%,#6a44f0 0%,#3f1fb0 42%,rgba(31,23,67,0) 100%) no-repeat}
+.al{--k:1;--sw:min(96vw,calc((100vh - 330px) * .72),440px);z-index:9999;display:flex;flex-direction:column;align-items:center;padding:calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 20px);touch-action:manipulation;transition:opacity .35s ease}
+@supports (height:100dvh){.al{--sw:min(96vw,calc((100dvh - 330px) * .72),440px)}}
+.al.out{opacity:0;pointer-events:none}
+.al-rays{position:absolute;left:50%;top:40%;width:320px;height:320px;max-width:none;margin:-160px 0 0 -160px;opacity:.32;animation:alRays 60s linear infinite;pointer-events:none}
+@keyframes alRays{0%{transform:scale(5) rotate(0)}100%{transform:scale(5) rotate(360deg)}}
+.al-rain i{position:absolute;top:-40px;width:var(--s);height:var(--s);background:url(/img/app/load/coin.webp) center/contain no-repeat;opacity:.8;animation:alRain var(--t) linear var(--w) infinite}
+@keyframes alRain{0%{transform:translate3d(0,0,0) rotate(0) scaleX(1)}25%{transform:translate3d(0,29vh,0) rotate(60deg) scaleX(.25)}50%{transform:translate3d(0,58vh,0) rotate(120deg) scaleX(1)}75%{transform:translate3d(0,87vh,0) rotate(180deg) scaleX(.25)}100%{transform:translate3d(0,116vh,0) rotate(240deg) scaleX(1)}}
+.al-title{position:relative;z-index:2;margin:4px 0 0;text-align:center;font-family:'Lilita One',sans-serif;font-weight:400;line-height:.9;letter-spacing:2px;font-size:46px;font-size:clamp(40px,12vw,66px)}
+.al-title i,.al-title b{display:inline-block;font-style:normal;font-weight:400}
+.al .al-title i,.al .al-title b{animation:alDrop .55s cubic-bezier(.2,1.6,.4,1) both;animation-delay:calc((.1s + var(--i) * 45ms) * var(--k))}
+.al-title i{color:#fff;text-shadow:0 5px 0 #2a2040,3px 0 0 #2a2040,-3px 0 0 #2a2040,0 -3px 0 #2a2040}
+.al-title b{color:#ffd23f;font-size:1.16em;text-shadow:0 6px 0 #8a5a06,3px 0 0 #2a2040,-3px 0 0 #2a2040,0 -3px 0 #2a2040,0 9px 0 #2a2040}
+/* La scène */
+.al-stage{position:relative;z-index:1;flex:0 0 auto;width:var(--sw);height:calc(var(--sw) * 1.436);margin-top:6px}
+.al-stage img{display:block;max-width:none}
+.al-tower{position:absolute;left:15%;top:6%;width:70%;height:61.6%;transform-origin:50% 100%;animation:alRise .55s cubic-bezier(.2,1.3,.4,1) both;animation-delay:calc(.25s * var(--k))}
+.al-twr{position:absolute;left:0;top:0;width:100%;height:100%}
+.al-sign{position:absolute;left:39%;top:-2%;width:22%;animation:alPop .45s cubic-bezier(.2,1.8,.4,1) both;animation-delay:calc(1.55s * var(--k))}
+.al-room{position:absolute;width:41.2%;height:22.1%;animation:alPop .42s cubic-bezier(.2,1.7,.4,1) both;animation-delay:calc((.62s + var(--r) * .15s) * var(--k))}
+.al-room.r0{left:5.9%;top:26.7%}.al-room.r1{left:52.9%;top:26.7%}
+.al-room.r2{left:5.9%;top:51.9%}.al-room.r3{left:52.9%;top:51.9%}
+.al-room.r4{left:5.9%;top:77%}.al-room.r5{left:52.9%;top:77%}
+.al-floats{position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:none}
+.al-fl{position:absolute;width:90px;margin-left:-45px;text-align:center;font-family:'Lilita One',sans-serif;font-size:17px;color:#fff;white-space:nowrap;text-shadow:0 2px 0 #2a2040,2px 0 0 #2a2040,-2px 0 0 #2a2040,0 -2px 0 #2a2040;animation:alFloat 1.3s ease-out forwards}
+.al-fl::before{content:'';display:inline-block;width:.95em;height:.95em;margin-right:3px;vertical-align:-.12em;background:url(/img/app/load/coin.webp) center/contain no-repeat}
+.al-prow{position:absolute;left:-4%;bottom:0;width:53%;transform-origin:50% 100%;animation:alBreath 2.4s ease-in-out 2.6s infinite}
+.al-pro{width:100%;transform-origin:50% 100%;animation:alSpring .7s cubic-bezier(.2,1.5,.35,1) both;animation-delay:calc(1.45s * var(--k))}
+.al-cards{position:absolute;right:-3%;bottom:2%;width:58%;height:32.3%}
+.al-cards>div{position:absolute;width:46%;transform-origin:50% 100%}
+.al-cards .c0{left:0;bottom:0;transform:rotate(-16deg)}.al-cards .c1{left:22%;bottom:6%;transform:rotate(-2deg)}.al-cards .c2{left:46%;bottom:10%;width:52%;transform:rotate(12deg)}
+.al-card{width:100%;animation:alDeal .5s cubic-bezier(.2,1.3,.4,1) both;animation-delay:calc(2s * var(--k))}
+.c1 .al-card{animation-delay:calc(2.18s * var(--k))}.c2 .al-card{animation-delay:calc(2.38s * var(--k))}
+.al-money{position:absolute;right:0;top:0;z-index:3;display:flex;align-items:center;gap:6px;padding:5px 14px 5px 6px;border-radius:999px;background:#2a1f4d;border:3px solid #ffd23f;box-shadow:0 5px 0 #8a5a06;animation:alPop .45s cubic-bezier(.2,1.8,.4,1) both;animation-delay:calc(.9s * var(--k))}
+.al-coin{width:28px;height:28px;background:url(/img/app/load/coin.webp) center/contain no-repeat;animation:alSpin 1.4s linear infinite}
+.al-cash{font-family:'Lilita One',sans-serif;font-weight:400;font-size:20px;color:#ffd23f;min-width:4.2em}
+.al-cup{position:absolute;left:-3%;top:22%;width:23%;animation:alPop .5s cubic-bezier(.2,1.8,.4,1) both;animation-delay:calc(2.7s * var(--k))}
+/* Le slogan qui vend le jeu */
+.al-pitch{position:relative;z-index:2;margin:10px 0 0;min-height:52px;display:flex;align-items:center;justify-content:center}
+.al-pitch div{transform:rotate(-2deg)}.al-pitch div.p1{transform:rotate(2deg)}
+.al-pitch span{display:inline-block;font-family:'Lilita One',sans-serif;font-size:22px;letter-spacing:.5px;color:#fff;padding:7px 18px;border-radius:16px;background:linear-gradient(#ff5a7a,#d1294f);border:3px solid #2a2040;box-shadow:0 5px 0 #7a1230;text-shadow:0 2px 0 #2a2040;opacity:0}
+.al-pitch .on{animation:alPitch .45s cubic-bezier(.2,1.7,.4,1) both}
+.al-pitch .p1 span{background:linear-gradient(#38bdf8,#1d6fd8);box-shadow:0 5px 0 #123f80}
+.al-pitch .p2 span{background:linear-gradient(#ffe36e,#f5a50c);color:#2a2040;text-shadow:none;box-shadow:0 5px 0 #8a5a06}
+/* Bas : barre, statut, astuce */
+.al-bottom{position:relative;z-index:2;width:min(88vw,420px);margin-top:auto;display:flex;flex-direction:column;align-items:center;gap:8px}
+.al-bar{position:relative;width:100%;height:28px;box-sizing:border-box;border-radius:999px;background:#140b33;border:3px solid #2a2040;box-shadow:0 0 0 3px rgba(255,255,255,.14);overflow:hidden}
+.al-fill{position:absolute;left:0;top:0;bottom:0;width:100%;border-radius:999px;background:repeating-linear-gradient(115deg,rgba(255,255,255,.26) 0 10px,transparent 10px 22px),linear-gradient(#ffe878,#ffc21a 55%,#e69a0c);transform:translateX(-96%);transition:transform .16s linear;will-change:transform}
+.al-pct{position:absolute;left:0;top:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;font-family:'Lilita One',sans-serif;font-size:16px;letter-spacing:1px;color:#fff;text-shadow:0 2px 0 #2a2040,1px 0 0 #2a2040,-1px 0 0 #2a2040}
+.al-status{margin:0;font-weight:900;font-size:14px;letter-spacing:.5px;color:#e9e3ff}
+.al-tip{margin:0;min-height:38px;max-width:100%;text-align:center;font-weight:700;font-size:13.5px;line-height:1.4;color:#c9bff0;opacity:0;transition:opacity .25s}
+.al-tip.on{opacity:1}
+.al-tip::before{content:'💡 '}
+@keyframes alDrop{0%{opacity:0;transform:translateY(-110px) scale(1.4) rotate(-10deg)}100%{opacity:1;transform:none}}
+@keyframes alRise{0%{opacity:0;transform:translateY(30%) scaleY(.3)}100%{opacity:1;transform:none}}
+@keyframes alPop{0%{opacity:0;transform:scale(0)}100%{opacity:1;transform:none}}
+@keyframes alSpring{0%{opacity:0;transform:translateY(70%) scale(.8)}100%{opacity:1;transform:none}}
+@keyframes alBreath{0%,100%{transform:scale(1,1)}50%{transform:scale(1.02,.985)}}
+@keyframes alDeal{0%{opacity:0;transform:translate(160%,-40%) rotate(40deg) scale(.6)}100%{opacity:1;transform:none}}
+@keyframes alFloat{0%{opacity:0;transform:translateY(8px) scale(.6)}20%{opacity:1;transform:translateY(0) scale(1.08)}100%{opacity:0;transform:translateY(-46px) scale(1)}}
+@keyframes alSpin{0%,100%{transform:scaleX(1)}50%{transform:scaleX(.2)}}
+@keyframes alPitch{0%{opacity:0;transform:scale(.3) rotate(-12deg)}100%{opacity:1;transform:none}}
+@media (max-height:700px){.al-title{font-size:36px}.al-tip{display:none}.al-pitch span{font-size:19px}}
+.lite .al-rain,.lite .al-floats{display:none}.lite .al-prow,.lite .al-rays{animation:none}.lite .al-rays{transform:scale(5)}
+
+/* ── Accueil (première ouverture, ou après une déconnexion) : même décor, on joue en un toucher ─────────────── */
+.aw{z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:calc(env(safe-area-inset-top) + 18px) 18px calc(env(safe-area-inset-bottom) + 14px);transition:opacity .3s}
+.aw.hidden{display:none}.aw.out{opacity:0;pointer-events:none}
+.aw-top{position:relative;z-index:1;text-align:center}
+.aw-top .al-title{font-size:46px;font-size:clamp(40px,12.5vw,60px)}
+.aw-art{position:relative;z-index:1;flex:1 1 0;min-height:0;width:100%;max-width:420px;margin:2px 0 -14px}
+.aw-art img{position:absolute;max-width:none}
+.aw-art .c0,.aw-art .c1,.aw-art .c2,.aw-art .c3{height:52%;top:8%;left:50%;transform-origin:50% 130%}
+.aw-art .c0{transform:translateX(-50%) rotate(-27deg)}.aw-art .c1{transform:translateX(-50%) rotate(27deg)}.aw-art .c2{transform:translateX(-50%) rotate(-10deg)}.aw-art .c3{transform:translateX(-50%) rotate(10deg)}
+.aw-art .pro{height:74%;bottom:0;left:50%;transform:translateX(-50%)}
+.aw-box{position:relative;z-index:2;width:100%;max-width:420px;box-sizing:border-box;padding:16px 14px 12px;border-radius:24px;background:#1b1438;border:2px solid rgba(255,255,255,.16);box-shadow:0 8px 0 rgba(0,0,0,.35);text-align:center}
+.aw-sub{margin:0 4px 12px;font-weight:800;font-size:15.5px;line-height:1.35;color:#e4dcff}
+.aw button{font:900 16px/1.15 Nunito,sans-serif;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.aw-play{position:relative;width:100%;height:64px;border-radius:18px;border:2px solid #0d0820;background:linear-gradient(180deg,#ffe066,#ffac1c);box-shadow:inset 0 -5px 0 #d98200;color:#2a1240}
+.aw .aw-play{font:27px/1 'Lilita One',sans-serif;letter-spacing:1px}
+.aw-play:active,.aw-btn:active{transform:translateY(2px)}
+.aw-or{display:flex;align-items:center;gap:10px;margin:13px 2px 9px;font-weight:800;font-size:13px;color:#b8addf}
+.aw-or::before,.aw-or::after{content:'';flex:1;height:2px;border-radius:2px;background:rgba(255,255,255,.12)}
+.aw-btns{display:flex;flex-direction:column;gap:8px}
+.aw-btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;height:50px;border-radius:15px;border:2px solid #0d0820;box-shadow:inset 0 -4px 0 rgba(0,0,0,.18)}
+.aw-btn.hidden,.aw-or.hidden{display:none}
+.aw-btn .lg{width:23px;height:23px;flex:none}
+.aw-btn.apple{background:#000;color:#fff;border-color:rgba(255,255,255,.35)}.aw-btn.apple .lg{margin-top:-3px}
+.aw-btn.discord{background:#5865f2;color:#fff}.aw-btn.google{background:#fff;color:#1f1f1f}
+.aw-legal{margin:11px 4px 0;font-weight:700;font-size:11.5px;line-height:1.4;color:#b8addf}.aw-legal a{color:#d8ceff}
+/* Connexion en cours : le bouton le dit, l'accueil reste là jusqu'à ce que le jeu soit dessiné */
+.aw.busy button{pointer-events:none}.aw.busy .aw-btns,.aw.busy .aw-or{opacity:.35}
+.aw.busy .aw-play{color:transparent}
+.aw.busy .aw-play::after{content:'';position:absolute;left:50%;top:50%;width:30px;height:30px;margin:-18px 0 0 -18px;border-radius:50%;border:5px solid rgba(42,18,64,.25);border-top-color:#2a1240;animation:awSpin .8s linear infinite}
+@keyframes awSpin{to{transform:rotate(360deg)}}
+@media (max-height:640px){.aw-top .al-title{font-size:36px}.aw-sub{display:none}}
+@media (prefers-reduced-motion:reduce){.al *,.aw *{animation-duration:.01s!important;animation-iteration-count:1!important}}

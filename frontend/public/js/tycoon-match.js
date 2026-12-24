@@ -262,6 +262,7 @@
   // ── Cadre du direct ─────────────────────────────────────────────────────────────────────────────
   const RND = n => (n === 1 ? 'Finale' : n === 2 ? 'Demi-finale' : n === 3 ? 'Quart de finale' : `1/${Math.pow(2, n - 1)} de finale`);
   let cur = null;
+  const hush = on => { const t = document.getElementById('toast'); if (t) t.toggleAttribute('data-mt', on); }; // aucun message par-dessus un match
   function open(box, o) {
     if (cur) cur.stop();
     const live = on(), g = o.game, mates = o.mates || [];
@@ -279,7 +280,7 @@
     box.classList.remove('hidden'); S('cup');
     let stage = null, done = null, ended = false; const t0 = performance.now(), $ = id => box.querySelector(`#${id}`);
     const me = {
-      stop() { if (ended) return; ended = true; if (stage) stage.stop(); if (cur === me) cur = null; if (done) done(); },
+      stop() { if (ended) return; ended = true; if (stage) stage.stop(); if (cur === me) { cur = null; hush(false); } if (done) done(); },
       async run(d) {
         if (!live || ended) return me.stop();
         await new Promise(r => setTimeout(r, Math.max(0, 420 - (performance.now() - t0)))); if (ended) return;
@@ -311,7 +312,7 @@
         await fin; window.K13Trace?.('jeu'); window.K13Audio?.duck(false);
       },
     };
-    cur = me; me.at = t0;
+    cur = me; me.at = t0; hush(true);
     return me;
   }
   document.addEventListener('click', e => {

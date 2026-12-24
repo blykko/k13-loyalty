@@ -2,6 +2,7 @@
   "appId": "com.esporttycoon.game",
   "appName": "Esport Tycoon",
   "webDir": "www",
+  "backgroundColor": "#1f1743",
   "server": {
     "url": "https://loyalty.k13-esport.com/app",
     "allowNavigation": ["loyalty.k13-esport.com"],
@@ -10,7 +11,8 @@
   "ios": { "contentInset": "never", "scheme": "Esport Tycoon", "limitsNavigationsToAppBoundDomains": false },
   "android": { "allowMixedContent": false },
   "plugins": {
-    "SplashScreen": { "launchShowDuration": 1200, "backgroundColor": "#2a2040", "showSpinner": false },
+    "SplashScreen": { "launchShowDuration": 900, "launchFadeOutDuration": 200, "backgroundColor": "#1f1743", "showSpinner": false },
+    "SystemBars": { "style": "DARK", "insetsHandling": "native", "initialViewportFitValueHint": "cover" },
     "StatusBar": { "overlaysWebView": true, "style": "DARK" },
     "LocalNotifications": { "smallIcon": "ic_stat_cup", "iconColor": "#6d4aff", "presentationOptions": [] }
   }

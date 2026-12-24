@@ -34,6 +34,7 @@
   window.addEventListener('pagehide', () => flush(true));
   window.addEventListener('error', e => {
     if (e.target && e.target !== window && (e.target.src || e.target.href)) return report('chargement', `${e.target.tagName} introuvable`, e.target.src || e.target.href);
+    if (/^ResizeObserver loop/.test(e.message || '')) return; // simple mise en page étalée sur deux images, pas une panne
     report('js', e.message || 'Erreur', `${e.filename || ''}:${e.lineno || ''}:${e.colno || ''}\n${e.error?.stack || ''}`);
   }, true);
   window.addEventListener('unhandledrejection', e => report('promesse', e.reason?.message || String(e.reason), e.reason?.stack || ''));

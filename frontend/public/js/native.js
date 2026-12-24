@@ -123,6 +123,9 @@
     try { return await code; } finally { Promise.resolve(fin).then(h => h && h.remove && h.remove()).catch(() => {}); }
   }
 
+  // ── Bouton ou geste « Retour » d'Android : ferme ce qui est ouvert ; au QG, l'app passe en arrière-plan ──
+  if (platform === 'android' && P.App) P.App.addListener('backButton', () => { let done = false; try { done = !!(window.Tycoon && window.Tycoon.back && window.Tycoon.back()); } catch { /* */ } if (!done && P.App.minimizeApp) P.App.minimizeApp(); });
+
   // ── Retour haptique (packs, récompenses) : Taptic Engine sur iPhone, vibreur sur Android ──
   function haptic(kind) {
     try {

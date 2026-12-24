@@ -208,7 +208,7 @@
       const f = create(now, name);
       for (const k of LAND_KEYS) s[k] = f[k];
       s.teams = defaultTeams(now);
-      s.fans = 0; s.lastPlay = 0; s.fanDecayAt = 0;
+      s.fans = 0; s.lastPlay = 0; s.fanDecayAt = 0; s.fullRule = { ...(s.fullRule || {}), [id]: 1 };
       const g = s.startGame || 'dropzone'; Object.assign(s.players[0], { game: g, team: teamIdxOf(s, g), slot: 0 });
     }
     s.land = id;
@@ -327,6 +327,39 @@
   const seatsOf = (s, t) => (s.teams && s.teams[t] ? gameOf(s.teams[t].game).seats : 0);
   const totalSeats = s => (s.teams || []).reduce((n, _, t) => n + seatsOf(s, t), 0);
   const freeSeats = s => (s.teams || []).reduce((n, _, t) => n + Math.max(0, seatsOf(s, t) - teamPlayers(s, t).length), 0);
+  // Une équipe ne joue que si toutes ses places sont prises (comme en vrai : pas de tournoi 3 contre 3 à deux)
+  const missingIn = (s, t) => Math.max(0, seatsOf(s, t) - teamPlayers(s, t).length);
+  const fullTeam = (s, t) => seatsOf(s, t) > 0 && missingIn(s, t) === 0;
+  const needFull = (s, t) => { const n = missingIn(s, t); if (n) fail(`Équipe incomplète : il manque ${n} joueur${n > 1 ? 's' : ''} pour jouer.`); };
+  // Recrues gratuites : pour qu'on ne reste JAMAIS bloqué sans équipe complète (tout vendu, nouveau pays…). Débutants sans carte :
+  // ni revente, ni sacrifice, et remplacés ils quittent l'équipe. Possible seulement quand aucune équipe n'est complète.
+  const ROOKIE_CARD = -5000, ROOKIE_OVR = 54;
+  const ROOKIES = ['Milo', 'Taro', 'Iris', 'Basti', 'Kiko', 'Zadig', 'Loris', 'Yuna', 'Swan', 'Rafi', 'Elio', 'Nino', 'Kenza', 'Mika', 'Sora', 'Timeo', 'Ulysse', 'Wendy', 'Zoey', 'Oscar'];
+  const canRookies = s => !(s.teams || []).some((_, t) => fullTeam(s, t));
+  function addRookie(s, t, now) {
+    const n = s.rookies = (s.rookies || 0) + 1, g = teamGame(s, t);
+    const p = newPlayer(s.players.length, now, uniqueName(s, ROOKIES[(n - 1) % ROOKIES.length]));
+    // Son rôle : le premier qui manque à l'équipe (l'alchimie part du bon pied)
+    const has = new Set(teamPlayers(s, t).map(q => q.role));
+    Object.assign(p, { card: ROOKIE_CARD - n, rookie: true, ovr: ROOKIE_OVR, talent: cardTalent(ROOKIE_OVR), look: lookFor(`rookie-${n}`), game: g.id, team: t, slot: freeSlot(s, t), nat: s.land || 'fr', role: (ROLES.find(r => !has.has(r.id)) || ROLES[n % ROLES.length]).id });
+    s.players.push(p); pinPrices(s, p);
+    return p;
+  }
+  // Joueurs de la réserve qui peuvent prendre une place à ce jeu
+  const canSit = (s, g) => (s.bench || []).filter(p => p.role !== 'coach' && (p.founder || (p.game || 'dropzone') === g));
+  // Ce qui manque à une équipe, et ce qui peut la compléter tout de suite : bench = la réserve, free = des recrues gratuites
+  const fillPlan = (s, t) => { const missing = missingIn(s, t), bench = Math.min(missing, canSit(s, teamGame(s, t).id).length); return { seats: seatsOf(s, t), have: teamPlayers(s, t).length, missing, bench, free: canRookies(s) ? missing - bench : 0 }; };
+  // Complète une équipe d'un coup : les meilleurs joueurs de la réserve d'abord, puis (rookies) des recrues gratuites
+  function fillTeam(s, t, now, rookies) {
+    const g = teamGame(s, t).id, placed = [], free = [];
+    while (missingIn(s, t)) {
+      const b = canSit(s, g).sort((x, y) => (x.founder ? 1 : 0) - (y.founder ? 1 : 0) || playerOvr(y) - playerOvr(x))[0]; // le fondateur (tous les jeux) en dernier
+      if (!b) break;
+      placed.push(placeFromBench(s, b.card, t, now).name);
+    }
+    if (rookies) while (missingIn(s, t)) free.push(addRookie(s, t, now).name);
+    return { team: t, placed, free, missing: missingIn(s, t) };
+  }
   // Prochaine place à débloquer dans l'équipe t (par défaut : la première qui peut grandir)
   // (Ancien système de places à débloquer et d'équipes à créer : tout est ouvert désormais)
   const recruitInfo = () => null;
@@ -463,16 +496,16 @@
   }
   function addTickets(x, n, now) { syncTickets(x, now); x.tickets = Math.min(TICKET_MAX, x.tickets + n); if (x.tickets >= TICKET_MAX) x.ticketAt = now; }
   const fillTickets = (s, now) => { for (const x of s.teams) { x.tickets = TICKET_MAX; x.ticketAt = now; } };
-  // Tournois que l'équipe t peut lancer maintenant (0 si elle n'a aucun joueur)
-  const teamTk = (s, t, now) => (s.teams[t] && teamPlayers(s, t).length ? tickets(s.teams[t], now).n : 0);
+  // Tournois que l'équipe t peut lancer maintenant (0 si elle est incomplète)
+  const teamTk = (s, t, now) => (s.teams[t] && fullTeam(s, t) ? tickets(s.teams[t], now).n : 0);
   const readyTeams = (s, now) => (s.teams || []).map((_, t) => t).filter(t => teamTk(s, t, now) > 0);
   // Prochain ticket, et moment où toutes les équipes sont pleines (rappel sur le téléphone)
-  const activeTeams = s => (s.teams || []).filter((_, t) => teamPlayers(s, t).length);
+  const activeTeams = s => (s.teams || []).filter((_, t) => fullTeam(s, t));
   const nextTicketAt = (s, now) => activeTeams(s).map(x => tickets(x, now).next).filter(Boolean).sort((a, b) => a - b)[0] || null;
   const ticketsFullAt = (s, now) => activeTeams(s).map(x => tickets(x, now).full).filter(Boolean).sort((a, b) => b - a)[0] || null;
   // Recharge en gemmes : prix par joueur de l'équipe ; sans équipe précise, toutes celles qui ne sont pas pleines
   function refillCost(s, gems, now, t) {
-    const list = (s.teams || []).map((_, k) => k).filter(k => (t === undefined || k === t) && teamPlayers(s, k).length && tickets(s.teams[k], now).n < TICKET_MAX);
+    const list = (s.teams || []).map((_, k) => k).filter(k => (t === undefined || k === t) && fullTeam(s, k) && tickets(s.teams[k], now).n < TICKET_MAX);
     return { teams: list, gems: gems * list.reduce((n, k) => n + teamPlayers(s, k).length, 0), tickets: list.reduce((n, k) => n + TICKET_MAX - tickets(s.teams[k], now).n, 0) };
   }
   // Cup jouée par défaut : la préférée si le joueur y a accès, sinon celle qui rapporte le plus de PR à son niveau.
@@ -515,7 +548,7 @@
   // Une cup : la place dépend du niveau du joueur face au niveau du tournoi, avec du hasard (comme en vrai)
   function playCup(s, now, { p: pi = 0, cup: cupId, rnd = Math.random, hypeBonus = 0, table = PR_TABLE, free = false, taken = null } = {}) {
     const i = playerIdx(s, pi), p = s.players[i];
-    if (!free && tickets(s.teams[p.team || 0], now).n < 1) fail('Plus de ticket : le prochain arrive bientôt.');
+    if (!free) { needFull(s, p.team || 0); if (tickets(s.teams[p.team || 0], now).n < 1) fail('Plus de ticket : le prochain arrive bientôt.'); }
     const chem = chemistry(s, p.team || 0), pr0 = prOf(p, now), R = ratingOf(p) + chem.bonus + chem.coach;
     const cup = cupId ? CUPS.find(c => c.id === cupId) : bestCup(R, pr0);
     if (!cup) fail('Cup inconnue.');
@@ -561,7 +594,7 @@
   // (même cup = même lobby : places toutes différentes).
   function playRound(s, now, { team = 0, rnd = Math.random, hypeBonus = 0, table = PR_TABLE, cupOf = null } = {}) {
     const line = s.players.map((p, i) => ({ p, i })).filter(x => (x.p.team || 0) === team);
-    if (!line.length) fail('Aucun joueur dans cette équipe.');
+    needFull(s, team);
     useTicket(s, team, now);
     const taken = {}, res = line.map(({ p, i }) => playCup(s, now, { p: i, cup: cupOf ? cupOf(p) : defaultCup(p, now), rnd, hypeBonus, table, taken, free: true })).sort((a, b) => a.place - b.place);
     duelAdd(s, now, duelPoints(res[0].place, res[0].players));
@@ -605,8 +638,8 @@
     if (!s.teams[t]) fail('Équipe inconnue.');
     const g = teamGame(s, t);
     if (g.format === 'cups') fail('Cette équipe joue à Drop Royale : lance ses cash cups.');
+    needFull(s, t);
     const line = lineup(s, t, now, g.seats);
-    if (!line.length) fail('Aucun joueur dans cette équipe.');
     useTicket(s, t, now);
     const taken = new Set(), res = g.size > 1 ? [playLine(s, now, t, line.slice(0, g.size), opts)] : line.map(x => playLine(s, now, t, [x], { ...opts, taken })).sort((a, b) => a.place - b.place);
     duelAdd(s, now, duelPoints(res[0].place, res[0].teams));
@@ -616,15 +649,13 @@
   const playMatch = (s, now, opts) => playTicket(s, now, opts)[0];
   function playLine(s, now, t, line, { rnd = Math.random, hypeBonus = 0, table = PR_TABLE, taken = null } = {}) {
     const g = teamGame(s, t);
-    // Places vides : un joueur libre (niveau 20) complète l'équipe
-    // Places vides : pas bloquant, mais -4 de niveau par place vide (un remplaçant fait le nombre)
-    const subs = g.size - line.length, SUB_MALUS = 4;
-    const chem = chemistry(s, t), R = line.reduce((a, x) => a + ratingOf(x.p), 0) / line.length - subs * SUB_MALUS + chem.bonus + chem.coach;
+    const chem = chemistry(s, t), R = line.reduce((a, x) => a + ratingOf(x.p), 0) / line.length + chem.bonus + chem.coach;
     const prAvg = line.reduce((a, x) => a + prOf(x.p, now), 0) / line.length;
     const cup = bestCup(R, prAvg), D = cup.diff;
     // Même difficulté et même PR que les cups Drop Royale : on tire une place « virtuelle » dans une cup du même niveau
     // (même formule), puis on la ramène au format du jeu (bracket, ligue, lobby). Le PR et les gains suivent la place virtuelle.
-    const z = 1.9 * Math.tanh((R - D) / 20) + gauss(rnd) * 0.9, P = cup.players;
+    let z = 1.9 * Math.tanh((R - D) / 20) + gauss(rnd) * 0.9; const P = cup.players;
+    if (!(s.stats.cups > 0)) z = Math.max(z, 2.6); // le tout premier tournoi de l'orga se passe très bien, quel que soit le jeu
     const v = Math.max(1, Math.min(P, Math.ceil(P * (1 - phi(z)))));
     // Un tournoi à 8 ou 32 équipes reste dur à gagner : la place est un peu plus sévère que le simple pourcentage
     const frac = Math.pow((v - 1) / P, PLACE_X);
@@ -670,14 +701,14 @@
     const coins = warp(s, minutes * 60, now, {});
     const fans = Math.round((place === 1 ? 300 : place <= N / 4 ? 60 : 10) * cup.fx);
     s.fans = (s.fans || 0) + fans; s.lastPlay = now;
-    return { game: g.id, gameName: g.name, format: g.format, team: t, teamName: s.teams[t].name, players: line.map(x => x.p.name), who, mult: cup.mult, teams: N, place, rounds, prize, pr, coins, fans, cupName: cupName(cup.id, g.id), rating: Math.round(R), opp: Math.round(D), chem: chem.bonus, coach: chem.coach, subs };
+    return { game: g.id, gameName: g.name, format: g.format, team: t, teamName: s.teams[t].name, players: line.map(x => x.p.name), who, mult: cup.mult, teams: N, place, rounds, prize, pr, coins, fans, cupName: cupName(cup.id, g.id), rating: Math.round(R), opp: Math.round(D), chem: chem.bonus, coach: chem.coach };
   }
 
   // Tous les tickets d'une équipe d'un coup (les tournois s'enchaînent jusqu'au dernier ticket)
   function playMatches(s, now, opts = {}) {
     const out = [], t = opts.team || 0;
     for (let k = 0; k < TICKET_MAX && teamTk(s, t, now) > 0; k++) out.push(...playTicket(s, now, opts).map(m => ({ ...m, tk: k })));
-    if (!out.length) fail(teamPlayers(s, t).length ? 'Plus de ticket : le prochain arrive bientôt.' : 'Aucun joueur dans cette équipe.');
+    if (!out.length) { needFull(s, t); fail('Plus de ticket : le prochain arrive bientôt.'); }
     return out;
   }
   // « Tout jouer » : tous les tickets de toutes les équipes, tous les jeux à la suite
@@ -687,22 +718,29 @@
       const g = teamGame(s, t), n = teamTk(s, t, now);
       out.push(g.format === 'cups' ? { team: t, game: g.id, played: n, rounds: playSession(s, now, { ...opts, team: t }) } : { team: t, game: g.id, played: n, matches: playMatches(s, now, { ...opts, team: t }) });
     }
-    if (!out.length) fail('Plus de ticket : le prochain arrive bientôt.');
+    if (!out.length) fail(activeTeams(s).length ? 'Plus de ticket : le prochain arrive bientôt.' : 'Complète d\'abord une équipe : toutes ses places doivent être prises.');
     return out;
   }
 
   // ── Event du soir : chaque jour à 18 h 30 (heure de Paris), pendant 1 h ─────────────────
-  // Cup spéciale sans ticket : 5 manches par soir, avec tous les joueurs placés (tous les jeux) ; des points selon la place
+  // Cup spéciale sans ticket : 5 manches par soir, avec les joueurs de toutes les équipes complètes ; des points selon la place
   // de chacun, un classement de toutes les orgas. Les manches sont comptées pour l'orga : changer de joueurs n'en redonne pas.
   const EVENT_H = 18, EVENT_M = 30, EVENT_MS = 3600e3, EVENT_PLAYS = 5;
   const EVENT_THEMES = ['Nuit des Icônes', 'Rush des earnings', 'Duel des pros', 'Soirée des légendes', 'Vendredi tout feu', 'Samedi XXL', 'Grande finale du dimanche'];
-  // Décalage horaire de Paris à un instant donné (gère l'heure d'été), sans dépendre du fuseau de l'appareil
+  // Décalage horaire de Paris à un instant donné (gère l'heure d'été), sans dépendre du fuseau de l'appareil.
+  // Demandé plusieurs fois par seconde : un seul formateur, et le résultat gardé par quart d'heure (il ne change que 2 fois par an).
+  let parisFmt = null; const parisMemo = new Map();
   function parisOffset(t) {
+    const q = Math.floor(t / 900e3), had = parisMemo.get(q); if (had !== undefined) return had;
+    let off = 3600e3;
     try {
-      const f = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
-      const p = Object.fromEntries(f.formatToParts(new Date(t)).map(x => [x.type, x.value]));
-      return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - Math.floor(t / 1000) * 1000;
-    } catch { return 3600e3; }
+      parisFmt = parisFmt || new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      const p = Object.fromEntries(parisFmt.formatToParts(new Date(t)).map(x => [x.type, x.value]));
+      off = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - Math.floor(t / 1000) * 1000;
+    } catch { /* appareil sans fuseaux : heure d'hiver */ }
+    if (parisMemo.size > 400) parisMemo.clear();
+    parisMemo.set(q, off);
+    return off;
   }
   // { day: 'AAAA-MM-JJ', start, end, live, next } : l'event du jour (ou le prochain s'il est passé)
   function eventInfo(now) {
@@ -727,14 +765,17 @@
     if (s.ev && s.ev.day === day) return s.ev.n;
     return Math.max(0, ...(s.players || []).map(p => (p.ev && p.ev.day === day ? p.ev.n : 0))); // (soirée commencée avant la mise à jour)
   };
+  // Joueurs de l'event : ceux des équipes complètes (leurs numéros dans s.players)
+  const eventPlayers = s => s.players.map((p, i) => (fullTeam(s, p.team || 0) ? i : -1)).filter(i => i >= 0);
   function playEventRound(s, now, { rnd = Math.random, hypeBonus = 0, table = PR_TABLE } = {}) {
     const ev = eventInfo(now);
     if (!ev.live) fail('L\'event n\'a pas commencé : rendez-vous à 18 h 30.');
-    if (!s.players.length) fail('Place un joueur dans une équipe pour jouer l\'event.');
+    const line = eventPlayers(s);
+    if (!line.length) fail('Complète d\'abord une équipe pour jouer l\'event.');
     const n = evPlays(s, ev.day);
     if (n >= EVENT_PLAYS) fail(`Tu as joué tes ${EVENT_PLAYS} manches de l'event.`);
     const taken = {};
-    const list = s.players.map((p, i) => { const r = playCup(s, now, { p: i, cup: defaultCup(p, now), rnd, hypeBonus, table, taken, free: true }); r.evPoints = eventPoints(r.place); return r; }).sort((a, b) => a.place - b.place);
+    const list = line.map(i => { const p = s.players[i], r = playCup(s, now, { p: i, cup: defaultCup(p, now), rnd, hypeBonus, table, taken, free: true }); r.evPoints = eventPoints(r.place); return r; }).sort((a, b) => a.place - b.place);
     s.ev = { day: ev.day, n: n + 1 };
     return { round: list, evPoints: list.reduce((a, r) => a + r.evPoints, 0), evDay: ev.day, evLeft: EVENT_PLAYS - s.ev.n };
   }
@@ -775,7 +816,7 @@
   function sessionPoints(s, now) {
     let tot = 0;
     (s.teams || []).forEach((_, t) => {
-      const g = teamGame(s, t), line = lineup(s, t, now, g.seats); if (!line.length) return;
+      const g = teamGame(s, t), line = lineup(s, t, now, g.seats); if (!fullTeam(s, t)) return;
       const ch = chemistry(s, t), plus = ch.bonus + ch.coach, P = [0, 0, 0, 0];
       // chance d'atteindre chaque seuil pour un niveau R dans une cup donnée
       const odds = (R, cup) => { const mu = 1.9 * Math.tanh((R - cup.diff) / 20), cdf = x => (x >= 1 ? 1 : 1 - phi((phiInv(1 - x) - mu) / 0.9));
@@ -783,7 +824,7 @@
       let list;
       if (g.format === 'cups') list = line.map(({ p }) => odds(ratingOf(p) + plus, CUPS.find(c => c.id === defaultCup(p, now))));
       else if (g.size === 1) list = line.map(({ p }) => { const R = ratingOf(p) + plus; return odds(R, bestCup(R, prOf(p, now))); });
-      else { const l = line.slice(0, g.size), R = l.reduce((a, x) => a + ratingOf(x.p), 0) / l.length - (g.size - l.length) * 4 + plus; list = [odds(R, bestCup(R, l.reduce((a, x) => a + prOf(x.p, now), 0) / l.length))]; }
+      else { const l = line.slice(0, g.size), R = l.reduce((a, x) => a + ratingOf(x.p), 0) / l.length + plus; list = [odds(R, bestCup(R, l.reduce((a, x) => a + prOf(x.p, now), 0) / l.length))]; }
       // le meilleur joueur de la manche compte
       for (let k = 0; k < 4; k++) P[k] = 1 - list.reduce((a, o) => a * (1 - o[k]), 1);
       tot += TICKET_MAX * (DUEL_PTS[4] + P.reduce((a, q, k) => a + q * (DUEL_PTS[k] - DUEL_PTS[k + 1]), 0));
@@ -838,12 +879,20 @@
       boostUntil: 0, last: now, missions: [], missionSeq: 0, missionsDone: 0, chestDay: '', rewards: [],
       cos: { owned: Object.values(DEFAULT_EQ), eq: { ...DEFAULT_EQ } },
       pass: { id: '', xp: 0, premium: false, free: [], prem: [] },
+      fullRule: { fr: 1 },
     };
     s.rooms[0].lvl = 1;
     fillMissions(s);
     return s;
   }
   const clone = s => JSON.parse(JSON.stringify(s));
+  // Copie légère pour l'affichage : seul ce que le temps fait bouger (pièces, fans, missions, tickets) est recopié.
+  // Les joueurs et leurs 90 tournois sont partagés avec l'original : cette copie se LIT, on ne la modifie jamais.
+  function view(s) {
+    const v = { ...s, missions: (s.missions || []).map(m => ({ ...m })), teams: (s.teams || []).map(t => ({ ...t })) };
+    Object.defineProperty(v, '_memo', { value: {}, enumerable: false }); // calculs déjà faits sur cette copie (voir globalMult)
+    return v;
+  }
   // Sauvegardes : à chaque mise à jour du jeu, on COMPLÈTE les parties existantes (nouveaux pôles, objets, stats…),
   // on ne les remet jamais à zéro. Ajouter un champ ici quand on en crée un nouveau.
   const VERSION = 6;
@@ -860,6 +909,7 @@
       s.players = [p];
       delete s.setup; delete s.train; delete s.cups; delete s.tickets; delete s.ticketAt;
     }
+    if (!s.fullRule) s.fullRule = {}; // parties d'avant la règle « équipe complète » : complétées plus bas
     const d = create(now, name);
     if (!s.teams) for (const x of d.teams) { delete x.tickets; delete x.ticketAt; } // vieille partie sans équipes : leurs tickets viendront des joueurs (plus bas)
     for (const k of Object.keys(d)) if (s[k] === undefined) s[k] = d[k];
@@ -900,6 +950,9 @@
     });
     for (const p of [...s.players, ...s.bench]) { delete p.tickets; delete p.ticketAt; }
     if (!s.startGame && (s.stats.cups || 0) > 0) s.startGame = 'dropzone';
+    // Une équipe doit être complète pour jouer : celles qui jouaient déjà sont complétées une fois (réserve, puis recrues gratuites),
+    // pour que personne ne perde une équipe. Ensuite, c'est au joueur de recruter.
+    { const land = s.land || 'fr'; if (!s.fullRule[land]) { s.fullRule[land] = 1; s.teams.forEach((_, t) => { if (teamPlayers(s, t).length) fillTeam(s, t, now, true); }); } }
     s.missions = (s.missions || []).filter(m => m && m.kind); fillMissions(s);
     for (const p of s.players) pinPrices(s, p);
     s.v = VERSION;
@@ -910,7 +963,8 @@
   const countAt = (n, list) => list.filter(x => n >= x).length;
   const cycle = (s, i) => ROOMS[i].time / Math.pow(2, countAt(s.rooms[i].lvl, SPEED_AT));
   function globalMult(s, mods = {}, t = 0) {
-    const owned = s.rooms.filter(r => r.lvl > 0);
+    // Copie d'affichage : le même calcul est demandé pour chaque salle, on ne le fait qu'une fois
+    if (s._memo && s._memo.t === t && s._memo.mods === mods) return s._memo.m;
     // Bonus « tous les pôles » : sur les 8 premiers pôles (les suivants sont sans fin)
     const minL = s.rooms.slice(0, 8).every(r => r.lvl > 0) ? Math.min(...s.rooms.slice(0, 8).map(r => r.lvl)) : 0;
     let m = Math.pow(3, countAt(minL, ALL_AT)) * repMult(s.rep) * (worldPerk(s).coins || 1);
@@ -921,6 +975,7 @@
     if (mods.jersey) m *= 2;
     if (mods.grinder) m *= 1.25;
     if (t && s.boostUntil > t) m *= 2;
+    if (s._memo) { s._memo.t = t; s._memo.mods = mods; s._memo.m = m; }
     return m;
   }
   const gearMult = (r, s) => Math.pow(worldPerk(s).gearX || GEAR_X, (r.gear || []).reduce((a, b) => a + b, 0));
@@ -1386,10 +1441,10 @@
         const st = Math.round(Number(a.step));
         if (!(st >= 0 && st <= TUTO_DONE)) fail('Étape inconnue.');
         s.tuto = st;
-        // Cadeau du tuto (une fois) : pas d'attente pour recruter le manager (étape 3) ni pour ouvrir le 2e pôle (étape 7)
+        // Cadeau du tuto (une fois) : pas d'attente pour recruter le manager (étape 4) ni pour ouvrir le 2e pôle (étape 5)
         const gift = s.tutoGift || 0;
-        if (st === 3 && !(gift & 1)) { s.coins = Math.max(s.coins, ROOMS[0].mgr); s.tutoGift = gift | 1; }
-        if (st === 7 && !(gift & 2) && !(s.rooms[1] && s.rooms[1].lvl)) { s.coins = Math.max(s.coins, cost(s, 1, 1)); s.tutoGift = (s.tutoGift || 0) | 2; }
+        if (st === 4 && !(gift & 1)) { s.coins = Math.max(s.coins, ROOMS[0].mgr); s.tutoGift = gift | 1; }
+        if (st === 5 && !(gift & 2) && !(s.rooms[1] && s.rooms[1].lvl)) { s.coins = Math.max(s.coins, cost(s, 1, 1)); s.tutoGift = (s.tutoGift || 0) | 2; }
         return { tuto: s.tuto };
       }
       case 'cuppref': {
@@ -1410,6 +1465,14 @@
         const p = placeFromBench(s, Number(a.card), a.team, now, a.slot);
         return { placed: p.id, team: p.team };
       }
+      case 'fill': {
+        // Compléter une équipe d'un toucher (a.free : avec des recrues gratuites s'il manque encore du monde)
+        const t = Number(a.team); if (!s.teams[t]) fail('Équipe inconnue.');
+        if (!missingIn(s, t)) fail('Cette équipe est déjà complète.');
+        const r = fillTeam(s, t, now, !!a.free && canRookies(s));
+        if (!r.placed.length && !r.free.length) fail(`Aucun joueur ${teamGame(s, t).name} dans ta réserve.`);
+        return r;
+      }
       case 'bench': {
         const pi = playerIdx(s, a.p);
         if (!Array.isArray(s.bench)) s.bench = [];
@@ -1417,6 +1480,7 @@
         if (!s.players[pi].card) fail('Seuls les joueurs du mercato (cartes) vont en réserve.');
         if (s.players.length <= 1) fail('Il te faut au moins un joueur dans une équipe.');
         const p = removePlayer(s, pi);
+        if (p.rookie) return { left: p.name }; // une recrue gratuite ne va pas en réserve : elle quitte l'équipe
         s.bench.push(p);
         return { benched: p.card };
       }
@@ -1638,8 +1702,8 @@
 
   return {
     ROOMS, SETUP, SETUP_MAX, TRAIN, CUPS, PR_TABLE, PR_CUPS, cupName, cupsFor, prDropNext, defaultCup, PR_MAX, PR_DAYS, TICKET_MS, TICKET_MAX, SPEED_AT, PROFIT_AT, TIER_AT, TIER_NAMES, TIER_X, TIER_GEMS, tierOf, nextTier, tierRewards, eventInfo, eventPoints, EVENT_REWARDS, EVENT_THEMES, eventRewardFor, evPlays, playEventRound, EVENT_PLAYS, EVENT_MS, GAMES, gameOf, FOUNDER_CARD, RAR_NAME, lookup, FORMATIONS, formationOf, defaultTeams, teamIdxOf, coachLevel, freeSlot, toRosters, moveSlot, setCoach, unsetCoach, COACH_ROLE, gameOfPlayer, gamePR, NATIONS, ROLES, natOf, regionOf, roleOf, traitsFor, cardTraits, ensureTraits, chemistry, CHEM_MAX, playSession, teamGame, gameUnlocked, bestOf, lineup, playMatch, playMatches, FURNI_AT, MAX_LEVEL, SHIFT_MS, ABILITY, GameError,
-    GEAR_MAX, GEAR_X, gearCost, stageX, HQ_X, SETUP_HOURS, repGain, moveNeed, WORLDS, worldName, WORLD_PERKS, worldPerk, REP_X, repMult, PLAYER_MAX, TEAM_MAX, TEAMS_NEW, newTeamInfo, teamPlayers, seatsOf, totalSeats, freeSeats, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, TUTO_DONE, COUNTRIES, CITIES, LAND_MOVES, LAND_NEED, landNeed, landRec, landMoves, LAND_KEYS, landOf, landUnlocked, bestEarned, allPlayers, switchLand, decayFans, ASSET_SLOTS, CARD_STATS, cardRarity, cardTalent, cardPrice, EVO_STEP, EVO_MAX, ICON_GEMS, ovrFromTalent, playerOvr, evoInfo, evolve, makeIcon, freeTeam, addCardPlayer, removePlayer, newPlayer,
-    VERSION, LAND_DAYS, landDays, playDays, migrate, create, clone, settle, act, playCup, cupFor, prOf, bestCup, meanPR, targetPR, playerValue, tickets, syncTickets, addTickets, fillTickets, teamTk, readyTeams, nextTicketAt, ticketsFullAt, refillCost, playRound, playTicket, playAllGames, RIVALS, DUEL_PTS, duelPoints, duelAdd, weekInfo, rivalOf, rivalReward, rivalPace, rivalInfo, syncRival, sessionPoints, rating, setupCost, setupTierName, trainCost, trainMax, SETUP_MIN, pinPrices, PACKS, BENCH_MAX, RAR_RANGE, packOf, packPrice, packCurs, packWallet, PR_IDLE_DAYS, PR_IDLE_FADE, idleFactor, bakeIdle, STREAK, STREAK_SAVE, streakReward, streakInfo, streakClaim, PACK_DEALS, dealOf, dealBase, dealPrice, dealOffPct, dealCards, dealLive, maybeDeal, payDeal, DEAL_MIN, ICON_PRIZE_X, rollPack, payPack, benchCard, placeFromBench,
+    GEAR_MAX, GEAR_X, gearCost, stageX, HQ_X, SETUP_HOURS, repGain, moveNeed, WORLDS, worldName, WORLD_PERKS, worldPerk, REP_X, repMult, PLAYER_MAX, TEAM_MAX, TEAMS_NEW, newTeamInfo, teamPlayers, seatsOf, missingIn, fullTeam, fillTeam, fillPlan, canRookies, eventPlayers, totalSeats, freeSeats, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, TUTO_DONE, COUNTRIES, CITIES, LAND_MOVES, LAND_NEED, landNeed, landRec, landMoves, LAND_KEYS, landOf, landUnlocked, bestEarned, allPlayers, switchLand, decayFans, ASSET_SLOTS, CARD_STATS, cardRarity, cardTalent, cardPrice, EVO_STEP, EVO_MAX, ICON_GEMS, ovrFromTalent, playerOvr, evoInfo, evolve, makeIcon, freeTeam, addCardPlayer, removePlayer, newPlayer,
+    VERSION, LAND_DAYS, landDays, playDays, migrate, create, clone, view, settle, act, playCup, cupFor, prOf, bestCup, meanPR, targetPR, playerValue, tickets, syncTickets, addTickets, fillTickets, teamTk, readyTeams, nextTicketAt, ticketsFullAt, refillCost, playRound, playTicket, playAllGames, RIVALS, DUEL_PTS, duelPoints, duelAdd, weekInfo, rivalOf, rivalReward, rivalPace, rivalInfo, syncRival, sessionPoints, rating, setupCost, setupTierName, trainCost, trainMax, SETUP_MIN, pinPrices, PACKS, BENCH_MAX, RAR_RANGE, packOf, packPrice, packCurs, packWallet, PR_IDLE_DAYS, PR_IDLE_FADE, idleFactor, bakeIdle, STREAK, STREAK_SAVE, streakReward, streakInfo, streakClaim, PACK_DEALS, dealOf, dealBase, dealPrice, dealOffPct, dealCards, dealLive, maybeDeal, payDeal, DEAL_MIN, ICON_PRIZE_X, rollPack, payPack, benchCard, placeFromBench,
     cost, maxBuy, nextMilestone, unlocked, furniture, cycle, payout, ratePerSec, incomePerSec, globalMult, gearMult, working,
     fillMissions, missionProgress, missionLabel, claimMission, warp, earn,
     COSMETICS, COS_BY_ID, DEFAULT_EQ, buyCosmetic, grantCosmetic, dailyShop, PASS_TIERS, PASS_XP, PASS_REWARDS, passTier, passNeed, claimPass,

@@ -1,14 +1,15 @@
 /* Esport Tycoon — ouverture de packs, façon « booster » de jeu de cartes.
  * 1. Le pack flotte et brille (reflets holographiques qui suivent le doigt) ; on le découpe en glissant le
  *    doigt le long de la ligne en pointillés : une ligne de lumière suit le doigt, des étincelles jaillissent.
- * 2. Le haut s'envole, la lumière sort du pack, les cartes montent puis le pack disparaît.
+ * 2. Le haut s'envole, les cartes (de dos) glissent hors du pack, le pack tombe, puis les cartes viennent au centre.
  * 3. Les cartes défilent une par une (glisser ou toucher). Les cartes Or et plus arrivent de dos, entourées
  *    d'une aura de leur couleur : on touche pour les retourner. La meilleure carte (Or et plus) a son entrée :
  *    jeu, pays, poste, puis la note, puis la carte dans une explosion de lumière.
  * 4. Récap du pack ; s'il reste des packs (offres « 2 + 1 », events…), le suivant s'enchaîne dans la même scène.
  * Aucun canvas, aucune 3D imbriquée, rien de redessiné en continu (sinon le moteur graphique d'iOS plante).
  *
- * K13Pack.open({ pack, cards } | { packs: [{ pack, cards, title? }] }, title?, S, again?, onTeam?, onClose?, onEnd? }) */
+ * K13Pack.open({ pack, cards } | { packs: [{ pack, cards, title? }] }, title?, S, again?, done?, onTeam?, onClose?, onEnd? })
+ *   done { label, go? } : un seul bouton à la fin (pack de départ)   pack.sub / emo / col : texte, emblème et couleurs du pack */
 (function () {
   'use strict';
   const E = window.TycoonEngine, K = window.K13Cards;
@@ -37,7 +38,7 @@
   // Sur iPhone, un canvas redessiné 60 fois par seconde par-dessus des cartes 3D faisait planter le moteur
   // graphique d'iOS ; après quelques plantages, iOS ferme la page et l'app se recharge. Ici rien n'est
   // redessiné : une image de rayons et de petits éléments que le téléphone déplace (transform / opacity).
-  const lite = (() => { try { return localStorage.getItem('et-lite') === '1'; } catch { return false; } })() || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let lite = false; // graphismes fluides (K13Gfx) : relu à chaque ouverture
   const RAY = Object.fromEntries(Object.entries(RC).map(([k, c]) => [c.join(), k]));
   const rays = { cy: 0.45 };
   function setRays(k, col) {
@@ -91,7 +92,7 @@
       <div class="kp-head"><div class="kp-title" id="kp-title"></div><button class="kp-skip" id="kp-skip" type="button"></button></div>
       <p class="kp-tip" id="kp-tip"></p>`;
     (document.getElementById('tg') || document.body).appendChild(el);
-    stage = $('#kp-stage'); el.classList.toggle('lite', lite);
+    stage = $('#kp-stage');
     if (window.ResizeObserver) new ResizeObserver(() => { if (!el.classList.contains('hidden')) fit(); }).observe(el);
     else window.addEventListener('resize', () => { if (!el.classList.contains('hidden')) fit(); });
     $('#kp-skip').onclick = e => { e.stopPropagation(); skipAll(); };
@@ -100,7 +101,9 @@
     mount(); clearT(); clearParts();
     const list = (o.packs && o.packs.length ? o.packs : [{ pack: o.pack, cards: o.cards, title: o.title }]).filter(p => p && p.cards && p.cards.length);
     if (!list.length) return;
-    O = o; Q = { list, i: 0, all: [], done: new Set() };
+    O = o; Q = { list, i: 0, all: [], done: new Set() }; lite = !!(window.K13Gfx && window.K13Gfx.lite);
+    // Dos et fonds des cartes : décodés pendant qu'on regarde le pack, jamais au moment où ils apparaissent
+    for (const f of new Set(['back', ...list.flatMap(p => p.cards.map(rarOf))])) { const i = new Image(); i.src = `/img/app/cards/${f}.webp`; if (i.decode) i.decode().catch(() => {}); }
     el.className = lite ? 'kp lite' : 'kp'; fit();
     // Pendant l'ouverture, le jeu dessous est caché et en pause (tycoon.js)
     const tg = document.getElementById('tg'); if (tg) tg.classList.add('kp-on');
@@ -120,13 +123,16 @@
   function shake(big) { stage.classList.remove('shake', 'shake2'); void stage.offsetWidth; stage.classList.add(big ? 'shake2' : 'shake'); stage.onanimationend = e => { if (e.target === stage) stage.classList.remove('shake', 'shake2'); }; }
 
   // ── 1. Le pack ─────────────────────────────────────────────────────────────────────────────────────
+  // Largeur du pack et des cartes, en pixels : mêmes proportions sur tous les écrans (et sur les vieux moteurs)
+  const packW = () => Math.round(Math.max(130, Math.min(240, W * 0.58, (H - 260) * 0.66)));
+  const cardW = () => Math.round(Math.min(290, W * 0.66, (H - 230) / 1.4));
   function packFace(pk, n) {
     const big = pk.min ? `${pk.min}+` : esc(String(pk.name || 'Pack').replace(/^Pack\s*/i, '').toUpperCase());
     return `<div class="kp-face">
       <i class="kp-foil"></i><i class="kp-pat"></i><i class="kp-crimp t"></i><i class="kp-crimp b"></i>
-      <div class="kp-brand"><span>🏆</span>ESPORT TYCOON</div>
+      <div class="kp-brand"><span>${pk.emo || '🏆'}</span>ESPORT TYCOON</div>
       <div class="kp-big${pk.min ? '' : ' word'}">${big}</div>
-      <div class="kp-name">${esc(String(pk.name || 'Pack').toUpperCase())}</div>
+      <div class="kp-name">${esc(String(pk.sub || pk.name || 'Pack').toUpperCase())}</div>
       <div class="kp-n">${n} ${n > 1 ? 'JOUEURS' : 'JOUEUR'}</div>
       <i class="kp-holo"></i><i class="kp-glare"></i>
     </div>`;
@@ -137,7 +143,7 @@
     const cards = [...p.cards].sort((a, b) => a.ovr - b.ovr);
     const best = cards[cards.length - 1];
     st = { pk, cards, best, br: rarOf(best), idx: 0, phase: 'pack', walk: best.ovr >= 80, live: null };
-    const col = PACK_COL[pk.id] || PACK_COL.or;
+    const col = pk.col || PACK_COL[pk.id] || PACK_COL.or;
     el.style.setProperty('--p1', col[0]); el.style.setProperty('--p2', col[1]); el.style.setProperty('--p3', col[2]);
     el.classList.remove('opened', 'dark', 'glory', 'sum');
     const n = Q.list.length;
@@ -145,11 +151,13 @@
     $('#kp-title').innerHTML = `${title}${n > 1 ? `<small>Pack ${Q.i + 1} / ${n}</small>` : ''}`;
     $('#kp-skip').textContent = n - Q.i > 1 ? 'Tout révéler ›' : 'Passer ›';
     $('#kp-skip').classList.remove('hidden');
-    stage.innerHTML = `<div class="kp-pw" id="kp-pw"><div class="kp-pk" id="kp-pk" style="--p1:${col[0]};--p2:${col[1]};--p3:${col[2]}">
-        <div class="kp-pbody">${packFace(pk, cards.length)}</div><div class="kp-ptop" id="kp-ptop">${packFace(pk, cards.length)}</div>
+    const w = packW(); el.style.setProperty('--pw', `${w}px`);
+    // Trois couches, de l'arrière vers l'avant : le fond du pack (et sa lumière), les cartes, l'avant du pack
+    stage.innerHTML = `<div class="kp-inb" id="kp-inb"><i class="kp-leak"></i><i class="kp-inside"></i></div>
+      <div class="kp-pw" id="kp-pw"><div class="kp-fl"><div class="kp-pk" id="kp-pk">
+        <div class="kp-pbody">${packFace(pk, cards.length)}<i class="kp-lip"></i></div><div class="kp-ptop" id="kp-ptop">${packFace(pk, cards.length)}</div>
         <div class="kp-cut"><i class="kp-dash"></i><i class="kp-line" id="kp-line"></i><i class="kp-fing" id="kp-fing">👆</i></div>
-        <i class="kp-leak"></i>
-      </div><i class="kp-shadow"></i></div>`;
+      </div></div><i class="kp-shadow"></i></div>`;
     setRays(0.06, [205, 190, 255], 0.0012); rays.cy = 0.47;
     tip('Glisse ton doigt le long des pointillés pour ouvrir le pack');
     sfx('whoosh');
@@ -198,49 +206,41 @@
   }
 
   // ── 2. Ouverture ───────────────────────────────────────────────────────────────────────────────────
+  // Les cartes attendent dans le pack, plus petites que lui et cachées par l'avant ; elles en sortent par le haut, le pack
+  // tombe, et seulement ensuite elles viennent au centre en grandissant. Rien ne passe jamais au travers.
   function cutDone() {
     st.phase = 'opening'; mark('découpe');
-    const pk = $('#kp-pk'), line = $('#kp-line');
-    pk.classList.remove('cutting'); pk.classList.add('cut');
+    const pw = $('#kp-pw'), pk = $('#kp-pk'), line = $('#kp-line'), inb = $('#kp-inb');
+    pk.classList.remove('cutting', 'held'); pk.style.transform = ''; pk.classList.add('cut'); pw.classList.add('hold');
     line.style.transition = 'left .12s, width .12s'; line.style.left = '0%'; line.style.width = '100%';
     sfx('tear'); hap('medium');
     const r = rel(pk), y = r.y + r.h * 0.17, col = RC[st.br];
+    // Le pack flotte : ses deux autres couches se calent pile là où il s'est arrêté
+    const oy = `${(r.cy - H * 0.46).toFixed(1)}px`; inb.style.setProperty('--oy', oy);
+    const deck = makeDeck(oy); inb.after(deck);
     for (let k = 0; k <= 12; k++) emit(r.x + (k / 12) * r.w, y, 6, { col: [255, 240, 190], speed: 6, dir: -Math.PI / 2, spread: 2.2, decay: 0.03, size: 2.2 });
     later(() => {
-      pk.classList.add('open'); sfx('whoosh'); flash('soft');
+      if (!st) return;
+      pk.classList.add('open'); inb.classList.add('on'); sfx('whoosh'); flash('soft');
       emit(r.cx, y, 50, { kind: 'glow', col, speed: 4, dir: -Math.PI / 2, spread: 1.4, decay: 0.02, size: 3, grav: -0.02 });
       emit(r.cx, y, 40, { col, speed: 9, dir: -Math.PI / 2, spread: 1.2, decay: 0.022 });
       setRays(0.16, col, 0.002); rays.cy = (y + 20) / H;
       sfx('riser', 0.8);
-    }, 160);
-    later(cardsOut, 650);
+    }, 150);
+    later(() => { if (!st) return; st.phase = 'deck'; deck.classList.add('out'); sfx('whoosh'); hap('light'); }, 430);
+    later(() => { if (!st) return; pw.classList.add('gone'); inb.classList.add('gone'); sfx('whoosh', 0.6); }, 1090);
+    later(() => { if (!st) return; deck.classList.remove('in', 'out'); deck.classList.add('up'); layDeck(); sfx('impact', 0.6); el.classList.add('opened'); rays.cy = 0.46; setRays(0.1, col); }, 1390);
+    later(() => { if (!st) return; pw.remove(); inb.remove(); bindDeck(); revealTop(); }, 1830);
   }
-  const cardW = () => Math.round(Math.min(290, W * 0.66, (H - 230) / 1.4));
-  const backHTML = () => `<svg class="kp-backsvg" viewBox="0 0 100 140" preserveAspectRatio="none" aria-hidden="true">
-      <defs><linearGradient id="kpbg" x1="0" y1="0" x2=".4" y2="1"><stop offset="0" stop-color="#3b2a8f"/><stop offset=".55" stop-color="#1d1350"/><stop offset="1" stop-color="#0b0724"/></linearGradient>
-      <linearGradient id="kped" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3b0"/><stop offset=".4" stop-color="#e2a92a"/><stop offset=".7" stop-color="#fff3b0"/><stop offset="1" stop-color="#9a6a10"/></linearGradient>
-      <clipPath id="kpcp"><path d="${K.SHAPE}"/></clipPath></defs>
-      <g clip-path="url(#kpcp)"><rect width="100" height="140" fill="url(#kpbg)"/>
-        <g opacity=".22" stroke="#a99cff" stroke-width=".6" fill="none">${Array.from({ length: 9 }, (_, k) => `<circle cx="50" cy="66" r="${8 + k * 9}"/>`).join('')}</g>
-        <g opacity=".12" fill="#fff">${Array.from({ length: 12 }, (_, k) => `<path d="M50 66 L${50 + Math.cos(k / 12 * 6.283) * 120} ${66 + Math.sin(k / 12 * 6.283) * 120} L${50 + Math.cos((k + 0.35) / 12 * 6.283) * 120} ${66 + Math.sin((k + 0.35) / 12 * 6.283) * 120} Z"/>`).join('')}</g></g>
-      <path d="${K.SHAPE}" fill="none" stroke="url(#kped)" stroke-width="3.2"/><path d="${K.INNER}" fill="none" stroke="url(#kped)" stroke-width=".8"/>
-      <circle cx="50" cy="66" r="17" fill="#120b33" stroke="url(#kped)" stroke-width="1.6"/>
-      <text x="50" y="74" text-anchor="middle" font-size="21">🏆</text>
-      <text x="50" y="100" text-anchor="middle" font-size="7.2" fill="#ffe7a0" font-family="Lilita One, sans-serif" letter-spacing=".8">ESPORT TYCOON</text>
-    </svg>`;
-  function cardsOut() {
-    if (!st) return;
-    st.phase = 'deck';
-    const w = cardW(), n = st.cards.length;
-    const deck = document.createElement('div'); deck.className = 'kp-deck rise'; deck.id = 'kp-deck'; deck.style.setProperty('--w', `${w}px`);
-    deck.innerHTML = st.cards.map((c, k) => `<div class="kp-c" data-k="${k}" style="z-index:${n - k}">
-        <div class="kp-flip"><div class="kp-back">${backHTML()}<i class="kp-aura"></i></div><div class="kp-front">${K.card(c, { w })}</div></div></div>`).join('')
+  function makeDeck(oy) {
+    const w = cardW(), pw = packW(), n = st.cards.length, k = pw * 0.86 / w;
+    const deck = document.createElement('div'); deck.className = 'kp-deck in'; deck.id = 'kp-deck';
+    for (const [a, v] of [['--w', `${w}px`], ['--k', k.toFixed(3)], ['--oy', oy], ['--y0', `${(pw * 0.1275).toFixed(1)}px`], ['--y1', `${(-pw * 0.619).toFixed(1)}px`]]) deck.style.setProperty(a, v);
+    deck.innerHTML = st.cards.map((c, i) => `<div class="kp-c" data-k="${i}" style="z-index:${n - i}">
+        <div class="kp-flip"><div class="kp-back"><i class="kp-aura"></i><img src="/img/app/cards/back.webp" alt="" draggable="false"></div><div class="kp-front">${K.card(c, { w })}</div></div></div>`).join('')
       + `<div class="kp-count" id="kp-count"></div>`;
-    const pw = $('#kp-pw'); stage.insertBefore(deck, pw);
-    layDeck();
-    sfx('whoosh'); hap('light');
-    later(() => { if (!st) return; pw.classList.add('gone'); deck.classList.remove('rise'); deck.classList.add('up'); sfx('impact', 0.6); el.classList.add('opened'); }, 420);
-    later(() => { if (!st) return; pw.remove(); bindDeck(); revealTop(); }, 950);
+    deck.querySelectorAll('.kp-c').forEach((c, i) => { c.style.setProperty('--d', Math.min(i, 3)); c.classList.toggle('under', i > 0); c.classList.toggle('far', i > 2); });
+    return deck;
   }
   // Les cartes suivantes dépassent un peu sous celle du dessus
   function layDeck() {
@@ -429,7 +429,7 @@
   function between() {
     st.phase = 'between'; stage.onclick = null; bindNone();
     const n = Q.list.length;
-    showGrid(st.cards, `Pack ${Q.i + 1} / ${n}`, `<button class="kp-btn gold big pulse" id="kp-next" type="button"><span>Ouvrir le pack suivant</span><b>${Q.i + 2} / ${n}</b></button>`);
+    showGrid(st.cards, '', `<button class="kp-btn gold big pulse" id="kp-next" type="button"><span>Ouvrir le pack suivant</span><b>${Q.i + 2} / ${n}</b></button>`);
     $('#kp-next').onclick = e => { e.stopPropagation(); Q.i++; sfx('tap'); startPack(); };
   }
   function finalSummary() {
@@ -437,12 +437,13 @@
     const all = Q.list.length > 1 ? [...Q.all].sort((a, b) => b.ovr - a.ovr) : [...st.cards].reverse();
     const ag = O.again;
     if (Q.list.length > 1) $('#kp-title').innerHTML = `${O.title || esc(st.pk.name || 'Packs')}<small>Tous tes packs sont ouverts</small>`;
-    showGrid(all, Q.list.length > 1 ? `${Q.list.length} packs · ${all.length} joueurs` : '',
+    showGrid(all, Q.list.length > 1 ? `${Q.list.length} packs · ${all.length} joueurs` : O.done ? 'Équipe au complet !' : '',
       `${ag ? `<button class="kp-btn gold big${ag.can ? ' pulse' : ''}" id="kp-again" type="button" ${ag.can ? '' : 'disabled'}><span>${esc(ag.label)}</span><b>${ag.price}</b></button>` : ''}
-       <div class="kp-row"><button class="kp-btn" id="kp-team" type="button">Placer dans mes équipes</button><button class="kp-btn" id="kp-close" type="button">Fermer</button></div>`);
-    $('#kp-close').onclick = e => { e.stopPropagation(); close(); };
+       ${O.done ? `<button class="kp-btn gold big pulse center" id="kp-close" type="button"><span>${esc(O.done.label)}</span></button>`
+        : '<div class="kp-row"><button class="kp-btn" id="kp-team" type="button">Placer dans mes équipes</button><button class="kp-btn" id="kp-close" type="button">Fermer</button></div>'}`);
+    $('#kp-close').onclick = e => { e.stopPropagation(); const go = O.done && O.done.go; close(); go && go(); };
     const best = all.reduce((a, b) => (b.ovr > a.ovr ? b : a), all[0]);
-    $('#kp-team').onclick = e => { e.stopPropagation(); const o = O; close(); o && o.onTeam && o.onTeam(best); };
+    if ($('#kp-team')) $('#kp-team').onclick = e => { e.stopPropagation(); const o = O; close(); o && o.onTeam && o.onTeam(best); };
     if (ag) $('#kp-again').onclick = e => { e.stopPropagation(); if (!ag.can) return; const go = ag.go; close(); go(); };
     O.onEnd && O.onEnd(best);
   }
@@ -471,5 +472,7 @@
     flash('soft'); finalSummary();
   }
 
-  window.K13Pack = { open, close, isOpen: () => !!(el && !el.classList.contains('hidden')) };
+  // « Retour » d'Android : d'abord tout révéler (aucune carte ne se perd), puis fermer
+  const back = () => { if (st && st.phase === 'sum') close(); else skipAll(); };
+  window.K13Pack = { open, close, back, isOpen: () => !!(el && !el.classList.contains('hidden')) };
 })();

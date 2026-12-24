@@ -20,7 +20,7 @@ function toast(msg, type = 'info') {
   if (window.K13Icon && /[🪙💎]/u.test(msg)) t.innerHTML = String(msg).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/🪙/gu, window.K13Icon('coin', 'tst')).replace(/💎/gu, window.K13Icon('gem', 'tst'));
   else t.textContent = msg;
   t.className = 'toast show ' + type;
-  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 4500);
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), type === 'error' ? 4500 : Math.min(4200, 1500 + String(msg).length * 32)); // juste le temps de lire
 }
 async function api(method, url, body) {
   try {
@@ -65,18 +65,25 @@ function logout() { window.K13App?.logout(); }
     if (!v) { const b = new Uint8Array(32); crypto.getRandomValues(b); v = Array.from(b, x => x.toString(16).padStart(2, '0')).join(''); localStorage.setItem('gg-guest-secret', v); }
     return v;
   }
+  const wel = () => el('app-welcome');
+  // Entre dans le jeu : il n'est montré qu'une fois dessiné (salles, équipe, menus), jamais à moitié
   async function enter(me) {
     App.me = me; STATE.user = { id: me.id, username: me.name };
-    hide('app-welcome');
     // Le jeu n'a pas répondu : on réessaie au lieu de laisser un écran vide
     if (window.Tycoon) for (let k = 0; !(await window.Tycoon.open()); k++) await sleep(Math.min(6000, 1500 * (k + 1)));
+    try { await Promise.race([window.Tycoon?.drawn?.(), sleep(2500)]); } catch { /* */ }
+    document.body.classList.remove('booting');
+    window.K13Gfx?.watch();
+    const w = wel(); if (w && !w.classList.contains('hidden')) { w.classList.add('out'); setTimeout(() => w.classList.add('hidden'), 320); }
   }
+  // Pendant la connexion, l'accueil reste affiché et son bouton tourne
+  async function busy(fn) { const w = wel(); if (w.classList.contains('busy')) return; w.classList.add('busy'); try { return await fn(); } finally { w.classList.remove('busy'); } }
   const L = (p, t) => { try { window.K13Load && window.K13Load.step(p, t); } catch { /* */ } };
-  async function playGuest() {
+  const playGuest = () => busy(async () => {
     const r = await api('POST', '/api/app/guest', { secret: await guestSecret(), platform: N ? N.platform : 'web' });
     if (!r.ok) return toast(r.message || 'Connexion impossible.', 'error');
-    enter(r.me);
-  }
+    await enter(r.me);
+  });
   // Apple (natif) / Discord / Google (navigateur sécurisé) : depuis l'accueil (connexion) ou le compte (sauvegarde de l'invité)
   async function signIn(provider) {
     if (!N) return toast('Disponible dans l\'app.', 'info');
@@ -95,7 +102,7 @@ function logout() { window.K13App?.logout(); }
     if (!r.ok) return toast(r.message || 'Connexion impossible.', 'error');
     if (App.me && r.switched) { toast('Partie retrouvée !', 'success'); return setTimeout(() => location.reload(), 600); }
     if (App.me) { App.me = r.me; toast('✅ Partie sauvegardée !', 'success'); window.Tycoon?.panel('account'); return; }
-    enter(r.me);
+    await busy(() => enter(r.me));
   }
   App.start = async function () {
     L(0.12, 'Connexion au serveur…');
@@ -103,7 +110,7 @@ function logout() { window.K13App?.logout(); }
     // Discord / Google n'apparaissent que s'ils sont configurés sur le serveur (sinon le bouton ne mènerait nulle part)
     const c = N ? await N.config().catch(() => ({})) : {};
     App.web = (c.web) || {};
-    if (N) { el('aw-apple').classList.toggle('hidden', !isIos); el('aw-google').classList.toggle('hidden', !App.web.google); el('aw-discord').classList.toggle('hidden', !App.web.discord); }
+    if (N) { el('aw-apple').classList.toggle('hidden', !isIos); el('aw-google').classList.toggle('hidden', !App.web.google); el('aw-discord').classList.toggle('hidden', !App.web.discord); el('aw-or').classList.toggle('hidden', !(isIos || App.web.google || App.web.discord)); }
     el('aw-discord').onclick = () => signIn('discord');
     el('aw-guest').onclick = playGuest;
     el('aw-apple').onclick = () => signIn('apple');
@@ -122,7 +129,7 @@ function logout() { window.K13App?.logout(); }
     if (r.ok && r.me) {
       try { await enter(r.me); } catch { /* le jeu affiche lui-même l'erreur */ }
       ready(() => { if (window.K13Cut) toast('Ouverture interrompue : tes cartes sont bien dans ta réserve.', 'info'); });
-    } else ready(() => show('app-welcome'));
+    } else ready(() => show('app-welcome')); // l'accueil est en place avant que l'écran de chargement s'efface
   };
   App.lost = function () { if (App.me) { App.me = null; location.reload(); } };
   App.logout = async function () {
@@ -132,22 +139,23 @@ function logout() { window.K13App?.logout(); }
     location.reload();
   };
   // Fenêtre « Mon compte » du jeu : sauvegarde, déconnexion, suppression (exigée par Apple), liens légaux
-  App.mountAccount = function (box) {
-    const me = App.me || {}, isIos = N ? N.platform === 'ios' : false;
-    const btn = (p, label) => `<button class="tp-btn ${p}" data-appsign="${p}">${label}</button>`;
-    box.innerHTML = `<h4>Sauvegarde</h4>
-      ${me.guest ? `<p class="tp-note warn">⚠️ Ta partie n'est pas sauvegardée : si tu supprimes l'app ou changes de téléphone, tu la perds. Sauvegarde-la pour la garder et débloquer le mercato entre joueurs.</p>
-        <div class="tp-appsign">${isIos || !N ? btn('apple', ' Sauvegarder avec Apple') : ''}${App.web?.discord ? btn('discord', 'Sauvegarder avec Discord') : ''}${App.web?.google ? btn('google', 'G  Sauvegarder avec Google') : ''}</div>`
-      : `<p class="tp-note">✅ Partie sauvegardée${me.apple ? ' avec Apple' : ''}${me.google ? `${me.apple ? ' et' : ' avec'} Google` : ''}${me.discord ? `${me.apple || me.google ? ' et' : ' avec'} Discord` : ''}.</p>
-        ${!me.apple && (isIos || !N) ? btn('apple', ' Ajouter Apple') : ''}${!me.discord && App.web?.discord ? btn('discord', 'Ajouter Discord') : ''}${!me.google && App.web?.google ? btn('google', 'G  Ajouter Google') : ''}`}
-      <h4>Compte</h4>
+  // save : la sauvegarde, tout en haut (c'est le plus important pour un invité) ; box : le reste, en bas
+  App.mountAccount = function (save, box) {
+    const me = App.me || {}, isIos = N ? N.platform === 'ios' : false, NAME = { apple: 'Apple', google: 'Google', discord: 'Discord' };
+    const can = p => (p === 'apple' ? isIos || !N : !!App.web?.[p]), logo = p => window.K13Logos.svg(p);
+    const btn = p => `<button class="tp-btn sign ${p}" data-appsign="${p}">${logo(p)}<span>${me.guest ? 'Sauvegarder avec' : 'Ajouter'} ${NAME[p]}</span></button>`;
+    const have = Object.keys(NAME).filter(p => me[p]), more = Object.keys(NAME).filter(p => !me[p] && can(p));
+    save.innerHTML = `<h4>Sauvegarde</h4>
+      ${me.guest ? '<p class="tp-savebox"><span>💾</span><b>Ta partie n\'est pas encore sauvegardée. Relie un compte pour la garder si tu changes de téléphone, et pour ouvrir le mercato.</b></p>'
+      : `<p class="tp-savebox ok"><span>✅</span><b>Partie sauvegardée</b><em class="tp-saved">${have.map(p => `<i class="${p}">${logo(p)}</i>`).join('')}</em></p>`}
+      ${more.length ? `<div class="tp-appsign">${more.map(btn).join('')}</div>` : ''}`;
+    box.innerHTML = `<h4>Compte</h4>
       <p class="tp-note">Pseudo : <b>${esc(me.name || '')}</b></p>
-      <div class="tp-appsign"><button class="tp-btn" data-applogout="1">Se déconnecter</button><button class="tp-btn danger" data-appdel="1">Supprimer mon compte</button></div>
+      <div class="tp-appsign row"><button class="tp-btn danger" data-appdel="1">Supprimer mon compte</button></div>
       <p class="tp-note"><a href="/app/confidentialite" target="_blank">Confidentialité</a> · <a href="/app/conditions" target="_blank">Conditions</a></p>`;
-    box.onclick = async e => {
+    save.onclick = box.onclick = async e => {
       const t = e.target.closest('button'); if (!t) return;
       if (t.dataset.appsign) return signIn(t.dataset.appsign);
-      if (t.dataset.applogout) return App.logout();
       if (t.dataset.appdel) {
         const v = prompt('Supprimer ton compte efface ta partie, tes joueurs et tes gemmes, pour toujours.\nTape SUPPRIMER pour confirmer.');
         if (v === null) return;

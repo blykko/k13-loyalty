@@ -489,8 +489,8 @@ function refundPurchase(charge) {
   return { status: 'refunded' };
 }
 
-const QUICK = new Set(['seen', 'tuto', 'level', 'run', 'runall', 'hire', 'ability', 'setup', 'train', 'equip', 'gear', 'recruit', 'rename', 'cuppref', 'newteam', 'teamname', 'teamgame', 'place', 'bench', 'slot', 'coach', 'uncoach', 'startgame']);
-const quickAct = x => ({ type: x.type, i: x.i === undefined ? undefined : Number(x.i), j: x.j === undefined ? undefined : Number(x.j), p: x.p === undefined ? undefined : Number(x.p), k: x.k, id: x.id, name: x.name, step: x.step, cup: x.cup, team: x.team === undefined || x.team === null ? undefined : Number(x.team), max: x.max === true, card: x.card === undefined ? undefined : Number(x.card), game: x.game === undefined ? undefined : String(x.game).slice(0, 20), slot: x.slot === undefined || x.slot === null ? undefined : Number(x.slot) });
+const QUICK = new Set(['seen', 'tuto', 'level', 'run', 'runall', 'hire', 'ability', 'setup', 'train', 'equip', 'gear', 'recruit', 'rename', 'cuppref', 'newteam', 'teamname', 'teamgame', 'place', 'bench', 'fill', 'slot', 'coach', 'uncoach', 'startgame']);
+const quickAct = x => ({ type: x.type, free: x.free === true, i: x.i === undefined ? undefined : Number(x.i), j: x.j === undefined ? undefined : Number(x.j), p: x.p === undefined ? undefined : Number(x.p), k: x.k, id: x.id, name: x.name, step: x.step, cup: x.cup, team: x.team === undefined || x.team === null ? undefined : Number(x.team), max: x.max === true, card: x.card === undefined ? undefined : Number(x.card), game: x.game === undefined ? undefined : String(x.game).slice(0, 20), slot: x.slot === undefined || x.slot === null ? undefined : Number(x.slot) });
 const rate = new Map();
 function tooFast(userId) {
   const now = Date.now(), r = rate.get(userId) || { at: now, n: 0 };
@@ -556,7 +556,7 @@ function play(s, now, a, opts) {
   else {
     const t = Number(a.team); if (!s.teams[t]) throw new E.GameError('Équipe inconnue.');
     const g = E.teamGame(s, t), o = { ...opts, team: t }, n = E.teamTk(s, t, now);
-    if (!E.teamPlayers(s, t).length) throw new E.GameError('Place d\'abord un joueur dans cette équipe.');
+    const miss = E.missingIn(s, t); if (miss) throw new E.GameError(`Équipe incomplète : il manque ${miss} joueur${miss > 1 ? 's' : ''} pour jouer.`);
     if (!n) throw new E.GameError('Plus de ticket : le prochain arrive bientôt.');
     games = [{ team: t, game: g.id, played: a.one ? 1 : n, ...(g.format === 'cups' ? { rounds: a.one ? [E.playRound(s, now, o)] : E.playSession(s, now, o) } : { matches: a.one ? E.playTicket(s, now, o) : E.playMatches(s, now, o) }) }];
   }
@@ -591,9 +591,7 @@ async function claimEvent(userId, s, now) {
     const rw = E.eventRewardFor(rank);
     const ovrs = E.rollPack(E.packOf(rw.pack));
     if ((s.bench || []).length + ovrs.length > E.BENCH_MAX) throw new E.GameError(`Réserve pleine : libère ${ovrs.length} place(s) pour récupérer ta récompense d'event.`);
-    const ids = M.generate(ovrs.length, { ovrs, owner: userId });
-    const cards = ids.map(id => dbGet('SELECT * FROM tycoon_cards WHERE id=?', [id]));
-    for (const c of cards) { E.benchCard(s, c, now); dbRun('INSERT INTO tycoon_transfers (card_id, from_id, to_id, price) VALUES (?,?,?,?)', [c.id, null, userId, 0]); }
+    const cards = M.draw(userId, s, ovrs, now);
     dbRun('UPDATE tycoon_event_scores SET claimed=1 WHERE day=? AND user_id=?', [r.day, userId]);
     got.push({ day: r.day, rank, label: rw.label, pack: rw.pack, cards: cards.map(c => ({ id: c.id, name: c.name, ovr: c.ovr, game: c.game, coach: c.coach ? 1 : 0, ...(c.nat ? { nat: c.nat, role: c.role } : {}), pro: c.pro ? 1 : 0 })) });
   }
@@ -687,7 +685,7 @@ async function action(userId, a = {}) {
       result = { applied, error };
       break;
     }
-    case 'seen': case 'level': case 'run': case 'runall': case 'hire': case 'ability': case 'setup': case 'train': case 'equip': case 'gear': case 'recruit': case 'rename': case 'cuppref': case 'newteam': case 'teamname':
+    case 'seen': case 'fill': case 'level': case 'run': case 'runall': case 'hire': case 'ability': case 'setup': case 'train': case 'equip': case 'gear': case 'recruit': case 'rename': case 'cuppref': case 'newteam': case 'teamname':
       result = E.act(s, quickAct(a), now);
       break;
     case 'move':

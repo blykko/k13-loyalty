@@ -5,7 +5,7 @@
 
 /* ═══ 1. QG en tour (téléphone) ═══════════════════════════════════════════════════════════════ */
 .tg.portrait{background:#150e30!important}
-.tg-world.tg-tower{left:0;right:0;bottom:78px;top:120px;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;cursor:default;scrollbar-width:none;padding:0 7px 86px;transform:none!important}
+.tg-world.tg-tower{left:0;right:0;bottom:72px;top:120px;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;cursor:default;scrollbar-width:none;padding:0 7px 16px;transform:none!important}
 .tg-tower::-webkit-scrollbar{display:none}
 .tw-sky{position:absolute;left:0;right:0;top:0;height:170px;pointer-events:none;background:linear-gradient(180deg,#2b1f63,#3d2a86 45%,rgba(61,42,134,0))}
 .tw-roof{position:relative;height:74px;margin:0 -7px}
@@ -13,9 +13,11 @@
 .tw-sign{position:absolute;left:12px;top:12px;display:flex;align-items:center;gap:8px;padding:6px 14px 6px 8px;border-radius:14px;background:var(--n0);border:2px solid rgba(255,255,255,.16);box-shadow:0 4px 0 rgba(0,0,0,.35)}
 .tw-sign b{font:19px/1 'Lilita One',sans-serif;color:#fff;letter-spacing:.3px}.tw-sign i{font:14px/1 'Lilita One',sans-serif;color:#ffd23f}
 .tw-flag{display:flex}.tw-flag svg{border-radius:4px}
-.tw-move{position:absolute;right:62px;top:10px;display:flex;align-items:center;gap:7px;padding:5px 11px 5px 7px;border-radius:14px;border:2px solid var(--line);background:linear-gradient(180deg,#5cf0a4,#1fb873);color:#06301c;font:inherit;text-align:left;box-shadow:inset 0 -3px 0 rgba(0,0,0,.18),0 3px 0 rgba(0,0,0,.35);cursor:pointer}
+.tw-roof.mv .tw-lm{visibility:hidden}
+.tw-move{position:absolute;right:10px;top:10px;display:flex;align-items:center;gap:7px;padding:5px 11px 5px 7px;border-radius:14px;border:2px solid var(--line);background:linear-gradient(180deg,#5cf0a4,#1fb873);color:#06301c;font:inherit;text-align:left;box-shadow:inset 0 -3px 0 rgba(0,0,0,.18),0 3px 0 rgba(0,0,0,.35);cursor:pointer}
 .tw-move.hidden{display:none}.tw-move .tg-svgi{width:26px;height:26px}.tw-move b{display:block;font:14px/1.1 'Lilita One',sans-serif}.tw-move small{display:block;font-size:11px;line-height:1.1}
-/* étages */
+/* étages. Rien ne s'anime à l'intérieur des dessins (tout serait redessiné à chaque image) : l'équipe respire d'un bloc,
+   et la barre du live avance toute seule. Seules les salles à l'écran (.vis) bougent. */
 .tw-house,.tw-floor{position:relative;border-radius:14px;overflow:hidden;background:var(--n0);box-shadow:0 0 0 2px var(--line),0 5px 0 #0b0719}
 .tw-floor{height:178px;margin-top:11px;contain:layout paint style}
 .tw-floors{position:relative}
@@ -23,8 +25,9 @@
 .tw-scene{position:absolute;left:0;right:0;top:0;height:123px;overflow:hidden;background:var(--c);cursor:pointer}
 .tw-art svg{position:absolute;inset:0;width:100%;height:100%;display:block}
 .tw-pp{transform-origin:50% 100%}
-.tw-floor.vis:not(.idle) .tw-pp{animation:twBreath 2.6s ease-in-out infinite;will-change:transform}
-@keyframes twBreath{0%,100%{transform:scaleY(1)}50%{transform:scaleY(1.014)}}
+html:not(.lite) .tw-floor.vis:not(.idle) .tw-pp{animation:twBreath 2.6s ease-in-out infinite;will-change:transform}
+@keyframes twBreath{0%,100%{transform:scaleY(1)}50%{transform:scaleY(1.016)}}
+@keyframes twCyc{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 .tw-gold{position:absolute;inset:0;box-shadow:inset 0 0 0 3px rgba(255,210,63,.55);pointer-events:none;border-radius:14px 14px 0 0}
 .tw-floor.boosted .tw-scene::after{content:'';position:absolute;inset:0;background:radial-gradient(70% 90% at 50% 100%,rgba(255,150,30,.45),transparent);box-shadow:inset 0 0 0 3px #ff9f1c;pointer-events:none}
 .tw-hint{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(12,7,32,.5)}
@@ -38,17 +41,18 @@
 .tw-cyc i{display:block;height:100%;background:#ffd23f;transform-origin:0 50%;transform:scaleX(0)}
 .tw-floor.boosted .tw-cyc i{background:#ff9f1c}
 .tw-bar{position:absolute;left:0;right:0;bottom:0;height:51px;display:flex;align-items:center;gap:7px;padding:0 6px 0 4px;background:linear-gradient(180deg,#2a2054,#1f1743)}
-.tw-info{flex:1;min-width:0;height:44px;display:flex;flex-direction:column;justify-content:center;gap:3px;padding:0 8px;border:0;background:none;color:#fff;font:inherit;text-align:left;cursor:pointer}
+.tw-info{flex:1;min-width:0;height:44px;display:flex;flex-direction:column;justify-content:center;align-items:stretch;gap:3px;padding:0 8px;border:0;background:none;color:#fff;font:inherit;text-align:left;cursor:pointer}
 .tw-info>b{font:15.5px/1.1 'Lilita One',sans-serif;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tw-mile{display:block;height:5px;border-radius:3px;background:#0f0926;overflow:hidden}
-.tw-mile i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,#8f6bff,#c4a8ff);transition:width .25s}
+.tw-info>*{width:100%;box-sizing:border-box}
+.tw-mile{display:block;height:5px;flex:none;border-radius:3px;background:#0f0926;overflow:hidden}
+.tw-mile i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,#8f6bff,#c4a8ff)}
 .tw-info small{display:flex;justify-content:space-between;gap:8px;font-size:12px;line-height:1;white-space:nowrap}
 .tw-lv{color:#d8ceff}.tw-rt{color:#ffd23f}
 .tw-floor.idle .tw-rt{color:#ff9a8a}
 .tw-up{flex:none;width:136px;height:42px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;border-radius:12px;border:2px solid var(--line);background:#4a3d80;color:#cfc4f5;font:inherit;cursor:pointer;box-shadow:inset 0 -4px 0 rgba(0,0,0,.25);touch-action:manipulation}
 .tw-up small{font-size:11px;line-height:1}.tw-up b{font:17px/1 'Lilita One',sans-serif;font-weight:400;display:flex;align-items:center;gap:4px}
 .tw-up .tg-svgi{width:17px;height:17px}
-.tw-up.ok{background:linear-gradient(180deg,#36c152,#1c9437);color:#fff;text-shadow:0 1px 0 rgba(0,0,0,.35);box-shadow:inset 0 -4px 0 #126b25,inset 0 2px 0 rgba(255,255,255,.35)}
+.tw-up.ok{background:linear-gradient(180deg,#2db14a,#16812f);color:#fff;text-shadow:0 1px 0 rgba(0,0,0,.35);box-shadow:inset 0 -4px 0 #126b25,inset 0 2px 0 rgba(255,255,255,.35)}
 .tw-up:active{transform:translateY(2px)}.tw-up.hit{animation:twHit .22s ease-out}
 .tw-up:disabled{background:#2c234f;color:#ffd23f}
 @keyframes twHit{40%{transform:scale(1.07)}}
@@ -56,7 +60,7 @@
 .tw-mgr{position:absolute;right:7px;top:33px;width:54px;height:62px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;border-radius:15px;border:2px solid var(--line);background:#2b2156;color:#cfc4f5;font:inherit;cursor:pointer;box-shadow:inset 0 -4px 0 rgba(0,0,0,.28),0 3px 0 rgba(0,0,0,.35);overflow:hidden;touch-action:manipulation}
 .tw-mgr>*{position:relative;z-index:1}
 .tw-mi{font-size:23px;line-height:1.1}.tw-mgr b{font:13.5px/1 'Lilita One',sans-serif;font-weight:400;white-space:nowrap}
-.tw-mgr.can{background:linear-gradient(180deg,#36c152,#1c9437);color:#fff}
+.tw-mgr.can{background:linear-gradient(180deg,#2db14a,#16812f);color:#fff}
 .tw-mgr.go{background:linear-gradient(180deg,#ffe066,#ffac1c);color:#3a2100}
 .tw-mgr.go b{font-size:17px}
 .tw-mgr.run,.tw-mgr.wait{background:#211944}
@@ -90,35 +94,41 @@
 /* rangée de raccourcis sous la barre du haut */
 .tg.portrait .tg-side{flex-direction:row;gap:5px;transform:none!important;padding:5px 7px 6px;height:52px;box-sizing:border-box;align-items:center;z-index:5}
 .tg.portrait .tg-side.left{left:0;right:0;background:#1f1743;border-bottom:2px solid var(--line)}
-.tg.portrait .tg-side.right{right:0;flex-direction:row-reverse}
+.tg.portrait .tg-side.right{right:0;flex-direction:row-reverse;border-bottom:2px solid transparent}
 .tg.portrait .tg-zoom,.tg.portrait #tg-move{display:none!important}
 .tg.portrait .tg-round,.tg.portrait .tg-offerbtn,.tg.portrait .tg-adbub{position:relative;width:46px;height:41px;min-height:0;max-width:none;padding:0;gap:0;border-radius:12px;border:2px solid var(--line);background:linear-gradient(180deg,#4b3a93,#33266c);color:#fff;box-shadow:inset 0 -3px 0 rgba(0,0,0,.25);animation:none;filter:none;overflow:visible;flex-direction:column;align-items:center;justify-content:center}
-.tg.portrait .tg-side .tg-svgi{width:22px;height:22px}
+.tg.portrait .tg-side .tg-svgi{width:22px;height:22px;display:block}
 .tg.portrait .tg-round small,.tg.portrait .tg-round b{font:10.5px/1 'Lilita One',sans-serif;color:#fff;background:none;padding:0;margin:0}
-.tg.portrait .tg-round>span{font-size:19px;line-height:1}
+.tg.portrait .tg-round>span{font-size:19px;line-height:1}.tg.portrait .tg-round>span[data-ico]{height:22px}
 .tg.portrait .tg-round.chest.ready{background:linear-gradient(180deg,#ffe066,#ffac1c)}.tg.portrait .tg-round.chest.ready small{color:#3a2100}
-.tg.portrait .tg-round.chest .tg-chestn{right:-6px;top:-6px;height:18px;min-width:18px;padding:0 5px;border:2px solid var(--line);font:11px/14px 'Lilita One',sans-serif;background:#ff5a3c;border-radius:9px}
 .tg.portrait .tg-round.boost.on{background:linear-gradient(180deg,#ffb04a,#ff7a1c)}
 .tg.portrait .tg-offerbtn{background:linear-gradient(180deg,#ff7d5c,#ff3d68)}.tg.portrait .tg-offerbtn .tg-offt{display:none}
 .tg.portrait .tg-offerbtn::after{content:'Offre';font:10.5px/1 'Lilita One',sans-serif;color:#fff}
-.tg.portrait .tg-adbub{background:linear-gradient(180deg,#36c152,#1c9437)}.tg.portrait .tg-adbub span{font-size:17px;line-height:1}.tg.portrait .tg-adbub b{font:10px/1 'Lilita One',sans-serif;color:#fff}.tg.portrait .tg-adbub small{display:none}
+.tg.portrait .tg-adbub{background:linear-gradient(180deg,#2db14a,#16812f)}.tg.portrait .tg-adbub span{font-size:17px;line-height:1}.tg.portrait .tg-adbub b{font:10px/1 'Lilita One',sans-serif;color:#fff}.tg.portrait .tg-adbub small{display:none}
 .tg.portrait .tg-passbtn{background:linear-gradient(180deg,#ffe066,#ffac1c)}.tg.portrait .tg-passbtn small{color:#3a2100}.tg.portrait .tg-passbtn em{display:none}
 .tg.portrait .tg-landbtn span{font-size:0}.tg.portrait .tg-landbtn svg{width:24px;height:17px;border-radius:3px}
 .tg.portrait .tg-accbtn .nav-avatar{width:29px;height:29px;font-size:15px}
 .tg.portrait .tg-side .hidden{display:none!important}
-/* outils flottants : tout booster / quantité d'achat */
-.tg-tools{display:none}
-.tg.portrait .tg-tools{display:block}
-.tw-all,.tw-qty{position:absolute;bottom:92px;z-index:5;width:60px;height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;border-radius:15px;border:2.5px solid var(--line);font:inherit;cursor:pointer;box-shadow:inset 0 -4px 0 rgba(0,0,0,.22),0 4px 0 rgba(0,0,0,.4)}
-.tw-all{left:8px;background:linear-gradient(180deg,#ffe066,#ffac1c);color:#3a2100}.tw-qty{right:8px;background:linear-gradient(180deg,#8c6bff,#5f3fe0);color:#fff}
-.tw-all span{font-size:20px;line-height:1}.tw-all small,.tw-qty small{font-size:9.5px;line-height:1;white-space:nowrap}
-.tw-qty b{font:18px/1 'Lilita One',sans-serif;font-weight:400}
-.tw-all i{position:absolute;top:-8px;right:-7px;min-width:21px;height:21px;padding:0 5px;box-sizing:border-box;border-radius:11px;background:#ff3d58;color:#fff;border:2px solid var(--line);font:12px/17px 'Lilita One',sans-serif;text-align:center}
-.tw-all:active,.tw-qty:active{transform:translateY(2px)}
-.tg.portrait .tg-goal{bottom:94px;max-width:calc(100% - 156px);background:var(--n0);color:#fff;border:2px solid rgba(255,255,255,.2);border-radius:15px;min-height:48px;box-shadow:0 4px 0 rgba(0,0,0,.4)}
+/* Rangée au-dessus du menu : tout booster · quoi faire maintenant · quantité d'achat. Elle a sa place à elle : rien ne
+   recouvre plus les étages. Sur ordinateur, seule la bulle « quoi faire » existe (posée au-dessus du menu). */
+.tg-bar{display:contents}
+.tw-all,.tw-qty{display:none}
+.tw-bolt{width:25px;height:25px;display:block}
+.tg.portrait .tg-bar{position:absolute;left:0;right:0;bottom:72px;height:52px;z-index:5;display:flex;align-items:center;gap:7px;padding:3px 8px 0;box-sizing:border-box;background:#1f1743;border-top:2px solid var(--line);box-shadow:0 -1px 0 rgba(255,255,255,.07)}
+.tg.portrait .tg-bar.hidden{display:none}
+.tg.portrait .tg-bar>button{height:40px;border-radius:13px;border:2px solid var(--line);box-sizing:border-box;font:inherit;cursor:pointer;flex:none;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 -3px 0 rgba(0,0,0,.24)}
+.tg.portrait .tg-bar>button.hidden{display:none}
+.tg.portrait .tg-bar>button:active{transform:translateY(2px)}
+.tg.portrait .tw-all{gap:4px;padding:0 10px 0 6px;background:linear-gradient(180deg,#ffe066,#ffac1c);color:#3a2100}
+.tg.portrait .tw-all small{font:13px/1 'Lilita One',sans-serif;text-align:left;width:min-content}.tg.portrait .tw-all .tw-bolt{width:22px;height:22px}
+.tg.portrait .tw-qty{flex-direction:column;gap:1px;min-width:54px;padding:0 7px;margin-left:auto!important;background:linear-gradient(180deg,#8c6bff,#5f3fe0);color:#fff}
+.tw-qty b{font:17px/1 'Lilita One',sans-serif;font-weight:400}.tw-qty small{font-size:10.5px;font-weight:900;line-height:1}
+.tg.portrait .tg-goal{position:static;transform:none;flex:1 1 0!important;min-width:0;max-width:none;justify-content:flex-start!important;gap:7px;padding:0 8px;background:#120c28;color:#fff;border-color:rgba(255,255,255,.18)!important;font-size:14px}
+.tg.portrait .tg-goal .tg-svgi{width:22px;height:22px;flex:none}
+.tg.portrait .tg-goal b{font:14px/1.12 'Lilita One',sans-serif;font-weight:400;text-align:left;white-space:normal}
+.tg.portrait .tg-goal b.l{display:none}.tg.portrait .tg-goal b.s{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .tg.portrait .tg-goal i{color:#ffd23f}
-.tw-bolt{width:25px;height:25px;display:block}.tw-all .tw-bolt{width:21px;height:21px}
-.tw-all{width:66px}.tw-all small{font-size:10px;font-weight:900}
+.tg-world.tg-tower.hasbar{bottom:122px}
 
 /* ═══ 2. Barre du haut et menu du bas (téléphone) ═════════════════════════════════════════════ */
 body.in-app,body.in-app .tg.portrait{background:#1f1743!important}
@@ -133,11 +143,13 @@ body.in-app,body.in-app .tg.portrait{background:#1f1743!important}
 .tg.portrait .tg-side.left{background:#1f1743}
 .tg.portrait .tg-dock{zoom:1;transform:none;left:0;right:0;width:100%;box-sizing:border-box;padding:7px 8px 8px;gap:6px;justify-content:stretch;align-items:flex-end;background:#1f1743;border-top:2px solid var(--line);box-shadow:0 -1px 0 rgba(255,255,255,.07)}
 .tg.portrait .tg-dock>button{flex:1 1 0;width:auto;min-width:0;height:56px;gap:2px;border:2px solid var(--line);border-radius:14px;background:linear-gradient(180deg,#4b3a93,#33266c);box-shadow:inset 0 -4px 0 rgba(0,0,0,.24),inset 0 1px 0 rgba(255,255,255,.14)}
-.tg.portrait .tg-dock .tg-evbtn{background:linear-gradient(180deg,#ff7d5c,#ff3d68)}
-.tg.portrait .tg-dock .tg-svgi{width:27px;height:27px}
-.tg.portrait .tg-dock>button small{font:11.5px/1 'Lilita One',sans-serif;text-shadow:none;white-space:nowrap}
-.tg.portrait .tg-dock .tg-cupbtn{flex:1.45 1 0;height:68px;margin-top:-16px;background:linear-gradient(180deg,#ffe066,#ffac1c);box-shadow:inset 0 -5px 0 #d98200,0 0 0 3px rgba(255,210,63,.35)}
-.tg.portrait .tg-dock .tg-cupbtn .tg-svgi{width:33px;height:33px}.tg.portrait .tg-dock .tg-cupbtn b{font:18px/1 'Lilita One',sans-serif;color:#2a1240}
+.tg.portrait .tg-dock .tg-evbtn{background:linear-gradient(180deg,#f0623a,#c9331f)!important}
+.tg.portrait .tg-dock .tg-svgi{width:27px;height:27px;display:block}
+.tg.portrait .tg-dock>button small{font:11.5px/1 'Lilita One',sans-serif;text-shadow:none;white-space:nowrap}.tg.portrait .tg-dock>button:last-child{flex-grow:1.16}.tg.portrait .tg-dock>button:last-child small{font-size:10.5px}
+.tg.portrait .tg-dock .tg-cupbtn{flex:1.45 1 0;height:58px;margin-top:-2px;background:linear-gradient(180deg,#ffe066,#ffac1c);box-shadow:inset 0 -5px 0 #d98200,0 0 0 3px rgba(255,210,63,.35)}
+.tg.portrait .tg-dock>button>span{height:27px}.tg.portrait .tg-dock .tg-cupbtn>span{height:30px}.tg.portrait .tg-dock .tg-cupbtn .tg-svgi{width:30px;height:30px}
+.tg.portrait .tg-evpill{top:-11px;padding:3px 7px;font-size:11px;line-height:1;border-width:2px}
+.tg.portrait .tg-cupbtn em{top:-9px;right:auto;left:50%;transform:translateX(-50%);height:auto;min-width:0;padding:3px 8px;font:12px/1 'Lilita One',sans-serif;border-radius:9px;white-space:nowrap}.tg.portrait .tg-dock .tg-cupbtn b{font:18px/1 'Lilita One',sans-serif;color:#2a1240}
 /* messages */
 .tg .tg-soft{background:#120c28;border:2px solid rgba(255,255,255,.2);border-radius:14px;box-shadow:0 5px 0 rgba(0,0,0,.35);font-weight:800;max-width:calc(100% - 24px);box-sizing:border-box;white-space:normal;text-align:center}
 .tg.portrait .tg-soft{top:112px;width:max-content}
@@ -157,14 +169,16 @@ body.in-app .toast.error{background:linear-gradient(180deg,#c02f4b,#99203a);bord
 .tg .tg-mbody h4,.tg .tp-sect{color:#fff}
 .tg .tp-note,.tg .tp-legal,.tg .tg-mbody small,.tg .tp-ghead small{color:var(--mut)}
 /* cartes et lignes */
-.tg :is(.tp-staff,.tp-gr,.tp-it,.tp-train,.tp-pcard,.tp-mission,.tp-tier,.tp-skin,.tp-li,.tp-rung,.tp-code,.tp-k13i,.tp-prtable,.tp-ch,.tp-gbox,.tp-teambox,.tp-mkhead,.tp-land,.tp-acc-head,.tp-acc-slot,.tp-patch li,.tp-pk,.tp-bcard,.tp-next,.tp-matchbox,.tp-lvl,.tp-steps span,.tp-empty,.tp-socials>*,.tp-evrw>*,.tp-mecard,.tp-rk,.tp-row,.tp-worlds span,.tp-perk,.tp-k13ok,.tp-newteam,.tp-recruit,.tp-gift,.tp-defis-top,.tp-soc,.tp-sday,.tp-wallet,.tp-def-real .ch-section,.tp-tierrow,.tp-pass-top,.tp-chem,.tp-benchbox,.tp-evsoon,.tp-deal,.tp-pack){background:var(--n2);color:#fff;border-color:rgba(255,255,255,.12);box-shadow:0 3px 0 rgba(0,0,0,.28)}
+.tg :is(.tp-staff,.tp-gr,.tp-it,.tp-train,.tp-pcard,.tp-mission,.tp-tier,.tp-skin,.tp-li,.tp-rung,.tp-code,.tp-k13i,.tp-prtable,.tp-ch,.tp-gbox,.tp-teambox,.tp-mkhead,.tp-land,.tp-acc-head,.tp-acc-slot,.tp-patch li,.tp-pk,.tp-bcard,.tp-next,.tp-matchbox,.tp-lvl,.tp-steps span,.tp-empty,.tp-socials>*,.tp-evrw>*,.tp-mecard,.tp-row,.tp-worlds span,.tp-perk,.tp-k13ok,.tp-newteam,.tp-recruit,.tp-gift,.tp-defis-top,.tp-soc,.tp-sday,.tp-wallet,.tp-def-real .ch-section,.tp-tierrow,.tp-chem,.tp-benchbox,.tp-evsoon,.tp-deal,.tp-pack){background:var(--n2);color:#fff;border-color:rgba(255,255,255,.12);box-shadow:0 3px 0 rgba(0,0,0,.28)}
 .tg :is(.tp-li.perk,.tp-rung.done,.tp-ch.done,.tp-skin.on,.tp-k13ok,.tp-perk){background:#1d4a45}
 .tg :is(.tp-li.tracker.me,.tp-land.on,.tp-pcard.free,.tp-row.me){background:#4a3b8c;border-color:#ffd23f}
 .tg .tp-tier.prem{background:linear-gradient(135deg,#5a4216,#3b2b5c);border-color:rgba(255,210,63,.45)}
 .tg .tp-tier.empty{background:rgba(255,255,255,.03);border:2px dashed rgba(255,255,255,.13);box-shadow:none}
 .tg .tp-pcard.add,.tg .tp-newteam{background:rgba(255,255,255,.04);border:2px dashed rgba(255,255,255,.3);color:#7ef29a}
 .tg .tp-pass-t{background:var(--n3);color:#fff}.tg .tp-pass-t.next{background:var(--gold);color:#2a1240}.tg .tp-pass-h{color:#fff}.tg .tp-pass-h.prem{color:#ffd23f}
-.tg .tp-hero{background:linear-gradient(120deg,color-mix(in srgb,var(--c) 62%,#1b1438),color-mix(in srgb,var(--c) 22%,#1b1438));color:#fff;border-color:rgba(255,255,255,.14)}
+/* Teintes : la couleur de la salle ou du jeu (--c) sous un voile sombre. « color-mix » donnerait la même chose, mais les
+   téléphones Android pas à jour ne le connaissent pas (et le fond disparaissait). */
+.tg .tp-hero{background:linear-gradient(120deg,rgba(27,20,56,.38),rgba(27,20,56,.78)),var(--c);color:#fff;border-color:rgba(255,255,255,.14)}
 .tg .tp-hero small,.tg .tp-hero-main small{color:rgba(255,255,255,.85)!important}
 .tg :is(.tp-rate b,.tp-pr b,.tp-rung-lvl,.tp-hypebig,.tp-movehero b){color:#ffd23f}
 .tg .tp-bar,.tg .tp-dots i{background:#0f0926;border-color:rgba(255,255,255,.16)}
@@ -183,7 +197,7 @@ body.in-app .toast.error{background:linear-gradient(180deg,#c02f4b,#99203a);bord
 .tg .tp-sel option{background:#1b1438;color:#fff}
 /* boutons */
 .tg .tp-btn{background:linear-gradient(180deg,#5b48a8,#40317f);color:#fff;border:2px solid var(--line)}
-.tg :is(.tp-btn.green,.tp-big){background:linear-gradient(180deg,#36c152,#1c9437);color:#fff}
+.tg :is(.tp-btn.green,.tp-big){background:linear-gradient(180deg,#2db14a,#16812f);color:#fff}
 .tg :is(.tp-btn.gold,.tp-big.gold){background:linear-gradient(180deg,#ffe066,#ffac1c);color:#2a1240}
 .tg .tp-big{border:2px solid var(--line)}
 .tg :is(.tp-btn,.tp-big):disabled{background:#3a3063;color:#9c90c6;box-shadow:inset 0 -4px 0 rgba(0,0,0,.2);opacity:1}
@@ -194,7 +208,8 @@ body.in-app .toast.error{background:linear-gradient(180deg,#c02f4b,#99203a);bord
 .tg .tp-deal{background:linear-gradient(135deg,#7a2a6a,#38256f 70%);border:2px solid #ff7bb0}
 .tg .tp-gembal{color:#8ff0ff}
 .tg .tp-prev{background:#120c28;border-color:rgba(255,255,255,.1)}
-.tg .tp-skin small{color:color-mix(in srgb,var(--rar,#b8addf) 45%,#fff)!important}
+.tg .tp-skin small{color:#e4dcff!important}
+@supports (color:color-mix(in srgb,red,blue)){.tg .tp-skin small{color:color-mix(in srgb,var(--rar,#b8addf) 45%,#fff)!important}}
 .tg .tp-adli{background:linear-gradient(120deg,#1f6b46,#2a2054);border-color:#5cf0a4}
 /* évolution, niveau, joueurs */
 .tg .tp-evo{color:#fff;border-color:rgba(255,255,255,.16);background:linear-gradient(135deg,#4a3d80,#2a2054)}
@@ -216,9 +231,8 @@ body.in-app .toast.error{background:linear-gradient(180deg,#c02f4b,#99203a);bord
 .tg .tg-tcard{background:linear-gradient(180deg,#3a2b80,#1f1743);color:#fff;border:2px solid #ffd23f}
 .tg .tg-tcard p{color:#e4dcff}.tg .tg-tcard .tg-twait{background:rgba(255,160,60,.2);color:#ffd7a0}
 .tg .tg-tdo{color:#ffd23f}.tg .tg-tdots i{background:rgba(255,255,255,.18)}.tg .tg-tdots i.on{background:#3ccf4e}.tg .tg-tdots i.cur{background:#ffd23f}
-.tg .tp-pkl,.tg [class*="tp-pkl"]{background:var(--n2)!important;color:#fff;border-color:rgba(255,255,255,.14)}
-.tg .tp-pkl.icone{background:linear-gradient(120deg,#6b551d,#2f2459)!important;border-color:#f3d98a}.tg .tp-pkl.legende{background:linear-gradient(120deg,#14564f,#2f2459)!important}.tg .tp-pkl.p85{background:linear-gradient(120deg,#6b3a1d,#2f2459)!important}
 .tg .tp-dealrib span,.tg .tp-dealrib b{color:#ffb3c4}
+.tg .tp-evlive{background:#4a1428;border-color:#ff5a6e;color:#fff}.tg .tp-evlive b{color:#ffd0d6}
 .tg :is(.tp-evsoon b,.tp-mecard b,.tp-mecard sup,.tp-rval b){color:#ffd23f}
 .tg .tp-pod{background:linear-gradient(180deg,#4b3a93,#251a52)!important;color:#fff}
 .tg .tp-pod.p1{background:linear-gradient(180deg,#a5761a,#3b2558)!important;border-color:#ffd23f}.tg .tp-pod.p2{background:linear-gradient(180deg,#64728c,#2d2358)!important}.tg .tp-pod.p3{background:linear-gradient(180deg,#8a5530,#2f2152)!important}
@@ -235,19 +249,31 @@ body.in-app .toast.error{background:linear-gradient(180deg,#c02f4b,#99203a);bord
 body.in-app .toast{bottom:auto!important;height:auto;top:calc(8px + env(safe-area-inset-top))!important}
 .tg.portrait .tg-res{padding-left:34px;padding-right:5px}.tg.portrait .tg-resv b{font-size:16.5px}
 .tg.portrait .tg-res.gem{flex:1.12 1 0}.tg.portrait .tg-res.coin{flex:1.1 1 0}
-.tg.portrait .tw-all{width:72px}.tg.portrait .tw-all small{font-size:9.5px;letter-spacing:-.1px}
 .tg .tp-ranks b,.tg .tp-rval b{color:#ffd23f!important}
 .tg .tp-rval{color:#ffd23f}
 /* gemmes et offres payantes */
 .tg .tp-starter{background:linear-gradient(110deg,#c2362f,#7a2a78)!important;border:2px solid #ff9d7a;color:#fff;box-shadow:0 4px 0 rgba(0,0,0,.35)}
 .tg .tp-starter.flash{background:linear-gradient(110deg,#b45a08,#7a2a4e)!important;border-color:#ffd23f}
 .tg .tp-starter small,.tg .tp-starter small span{color:#ffe9d6!important}
-.tg .tp-starter .tp-price,.tg .tp-pack .tp-price{flex:none;background:linear-gradient(180deg,#36c152,#1c9437);color:#fff;border:2px solid var(--line);border-radius:12px;padding:7px 12px;font:17px/1 'Lilita One',sans-serif;box-shadow:inset 0 -3px 0 rgba(0,0,0,.2);white-space:nowrap}
+.tg .tp-starter .tp-price,.tg .tp-pack .tp-price{flex:none;background:linear-gradient(180deg,#2db14a,#16812f);color:#fff;border:2px solid var(--line);border-radius:12px;padding:7px 12px;font:17px/1 'Lilita One',sans-serif;box-shadow:inset 0 -3px 0 rgba(0,0,0,.2);white-space:nowrap}
 .tg .tp-packs .tp-pack{background:linear-gradient(180deg,#2a6fa0,#23336e)!important;border:2px solid #66d8f5!important;padding:12px 8px;gap:6px}
 .tg .tp-packs .tp-pack b{color:#fff;font-size:22px}
 .tg .tp-packs .tp-pack:last-child{background:linear-gradient(180deg,#8b4fd0,#3a2a78)!important;border-color:#ffd23f!important}
-.tg .tp-gemico[class*=" g"]{position:relative;display:block;width:96px;height:56px;margin:0 auto}
-.tg .tp-gemico[class*=" g"]>*{position:absolute;width:38px!important;height:38px!important;left:29px;top:9px}
-.tg .tp-gemico[class*=" g"]>*:nth-child(2){left:8px;top:18px;width:32px!important;height:32px!important}.tg .tp-gemico[class*=" g"]>*:nth-child(3){left:56px;top:18px;width:32px!important;height:32px!important}
-.tg .tp-gemico[class*=" g"]>*:nth-child(4){left:18px;top:-2px;width:28px!important;height:28px!important}.tg .tp-gemico[class*=" g"]>*:nth-child(5){left:50px;top:-2px;width:28px!important;height:28px!important}
+/* Jamais de sélecteur [class*=…] ni [style*=…] : avec un seul, le navigateur recalcule tout le contenu d'un bloc à chaque classe
+   ajoutée ou retirée (40 ms à chaque fois sur téléphone). */
+.tg .tp-gemico.gx{position:relative;display:block;width:96px;height:56px;margin:0 auto}
+.tg .tp-gemico.gx>*{position:absolute;width:38px!important;height:38px!important;left:29px;top:9px}
+.tg .tp-gemico.gx>*:nth-child(2){left:8px;top:18px;width:32px!important;height:32px!important}.tg .tp-gemico.gx>*:nth-child(3){left:56px;top:18px;width:32px!important;height:32px!important}
+.tg .tp-gemico.gx>*:nth-child(4){left:18px;top:-2px;width:28px!important;height:28px!important}.tg .tp-gemico.gx>*:nth-child(5){left:50px;top:-2px;width:28px!important;height:28px!important}
 .tg .tp-empty b{color:#fff}.tg .tp-empty small{color:#d8ceff}
+/* Icônes au milieu de la ligne, et derniers restes du style clair passés en nuit */
+.tg .ic{vertical-align:middle}
+.tg .tp-rk{color:#fff}
+.tg .tp-tierbar{background:#120c28}.tg .tp-stars{color:rgba(255,255,255,.2)}.tg .tp-stars i.on{color:#ffd23f;text-shadow:none}
+.tg .tp-trait{color:#cfc4f5}.tg .tp-trait span{background:rgba(255,255,255,.12);color:#f1ecff;padding:1px 6px}
+.tg .tp-wgem{background:#120c28;border-color:#38bcd6;color:#9defff}
+.tg .tp-sel{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='7'%3E%3Cpath d='M1.5 1.5l4.5 4 4.5-4' stroke='%23fff' stroke-width='2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E")}
+.tg .tp-big>span:only-child{flex:1;text-align:center}
+.tg .tp-btn .tw-bolt{width:20px;height:20px;flex:none;margin-right:2px;border:0;border-radius:0}
+.tg .tp-skins.feat{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (max-width:720px){.tg .tg-modal[data-kind="top"] .tg-card{height:100%}}

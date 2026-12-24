@@ -29,59 +29,77 @@
 .kp-head{position:absolute;left:12px;right:12px;top:12px;z-index:7;display:flex;align-items:flex-start;justify-content:space-between;gap:10px;pointer-events:none}
 .kp-title{pointer-events:none;background:rgba(10,6,28,.55);border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:8px 14px;font-family:'Lilita One',sans-serif;font-size:19px;line-height:1.15;max-width:68%}
 .kp-title small{display:block;font-family:inherit;font-family:system-ui,sans-serif;font-weight:800;font-size:12px;opacity:.8;margin-top:2px}
-.kp-skip{pointer-events:auto;font:inherit;font-weight:900;font-size:14px;color:#fff;background:rgba(10,6,28,.55);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:9px 15px;cursor:pointer}
+.kp-skip{pointer-events:auto;font:inherit;font-weight:900;font-size:14px;color:#fff;background:rgba(10,6,28,.55);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:9px 15px;cursor:pointer;white-space:nowrap;flex:none}
 .kp-skip.hidden{display:none}
 .kp-tip{position:absolute;left:0;right:0;bottom:22px;z-index:7;text-align:center;margin:0;pointer-events:none;opacity:0;transform:translateY(8px);transition:opacity .35s,transform .35s}
 .kp-tip.on{opacity:1;transform:none}
 .kp-tip span{display:inline-block;max-width:84%;font-weight:900;font-size:15px;padding:9px 16px;border-radius:999px;background:rgba(10,6,28,.6);border:1px solid rgba(255,255,255,.16);animation:kpTip 1.8s ease-in-out infinite}
 
 /* ── Le pack ─────────────────────────────────────────────────────────────────── */
-.kp-pw{position:relative;display:flex;flex-direction:column;align-items:center;animation:kpDrop .7s cubic-bezier(.2,1.3,.4,1) both;transition:transform .55s cubic-bezier(.5,0,.9,.4),opacity .5s}
-.kp-pw.gone{transform:translateY(75vh) rotate(-4deg);opacity:0}
-.kp-pk{--rx:0deg;--ry:0deg;--mx:.5;--my:.5;position:relative;width:min(240px,58vw);width:min(240px,58vw,calc((100dvh - 260px) * .66));aspect-ratio:10/15;transition:transform .25s ease-out;animation:kpFloat 3.6s ease-in-out .7s infinite;container-type:inline-size}
-@keyframes kpTilt{0%,100%{transform:perspective(800px) rotateY(-16deg) rotateX(4deg)}50%{transform:perspective(800px) rotateY(16deg) rotateX(-3deg)}}
-.kp-pk:not(.cutting):not(.cut):not(.nudge):not(.held){animation:kpFloat 3.6s ease-in-out .7s infinite,kpTilt 5.2s ease-in-out infinite}
-.kp.lite .kp-pk{animation:none!important}
+/* --pw : largeur du pack en pixels, posée par le jeu ; tout le reste en découle */
+.kp-pw,.kp-inb{position:absolute;left:50%;top:46%;width:var(--pw);height:calc(var(--pw) * 1.5);margin:calc(var(--pw) * -.75) 0 0 calc(var(--pw) * -.5)}
+.kp-pw{animation:kpDrop .7s cubic-bezier(.2,1.3,.4,1) backwards;transition:transform .44s cubic-bezier(.5,0,1,.8)}
+.kp-pw.gone{transform:translateY(85vh) rotate(-6deg)}
+.kp-fl{position:absolute;inset:0;animation:kpFloat 3.6s ease-in-out .7s infinite}
+.kp-pw.hold .kp-fl{animation-play-state:paused}
+.kp-pk{position:absolute;inset:0;transition:transform .25s ease-out;animation:kpTilt 5.2s ease-in-out infinite}
+@keyframes kpTilt{0%,100%{transform:perspective(800px) rotateY(-14deg) rotateX(4deg)}50%{transform:perspective(800px) rotateY(14deg) rotateX(-3deg)}}
+.kp-pk.held{animation:none}
 .kp-pk.cutting{animation:kpTremble .1s linear infinite}
 .kp-pk.nudge{animation:kpNudge .5s ease}
 .kp-pk.open,.kp-pk.cut{animation:none}
-.kp-shadow{width:70%;height:18px;margin-top:22px;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.55),transparent);animation:kpShadow 3.6s ease-in-out .7s infinite}
+.kp.lite .kp-pk:not(.nudge),.kp.lite .kp-fl{animation:none}
+.kp-shadow{position:absolute;left:15%;right:15%;top:calc(100% + 20px);height:18px;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.55),transparent);transition:opacity .2s}
+.kp-pw.hold .kp-shadow{opacity:0}
 .kp-pbody,.kp-ptop{position:absolute;inset:0}
-.kp-pbody{clip-path:inset(17% 0 0 0 round 0 0 14px 14px)}
-.kp-ptop{clip-path:inset(0 0 83% 0 round 14px 14px 0 0);transition:transform .7s cubic-bezier(.3,.6,.4,1),opacity .7s;transform-origin:80% 100%}
-.kp-pk.open .kp-ptop{transform:translate(46%,-150%) rotate(28deg);opacity:0}
-.kp-face{position:absolute;inset:0;border-radius:14px;overflow:hidden;background:linear-gradient(160deg,var(--p1) 0%,var(--p2) 48%,var(--p3) 100%);box-shadow:inset 0 0 0 3px rgba(255,255,255,.4),inset 0 0 50px rgba(0,0,0,.35),0 24px 50px rgba(0,0,0,.45)}
+/* Bord déchiré : les deux morceaux ont les mêmes dents */
+.kp-pbody{clip-path:polygon(0 17.4%,5% 16.7%,11% 17.5%,17% 16.8%,23% 17.4%,30% 16.7%,37% 17.5%,44% 16.8%,50% 17.4%,57% 16.7%,63% 17.5%,70% 16.8%,77% 17.4%,83% 16.7%,90% 17.5%,95% 16.8%,100% 17.4%,100% 97%,97.5% 99.2%,95% 100%,5% 100%,2.5% 99.2%,0 97%)}
+.kp-ptop{clip-path:polygon(0 3%,2.5% .8%,5% 0,95% 0,97.5% .8%,100% 3%,100% 17.4%,95% 16.8%,90% 17.5%,83% 16.7%,77% 17.4%,70% 16.8%,63% 17.5%,57% 16.7%,50% 17.4%,44% 16.8%,37% 17.5%,30% 16.7%,23% 17.4%,17% 16.8%,11% 17.5%,5% 16.7%,0 17.4%);transition:transform .6s cubic-bezier(.25,.6,.4,1),opacity .35s linear .2s;transform-origin:85% 17%}
+.kp-pk.open .kp-ptop{transform:translate(52%,-46%) rotate(38deg);opacity:0}
+.kp-lip{position:absolute;left:0;right:0;top:16.6%;height:9%;background:linear-gradient(180deg,rgba(255,255,255,.85),rgba(255,255,255,.12) 14%,rgba(20,10,40,.28) 16%,rgba(20,10,40,0));opacity:0}
+.kp-pk.open .kp-lip{opacity:1}
+/* Fond du pack : l'intérieur sombre, vu par l'ouverture, derrière les cartes */
+.kp-inb{transform:translateY(var(--oy,0));visibility:hidden}
+.kp-inb.on{visibility:visible;transition:transform .44s cubic-bezier(.5,0,1,.8)}
+.kp-inb.on.gone{transform:translateY(85vh) rotate(-6deg)}
+.kp-inside{position:absolute;left:1.5%;right:1.5%;top:14.5%;height:30%;border-radius:4px 4px 0 0;background:linear-gradient(180deg,var(--p3),#0b0719 60%)}
+/* Lumière qui sort du pack ouvert, derrière les cartes */
+.kp-leak{position:absolute;left:-8%;right:-8%;bottom:83%;height:62%;transform:scaleY(0);transform-origin:50% 100%;background:radial-gradient(50% 100% at 50% 100%,rgba(255,255,255,.9),rgba(255,240,200,.4) 45%,rgba(255,240,200,0));opacity:0;transition:transform .5s ease-out,opacity .5s;pointer-events:none}
+.kp-inb.on .kp-leak{transform:none;opacity:1}
+.kp-inb.gone .kp-leak{opacity:0;transition:opacity .15s}
+.kp-face{position:absolute;inset:0;border-radius:14px;overflow:hidden;background:linear-gradient(160deg,var(--p1) 0%,var(--p2) 48%,var(--p3) 100%);box-shadow:inset 0 0 0 3px rgba(255,255,255,.4),inset 0 0 50px rgba(0,0,0,.35)}
 .kp-foil{position:absolute;inset:9px;border-radius:9px;border:2px solid rgba(255,255,255,.38)}
 .kp-pat{position:absolute;inset:0;background:repeating-linear-gradient(135deg,rgba(255,255,255,.07) 0 2px,transparent 2px 10px),radial-gradient(70% 45% at 50% 52%,rgba(255,255,255,.28),transparent 70%)}
 .kp-crimp{position:absolute;left:0;right:0;height:5.5%;background:repeating-linear-gradient(90deg,rgba(255,255,255,.4) 0 3px,rgba(0,0,0,.12) 3px 6px)}
 .kp-crimp.t{top:0}.kp-crimp.b{bottom:0}
-.kp-brand{position:absolute;left:0;right:0;top:22%;text-align:center;font-family:'Lilita One',sans-serif;font-size:9cqw;letter-spacing:.6cqw;color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.3)}
-.kp-brand span{display:block;font-size:13cqw;margin-bottom:1cqw}
-.kp-big{position:absolute;left:0;right:0;top:45%;text-align:center;font-family:'Lilita One',sans-serif;font-size:31cqw;line-height:1;color:#fff;text-shadow:0 .7cqw 0 rgba(0,0,0,.35),0 0 8cqw rgba(255,255,255,.45)}
-.kp-big.word{font-size:17cqw;top:50%}
-.kp-name{position:absolute;left:0;right:0;top:72%;text-align:center;font-weight:900;font-size:7cqw;letter-spacing:1.4cqw;color:rgba(255,255,255,.95)}
-.kp-n{position:absolute;left:0;right:0;bottom:10%;text-align:center;font-weight:900;font-size:5.5cqw;letter-spacing:1cqw;color:rgba(255,255,255,.8)}
-/* Reflets : arc-en-ciel et éclat qui suivent le doigt (petits calques, sans mélange de couleurs) */
+.kp-brand{position:absolute;left:0;right:0;top:21%;text-align:center;font-family:'Lilita One',sans-serif;font-size:calc(var(--pw) * .09);letter-spacing:calc(var(--pw) * .006);color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.35)}
+.kp-brand span{display:block;font-size:calc(var(--pw) * .13);margin-bottom:calc(var(--pw) * .01)}
+.kp-big{position:absolute;left:0;right:0;top:45%;text-align:center;font-family:'Lilita One',sans-serif;font-size:calc(var(--pw) * .31);line-height:1;color:#fff;text-shadow:0 calc(var(--pw) * .012) 0 rgba(0,0,0,.35),0 0 calc(var(--pw) * .08) rgba(255,255,255,.45)}
+.kp-big.word{font-size:calc(var(--pw) * .17);top:50%}
+.kp-name{position:absolute;left:4%;right:4%;top:71%;text-align:center;font-weight:900;font-size:calc(var(--pw) * .068);letter-spacing:calc(var(--pw) * .01);color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.45)}
+.kp-n{position:absolute;left:0;right:0;bottom:10%;text-align:center;font-weight:900;font-size:calc(var(--pw) * .055);letter-spacing:calc(var(--pw) * .01);color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.45)}
+/* Reflets : arc-en-ciel et éclat (petits calques, sans mélange de couleurs) */
 .kp-holo{position:absolute;inset:0;opacity:.24;background:linear-gradient(115deg,transparent 18%,rgba(255,95,109,.8) 30%,rgba(255,195,113,.8) 37%,rgba(71,245,163,.8) 44%,rgba(62,197,255,.8) 51%,rgba(180,107,255,.8) 58%,transparent 70%)}
 .kp-glare{position:absolute;inset:0;background:radial-gradient(circle at 30% 20%,rgba(255,255,255,.4),rgba(255,255,255,.08) 30%,transparent 55%)}
 /* Ligne de découpe */
 .kp-cut{position:absolute;left:-3%;right:-3%;top:17%;height:0;z-index:3}
 .kp-dash{position:absolute;left:3%;right:3%;top:-1px;height:2px;background:repeating-linear-gradient(90deg,rgba(255,255,255,.95) 0 8px,transparent 8px 14px);animation:kpDash 1s ease-in-out infinite}
-.kp-pk.cut .kp-dash,.kp-pk.open .kp-dash{opacity:0}
+.kp-pk.cut .kp-dash,.kp-pk.open .kp-dash{opacity:0;animation:none}
 .kp-line{position:absolute;left:50%;width:0;top:-3px;height:6px;border-radius:6px;background:#fff;box-shadow:0 0 10px 3px #fff,0 0 26px 8px rgba(255,214,120,.9)}
-.kp-pk.open .kp-line{opacity:0;transition:opacity .3s}
+.kp-pk.open .kp-line{opacity:0;transition:opacity .2s!important}
 .kp-fing{position:absolute;top:-6px;left:0;width:100%;text-align:left;font-style:normal;font-size:30px;pointer-events:none;animation:kpFinger 2.2s ease-in-out infinite}
 .kp-pk.cutting .kp-fing,.kp-pk.cut .kp-fing{display:none}
-/* Lumière qui sort du pack ouvert */
-.kp-leak{position:absolute;left:4%;right:4%;top:17%;height:40%;transform:translateY(-100%) scaleY(0);transform-origin:50% 100%;background:linear-gradient(to top,rgba(255,255,255,.95),rgba(255,240,200,.35) 45%,transparent);border-radius:50% 50% 0 0/30% 30% 0 0;opacity:0;transition:transform .55s ease-out,opacity .55s;pointer-events:none}
-.kp-pk.open .kp-leak{transform:translateY(-100%) scaleY(1.4);opacity:1}
 
 /* ── Les cartes ──────────────────────────────────────────────────────────────── */
-.kp-deck{position:absolute;left:50%;top:46%;width:var(--w);aspect-ratio:100/140;transform:translate(-50%,-50%);transition:transform .55s cubic-bezier(.2,1.1,.3,1),opacity .4s}
-.kp-deck.rise{transform:translate(-50%,-18%) scale(.82)}
-.kp-deck.up{transform:translate(-50%,-50%)}
-.kp-deck.away{opacity:0;transform:translate(-50%,-50%) scale(.85)}
-.kp-c{position:absolute;inset:0;--d:0;transform:translateY(calc(var(--d) * 7px)) scale(calc(1 - var(--d) * .035));transition:transform .35s cubic-bezier(.2,1.2,.4,1)}
+.kp-deck{position:absolute;left:50%;top:46%;width:var(--w);height:calc(var(--w) * 1.4);margin:calc(var(--w) * -.7) 0 0 calc(var(--w) * -.5);transition:transform .5s cubic-bezier(.2,1.12,.35,1),opacity .4s}
+/* in : dans le pack, plus petites que lui   out : sorties par le haut   up : au centre, à leur taille */
+.kp-deck.in{transform:translateY(calc(var(--oy) + var(--y0))) scale(var(--k))}
+.kp-deck.out{transform:translateY(calc(var(--oy) + var(--y1))) scale(var(--k));transition:transform .62s cubic-bezier(.22,.9,.3,1)}
+.kp-deck.up{transform:none}
+.kp-deck.away{opacity:0;transform:scale(.85)}
+.kp-c{position:absolute;inset:0;--d:0;transform:translateY(calc(var(--d) * 13px)) scale(calc(1 - var(--d) * .04));transition:transform .35s cubic-bezier(.2,1.2,.4,1)}
+.kp-deck.in .kp-c{transform:none}
+.kp-deck.out .kp-c{transform:translateY(calc(var(--d) * -14px)) scale(calc(1 - var(--d) * .045))}
 .kp-flip{position:absolute;inset:0}
 .kp-back,.kp-front{position:absolute;inset:0}
 .kp-back{transition:transform .2s ease-in,visibility 0s .2s}
@@ -89,14 +107,15 @@
 .kp-c.flipped .kp-back{transform:scaleX(0);visibility:hidden}
 .kp-c.flipped .kp-front{transform:none;visibility:visible;transition:transform .3s cubic-bezier(.2,1.5,.5,1) .2s,visibility 0s .2s}
 .kp-front .kc{position:absolute;inset:0}
-.kp-backsvg{position:absolute;inset:0;width:100%;height:100%}
+.kp-back img{position:absolute;left:-10%;top:-4.286%;width:120%;height:115.714%;pointer-events:none}
 /* Aura des cartes rares avant de les retourner */
 .kp-aura{position:absolute;inset:-14%;border-radius:40%;opacity:0;background:radial-gradient(closest-side,rgba(var(--ac),.95),rgba(var(--ac),.35) 55%,transparent);z-index:-1;transition:opacity .4s}
 .kp-c.charged .kp-aura{opacity:1;animation:kpAura 1s ease-in-out infinite}
 .kp-c.charged .kp-flip{animation:kpWiggle 1.2s ease-in-out infinite}
 .kp-c.a-or{--ac:255,204,64}.kp-c.a-legende{--ac:45,230,200}.kp-c.a-icone{--ac:140,165,255}.kp-c.a-coach{--ac:180,150,255}
 .kp-c.a-icone .kp-aura{background:radial-gradient(closest-side,rgba(255,240,190,.95),rgba(140,165,255,.6) 45%,rgba(255,95,180,.3) 65%,transparent)}
-.kp-count{position:absolute;left:50%;bottom:-38px;transform:translateX(-50%);font-weight:900;font-size:14px;padding:4px 12px;border-radius:999px;background:rgba(10,6,28,.55);border:1px solid rgba(255,255,255,.15);white-space:nowrap}
+.kp-count{position:absolute;left:50%;bottom:-54px;transform:translateX(-50%);font-weight:900;font-size:14px;padding:4px 12px;border-radius:999px;background:rgba(10,6,28,.55);border:1px solid rgba(255,255,255,.15);white-space:nowrap;opacity:0;transition:opacity .3s}
+.kp-deck.up .kp-count{opacity:1}
 
 /* ── Entrée de la meilleure carte ────────────────────────────────────────────── */
 .kp-wo{position:absolute;inset:0;--rc:255,204,64;--gc:#7c5cff}
@@ -132,25 +151,23 @@
 .kp-btn{flex:1;font:inherit;font-weight:900;font-size:15px;padding:13px 14px;border-radius:16px;border:2px solid rgba(255,255,255,.22);background:rgba(255,255,255,.1);color:#fff;cursor:pointer}
 .kp-btn.gold{display:flex;align-items:center;justify-content:space-between;gap:10px;background:linear-gradient(#ffe36e,#ffbf1f);color:#2a2040;border-color:#2a2040;box-shadow:0 5px 0 #b77d0a}
 .kp-btn.gold b{font-size:15px;padding:3px 10px;border-radius:10px;background:rgba(42,32,64,.14)}
-.kp-btn.big{font-size:18px;padding:15px 18px}
+.kp-btn.big{font-size:18px;padding:15px 18px}.kp-btn.center{justify-content:center;font-size:20px}
 .kp-btn:disabled{opacity:.5}
 .kp-btn.pulse{animation:kpPulse 1.6s ease-in-out infinite}
 
 /* ── Animations ──────────────────────────────────────────────────────────────── */
 @keyframes kpDrop{0%{transform:translateY(-70vh) rotate(-10deg)}70%{transform:translateY(12px) rotate(2deg)}100%{transform:none}}
-@keyframes kpFloat{0%,100%{translate:0 0}50%{translate:0 -10px}}
-@keyframes kpShadow{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(.86);opacity:.7}}
-@keyframes kpTremble{0%{translate:0 0}25%{translate:1px -1px}50%{translate:-1px 1px}75%{translate:1px 1px}100%{translate:0 0}}
-@keyframes kpNudge{0%,100%{translate:0 0}20%{translate:-10px 0}40%{translate:9px 0}60%{translate:-6px 0}80%{translate:4px 0}}
+@keyframes kpFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+@keyframes kpTremble{0%,100%{transform:translate(0,0)}25%{transform:translate(1px,-1px)}50%{transform:translate(-1px,1px)}75%{transform:translate(1px,1px)}}
+@keyframes kpNudge{0%,100%{transform:translateX(0)}20%{transform:translateX(-10px)}40%{transform:translateX(9px)}60%{transform:translateX(-6px)}80%{transform:translateX(4px)}}
 @keyframes kpDash{0%,100%{opacity:1}50%{opacity:.45}}
 @keyframes kpFinger{0%{transform:translateX(2%);opacity:0}12%{opacity:1}70%{transform:translateX(86%);opacity:1}85%,100%{transform:translateX(90%);opacity:0}}
 @keyframes kpTip{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
 @keyframes kpFlash{0%{opacity:.5}100%{opacity:0}}
 @keyframes kpFlashSoft{0%{opacity:.3}100%{opacity:0}}
-@keyframes kpShake{0%,100%{translate:0 0}20%{translate:-5px 3px}40%{translate:5px -3px}60%{translate:-3px 2px}80%{translate:3px -1px}}
-@keyframes kpShake2{0%,100%{translate:0 0}15%{translate:-9px 5px}30%{translate:9px -5px}45%{translate:-7px 4px}60%{translate:6px -3px}80%{translate:-3px 1px}}
+@keyframes kpShake{0%,100%{transform:translate(0,0)}20%{transform:translate(-5px,3px)}40%{transform:translate(5px,-3px)}60%{transform:translate(-3px,2px)}80%{transform:translate(3px,-1px)}}
+@keyframes kpShake2{0%,100%{transform:translate(0,0)}15%{transform:translate(-9px,5px)}30%{transform:translate(9px,-5px)}45%{transform:translate(-7px,4px)}60%{transform:translate(6px,-3px)}80%{transform:translate(-3px,1px)}}
 @keyframes kpAura{0%,100%{transform:scale(.96);opacity:.75}50%{transform:scale(1.06);opacity:1}}
-@keyframes kpAuraSpin{to{transform:rotate(360deg)}}
 @keyframes kpWiggle{0%,100%{transform:rotate(0)}20%{transform:rotate(-1.6deg) scale(1.01)}40%{transform:rotate(1.6deg)}60%{transform:rotate(-.8deg)}80%{transform:rotate(.6deg)}}
 @keyframes kpRing{0%{transform:scale(.3);opacity:1}100%{transform:scale(1.8);opacity:0}}
 @keyframes kpSlam{0%{transform:scale(1.6)}60%{transform:scale(.92)}100%{transform:scale(1)}}
@@ -162,7 +179,7 @@
 @keyframes kpRays{0%{transform:scale(5) rotate(0)}100%{transform:scale(5) rotate(360deg)}}
 @keyframes kpSway{0%,100%{transform:perspective(900px) rotateX(2deg) rotateY(-7deg)}50%{transform:perspective(900px) rotateX(-2deg) rotateY(7deg)}}
 @keyframes kpSheen{0%{transform:translateX(-75%)}55%,100%{transform:translateX(75%)}}
-@media (prefers-reduced-motion:reduce){.kp-pk,.kp-shadow,.kp-tip span,.kp-c.charged .kp-flip,.kp-flagw,.kp-halo{animation:none!important}}
+@media (prefers-reduced-motion:reduce){.kp-pk,.kp-fl,.kp-tip span,.kp-c.charged .kp-flip,.kp-flagw,.kp-halo{animation:none!important}}
 @media (max-height:640px){.kp-bemo{font-size:70px}.kp-b b{font-size:32px}.kp-bovr .kp-ovr{font-size:110px}}
 
 
@@ -179,10 +196,7 @@
 .kp-sheen.icone b,.kp-sheen.legende b{background:linear-gradient(110deg,transparent 30%,rgba(255,95,109,.6) 38%,rgba(255,195,113,.6) 43%,rgba(71,245,163,.6) 48%,rgba(255,255,255,.8) 51%,rgba(62,197,255,.6) 55%,rgba(180,107,255,.6) 60%,transparent 68%)}
 .kp-c.far{display:none}
 .kp-c.a-icone .kp-aura{background:radial-gradient(closest-side,rgba(255,240,190,.95),rgba(140,165,255,.6) 45%,rgba(255,95,180,.35) 65%,transparent)}
-/* Le jeu dessous : caché et figé */
-.tg.kp-on .tg-world{display:none}
-.tg.kp-on > :not(.kp){visibility:hidden!important}
-.tg.kp-on > :not(.kp) *{animation-play-state:paused!important}
+/* Le jeu dessous n'est plus dessiné pendant l'ouverture (tycoon.js, cover) */
 .kp-flash{display:none}
 .kp-flash.on{display:block}
 .kp-b{visibility:hidden;transition:transform .45s cubic-bezier(.2,1.6,.4,1),opacity .3s,visibility 0s .3s}

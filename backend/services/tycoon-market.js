@@ -79,20 +79,54 @@ function insertProCard(pro, { owner, coach } = {}) {
   return r && r.lastInsertRowid !== undefined ? Number(r.lastInsertRowid) : dbGet('SELECT MAX(id) AS id FROM tycoon_cards').id;
 }
 // ovrs : notes imposées (packs) ; owner : carte créée directement chez ce membre. Renvoie les ids créés.
-function generate(n, { min, max, ovrs, owner, game } = {}) {
+function generate(n, { min, max, ovrs, owner, game, need } = {}) {
   const ids = [];
   // Pros déjà possédés par ce membre : on tire d'abord des têtes qu'il n'a pas
   const avoid = new Set(owner ? dbAll('SELECT pro_id FROM tycoon_cards WHERE owner_id=? AND active=1 AND pro_id IS NOT NULL', [owner]).map(r => r.pro_id) : []);
   for (let k = 0; k < n; k++) {
     let ovr = ovrs ? ovrs[k] : rollOvr();
     if (!ovrs && (min || max)) { const lo = Math.max(40, min || 58), hi = Math.max(lo, Math.min(98, max || 94)); ovr = lo + Math.floor(Math.random() * (hi - lo + 1)); }
-    const g = (typeof game === 'function' ? game() : game) || rollGame(), pro = pickPro(ovr, g, avoid, !!game), coach = Math.random() < COACH_RATE;
+    // need : jeux où l'orga a une équipe à compléter (4 cartes sur 10 vont vers eux, jamais un coach)
+    const help = need && need.length && Math.random() < 0.4;
+    const g = (typeof game === 'function' ? game() : game) || (help ? need[Math.floor(Math.random() * need.length)] : rollGame()), pro = pickPro(ovr, g, avoid, !!game || help), coach = !help && Math.random() < COACH_RATE;
     if (pro) { avoid.add(pro.id); ids.push(insertProCard(pro, { owner, coach })); continue; }
     const st = JSON.stringify(proStats('x' + k, 'flex', ovr));
     const r = dbRun('INSERT INTO tycoon_cards (name, club, ovr, stats, owner_id, game, coach) VALUES (?,?,?,?,?,?,?)', [inventName(new Set()), '', ovr, st, owner || null, g, coach ? 1 : 0]);
     ids.push(r && r.lastInsertRowid !== undefined ? Number(r.lastInsertRowid) : dbGet('SELECT MAX(id) AS id FROM tycoon_cards').id);
   }
   return ovrs || owner ? ids : n;
+}
+// Jeux dont l'équipe a déjà du monde mais des places vides (sinon : tous ceux qui ont des places vides).
+// Une équipe incomplète ne peut pas jouer : les packs aident donc à finir celles qui sont commencées.
+function needGames(s) {
+  const open = s.teams.map((t, k) => ({ g: t.game, n: E.teamPlayers(s, k).length, miss: E.missingIn(s, k) })).filter(x => x.miss > 0);
+  const begun = open.filter(x => x.n > 0);
+  return (begun.length ? begun : open).map(x => x.g);
+}
+// Cartes d'un pack ou d'une récompense pour ce membre, rangées dans sa réserve
+function draw(userId, s, ovrs, now) {
+  const got = generate(ovrs.length, { ovrs, owner: userId, need: needGames(s) }).map(id => card(id));
+  for (const c of got) { E.benchCard(s, c, now); dbRun('INSERT INTO tycoon_transfers (card_id, from_id, to_id, price) VALUES (?,?,?,?)', [c.id, null, userId, 0]); }
+  return got;
+}
+// Pack de départ : exactement les coéquipiers qui manquent à la première équipe (même jeu, rôles différents). Ils prennent
+// leur place tout de suite : le joueur choisit un jeu, ouvre son pack, et peut lancer son premier tournoi.
+const STARTERS = [80, 72, 68, 65];
+function starterPack(userId, s, ti, now) {
+  seedPros();
+  const g = s.teams[ti].game, roles = new Set(E.teamPlayers(s, ti).map(p => p.role)), avoid = new Set(), got = [];
+  const pros = dbAll('SELECT * FROM tycoon_pros WHERE active=1 AND game=?', [g]);
+  for (const ovr of STARTERS.slice(0, E.missingIn(s, ti))) {
+    const rar = E.cardRarity(ovr), l = pros.filter(p => !avoid.has(p.id) && E.cardRarity(p.ovr) === rar).sort((x, y) => (roles.has(x.role) ? 1 : 0) - (roles.has(y.role) ? 1 : 0) || Math.abs(x.ovr - ovr) - Math.abs(y.ovr - ovr));
+    const top = l.filter(p => roles.has(p.role) === roles.has(l[0].role)).slice(0, 8), pro = top[Math.floor(Math.random() * top.length)];
+    if (!pro) continue;
+    avoid.add(pro.id); roles.add(pro.role);
+    const c = card(insertProCard(pro, { owner: userId })); got.push(c);
+    E.benchCard(s, c, now); E.placeFromBench(s, c.id, ti, now);
+    dbRun('INSERT INTO tycoon_transfers (card_id, from_id, to_id, price) VALUES (?,?,?,?)', [c.id, null, userId, 0]);
+  }
+  E.fillTeam(s, ti, now, true); // base des pros vide pour ce jeu : des recrues complètent
+  return got;
 }
 let seeded = false;
 function seed() {
@@ -263,7 +297,13 @@ async function act(userId, a = {}) {
     const s = await open(userId, now);
     if (s.welcomePack) fail('Pack de bienvenue déjà ouvert.');
     s.welcomePack = now;
-    const got = grantPack(userId, s, 'or', now);
+    const ti = E.teamIdxOf(s, s.startGame || 'dropzone');
+    if (E.missingIn(s, ti)) {
+      const cards = starterPack(userId, s, ti, now);
+      t.save(userId, s);
+      return { message: '', pack: { id: 'or', cards, starter: s.teams[ti].game } };
+    }
+    const got = grantPack(userId, s, 'or', now); // équipe déjà complète (ancien joueur) : un vrai Pack Or
     t.save(userId, s);
     return { message: '', pack: { id: got.pack, cards: got.cards, full: got.full, gems: got.gems } };
   }
@@ -272,10 +312,7 @@ async function act(userId, a = {}) {
     const { deal, price, packs } = E.payDeal(s, now);
     const out = [];
     for (const pk of packs) {
-      const ovrs = E.rollPack(pk);
-      const got = generate(ovrs.length, { ovrs, owner: userId }).map(id => card(id));
-      for (const c2 of got) { E.benchCard(s, c2, now); dbRun('INSERT INTO tycoon_transfers (card_id, from_id, to_id, price) VALUES (?,?,?,?)', [c2.id, null, userId, 0]); }
-      out.push({ id: pk.id, cards: got });
+      out.push({ id: pk.id, cards: draw(userId, s, E.rollPack(pk), now) });
     }
     t.save(userId, s);
     try { dbRun('INSERT INTO tycoon_events (user_id, name, data, session, at) VALUES (?,?,?,?,?)', [userId, 'deal_buy', JSON.stringify({ deal: deal.id, price }), '', now]); } catch (e) { console.warn('[Tycoon] deal_buy :', e.message); }
@@ -285,11 +322,8 @@ async function act(userId, a = {}) {
     const s = await open(userId, now);
     const { pack, price, cur } = E.payPack(s, String(a.pack || ''), a.cur === 'gems' ? 'gems' : a.cur === 'earn' ? 'earn' : undefined);
     const ovrs = E.rollPack(pack);
-    const ids = generate(ovrs.length, { ovrs, owner: userId });
-    const got = ids.map(id => card(id));
-    for (const c2 of got) E.benchCard(s, c2, now);
+    const got = draw(userId, s, ovrs, now);
     t.save(userId, s);
-    for (const c2 of got) dbRun('INSERT INTO tycoon_transfers (card_id, from_id, to_id, price) VALUES (?,?,?,?)', [c2.id, null, userId, 0]);
     try { dbRun('INSERT INTO tycoon_events (user_id, name, data, session, at) VALUES (?,?,?,?,?)', [userId, 'pack_open', JSON.stringify({ pack: pack.id, cur, price, ovrs }), '', now]); } catch (e) { console.warn('[Tycoon] pack_open :', e.message); }
     E.maybeDeal(s, now); t.save(userId, s); // juste après l'ouverture : bon moment pour proposer un lot
     const best = got.reduce((a2, b2) => (b2.ovr > a2.ovr ? b2 : a2));
@@ -504,10 +538,8 @@ function adminGenerate(n, opts = {}) {
 function grantPack(userId, s, packId, now) {
   const pk = E.packOf(packId);
   if ((s.bench || []).length + pk.n > E.BENCH_MAX) { const g = Math.round(pk.price.gems / 2); s.gems += g; return { full: true, gems: g, pack: pk.id, cards: [] }; }
-  const ovrs = E.rollPack(pk);
-  const got = generate(ovrs.length, { ovrs, owner: userId }).map(id => card(id));
-  for (const c of got) { E.benchCard(s, c, now); dbRun('INSERT INTO tycoon_transfers (card_id, from_id, to_id, price) VALUES (?,?,?,?)', [c.id, null, userId, 0]); }
+  const got = draw(userId, s, E.rollPack(pk), now);
   s.packsOpened = (s.packsOpened || 0) + 1;
   return { pack: pk.id, cards: got };
 }
-module.exports = { grantPack, _rollGame: rollGame, _pickPro: pickPro, list, act, generate, adminPros, adminSavePro, adminList, adminSaveCard, adminRemoveCard, adminGenerate, TAX, RELEASE, LIST_MIN, LIST_MAX, _seed: () => { seeded = false; prosSeeded = false; seed(); } };
+module.exports = { grantPack, draw, needGames, _rollGame: rollGame, _pickPro: pickPro, list, act, generate, adminPros, adminSavePro, adminList, adminSaveCard, adminRemoveCard, adminGenerate, TAX, RELEASE, LIST_MIN, LIST_MAX, _seed: () => { seeded = false; prosSeeded = false; seed(); } };

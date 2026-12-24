@@ -76,73 +76,48 @@
     my: '<rect y="0.000" width="30" height="1.449" fill="#cc0001"/><rect y="1.429" width="30" height="1.449" fill="#fff"/><rect y="2.857" width="30" height="1.449" fill="#cc0001"/><rect y="4.286" width="30" height="1.449" fill="#fff"/><rect y="5.714" width="30" height="1.449" fill="#cc0001"/><rect y="7.143" width="30" height="1.449" fill="#fff"/><rect y="8.571" width="30" height="1.449" fill="#cc0001"/><rect y="10.000" width="30" height="1.449" fill="#fff"/><rect y="11.429" width="30" height="1.449" fill="#cc0001"/><rect y="12.857" width="30" height="1.449" fill="#fff"/><rect y="14.286" width="30" height="1.449" fill="#cc0001"/><rect y="15.714" width="30" height="1.449" fill="#fff"/><rect y="17.143" width="30" height="1.449" fill="#cc0001"/><rect y="18.571" width="30" height="1.449" fill="#fff"/><rect width="15" height="11.43" fill="#010066"/><circle cx="5.6" cy="5.7" r="3.6" fill="#fc0"/><circle cx="6.6" cy="5.7" r="3" fill="#010066"/><path d="M11.00 3.30 L11.56 4.92 L13.28 4.96 L11.91 6.00 L12.41 7.64 L11.00 6.66 L9.59 7.64 L10.09 6.00 L8.72 4.96 L10.44 4.92 Z" fill="#fc0"/>',
     sg: '<rect width="30" height="20" fill="#fff"/><rect width="30" height="10" fill="#ef3340"/><circle cx="6" cy="5" r="3.4" fill="#fff"/><circle cx="7.3" cy="5" r="3.2" fill="#ef3340"/><path d="M9.40 2.80 L9.54 3.21 L9.97 3.21 L9.63 3.47 L9.75 3.89 L9.40 3.64 L9.05 3.89 L9.17 3.47 L8.83 3.21 L9.26 3.21 Z" fill="#fff"/><path d="M10.92 3.91 L11.06 4.31 L11.49 4.32 L11.15 4.58 L11.27 4.99 L10.92 4.75 L10.57 4.99 L10.69 4.58 L10.35 4.32 L10.78 4.31 Z" fill="#fff"/><path d="M10.34 5.69 L10.48 6.10 L10.91 6.11 L10.57 6.37 L10.69 6.78 L10.34 6.53 L9.99 6.78 L10.11 6.37 L9.77 6.11 L10.20 6.10 Z" fill="#fff"/><path d="M8.46 5.69 L8.60 6.10 L9.03 6.11 L8.69 6.37 L8.81 6.78 L8.46 6.53 L8.11 6.78 L8.23 6.37 L7.89 6.11 L8.32 6.10 Z" fill="#fff"/><path d="M7.88 3.91 L8.02 4.31 L8.45 4.32 L8.11 4.58 L8.23 4.99 L7.88 4.75 L7.53 4.99 L7.65 4.58 L7.31 4.32 L7.74 4.31 Z" fill="#fff"/>',
   };
-  const flag = (id, w = 30, cls = '') => `<svg class="kflag ${cls}" viewBox="0 0 30 20" width="${w}" height="${Math.round(w * 2 / 3)}" preserveAspectRatio="none" aria-hidden="true"><clipPath id="kfc"><rect width="30" height="20" rx="2.2"/></clipPath><g clip-path="url(#kfc)">${FLAGS[id] || FLAGS.fr}</g><rect width="30" height="20" rx="2.2" fill="none" stroke="rgba(0,0,0,.25)" stroke-width=".8"/></svg>`;
+  // Coins ronds par le style (.kflag), sans découpe SVG : une découpe partagée avec un drapeau caché vidait les autres sur Android
+  const flag = (id, w = 30, cls = '') => `<svg class="kflag ${cls}" viewBox="0 0 30 20" width="${w}" height="${Math.round(w * 2 / 3)}" preserveAspectRatio="none" aria-hidden="true">${FLAGS[id] || FLAGS.fr}<rect width="30" height="20" rx="2.2" fill="none" stroke="rgba(0,0,0,.25)" stroke-width=".8"/></svg>`;
 
   // ── Thèmes de cartes ──────────────────────────────────────────────────────────
   const tierOf = (ovr, coach) => (coach ? 'coach' : ovr >= 95 ? 'icone' : ovr >= 90 ? 'legende' : ovr >= 80 ? 'or' : ovr >= 70 ? 'argent' : 'bronze');
-  const TIERS = {
-    bronze: { label: 'BRONZE', ink: '#3b1d0c', sub: '#6b3a1c', bg: ['#f6c79b', '#c98250', '#8d4f26'], edge: ['#ffe0c2', '#a5602f', '#5c2f12'] },
-    argent: { label: 'ARGENT', ink: '#1e2733', sub: '#4b5563', bg: ['#ffffff', '#cfd6df', '#8e99a8'], edge: ['#ffffff', '#9aa5b4', '#4b5563'] },
-    or: { label: 'OR', ink: '#3a2a05', sub: '#6b4d0b', bg: ['#fff3b0', '#f1c232', '#b8860b'], edge: ['#fff8d6', '#d4a017', '#7a5a06'] },
-    legende: { label: 'LÉGENDE', ink: '#e8fffb', sub: '#7ff5e0', bg: ['#0f2a33', '#0b1a22', '#04090d'], edge: ['#a7fff1', '#14b8a6', '#0b4f47'] },
-    icone: { label: 'ICÔNE', ink: '#fff7d6', sub: '#ffd76a', bg: ['#2b4bd8', '#14257a', '#070d36'], edge: ['#fff4c2', '#e8b931', '#8a6410'] },
-    coach: { label: 'COACH', ink: '#f5f0ff', sub: '#c4b5fd', bg: ['#4c1d95', '#2e1065', '#14062e'], edge: ['#efe7ff', '#a78bfa', '#5b21b6'] },
-  };
+  const TIERS = { bronze: 'BRONZE', argent: 'ARGENT', or: 'OR', legende: 'LÉGENDE', icone: 'ICÔNE', coach: 'COACH' };
   // Forme : coins taillés, encoche en haut, pointe en bas (viewBox 100×140)
   const SHAPE = 'M9 0 H37 L41 3.2 H59 L63 0 H91 L100 7 V118 L92 126 L62 133 L50 140 L38 133 L8 126 L0 118 V7 Z';
   const INNER = 'M11.5 4 H36 L40 7 H60 L64 4 H88.5 L96 9.5 V116 L89.5 122.5 L60.5 129 L50 135 L39.5 129 L10.5 122.5 L4 116 V9.5 Z';
-  const GSHORT = { dropzone: 'DROP', nitro: 'NITRO', board: 'BOARD', clutch: 'CLUTCH', lanes: 'LANES', frontline: 'FRONT' };
+  const GSHORT = { dropzone: 'DROP', nitro: 'TURBO', board: 'ARENA', clutch: 'BOMB', lanes: 'LANES', frontline: 'FRONT' }; // comme les noms affichés
   const POS = { igl: 'IGL', fragger: 'FRG', support: 'SUP', flex: 'FLX' };
-  let uid = 0;
-  function frame(t, id) {
-    const T = TIERS[t];
-    const pat = {
-      bronze: `<g opacity=".18">${Array.from({ length: 16 }, (_, k) => `<path d="M${-40 + k * 10} 140 L${20 + k * 10} 0" stroke="#fff" stroke-width="1.6"/>`).join('')}</g>`,
-      argent: `<g opacity=".35">${Array.from({ length: 10 }, (_, k) => `<path d="M0 ${18 + k * 12} Q50 ${8 + k * 12} 100 ${18 + k * 12}" stroke="#fff" stroke-width=".8" fill="none"/>`).join('')}</g>`,
-      or: `<g opacity=".32" transform="translate(66 38)">${Array.from({ length: 24 }, (_, k) => `<path d="M0 0 L${Math.cos(k / 24 * 6.283) * 160} ${Math.sin(k / 24 * 6.283) * 160} L${Math.cos((k + 0.45) / 24 * 6.283) * 160} ${Math.sin((k + 0.45) / 24 * 6.283) * 160} Z" fill="#fff"/>`).join('')}</g>`,
-      legende: `<g opacity=".55" stroke="#2dd4bf" stroke-width=".6" fill="none">${Array.from({ length: 9 }, (_, k) => `<path d="M${5 + k * 11} 140 V${100 - (k % 3) * 14} L${12 + k * 11} ${92 - (k % 3) * 14} V${40 + (k % 4) * 8}"/><circle cx="${12 + k * 11}" cy="${40 + (k % 4) * 8}" r="1.2" fill="#5eead4"/>`).join('')}</g><radialGradient id="lg${id}" cx=".68" cy=".26" r=".7"><stop offset="0" stop-color="#2dd4bf" stop-opacity=".45"/><stop offset="1" stop-color="#2dd4bf" stop-opacity="0"/></radialGradient><rect width="100" height="140" fill="url(#lg${id})"/>`,
-      icone: `<radialGradient id="ig${id}" cx=".66" cy=".28" r=".75"><stop offset="0" stop-color="#7aa2ff" stop-opacity=".85"/><stop offset=".5" stop-color="#3b5bdb" stop-opacity=".25"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient><rect width="100" height="140" fill="url(#ig${id})"/>
-        <g fill="#fff">${Array.from({ length: 38 }, (_, k) => { const x = (k * 37.7) % 100, y = (k * 53.3) % 140, r = 0.25 + ((k * 7) % 5) * 0.12; return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(2)}" opacity="${0.35 + (k % 4) * 0.15}"/>`; }).join('')}</g>
-        <g opacity=".5" fill="none" stroke="#ffd76a" stroke-width=".55"><path d="M8 20 Q20 14 26 22 Q20 18 14 24"/><path d="M92 20 Q80 14 74 22 Q80 18 86 24"/><path d="M16 118 Q24 123 32 120 Q26 125 19 124"/><path d="M84 118 Q76 123 68 120 Q74 125 81 124"/></g>`,
-      coach: `<g opacity=".25" stroke="#c4b5fd" stroke-width=".7" fill="none">${Array.from({ length: 7 }, (_, k) => `<circle cx="66" cy="38" r="${10 + k * 12}"/>`).join('')}</g>`,
-    }[t];
-    return `<svg class="kc-frame" viewBox="0 0 100 140" preserveAspectRatio="none" aria-hidden="true">
-      <defs>
-        <linearGradient id="bg${id}" x1="0" y1="0" x2=".35" y2="1"><stop offset="0" stop-color="${T.bg[0]}"/><stop offset=".55" stop-color="${T.bg[1]}"/><stop offset="1" stop-color="${T.bg[2]}"/></linearGradient>
-        <linearGradient id="ed${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${T.edge[0]}"/><stop offset=".35" stop-color="${T.edge[1]}"/><stop offset=".6" stop-color="${T.edge[0]}"/><stop offset="1" stop-color="${T.edge[2]}"/></linearGradient>
-        <clipPath id="cp${id}"><path d="${SHAPE}"/></clipPath>
-      </defs>
-      <g clip-path="url(#cp${id})"><rect width="100" height="140" fill="url(#bg${id})"/>${pat}
-        <path d="M0 0 H100 V46 Q50 58 0 46 Z" fill="#fff" opacity="${t === 'legende' || t === 'icone' || t === 'coach' ? 0.05 : 0.14}"/></g>
-      <path d="${SHAPE}" fill="none" stroke="url(#ed${id})" stroke-width="3.2"/>
-      <path d="${INNER}" fill="none" stroke="url(#ed${id})" stroke-width=".7" opacity=".9"/>
-    </svg>`;
-  }
+  // Le fond de la carte (forme, motif, liseré, ombre) est une image par rareté, faite par scripts/card-frames.js :
+  // la redessiner dans la page pour chaque carte coûtait trop cher sur téléphone.
+  const frame = t => `<img class="kc-frame" src="/img/app/cards/${t}.webp" alt="" draggable="false">`;
+  // Écran tactile : pas de reflets qui suivent la souris, donc rien à préparer pour eux
+  const TOUCH = !!(window.matchMedia && matchMedia('(hover: none)').matches);
 
   // ── La carte ─────────────────────────────────────────────────────────────────
-  // c : { id, name, ovr, nat, role, game, stats, club, coach, look } ; opts : { w, fx, cls, attrs, price, foot }
+  // c : { id, name, ovr, nat, role, game, stats, club, coach, look } ; opts : { w, fx, cls, attrs, price, foot, mini }
+  // mini : petite carte (note, drapeau, visage, nom), sans les statistiques
   function card(c, o = {}) {
     const ovr = c.ovr || 50, coach = c.role === 'coach' || c.coach;
     const tr = E.cardTraits ? { ...E.cardTraits(c), ...(c.nat ? { nat: c.nat } : {}), ...(c.role ? { role: c.role } : {}) } : c;
-    const t = tierOf(ovr, coach), T = TIERS[t], id = `k${++uid}`;
+    const t = tierOf(ovr, coach);
     const role = E.roleOf(coach ? 'coach' : tr.role), g = E.gameOf(c.game || tr.game);
     const look = c.look || (A.worker ? A.worker((c.id || 1) * 7 + String(c.name || '').length) : {});
     const shirt = { bronze: '#7c3f1d', argent: '#475569', or: '#7a5a06', legende: '#0f766e', icone: '#1e3a8a', coach: '#4c1d95' }[t];
     const portrait = A.portrait({ ...look, shirt, shirt2: '#0b1020', bg: 'transparent' }, 64);
     const st = c.stats || {};
-    const stats = coach
+    const stats = o.mini ? '' : coach
       ? `<div class="kc-coachline"><b>+${String(E.coachLevel({ ovr })).replace('.', ',')}</b><span>niveau en cup</span></div>`
       : `<div class="kc-stats">${E.CARD_STATS.map(([k, ab]) => `<span><b>${st[k] ?? Math.max(30, Math.min(99, ovr - 6 + ((String(c.name || '').length * (k.length + 3)) % 11)))}</b><i>${ab}</i></span>`).join('')}<span class="kc-g" title="${esc(g.name)}"><b>${g.emoji}</b><i>${GSHORT[g.id] || 'DROP'}</i></span></div>`;
     const w = o.w || 150;
     return `<div class="kc t-${t}${o.fx ? ' fx' : ''}${o.cls ? ` ${o.cls}` : ''}" style="--w:${w}px" ${o.attrs || ''}>
       <div class="kc-in">
-        ${frame(t, id)}
+        ${frame(t)}
         <div class="kc-top"><b class="kc-ovr">${ovr}</b><i class="kc-pos">${esc(coach ? 'COACH' : POS[role.id] || role.name.slice(0, 3).toUpperCase())}</i>${flag(tr.nat || 'fr', 30, 'kc-flag')}</div>
         <div class="kc-face">${portrait}</div>
-        <div class="kc-tier"><span>${T.label}</span></div>
+        ${o.mini ? '' : `<div class="kc-tier"><span>${TIERS[t]}</span></div>`}
         <div class="kc-name">${esc(c.name || '')}</div>
         ${stats}
-        <i class="kc-holo"></i><i class="kc-glare"></i>${t === 'legende' || t === 'icone' ? '<i class="kc-shine"></i>' : ''}
+        ${TOUCH || o.mini ? '' : `<i class="kc-holo"></i><i class="kc-glare"></i>${t === 'legende' || t === 'icone' ? '<i class="kc-shine"></i>' : ''}`}
       </div>
       ${o.foot || ''}
     </div>`;

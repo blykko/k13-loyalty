@@ -14,7 +14,7 @@ function load(lang = 'fr') {
 const paris = (d, h, m = 0) => new Date(2027, 0, d, h, m).getTime(); // janvier 2027, heure de Paris (TZ ci-dessus)
 function org(now, spent = E.TICKET_MAX) {
   const s = E.create(now); s.tuto = E.TUTO_DONE;
-  assert.ok(s.players.length, 'une nouvelle orga a un joueur');
+  E.fillTeam(s, 0, now, true); // une équipe complète
   for (const t of s.teams) { t.tickets = E.TICKET_MAX - spent; t.ticketAt = now; }
   return s;
 }

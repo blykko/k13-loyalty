@@ -30,6 +30,7 @@
         <section class="sq-left">
           <div class="sq-chem" id="sq-chem"></div>
           <div class="sq-pitch" id="sq-pitch"></div>
+          <div class="sq-need hidden" id="sq-need"></div>
           <p class="sq-tip" id="sq-tip"></p>
         </section>
         <aside class="sq-side" id="sq-side"></aside>
@@ -44,7 +45,7 @@
     root.addEventListener('touchmove', () => {}, { passive: false });
     root.addEventListener('contextmenu', e => { if (e.target.closest('[data-drag]')) e.preventDefault(); }); // appui long sur Android
     // Le terrain change de hauteur avec la réserve : les cartes suivent
-    if (window.ResizeObserver) { let h = 0; new ResizeObserver(() => { const n = root.querySelector('#sq-pitch').clientHeight; if (n && Math.abs(n - h) > 3) { h = n; if (isOpen() && !drag) renderPitch(); } }).observe(root.querySelector('#sq-pitch')); }
+    if (window.ResizeObserver) new ResizeObserver(() => { const n = root.querySelector('#sq-pitch').clientHeight; if (n && Math.abs(n - pitchH) > 3 && isOpen() && !drag) renderPitch(); }).observe(root.querySelector('#sq-pitch'));
     root.addEventListener('change', e => { if (e.target.id === 'sq-sort') { sort = e.target.value; renderSide(); } if (e.target.id === 'sq-rar') { rar = e.target.value; renderSide(); } if (e.target.id === 'sq-only') { onlyGame = e.target.checked; renderSide(); } });
     K.tilt(root);
   }
@@ -61,22 +62,29 @@
     render();
     U.track('squad', { g: game });
     if (side !== 'club') loadMarket();
-    if (!s.startGame && !(s.stats.cups > 0)) chooser();
-    else if (!s.welcomePack && U.welcomePack) U.welcomePack(); // pack de bienvenue pas encore ouvert (anciens joueurs compris)
+    if (!s.welcomePack && U.welcomePack) U.welcomePack(); // pack de bienvenue pas encore ouvert (anciens joueurs compris)
   }
-  function close() { if (!root) return; cleanup(); root.classList.add('hidden'); document.body.classList.remove('sq-open'); hideSheet(); }
+  // Fermé, l'écran est vidé : il se rouvre plus vite (rien d'ancien à remettre en page) et ne prend plus de mémoire
+  function close() { if (!root) return; cleanup(); root.classList.add('hidden'); for (const id of ['#sq-pitch', '#sq-side', '#sq-chem']) root.querySelector(id).textContent = ''; { const nd = root.querySelector('#sq-need'); nd.textContent = ''; nd.dataset.h = ''; } pitchH = 0; document.body.classList.remove('sq-open'); hideSheet(); }
   const isOpen = () => root && !root.classList.contains('hidden');
+  // Largeur gardée en mémoire : lire innerWidth force le téléphone à tout mettre en page
+  let isPhone = window.innerWidth <= 820;
+  const phone = () => isPhone;
+  window.addEventListener('resize', () => { isPhone = window.innerWidth <= 820; });
+  let pitchH = 0; // hauteur du terrain au dernier dessin
 
   // Tant qu'une carte est touchée, on ne redessine rien (elle disparaîtrait sous le doigt) : ce sera fait juste après
   let late = false;
-  function render() { if (!isOpen()) return; if (drag) { late = true; return; } renderGames(); renderPitch(); renderSide(); }
+  function render() { if (!isOpen()) return; if (drag) { late = true; return; } renderGames(); renderSide(); renderPitch(); } // le terrain en dernier : sa hauteur dépend de la réserve
   function renderGames() {
     const s = S(), land = E.COUNTRIES.find(c => c.id === (s.land || 'fr')) || E.COUNTRIES[0];
     root.querySelector('#sq-land').innerHTML = `${K.flag(land.id, 18)} <span>QG ${esc(land.name)}</span>`;
     root.querySelector('#sq-games').innerHTML = E.GAMES.map(g => {
       const t = teamOf(s, g.id), n = t >= 0 ? players(s, t).length : 0, coach = t >= 0 && s.teams[t].coach;
-      return `<button class="sq-gtab${g.id === game ? ' on' : ''}" data-sqgame="${g.id}" style="--c:${g.color}"><span class="sq-gemo">${g.emoji}</span><span class="sq-gname">${esc(g.name)}</span><small>${n}/${g.seats}${coach ? ' · 📋' : ''}</small></button>`;
+      return `<button class="sq-gtab${g.id === game ? ' on' : ''}${n && n < g.seats ? ' miss' : ''}" data-sqgame="${g.id}" style="--c:${g.color}"><span class="sq-gemo">${g.emoji}</span><span class="sq-gname">${esc(g.name)}</span><small>${n}/${g.seats}${coach ? ' · 📋' : ''}</small></button>`;
     }).join('');
+    // L'onglet choisi reste visible (mesuré après le dessin, pour ne pas forcer une mise en page de plus)
+    requestAnimationFrame(() => { const nav = root.querySelector('#sq-games'), on = nav.querySelector('.on'); if (on && isOpen()) nav.scrollLeft = on.offsetLeft - (nav.clientWidth - on.offsetWidth) / 2; });
   }
   // Alchimie (et aperçu pendant un glisser)
   function chemHTML(c, prev) {
@@ -93,26 +101,38 @@
     const coach = preview && preview.coach !== undefined ? preview.coach : s.teams[t].coach;
     const c = E.chemistry(s, t, ps, coach), base = preview ? E.chemistry(s, t) : null;
     const at = {}; for (const p of ps) at[p.slot] = p;
-    const w = cardW(), small = w < 84, compact = (root.querySelector('#sq-pitch')?.clientWidth || 400) < 560;
+    const pitch = root.querySelector('#sq-pitch'), compact = phone() || (pitch.clientWidth || 400) < 560; // sur téléphone, rien à mesurer ici
+    const co = coach ? E.ensureTraits(coach) : null;
+    const coachBox = cw => `<div class="sq-slot sq-coach${compact ? ' chip' : ''}${co ? '' : ' free'}${pickSlot === 'coach' ? ' pick' : ''}" data-slot="coach">${co ? K.card(cardData(co), { w: cw, mini: cw < 84, cls: `hov${cw < 84 ? ' mini' : ''}`, attrs: 'data-drag="coach"' }) : `<div class="sq-empty" style="--w:${cw}px"><b>📋</b><small>Coach</small></div>`}${compact ? `<span class="sq-coachtxt"><b>${co ? esc(co.name) : 'Coach'}</b><small>${co ? `+${String(E.coachLevel(co)).replace('.', ',')} niveau` : 'place libre'}</small></span>` : ''}</div>`;
+    // L'alchimie d'abord (sa hauteur change celle du terrain), puis on mesure le terrain une seule fois
+    root.querySelector('#sq-chem').innerHTML = chemHTML(c, base) + (compact ? coachBox(44) : '');
+    if (!preview) { const nd = root.querySelector('#sq-need'), h = ps.length < g.seats ? needHTML(E.fillPlan(s, t), g) : ''; if (nd.dataset.h !== h) { nd.dataset.h = h; nd.innerHTML = h; nd.classList.toggle('hidden', !h); } }
+    const w = cardW(), small = w < 84; pitchH = pitch.clientHeight;
     const lines = c.links.map(l => { const [x1, y1] = F.pos[l.a], [x2, y2] = F.pos[l.b]; return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="${l.ok ? 'ok' : l.reg ? 'reg' : l.on ? 'ko' : 'off'}"/>`; }).join('');
     const tk = E.tickets(s.teams[t], U.now()).n;
     const slots = F.pos.map(([x, y], k) => {
       const p = at[k];
       const inner = p
-        ? `${K.card(cardData(p), { w, cls: `hov${small ? ' mini' : ''}`, attrs: `data-drag="p" data-pid="${p.id}"` })}${small ? '' : `<span class="sq-plinfo"><b>Niv. ${E.ratingOf(p).toFixed(0)}</b>${p.founder ? ' · <span>fondateur</span>' : ''}</span>`}`
+        ? `${K.card(cardData(p), { w, mini: small, cls: `hov${small ? ' mini' : ''}`, attrs: `data-drag="p" data-pid="${p.id}"` })}${small ? '' : `<span class="sq-plinfo"><b>Niv. ${E.ratingOf(p).toFixed(0)}</b>${p.founder ? ' · <span>fondateur</span>' : p.rookie ? ' · <span>recrue</span>' : ''}</span>`}`
         : `<div class="sq-empty${w < 76 ? ' tiny' : ''}" style="--w:${w}px"><b>+</b><small>Place libre</small></div>`;
       return `<div class="sq-slot${pickSlot === k ? ' pick' : ''}${p ? '' : ' free'}" data-slot="${k}" style="left:${x}%;top:${y}%">${inner}</div>`;
     }).join('');
-    const co = coach ? E.ensureTraits(coach) : null;
-    const cw = compact ? 44 : Math.round(Math.max(76, w * 0.78));
-    const coachSlot = `<div class="sq-slot sq-coach${compact ? ' chip' : ''}${co ? '' : ' free'}${pickSlot === 'coach' ? ' pick' : ''}" data-slot="coach">${co ? K.card(cardData(co), { w: cw, cls: `hov${cw < 84 ? ' mini' : ''}`, attrs: 'data-drag="coach"' }) : `<div class="sq-empty" style="--w:${cw}px"><b>📋</b><small>Coach</small></div>`}${compact ? `<span class="sq-coachtxt"><b>${co ? esc(co.name) : 'Coach'}</b><small>${co ? `+${String(E.coachLevel(co)).replace('.', ',')} niveau` : 'place libre'}</small></span>` : ''}</div>`;
-    root.querySelector('#sq-chem').innerHTML = chemHTML(c, base) + (compact ? coachSlot : '');
-    root.querySelector('#sq-pitch').innerHTML = `<div class="sq-arena" style="--c:${g.color}"><div class="sq-floor"></div><span class="sq-gamebig">${g.emoji}</span><b class="sq-gamelbl">${esc(g.name)}</b><small class="sq-fmt">${g.seats} ${g.seats > 1 ? 'joueurs' : 'joueur'} · ${esc(g.genre)}</small><span class="sq-tk">🎟️ ${tk}/${E.TICKET_MAX}</span>
-      <svg class="sq-links" viewBox="0 0 100 100" preserveAspectRatio="none">${lines}</svg>${slots}${compact ? '' : coachSlot}</div>`;
-    const n = ps.length;
-    root.querySelector('#sq-tip').innerHTML = n === 0
-      ? `<span>Roster vide : glisse un joueur ${esc(g.name)} de ta réserve, ou achète-en un au mercato.</span>`
-      : `<span>Glisse les cartes pour changer les places. Lien vert : même pays. Lien orange : même région (Europe, Amérique du Nord…).</span>`;
+    pitch.innerHTML = `<div class="sq-arena" style="--c:${g.color}"><div class="sq-floor"></div><span class="sq-gamebig">${g.emoji}</span><b class="sq-gamelbl">${esc(g.name)}</b><small class="sq-fmt">${g.seats} ${g.seats > 1 ? 'joueurs' : 'joueur'} · ${esc(g.genre)}</small>${ps.length >= g.seats ? `<span class="sq-tk">🎟️ ${tk}/${E.TICKET_MAX}</span>` : ''}
+      <svg class="sq-links" viewBox="0 0 100 100" preserveAspectRatio="none">${lines}</svg>${slots}${compact ? '' : coachBox(Math.round(Math.max(76, w * 0.78)))}</div>`;
+    root.querySelector('#sq-tip').innerHTML = '<span>Glisse les cartes pour changer les places. Lien vert : même pays. Lien orange : même région (Europe, Amérique du Nord…).</span>';
+  }
+  // Équipe incomplète : elle ne joue pas. Un toucher la complète (réserve, recrues gratuites si aucune équipe n'est prête) ;
+  // sinon, où trouver des joueurs.
+  function needHTML(pl, g) {
+    const ok = pl.bench > 0 || (pl.free > 0 && pl.have > 0);
+    return `<b>Il manque ${pl.missing > 1 ? `${pl.missing} joueurs` : '1 joueur'} pour jouer<small>${pl.bench ? `${pl.bench} ${pl.bench > 1 ? 'joueurs prêts' : 'joueur prêt'} dans ta réserve` : ok ? 'Des recrues gratuites peuvent dépanner' : `Trouve des joueurs ${esc(g.name)}`}</small></b>${ok ? '<button class="sq-btn green" data-sqfill="1">Compléter</button>' : '<button class="sq-btn gold" data-sq="packs">Packs</button><button class="sq-btn" data-sqside="market">Mercato</button>'}`;
+  }
+  function fillTeam() {
+    const s = S(), t = teamOf(s, game), pl = E.fillPlan(s, t);
+    if (!U.quick({ type: 'fill', team: t, free: pl.free > 0 })) return;
+    U.S('buy'); U.track('fill', { g: game, n: pl.bench, free: pl.free });
+    if (E.fullTeam(S(), t)) U.toast(`✅ ${E.gameOf(game).name} : équipe au complet !`, 'success');
+    render();
   }
   // Taille des cartes : la plus grande qui tient sans chevauchement (selon la formation et la taille du terrain)
   function cardW() {
@@ -143,42 +163,56 @@
       <select id="sq-rar" aria-label="Rareté">${RARS.map(([k, l]) => `<option value="${k}" ${rar === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
       <select id="sq-sort" aria-label="Tri"><option value="ovr" ${sort === 'ovr' ? 'selected' : ''}>Note</option><option value="nat" ${sort === 'nat' ? 'selected' : ''}>Pays</option><option value="role" ${sort === 'role' ? 'selected' : ''}>Rôle</option>${side !== 'club' ? `<option value="price" ${sort === 'price' ? 'selected' : ''}>Prix</option>` : ''}</select></div>`;
     let list = '', top = '', bot = '';
+    items = [];
     const sorter = (a, b) => (sort === 'nat' ? String(a.nat).localeCompare(b.nat) : sort === 'role' ? String(a.role).localeCompare(b.role) : sort === 'price' ? (a.price || 0) - (b.price || 0) : 0) || (b.ovr || 0) - (a.ovr || 0);
     const rOk = c => rar === 'all' || K.tierOf(c.ovr, false) === rar;
-    const w = 104;
+    const w = 104, mini = phone();
     if (side === 'club') {
       const b = benchOf(s).map(p => ({ ...cardData(p), p })).filter(x => (!onlyGame || x.game === game || x.p.founder) && rOk(x)).sort(sorter);
       if (pick) {
         const val = [...pick].reduce((n, id) => { const q = (s.bench || []).find(p => p.card === id); return n + (q ? Math.floor(E.playerValue(q.ovr, E.prOf(q, U.now())) / 2) : 0); }, 0);
         const lst = b.filter(x => !x.p.founder);
-        list = (lst.length ? lst.map(x => `<div class="sq-item sq-pickit${pick.has(x.p.card) ? ' on' : ''}" data-sqpick="${x.p.card}">${K.card(x, { w, cls: pick.has(x.p.card) ? '' : 'dim' })}<i class="sq-check">${pick.has(x.p.card) ? '✓' : ''}</i><span class="sq-iinfo"><span>+${E.usd(Math.floor(E.playerValue(x.ovr, E.prOf(x.p, U.now())) / 2))}</span></span></div>`).join('')
-          : '<p class="sq-none">Aucun joueur à vendre avec ces filtres.</p>');
+        items = lst.map(x => () => `<div class="sq-item sq-pickit${pick.has(x.p.card) ? ' on' : ''}" data-sqpick="${x.p.card}">${K.card(x, { w, mini, cls: pick.has(x.p.card) ? '' : 'dim' })}<i class="sq-check">${pick.has(x.p.card) ? '✓' : ''}</i><span class="sq-iinfo"><span>+${E.usd(Math.floor(E.playerValue(x.ovr, E.prOf(x.p, U.now())) / 2))}</span></span></div>`);
+        if (!lst.length) list = '<p class="sq-none">Aucun joueur à vendre avec ces filtres.</p>';
         top = `<div class="sq-pickbar"><span class="sq-pickhint">Coche les joueurs à vendre :</span><button class="sq-btn" data-sqpk="dups">Doublons</button><button class="sq-btn" data-sqpk="low">Sous 75</button><button class="sq-btn" data-sqpk="all">Tout</button><button class="sq-btn" data-sqpk="none">Aucun</button></div>`;
         bot = `<div class="sq-pickgo"><button class="sq-btn" data-sqpk="cancel">Annuler</button><button class="sq-btn sq-sellgo${pick.size ? '' : ' off'}" data-sqpk="sell">Vendre ${pick.size} · +${E.usd(val)}</button></div>`;
       } else {
       // Toujours un accès direct aux packs depuis la réserve (c'est là qu'on a envie de nouveaux joueurs)
       top = `<div class="sq-pickbar"><button class="sq-btn sq-buyp" data-sq="packs">🎴 Packs</button>${b.length ? '<button class="sq-btn sq-tri" data-sqpk="start">🧹 Trier</button>' : ''}</div>`;
-      list = (b.length ? b.map(x => {
+      items = b.map(x => () => {
         const other = x.game !== game && !x.p.founder;
-        return `<div class="sq-item${other ? ' other' : ''}">${K.card(x, { w, cls: `hov${other ? ' dim' : ''}`, attrs: `data-drag="b" data-card="${x.p.card}"` })}<span class="sq-iinfo">${x.p.founder ? '<span>Fondateur · tous les jeux</span>' : other ? `<span>${E.gameOf(x.game).emoji} ${esc(E.gameOf(x.game).name)}</span>` : x.coach ? '<span>Coach</span>' : `<span>${esc(E.roleOf(x.role).name)}</span>`}</span></div>`;
-      }).join('') : `<p class="sq-none"><span>Aucun joueur ${onlyGame ? esc(g.name) + ' ' : ''}en réserve.</span> <button class="sq-link" data-sqside="market">Voir le mercato</button> <button class="sq-link" data-sq="packs">Ouvrir un pack</button></p>`);
+        return `<div class="sq-item${other ? ' other' : ''}">${K.card(x, { w, mini, cls: `hov${other ? ' dim' : ''}`, attrs: `data-drag="b" data-card="${x.p.card}"` })}<span class="sq-iinfo">${x.p.founder ? '<span>Fondateur · tous les jeux</span>' : other ? `<span>${E.gameOf(x.game).emoji} ${esc(E.gameOf(x.game).name)}</span>` : x.coach ? '<span>Coach</span>' : `<span>${esc(E.roleOf(x.role).name)}</span>`}</span></div>`;
+      });
+      if (!b.length) list = `<p class="sq-none"><span>Aucun joueur ${onlyGame ? esc(g.name) + ' ' : ''}en réserve.</span> <button class="sq-link" data-sqside="market">Voir le mercato</button> <button class="sq-link" data-sq="packs">Ouvrir un pack</button></p>`;
       }
     } else if (!market) list = '<p class="sq-none">Chargement du mercato…</p>';
     else if (side === 'market') {
       const m = market.filter(c => !c.mine && c.owner_id && c.list_price && (!onlyGame || (c.game || 'dropzone') === game) && rOk(c)).map(c => ({ ...c, price: c.owner_id ? c.list_price : c.price })).sort(sorter).slice(0, 80);
       const earn = s.earnings || 0;
-      list = m.length ? m.map(c => `<div class="sq-item">${K.card(c, { w, cls: 'hov', attrs: `data-drag="m" data-card="${c.id}"` })}<button class="sq-price${earn >= c.price ? '' : ' poor'}" data-sqbuy="${c.id}">${E.usd(c.price)}</button><span class="sq-iinfo"><b>${E.prFmt(c.pr || 0)} PR</b> <span>${esc(c.owner || '')}</span></span></div>`).join('')
-        : `<p class="sq-none">Aucun joueur ${onlyGame ? esc(g.name) + ' ' : ''}à vendre pour l'instant : les cartes en vente par les autres joueurs apparaissent ici.</p>`;
+      items = m.map(c => () => `<div class="sq-item">${K.card(c, { w, mini, cls: 'hov', attrs: `data-drag="m" data-card="${c.id}"` })}<button class="sq-price${earn >= c.price ? '' : ' poor'}" data-sqbuy="${c.id}">${E.usd(c.price)}</button><span class="sq-iinfo"><b>${E.prFmt(c.pr || 0)} PR</b> <span>${esc(c.owner || '')}</span></span></div>`);
+      if (!m.length) list = `<p class="sq-none">Aucun joueur ${onlyGame ? esc(g.name) + ' ' : ''}à vendre pour l'instant : les cartes en vente par les autres joueurs apparaissent ici.</p>`;
     } else {
       const m = market.filter(c => c.mine && c.list_price && (!onlyGame || (c.game || 'dropzone') === game) && rOk(c)).sort(sorter);
-      list = m.length ? m.map(c => `<div class="sq-item">${K.card(c, { w, cls: 'hov', attrs: `data-sqsale="${c.id}"` })}<button class="sq-price sale" data-sqsale="${c.id}">${E.usd(c.list_price)}</button><span class="sq-iinfo"><span>En vente</span></span></div>`).join('')
-        : `<p class="sq-none"><span>Aucun joueur en vente.</span> <span>Touche un joueur (terrain ou réserve) puis « Vendre ».</span></p>`;
+      items = m.map(c => () => `<div class="sq-item">${K.card(c, { w, mini, cls: 'hov', attrs: `data-sqsale="${c.id}"` })}<button class="sq-price sale" data-sqsale="${c.id}">${E.usd(c.list_price)}</button><span class="sq-iinfo"><span>En vente</span></span></div>`);
+      if (!m.length) list = `<p class="sq-none"><span>Aucun joueur en vente.</span> <span>Touche un joueur (terrain ou réserve) puis « Vendre ».</span></p>`;
     }
     // On garde la position dans la liste (tri, sélection, achat…) : elle ne revient au début que si on change d'onglet ou de filtre
     const old = root.querySelector('#sq-list'), view = [side, game, onlyGame, rar, sort].join(), pos = old && el.dataset.view === view ? [old.scrollLeft, old.scrollTop] : null;
+    // Une réserve peut compter 100 cartes : seules celles qu'on voit sont préparées, la suite arrive en faisant défiler
+    if (el.dataset.view !== view || !old) shown = mini ? 6 : 40;
     el.dataset.view = view;
+    if (items.length) list = items.slice(0, shown).map(f => f()).join('');
     el.innerHTML = `${tabs}${pick ? `${filters}${top}` : `<div class="sq-tools">${filters}${top}</div>`}<div class="sq-list${side !== 'club' ? ' mk' : ''}${list.includes('sq-none') ? ' isempty' : ''}" id="sq-list">${list}</div>${bot}<p class="sq-earn"><span>Earnings : <b>${E.usd(s.earnings || 0)}</b></span></p>`;
-    if (pos) { const l = root.querySelector('#sq-list'); l.scrollLeft = pos[0]; l.scrollTop = pos[1]; }
+    const l = root.querySelector('#sq-list');
+    if (pos) { l.scrollLeft = pos[0]; l.scrollTop = pos[1]; }
+    if (items.length > shown) { l.addEventListener('scroll', () => more(l), { passive: true }); clearTimeout(moreT); if (mini && shown < 14) moreT = setTimeout(() => { if (l.isConnected && !drag) more(l, true); }, 420); } // la suite, une fois l'écran affiché
+  }
+  let items = [], shown = 6, moreT = 0;
+  function more(l, now) {
+    if (shown >= items.length || drag) return;
+    if (!now && (l.scrollWidth - l.clientWidth - l.scrollLeft > 520 || l.scrollHeight - l.clientHeight - l.scrollTop > 620)) return;
+    const add = items.slice(shown, shown + 8); shown += add.length;
+    l.insertAdjacentHTML('beforeend', add.map(f => f()).join(''));
   }
   async function loadMarket(force) {
     if (!force && market && Date.now() - marketAt < 30e3) return renderSide();
@@ -211,7 +245,7 @@
   function moveSlot(pid, slot) { if (U.quick({ type: 'slot', p: pid, slot })) { U.S('tap'); flash(slot); } render(); }
   function toBench(pid) {
     const p = U.V.state.players[pid]; if (!p) return;
-    if (U.quick({ type: 'bench', p: pid })) U.S('tap');
+    if (U.quick({ type: 'bench', p: pid })) { U.S('tap'); if (p.rookie) U.soft(`${p.name} (recrue) quitte l'équipe.`); }
     render();
   }
   async function buy(cardId, slot) {
@@ -242,8 +276,8 @@
   function playerSheet(pid) {
     const s = S(), p = s.players[pid]; if (!p) return;
     sheet(`<div class="sq-buy">${K.card(cardData(p), { w: 150, fx: true })}<div><b>${esc(p.name)}</b><small><span>Niveau ${E.ratingOf(p).toFixed(1).replace('.', ',')}</span> · <span>${E.prFmt(E.prOf(p, U.now()))} PR</span></small>
-      <p class="sq-mut"><span>${p.stats.cups || 0} cups</span> · <span>${p.stats.wins || 0} victoire(s)</span></p></div></div>
-      <div class="sq-sbtns col"><button class="sq-btn gold" data-sqp="sheet" data-pid="${pid}">Fiche, setup, entraînement et évolution</button><button class="sq-btn" data-sqp="bench" data-pid="${pid}">Mettre en réserve</button>${p.card > 0 ? sellBtns(p.card, E.playerOvr(p), E.prOf(p, U.now())) : ''}<button class="sq-btn" data-sq="sheetx">Fermer</button></div>`);
+      <p class="sq-mut"><span>${p.stats.cups || 0} cups</span> · <span>${p.stats.wins || 0} victoire(s)</span>${p.rookie ? '<br><span>Recrue gratuite : remplace-la dès que tu as mieux.</span>' : ''}</p></div></div>
+      <div class="sq-sbtns col"><button class="sq-btn gold" data-sqp="sheet" data-pid="${pid}">Fiche, setup, entraînement et évolution</button><button class="sq-btn" data-sqp="bench" data-pid="${pid}">${p.rookie ? 'Retirer de l\'équipe' : 'Mettre en réserve'}</button>${p.card > 0 ? sellBtns(p.card, E.playerOvr(p), E.prOf(p, U.now())) : ''}<button class="sq-btn" data-sq="sheetx">Fermer</button></div>`);
   }
   function benchSheet(card) {
     const s = S(), b = (s.bench || []).find(p => p.card === card); if (!b) return;
@@ -298,14 +332,8 @@
     busy = false;
     if (r) { market = r.market?.cards || market; marketAt = Date.now(); U.track('sq_' + a.type, {}); if (msg) U.S('buy'); render(); }
   }
-  // Premier jeu de l'orga (nouveaux joueurs)
-  function chooser() {
-    sheet(`<div class="sq-choose"><b>Choisis ton premier jeu</b><p class="sq-mut">Ton fondateur rejoint ce roster. Tu pourras monter des équipes dans tous les autres jeux ensuite.</p>
-      <div class="sq-cgrid">${E.GAMES.map(g => `<button class="sq-cgame" data-sqstart="${g.id}" style="--c:${g.color}">${g.id === 'dropzone' ? '<em class="sq-reco">Conseillé pour débuter</em>' : ''}<span>${g.emoji}</span><b>${esc(g.name)}</b><small>${esc(g.genre)} · ${g.seats} ${g.seats > 1 ? 'joueurs' : 'joueur'}</small><i>${esc(g.desc)}</i></button>`).join('')}</div></div>`);
-  }
-
   function onClick(e) {
-    const t = e.target.closest('[data-sq],[data-sqgame],[data-sqside],[data-sqbuy],[data-sqp],[data-sqb],[data-sqstart],[data-sqsell],[data-sqrel],[data-sqlist],[data-squnlist],[data-sqsale],[data-sqpick],[data-sqpk],[data-slot],[data-drag]');
+    const t = e.target.closest('[data-sq],[data-sqgame],[data-sqside],[data-sqbuy],[data-sqp],[data-sqb],[data-sqsell],[data-sqrel],[data-sqlist],[data-squnlist],[data-sqsale],[data-sqpick],[data-sqpk],[data-sqfill],[data-slot],[data-drag]');
     if (!t || dragged) return;
     const d = t.dataset;
     if (d.sq === 'close') return close();
@@ -322,7 +350,7 @@
     if (d.squnlist) { hideSheet(); return mk({ type: 'list', card: Number(d.squnlist), price: 0 }); }
     if (d.sqsale) return saleSheet(Number(d.sqsale));
     if (d.sqbuy) return buy(Number(d.sqbuy), pickSlot);
-    if (d.sqstart) { if (U.quick({ type: 'startgame', game: d.sqstart })) { game = d.sqstart; hideSheet(); U.track('startgame', { g: game }); const st = U.V && U.V.state; if (st && (st.tuto || 0) < E.TUTO_DONE) { close(); U.soft && U.soft(`${E.gameOf(game).emoji} ${E.gameOf(game).name} choisi : direction ton QG !`); } else render(); U.welcomePack && U.welcomePack(); } return; }
+    if (d.sqfill) return fillTeam();
     if (d.sqp === 'sheet') { hideSheet(); return U.openPanel('player', Number(d.pid)); }
     if (d.sqp === 'bench') { hideSheet(); return toBench(Number(d.pid)); }
     if (d.sqb === 'place') { hideSheet(); const c = Number(d.card), sl = pickSlot; pickSlot = null; return placeBench(c, typeof sl === 'number' ? sl : undefined); }
@@ -496,5 +524,5 @@
   }
 
   window.addEventListener('resize', () => { if (isOpen()) renderPitch(); });
-  window.K13Squad = { init(bridge) { U = bridge; }, open, close, render: () => isOpen() && render(), isOpen, marketChanged(cards) { market = cards; marketAt = Date.now(); } };
+  window.K13Squad = { init(bridge) { U = bridge; }, open, close, back() { const sh = root && root.querySelector('#sq-sheet'); if (sh && !sh.classList.contains('hidden')) { const no = sh.querySelector('[data-sqc="0"]'); if (no) no.click(); else hideSheet(); } else if (pick) { pick = null; renderSide(); } else close(); }, render: () => isOpen() && render(), isOpen, marketChanged(cards) { market = cards; marketAt = Date.now(); } };
 })();

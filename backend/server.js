@@ -105,8 +105,12 @@ initDb().then(() => {
   });
   // Jeu seul pour l'app mobile (Capacitor charge cette page) : même jeu que le site, sans le site K13 autour
   app.get(['/app', '/app/'], (req, res) => {
-    try { res.setHeader('Cache-Control', 'no-cache'); res.type('html').send(require('./services/app-page').build(PUBLIC)); }
+    try { require('./services/app-page').page(PUBLIC, req, res); }
     catch (e) { console.error('[App] page', e); res.status(500).send('Erreur'); }
+  });
+  app.get('/app/b/:name', (req, res) => {
+    try { require('./services/app-page').bundle(PUBLIC, req, res); }
+    catch (e) { console.error('[App] fichier', e); res.status(500).end(); }
   });
   app.get('/app/confidentialite', (req, res) => res.type('html').send(require('./services/app-page').legal('privacy')));
   app.get('/app/conditions', (req, res) => res.type('html').send(require('./services/app-page').legal('terms')));

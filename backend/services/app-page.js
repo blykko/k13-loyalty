@@ -1,80 +1,129 @@
 'use strict';
 // Page du jeu pour l'app mobile (/app) : construite à partir de index.html (même jeu, même CSS, même HTML),
-// sans le site K13 autour, avec l'écran d'accueil de l'app (invité / Apple / Google) et le pont natif.
+// sans le site K13 autour, avec l'écran d'accueil de l'app (invité / Apple / Google / Discord) et le pont natif.
+//
+// Pour que l'app s'ouvre vite :
+//  - l'écran de chargement (style et script) est écrit dans la page : il s'affiche tout de suite ;
+//  - tout le style et tout le code du jeu tiennent dans deux fichiers compressés (/app/b/<empreinte>.css et .js), gardés par le
+//    téléphone : ils ne sont retéléchargés que quand le jeu change (avant : 17 fichiers à redemander à chaque ouverture).
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
+const crypto = require('crypto');
+const LOGO = require('../../frontend/public/js/tycoon-logos.js');
 
+const INLINE_JS = ['/js/errlog.js', '/js/tycoon-gfx.js', '/js/app-load.js'];
 let cache = null;
+
+// Fichiers du jeu, dans l'ordre de index.html (les scripts du site K13 n'y sont pas)
+function files(src) {
+  const css = ['/css/fonts.css', ...[...src.matchAll(/<link rel="stylesheet" href="(\/css\/[\w-]+\.css)"/g)].map(m => m[1]), '/css/app-shell.css'];
+  const js = ['/js/native.js', '/js/app-shell.js', ...[...src.matchAll(/<script src="(\/js\/(?:i18n|tycoon[\w-]*)\.js)"><\/script>/g)].map(m => m[1]).filter(f => !INLINE_JS.includes(f))];
+  return { css, js };
+}
+function pack(dir, list, type) {
+  const txt = list.map(f => `/* ${f} */\n${fs.readFileSync(path.join(dir, f), 'utf8').replace(/^\uFEFF/, '')}`).join(type === 'js' ? '\n;\n' : '\n');
+  const raw = Buffer.from(txt), hash = crypto.createHash('sha1').update(raw).digest('hex').slice(0, 14);
+  return { name: `${hash}.${type}`, raw, gz: zlib.gzipSync(raw, { level: 9 }), br: null };
+}
 function build(publicDir) {
-  const file = path.join(publicDir, 'index.html');
-  const mtime = fs.statSync(file).mtimeMs;
-  if (cache && cache.mtime === mtime) return cache.html;
-  const src = fs.readFileSync(file, 'utf8');
-  const links = [...src.matchAll(/<link rel="(?:stylesheet|preconnect)"[^>]*>/g)].map(m => m[0]).join('\n  ');
+  const index = path.join(publicDir, 'index.html');
+  const src = cache ? null : fs.readFileSync(index, 'utf8');
+  const watch = cache ? cache.watch : (() => { const f = files(src); return ['/index.html', ...f.css, ...f.js, ...INLINE_JS, '/css/app-load.css']; })();
+  const key = watch.map(f => fs.statSync(path.join(publicDir, f)).mtimeMs).join();
+  if (cache && cache.key === key) return cache.html;
+  if (cache) { cache = null; return build(publicDir); } // un fichier a changé : tout est relu
+  const f = files(src), css = pack(publicDir, f.css, 'css'), js = pack(publicDir, f.js, 'js');
+  const read = p => fs.readFileSync(path.join(publicDir, p), 'utf8');
   const a = src.indexOf('<main class="page" id="page-tycoon">');
   const b = src.indexOf('</main>', a) + '</main>'.length;
   if (a < 0 || b < a) throw new Error('index.html : bloc du jeu introuvable');
   const game = src.slice(a, b).replace('<main class="page" id="page-tycoon">', '<main class="page active" id="page-tycoon">');
-  const scripts = [...src.matchAll(/<script src="(\/js\/(?:i18n|tycoon[\w-]*)\.js)"><\/script>/g)].map(m => m[1]);
+  const img = (cls, f2, extra = '') => `<img class="${cls}" src="/img/app/load/${f2}.webp" alt=""${extra}/>`;
   const html = `<!DOCTYPE html>
 <html lang="fr">
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no,viewport-fit=cover"/>
   <title>Esport Tycoon</title>
-  <meta name="theme-color" content="#2a2040"/>
-  ${links}
-  <link rel="stylesheet" href="/css/app-shell.css"/>
-  <link rel="preload" as="image" href="/img/app/load/tower.webp"/>
-  <link rel="preload" as="image" href="/img/app/load/pro.webp"/>
+  <meta name="theme-color" content="#1f1743"/>
+  <link rel="preload" as="font" type="font/woff2" href="/fonts/lilita-one.woff2" crossorigin/>
+  <link rel="preload" as="font" type="font/woff2" href="/fonts/nunito-800.woff2" crossorigin/>
+  <link rel="preload" as="style" href="/app/b/${css.name}"/>
+  <link rel="preload" as="script" href="/app/b/${js.name}"/>
+  <style>${read('/css/fonts.css').split('\n').filter(l => /lilita-one\.woff2|nunito-(800|900)\.woff2/.test(l)).join('')}${read('/css/app-load.css')}</style>
 </head>
-<body class="in-app">
+<body class="in-app booting">
+<script>${INLINE_JS.slice(0, 2).map(read).join('\n;\n')}</script>
 <div id="app-load" class="al" role="status" aria-label="Chargement d'Esport Tycoon">
-  <canvas class="al-cv" aria-hidden="true"></canvas>
+  <img class="al-rays" src="/img/app/pack/rays-base.webp" alt=""/>
+  <div class="al-rain" aria-hidden="true"></div>
   <h1 class="al-title" aria-label="Esport Tycoon"></h1>
   <div class="al-stage" aria-hidden="true">
-    <div class="al-tower"><img class="al-twr" src="/img/app/load/tower.webp" alt=""/><img class="al-sign" src="/img/app/load/sign.webp" alt=""/><img class="al-room" style="--r:0" src="/img/app/load/room0.webp" alt=""/><img class="al-room" style="--r:1" src="/img/app/load/room1.webp" alt=""/><img class="al-room" style="--r:2" src="/img/app/load/room2.webp" alt=""/><img class="al-room" style="--r:3" src="/img/app/load/room3.webp" alt=""/><img class="al-room" style="--r:4" src="/img/app/load/room4.webp" alt=""/><img class="al-room" style="--r:5" src="/img/app/load/room5.webp" alt=""/><div class="al-floats"></div></div>
+    <div class="al-tower">${img('al-twr', 'tower')}${img('al-sign', 'sign')}${[0, 1, 2, 3, 4, 5].map(k => img(`al-room r${k}`, `room${k}`, ` style="--r:${k}"`)).join('')}<div class="al-floats"></div></div>
     <div class="al-money"><i class="al-coin"></i><b class="al-cash">0</b></div>
-    <img class="al-cup" src="/img/app/load/cup.webp" alt=""/>
-    <img class="al-pro" src="/img/app/load/pro.webp" alt=""/>
-    <div class="al-cards"><img class="al-card c0" src="/img/app/load/card-b.webp" alt=""/><img class="al-card c1" src="/img/app/load/card-o.webp" alt=""/><div class="al-card c2"><img src="/img/app/load/card-i.webp" alt=""/><i class="al-shine"></i></div></div>
+    ${img('al-cup', 'cup')}
+    <div class="al-prow">${img('al-pro', 'pro')}</div>
+    <div class="al-cards"><div class="c0">${img('al-card', 'card-b')}</div><div class="c1">${img('al-card', 'card-o')}</div><div class="c2">${img('al-card', 'card-i')}</div></div>
   </div>
-  <p class="al-pitch"><span></span></p>
+  <div class="al-pitch"></div>
   <div class="al-bottom">
     <div class="al-bar"><i class="al-fill"></i><span class="al-pct">0 %</span></div>
     <p class="al-status">Chargement…</p>
     <p class="al-tip"></p>
   </div>
 </div>
-<script src="/js/errlog.js"></script>
-<script src="/js/app-load.js"></script>
-<div id="app-welcome" class="auth-page tg-login hidden">
-  <div class="tgl-sky"><i></i><i></i><i></i></div>
-  <div class="tgl-card">
-    <div class="tgl-logo tgl-emblem">🏆</div>
-    <h1 class="tgl-title">ESPORT <span>TYCOON</span></h1>
-    <p class="tgl-sub">Monte ton orga esport, recrute de vrais pros et gagne des cash cups.</p>
-    <button class="tgl-btn play" id="aw-guest">Jouer</button>
-    <button class="tgl-btn apple hidden" id="aw-apple"> Continuer avec Apple</button>
-    <button class="tgl-btn discord hidden" id="aw-discord">Continuer avec Discord</button>
-    <button class="tgl-btn google hidden" id="aw-google"><b>G</b> Continuer avec Google</button>
-    <p class="tgl-legal">En jouant, tu acceptes les <a href="/app/conditions" target="_blank">conditions</a> et la <a href="/app/confidentialite" target="_blank">politique de confidentialité</a>.</p>
+<script>${read(INLINE_JS[2])}</script>
+<div id="app-welcome" class="aw hidden">
+  <img class="al-rays" src="/img/app/pack/rays-base.webp" alt=""/>
+  <div class="aw-top"><h1 class="al-title" aria-label="Esport Tycoon"><i>ESPORT</i><br/><b>TYCOON</b></h1></div>
+  <div class="aw-art" aria-hidden="true">${img('c0', 'card-b')}${img('c1', 'card-i')}${img('c2', 'card-o')}${img('c3', 'card-o')}${img('pro', 'pro')}</div>
+  <div class="aw-box">
+    <p class="aw-sub">Monte ton orga esport, recrute de vrais pros et gagne des cash cups.</p>
+    <button class="aw-play" id="aw-guest" type="button">Jouer</button>
+    <p class="aw-or hidden" id="aw-or"><span>Déjà une partie ?</span></p>
+    <div class="aw-btns">
+      <button class="aw-btn apple hidden" id="aw-apple" type="button">${LOGO.svg('apple')}<span>Continuer avec Apple</span></button>
+      <button class="aw-btn google hidden" id="aw-google" type="button">${LOGO.svg('google')}<span>Continuer avec Google</span></button>
+      <button class="aw-btn discord hidden" id="aw-discord" type="button">${LOGO.svg('discord')}<span>Continuer avec Discord</span></button>
+    </div>
+    <p class="aw-legal"><span>En jouant, tu acceptes les</span> <a href="/app/conditions" target="_blank">conditions</a> <span>et la</span> <a href="/app/confidentialite" target="_blank">politique de confidentialité</a>.</p>
   </div>
 </div>
+<link rel="stylesheet" href="/app/b/${css.name}"/>
 <div id="app" class="game-only">
   ${game}
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="/js/native.js"></script>
-<script src="/js/app-shell.js"></script>
-${scripts.map(s => `<script src="${s}"></script>`).join('\n')}
+<script src="/app/b/${js.name}"></script>
 <script>window.K13App && window.K13App.start();</script>
 </body>
 </html>`;
-  cache = { mtime, html };
+  cache = { key, watch, html, css, js, gz: zlib.gzipSync(html) };
   return html;
 }
-module.exports = { build };
+const accepts = (req, enc) => new RegExp(`\\b${enc}\\b`).test(String(req.headers['accept-encoding'] || ''));
+// GET /app : la page (toujours vérifiée, elle est petite)
+function page(publicDir, req, res) {
+  build(publicDir);
+  res.setHeader('Cache-Control', 'no-cache'); res.setHeader('Vary', 'Accept-Encoding'); res.type('html');
+  if (accepts(req, 'gzip')) { res.setHeader('Content-Encoding', 'gzip'); return res.send(cache.gz); }
+  return res.send(cache.html);
+}
+// GET /app/b/<empreinte>.js|css : gardé un an par le téléphone (le nom change dès que le contenu change)
+function bundle(publicDir, req, res) {
+  build(publicDir);
+  const type = /\.css$/.test(req.params.name) ? 'css' : /\.js$/.test(req.params.name) ? 'js' : null;
+  if (!type) return res.status(404).end();
+  const p = cache[type];
+  // Page ouverte juste avant une mise à jour : on donne la version actuelle, sans la faire garder sous l'ancien nom
+  res.setHeader('Cache-Control', p.name === req.params.name ? 'public, max-age=31536000, immutable' : 'no-store');
+  res.setHeader('Vary', 'Accept-Encoding'); res.type(type === 'css' ? 'text/css' : 'application/javascript');
+  if (accepts(req, 'br')) { p.br = p.br || zlib.brotliCompressSync(p.raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9 } }); res.setHeader('Content-Encoding', 'br'); return res.send(p.br); }
+  if (accepts(req, 'gzip')) { res.setHeader('Content-Encoding', 'gzip'); return res.send(p.gz); }
+  return res.send(p.raw);
+}
+module.exports = { build, page, bundle };
 
 // Pages légales de l'app (sans K13) : éditeur = le développeur inscrit sur l'App Store / Google Play
 function legal(kind) {

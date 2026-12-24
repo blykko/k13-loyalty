@@ -33,17 +33,26 @@
   const lap = (x, y) => A.laptop(x, y - 2, '#e2e8f0');
 
   // Mur, sol et lumière communs : la couleur de la salle, plus riche avec les paliers
-  function shell(i, c, f, neon) {
-    const id = `rm${i}`, gold = f >= 9, dark = mix(c, NIGHT, 0.62), top = mix(c, NIGHT, 0.80), fl = mix(c, NIGHT, 0.50);
+  // Thèmes achetés ou gagnés (boutique, pass) : ils changent les murs et le sol de TOUT le QG. La couleur de la salle reste en touche.
+  const planks = (c, o) => Array.from({ length: 6 }, (_, r) => `<path d="M0 ${18 + r * 18} H${W}" stroke="${c}" stroke-width="2.5" opacity="${o}"/>${[0, 1, 2, 3].map(k => `<path d="M${(r % 2 ? 60 : 0) + k * 128} ${r * 18} v18" stroke="${c}" stroke-width="2.5" opacity="${o}"/>`).join('')}`).join('');
+  const THEME = {
+    'theme:bois': { w: '#9a6331', f: '#7a4a22', pat: () => planks('#3d2210', 0.42), trim: '#e0ab6c' },
+    'theme:neon': { w: '#1f3f9a', f: '#101c4d', pat: () => Array.from({ length: 13 }, (_, k) => `<path d="M${k * 40} 0 V${FL}" stroke="#22d3ee" stroke-width="1.4" opacity=".3"/>`).join('') + [22, 48, 74, 100].map(y => `<path d="M0 ${y} H${W}" stroke="#22d3ee" stroke-width="1.4" opacity=".3"/>`).join(''), trim: '#22d3ee' },
+    'theme:cyber': { w: '#8a1f9c', f: '#4a1270', pat: () => Array.from({ length: 16 }, (_, k) => `<path d="M${k * 40 - 90} ${FL} l70 -${FL}" stroke="#ff5fc4" stroke-width="7" opacity=".14"/>`).join(''), trim: '#ff5fc4' },
+    'theme:or': { w: '#c9973a', f: '#8f1f33', pat: () => Array.from({ length: 11 }, (_, k) => `<rect x="${k * 46}" width="22" height="${FL}" fill="#fff3c4" opacity=".13"/><path d="M${k * 46 + 34} 40 l6 9 l-6 9 l-6 -9Z M${k * 46 + 34} 80 l6 9 l-6 9 l-6 -9Z" fill="#fff3c4" opacity=".3"/>`).join(''), trim: '#ffd86b' },
+    'theme:k13': { w: '#12938a', f: '#0c5b56', pat: () => Array.from({ length: 13 }, (_, k) => `<path d="M${k * 40 - 10} 26 l20 14 l20 -14 M${k * 40 - 10} 66 l20 14 l20 -14" stroke="#a7fff1" stroke-width="3" fill="none" opacity=".16"/>`).join(''), trim: '#5ef2e2' },
+  };
+  function shell(i, c, f, neon, theme) {
+    const T = THEME[theme], id = `rm${i}`, gold = f >= 9, dark = mix(T ? T.w : c, NIGHT, 0.62), top = mix(T ? T.w : c, NIGHT, T ? 0.66 : 0.80), fl = T ? mix(mix(T.f, c, 0.15), NIGHT, 0.28) : mix(c, NIGHT, 0.50);
     const lamps = f >= 4 ? [100, 240, 380] : f >= 2 ? [150, 330] : [240];
-    return `<defs><linearGradient id="${id}w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${top}"/><stop offset="1" stop-color="${mix(c, NIGHT, 0.34)}"/></linearGradient>
+    return `<defs><linearGradient id="${id}w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${top}"/><stop offset="1" stop-color="${T ? mix(mix(T.w, c, 0.18), NIGHT, 0.2) : mix(c, NIGHT, 0.34)}"/></linearGradient>
       <linearGradient id="${id}f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${mix(fl, '#000000', 0.25)}"/><stop offset="1" stop-color="${mix(fl, '#ffffff', 0.10)}"/></linearGradient>
       <linearGradient id="${id}l" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff6d8" stop-opacity=".42"/><stop offset="1" stop-color="#fff6d8" stop-opacity="0"/></linearGradient>
       <radialGradient id="${id}g"><stop offset="0" stop-color="${mix(c, '#ffffff', 0.35)}" stop-opacity=".55"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient></defs>
       <rect width="${W}" height="${FL}" fill="url(#${id}w)"/>
-      ${f >= 3 ? Array.from({ length: 9 }, (_, k) => `<rect x="${k * 54}" y="0" width="27" height="${FL}" fill="#fff" opacity=".035"/>`).join('') : Array.from({ length: 5 }, (_, r) => `<path d="M0 ${20 + r * 22} H${W}" stroke="#000" stroke-width="1.5" opacity=".10"/>`).join('')}
+      ${T ? T.pat() : f >= 3 ? Array.from({ length: 9 }, (_, k) => `<rect x="${k * 54}" y="0" width="27" height="${FL}" fill="#fff" opacity=".035"/>`).join('') : Array.from({ length: 5 }, (_, r) => `<path d="M0 ${20 + r * 22} H${W}" stroke="#000" stroke-width="1.5" opacity=".10"/>`).join('')}
       ${glow(240, 66, 230, 74, `${id}g`)}
-      <rect y="${FL - 9}" width="${W}" height="9" fill="${dark}"/><rect y="${FL - 9}" width="${W}" height="2.5" fill="${gold ? '#ffd23f' : mix(c, '#ffffff', 0.25)}" opacity="${gold ? 1 : 0.55}"/>
+      <rect y="${FL - 9}" width="${W}" height="9" fill="${dark}"/><rect y="${FL - 9}" width="${W}" height="2.5" fill="${gold ? '#ffd23f' : T ? T.trim : mix(c, '#ffffff', 0.25)}" opacity="${gold || T ? 1 : 0.55}"/>
       <rect y="${FL}" width="${W}" height="${H - FL}" fill="url(#${id}f)"/>
       ${[-3, -2, -1, 0, 1, 2, 3].map(k => `<path d="M${240 + k * 62} ${FL} L${240 + k * 104} ${H}" stroke="#000" stroke-width="2" opacity=".16"/>`).join('')}<path d="M0 ${FL + 15} H${W}" stroke="#000" stroke-width="2" opacity=".14"/>
       ${f >= 5 ? `<ellipse cx="200" cy="${H - 12}" rx="190" ry="15" fill="${mix(c, '#ffffff', 0.2)}" opacity=".38"/><ellipse cx="200" cy="${H - 12}" rx="172" ry="11" fill="none" stroke="#fff" stroke-width="2" opacity=".35"/>` : ''}
@@ -146,16 +155,16 @@
       return { back, mid, ppl };
     },
   };
-  function scene(i, room, def, neon) {
+  // look : { theme, mascot } équipés ; la mascotte vit au studio (premier étage)
+  function scene(i, room, def, neon, look = {}) {
     const f = window.TycoonEngine ? window.TycoonEngine.furniture(room.lvl) : 1, kind = def.art || def.id, g = room.gear || [0, 0, 0], c = def.color;
     const n = f >= 5 ? 3 : f >= 2 ? 2 : 1;
     const o = { i, c, g, f, n, def };
     const k = (KIND[kind] || KIND.agence)(o);
-    // Salles « extra » : leur emblème en grand sur le mur, pour les reconnaître d'un coup d'œil
-    const sign = def.art ? `<g transform="translate(${f >= 6 ? 338 : 330} 46) scale(.86)"><circle r="25" fill="${mix(c, NIGHT, 0.7)}" stroke="${OL}" stroke-width="3"/><circle r="25" fill="none" stroke="${mix(c, '#ffffff', 0.35)}" stroke-width="2"/><text y="10" font-size="27" text-anchor="middle">${def.emoji}</text></g>` : '';
     const mgr = room.mgr ? stand(i * 17 + 3, 368, 150, { shirt: '#ffffff', shirt2: c, hold: `<rect x="360" y="94" width="17" height="21" rx="2.5" fill="#fef3c7" stroke="${OL}" stroke-width="2.5"/><path d="M364 101 h9 M364 106 h7" stroke="#b7791f" stroke-width="2"/>` }) : '';
+    const pet = i === 0 && look.mascot && look.mascot !== 'mascot:none' ? `<g transform="translate(240 151)">${A.mascot(look.mascot, 0, 0, 0.92).replace('class="tg-pet"', '')}</g>` : '';
     const svg = (cls, b) => `<svg class="${cls}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMax slice" aria-hidden="true">${b}</svg>`;
-    return svg('tw-bg', shell(i, c, f, neon) + k.back + sign) + svg('tw-pp', k.mid + k.ppl + mgr) + (f >= 9 ? '<i class="tw-gold"></i>' : '');
+    return svg('tw-bg', shell(i, c, f, neon, look.theme) + k.back) + svg('tw-pp', k.mid + k.ppl + mgr + pet) + (f >= 9 ? '<i class="tw-gold"></i>' : '');
   }
-  window.K13Rooms = { scene, W, H };
+  window.K13Rooms = { scene, W, H, THEME };
 }());
