@@ -42,4 +42,24 @@
   };
   G.apply();
   window.K13Gfx = G;
+
+  // Emoji récents (🪂 🪑 🪙 🧩…) : Android 8 à 10 ne les a pas tous et montrait un carré vide à la place (le logo de Drop Royale !).
+  // S'il en manque un, une petite police (31 Ko, ces dix-là seulement) les apporte ; ailleurs, rien n'est téléchargé.
+  if (/Android/i.test(navigator.userAgent)) {
+    try {
+      const c = document.createElement('canvas'); c.width = c.height = 20;
+      const x = c.getContext('2d'); x.font = '15px sans-serif'; x.textBaseline = 'top';
+      const drawn = ch => { // un vrai emoji est en couleurs ; le carré de remplacement est tout noir
+        x.clearRect(0, 0, 20, 20); x.fillText(ch, 0, 1);
+        const d = x.getImageData(0, 0, 20, 20).data;
+        for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 40 && Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) > 25) return true;
+        return false;
+      };
+      if (!['🪂', '🪑', '🪙', '🧩'].every(drawn)) {
+        const st = document.createElement('style');
+        st.textContent = [['Lilita One', '100 900'], ['Nunito', 700], ['Nunito', 800], ['Nunito', 900]].map(([f, w]) => `@font-face{font-family:'${f}';font-weight:${w};font-display:swap;src:url(/fonts/emoji-recents.woff2) format('woff2');unicode-range:U+265F,U+1F97D,U+1F999,U+1F99E,U+1F9CA,U+1F9E9,U+1F9ED,U+1FA82,U+1FA91,U+1FA99}`).join('');
+        document.head.appendChild(st);
+      }
+    } catch { /* pas de canevas : tant pis */ }
+  }
 }());

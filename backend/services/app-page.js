@@ -21,8 +21,11 @@ function files(src) {
   const js = ['/js/native.js', '/js/app-shell.js', ...[...src.matchAll(/<script src="(\/js\/(?:i18n|tycoon[\w-]*)\.js)"><\/script>/g)].map(m => m[1]).filter(f => !INLINE_JS.includes(f))];
   return { css, js };
 }
+// Tout le code est dans un seul fichier : chaque module est isolé, une panne de l'un (vieux téléphone…) n'arrête pas les autres.
+// Un module qui déclare des variables communes (app-shell) reste tel quel.
+const alone = t => (/^(?:const|let|var|class|function|async function)\b/m.test(t) ? t : `try{\n${t}\n}catch(e){setTimeout(function(){throw e})}`);
 function pack(dir, list, type) {
-  const txt = list.map(f => `/* ${f} */\n${fs.readFileSync(path.join(dir, f), 'utf8').replace(/^\uFEFF/, '')}`).join(type === 'js' ? '\n;\n' : '\n');
+  const txt = list.map(f => { const t = fs.readFileSync(path.join(dir, f), 'utf8').replace(/^\uFEFF/, ''); return `/* ${f} */\n${type === 'js' ? alone(t) : t}`; }).join(type === 'js' ? '\n;\n' : '\n');
   const raw = Buffer.from(txt), hash = crypto.createHash('sha1').update(raw).digest('hex').slice(0, 14);
   return { name: `${hash}.${type}`, raw, gz: zlib.gzipSync(raw, { level: 9 }), br: null };
 }

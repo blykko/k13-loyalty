@@ -490,7 +490,7 @@ function refundPurchase(charge) {
 }
 
 const QUICK = new Set(['seen', 'tuto', 'level', 'run', 'runall', 'hire', 'ability', 'setup', 'train', 'equip', 'gear', 'recruit', 'rename', 'cuppref', 'newteam', 'teamname', 'teamgame', 'place', 'bench', 'fill', 'slot', 'coach', 'uncoach', 'startgame']);
-const quickAct = x => ({ type: x.type, free: x.free === true, i: x.i === undefined ? undefined : Number(x.i), j: x.j === undefined ? undefined : Number(x.j), p: x.p === undefined ? undefined : Number(x.p), k: x.k, id: x.id, name: x.name, step: x.step, cup: x.cup, team: x.team === undefined || x.team === null ? undefined : Number(x.team), max: x.max === true, card: x.card === undefined ? undefined : Number(x.card), game: x.game === undefined ? undefined : String(x.game).slice(0, 20), slot: x.slot === undefined || x.slot === null ? undefined : Number(x.slot) });
+const quickAct = x => ({ type: x.type, free: x.free === true, out: x.out === undefined || x.out === null ? undefined : Number(x.out), i: x.i === undefined ? undefined : Number(x.i), j: x.j === undefined ? undefined : Number(x.j), p: x.p === undefined ? undefined : Number(x.p), k: x.k, id: x.id, name: x.name, step: x.step, cup: x.cup, team: x.team === undefined || x.team === null ? undefined : Number(x.team), max: x.max === true, card: x.card === undefined ? undefined : Number(x.card), game: x.game === undefined ? undefined : String(x.game).slice(0, 20), slot: x.slot === undefined || x.slot === null ? undefined : Number(x.slot) });
 const rate = new Map();
 function tooFast(userId) {
   const now = Date.now(), r = rate.get(userId) || { at: now, n: 0 };

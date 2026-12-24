@@ -1606,6 +1606,56 @@ test('valeur d\'un joueur : le PR compte à la vente rapide et sur le mercato', 
   assert.equal(saved().earnings - e0, Math.floor(v1.value * 0.5) + Math.floor(v0.value * 0.5));
 });
 
+test('tous les joueurs d\'un jeu : la liste complète, ceux que j\'ai, et le moins cher en vente chez les autres', () => {
+  const M = require('../backend/services/tycoon-market');
+  db.dbRun("INSERT INTO users (username, points) VALUES ('album-a', 0), ('album-b', 0)");
+  const id = n => db.dbGet('SELECT id FROM users WHERE username=?', [n]).id, a = id('album-a'), b = id('album-b');
+  for (const g of E.GAMES) {
+    const r = M.pros(a, g.id), total = db.dbGet('SELECT COUNT(*) AS n FROM tycoon_pros WHERE active=1 AND game=?', [g.id]).n;
+    assert.equal(r.game, g.id); assert.equal(r.pros.length, total); assert.ok(total >= 20, `${g.id} : ${total} joueurs`);
+    assert.ok(r.pros.every((x, k) => !k || x[4] <= r.pros[k - 1][4]), 'les meilleurs en premier');
+    assert.ok(r.pros.every(x => x[1] && E.NATIONS.some(n => n.id === x[2]) && E.ROLES.some(q => q.id === x[3]) && x[5].length === E.CARD_STATS.length));
+    assert.deepEqual(r.mine, {}); assert.deepEqual(r.sale, {});
+  }
+  // Deux cartes à moi, une en double ; chez l'autre, deux exemplaires du même joueur en vente
+  const pro = M.pros(a, 'nitro').pros[3], add = (owner, price) => { db.dbRun("INSERT INTO tycoon_cards (name, club, ovr, stats, owner_id, game, coach, nat, role, pro, pro_id, list_price) VALUES (?,'',?,'{}',?,'nitro',0,?,?,1,?,?)", [pro[1], pro[4], owner, pro[2], pro[3], pro[0], price || null]); return db.dbGet('SELECT MAX(id) AS i FROM tycoon_cards').i; };
+  const m1 = add(a), m2 = add(a); add(b, 9000); const cheap = add(b, 4000);
+  const r = M.pros(a, 'nitro');
+  assert.deepEqual(r.mine[pro[0]], [m1, m2]); assert.deepEqual(r.sale[pro[0]], [cheap, 4000]);
+  assert.deepEqual(M.pros(b, 'nitro').sale, {}, 'mes propres ventes ne me sont pas proposées');
+  assert.equal(M.pros(a, 'nimporte').game, 'dropzone', 'jeu inconnu : le premier jeu');
+  db.dbRun('DELETE FROM tycoon_cards WHERE owner_id IN (?,?)', [a, b]);
+});
+
+test('remplacer un titulaire : les deux échangent leurs places, même réserve pleine, et rien ne bouge si c\'est refusé', async () => {
+  const now = Date.now(), s = full(E.create(now, 'Banc'), undefined, now), t = s.players[0].team || 0, g = E.teamGame(s, t).id;
+  const mk = (id, game, role = 'igl') => ({ id, name: `B${id}`, ovr: 88, game, nat: 'fr', role });
+  for (let k = 0; k < E.BENCH_MAX; k++) E.benchCard(s, mk(700000 + k, g), now);
+  const o = s.players.find(p => (p.team || 0) === t && !p.founder), slot = o.slot, n = s.players.length, name = o.name;
+  const r = E.act(s, { type: 'place', card: 700003, out: o.id }, now), p = s.players[r.placed];
+  assert.equal(p.name, 'B700003'); assert.equal(p.slot, slot); assert.equal(p.team, t); assert.equal(s.players.length, n); assert.ok(E.fullTeam(s, t));
+  assert.equal(r.out, name); assert.equal(s.bench.length, E.BENCH_MAX - (o.rookie ? 1 : 0)); s.players.forEach((x, k) => assert.equal(x.id, k));
+  // Refusé : mauvais jeu, coach, carte absente
+  s.bench.pop(); s.bench.pop(); E.benchCard(s, mk(800001, E.GAMES.find(x => x.id !== g).id), now); E.benchCard(s, { ...mk(800002, g), coach: 1 }, now); s.bench[s.bench.length - 1].role = 'coach';
+  const before = JSON.stringify([s.players, s.bench]);
+  for (const card of [800001, 800002, 999999]) assert.throws(() => E.act(s, { type: 'place', card, out: p.id }, now), E.GameError);
+  assert.equal(JSON.stringify([s.players.map(x => x.name), s.bench.map(x => x.name)]), JSON.stringify(JSON.parse(before).map(l => l.map(x => x.name))));
+  // Par le serveur aussi
+  const s0 = full(saved(), undefined, now), ti = s0.players[0].team || 0; s0.bench = []; E.benchCard(s0, mk(700900, E.teamGame(s0, ti).id), now); put(s0);
+  const out = s0.players.find(x => (x.team || 0) === ti && x.card !== 700900).id;
+  await tycoon.action(uid, { type: 'batch', actions: [{ type: 'place', card: 700900, out }] });
+  assert.ok(saved().players.some(x => x.card === 700900)); assert.ok(E.fullTeam(saved(), ti));
+});
+
+test('un pro a le même visage partout : pack, réserve, équipe, et les anciennes parties sont mises à jour une fois', () => {
+  const now = Date.now(), s = E.create(now, 'Visages'), c = { id: 91001, name: 'Kazuo', ovr: 80, game: 'dropzone', nat: 'kr', role: 'fragger' };
+  const p = E.benchCard(s, c, now), q = E.benchCard(s, { ...c, id: 91002 }, now);
+  assert.deepEqual(p.look, q.look); assert.deepEqual(p.look, E.proLook('kazuo', 'dropzone'));
+  const old = E.clone(s); delete old.faces; old.bench[0].look = { skin: 0, hair: 0, hairColor: 0 }; const me = JSON.stringify(old.players[0].look);
+  E.migrate(old, now, 'Visages');
+  assert.deepEqual(old.bench[0].look, p.look); assert.equal(JSON.stringify(old.players[0].look), me, 'le fondateur garde le sien'); assert.equal(old.faces, 1);
+});
+
 // ── App iOS / Android ───────────────────────────────────────────────────────────
 test("app : offres payantes et pubs visibles sur tous les chemins du jeu, rien sur le site sans Stripe", async () => {
   tycoon.saveSettings({ gemsForSale: true }); tycoon._clearCache();
@@ -1680,4 +1730,16 @@ test('serveur : rivale battue → un pack et des gemmes, une seule fois', async 
   const g0 = saved().gems, c = await tycoon.action(uid, { type: 'rivalclaim' });
   assert.equal(c.result.pack.pack, 'or'); assert.ok(c.result.pack.cards.length === 3); assert.equal(saved().gems, g0 + 20); assert.equal(saved().bench.length, 3);
   await assert.rejects(() => tycoon.action(uid, { type: 'rivalclaim' }), /Rien à récupérer/);
+});
+
+test('app : tout le code tient dans un fichier, mais une panne dans un module n\'arrête pas les autres', () => {
+  const vm = require('node:vm'), fs = require('node:fs'), path = require('node:path'), dir = path.join(__dirname, '../frontend/public');
+  const A = require('../backend/services/app-page'), html = A.build(dir), name = html.match(/src="\/app\/b\/([\w.]+\.js)"/)[1];
+  let out = ''; A.bundle(dir, { params: { name }, headers: {} }, { setHeader() {}, type() {}, send(x) { out = String(x); } });
+  assert.doesNotThrow(() => new vm.Script(out), 'le fichier entier est valide');
+  const mods = out.split(/\/\* (\/js\/[\w-]+\.js) \*\/\n/).slice(1);
+  const bare = []; for (let k = 0; k < mods.length; k += 2) if (!/^try\{/.test(mods[k + 1])) bare.push(mods[k]);
+  assert.deepEqual(bare, ['/js/app-shell.js'], 'seul app-shell partage ses variables');
+  // « (?<!…) » n'existe pas avant iOS 16.4 : interdit dans le jeu
+  for (const f of fs.readdirSync(path.join(dir, 'js'))) if (/^(tycoon|i18n|app-|native|errlog)/.test(f)) assert.ok(!/\(\?<[!=]/.test(fs.readFileSync(path.join(dir, 'js', f), 'utf8').replace(/«[^»]*»/g, '')), f);
 });

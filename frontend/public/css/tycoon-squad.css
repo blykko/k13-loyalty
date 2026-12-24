@@ -1,8 +1,7 @@
 /* K13 Tycoon — écran d'équipe (js/tycoon-squad.js) */
-.sq{position:absolute;inset:0;z-index:9;display:flex;flex-direction:column;color:#fff;overflow:hidden;background:#110b25;font-family:inherit;-webkit-tap-highlight-color:transparent}
+.sq{position:absolute;inset:0;z-index:9;display:flex;flex-direction:column;color:#fff;overflow:hidden;font-family:inherit;-webkit-tap-highlight-color:transparent;
+  background:repeating-linear-gradient(90deg,rgba(255,255,255,.025) 0 1px,transparent 1px 48px),repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 48px),radial-gradient(120% 60% at 50% 0%,#33266b 0%,#16102e 55%,#0b0818 100%) #110b25} /* sur l'écran lui-même : il reste en place quand on fait défiler */
 .sq.hidden{display:none}
-.sq-bg{position:absolute;inset:0;z-index:-1;background:radial-gradient(120% 60% at 50% 0%,#33266b 0%,#16102e 55%,#0b0818 100%)}
-.sq-bg::after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(90deg,rgba(255,255,255,.025) 0 1px,transparent 1px 48px),repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 48px)}
 .sq-head{display:flex;align-items:center;gap:10px;padding:10px 12px 6px}
 .sq-back,.sq-help{flex:none;width:40px;height:40px;border-radius:12px;border:2px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:20px;font-weight:900;cursor:pointer}
 .sq-back:hover,.sq-help:hover{background:rgba(255,255,255,.16)}
@@ -131,10 +130,10 @@
 .sq-coach.chip.over{transform:scale(1.05)}
 /* Petites cartes : note, drapeau, nom */
 .kc.mini .kc-stats,.kc.mini .kc-tier,.kc.mini .kc-coachline{display:none}
-.kc.mini .kc-name{top:64%;font-size:1.55em}
+.kc.mini .kc-name{left:5%;right:5%;top:67%;padding:0;border:0;font-size:1.62em}
 .kc.mini .kc-ovr{font-size:3.3em}
-.kc.mini .kc-pos{font-size:1.1em}
-.kc.mini .kc-face{top:8%}
+.kc.mini .kc-pos{font-size:1.1em}.kc.mini.t-coach .kc-pos{font-size:.8em}
+.kc.mini .kc-face{width:69%;right:2%;top:7%}
 @media (max-width:820px){
   .sq-main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) 232px;gap:8px;padding:0 8px 8px}
   .sq-pitch{min-height:0}
@@ -143,8 +142,6 @@
   .sq-list{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:80px;overflow-x:auto;overflow-y:hidden;align-content:stretch;align-items:start;gap:8px;padding-bottom:4px}
   .sq-item .kc{--w:78px!important;touch-action:pan-x}
   .sq-list.isempty{display:block}
-  .sq-item .kc .kc-stats,.sq-item .kc .kc-tier,.sq-item .kc .kc-coachline{display:none}
-  .sq-item .kc .kc-name{top:64%;font-size:1.55em}
   .sq-iinfo{font-size:10.5px;max-width:80px}
   .sq-filters{margin:6px 0}
   .sq-stabs button{padding:6px;font-size:13px}
@@ -195,8 +192,10 @@
 .sq-sellgo.off{opacity:.45;pointer-events:none}
 .sq-sellgo.sure{background:#b91c1c}
 .sq-pickit{position:relative;cursor:pointer}
-.sq-pickit .kc{cursor:pointer}
-.sq-pickit.on .kc{outline:3px solid #ef4444;outline-offset:2px;border-radius:10px}
+.sq-pickit .kc{cursor:pointer;touch-action:pan-y}
+.sq-pickit{isolation:isolate}
+.sq-pickit.on::before{content:'';position:absolute;z-index:-1;left:0;right:0;top:0;bottom:17px;border-radius:12px;background:#ef4444}
+.sq-pickit.on .kc{transform:scale(.9)}
 .sq-check{position:absolute;top:-4px;right:0;pointer-events:none;z-index:2;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-style:normal;font-weight:900;color:#fff;background:rgba(0,0,0,.55);border:2px solid #fff}
 .sq-pickit.on .sq-check{background:#ef4444}
 
@@ -205,9 +204,10 @@
 
 /* ═══ Téléphone : terrain ET réserve visibles ensemble, sinon on ne peut pas glisser de l'un à l'autre ═══ */
 @media (max-width:820px){
-  .sq-main{flex:1 0 auto;gap:7px}
-  .sq-left{flex:1 0 auto;gap:7px}
-  .sq-pitch{flex:1 0 262px;height:auto;min-height:0}
+  /* Tout tient sans défiler : c'est le terrain qui s'adapte à la hauteur de l'écran */
+  .sq-main{flex:1 1 0;min-height:0;gap:7px}
+  .sq-left{flex:1 1 0;min-height:0;gap:7px}
+  .sq-pitch{flex:1 1 262px;height:auto;min-height:166px}
   .sq-head{padding:5px 8px 3px}.sq-back,.sq-help{width:36px;height:36px}.sq-title b{font-size:19px}
   .sq-games{padding:2px 8px 5px}
   .sq-chem{padding:4px 9px}.sq-ring{width:44px;height:44px}.sq-ring b{font-size:16px}
@@ -226,3 +226,60 @@
 .sq-need .sq-btn{flex:none!important;padding:9px 13px;font-size:14px;margin:0}
 .sq-btn.green{background:linear-gradient(180deg,#2db14a,#16812f);color:#fff}
 .sq-gtab.miss small{color:#ffb08f}
+
+/* Fenêtre (fiche d'un joueur, boutique) ouverte depuis l'équipe : elle passe devant */
+.sq-open .tg-modal{z-index:10}
+
+/* ═══ Onglets, réglages et liste de tous les joueurs du jeu ═══ */
+.sq-stabs{display:flex}
+.sq-stabs button{flex:1 1 auto;padding:8px 9px}
+.sq select:focus,.sq input:focus{outline:none}.sq select:focus{border-color:#fff}
+.sq-sellp{margin:12px 0 0;line-height:1.45}
+.sq-chips{display:flex;flex-wrap:wrap;gap:6px}
+.sq-chips button,.sq-seg button{flex:none;font:inherit;font-weight:800;font-size:13px;padding:7px 11px;border-radius:11px;border:2px solid rgba(255,255,255,.14);background:rgba(255,255,255,.07);color:#fff;cursor:pointer;white-space:nowrap}
+.sq-chips button small,.sq-seg button small{font-weight:700;opacity:.75}
+.sq-chips button.on,.sq-seg button.on{background:#7c5cff;border-color:#fff}
+.sq-seg{flex-wrap:nowrap}
+.sq-scard h5{margin:14px 0 7px;font:800 13px/1.2 Nunito,sans-serif;color:#c3b6f5}
+.sq-btn small{display:block;margin-top:2px;font-size:12px;font-weight:800;opacity:.75}
+.sq-filt small{display:inline;margin:0}
+.sq-filt.on{border-color:#ffd23f;color:#ffd23f}
+.alb-find{display:flex;gap:6px;margin:8px 0 7px}
+.alb-q{flex:1.35 1 0;min-width:0;display:flex;align-items:center;gap:6px;padding:0 9px;border:1px solid rgba(255,255,255,.2);border-radius:10px;background:#1f1840}
+.alb-q:focus-within{border-color:#fff}
+.alb-q svg{flex:none;width:16px;height:16px;fill:none;stroke:#c3b6f5;stroke-width:2.2;stroke-linecap:round}
+.alb-q input{flex:1;min-width:0;width:100%;padding:7px 0;border:0;outline:0;border-radius:0;background:none;color:#fff;font:inherit;font-weight:700;font-size:16px;-webkit-appearance:none;appearance:none}
+.alb-q input::placeholder{color:#c9c0ec;opacity:1;font-size:14px}
+.alb-q input::-webkit-search-decoration,.alb-q input::-webkit-search-cancel-button{-webkit-appearance:none}
+.alb-find select{flex:1 1 0;min-width:0;font:inherit;font-size:13.5px;font-weight:700;padding:7px 22px 7px 9px;border:1px solid rgba(255,255,255,.2);border-radius:10px;color:#fff;-webkit-text-fill-color:#fff;opacity:1;text-overflow:ellipsis;-webkit-appearance:none;appearance:none;background:#1f1840 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23fff' stroke-width='1.8' fill='none' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 8px center}
+.alb-find select option{color:#1f1840;background:#fff}
+.alb-f{flex:none;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 0 7px}
+.alb-f::-webkit-scrollbar{display:none}
+.alb-f .rar::before{content:'';display:inline-block;width:9px;height:9px;margin-right:5px;border-radius:3px;background:var(--r)}
+.r-icone{--r:#7aa2ff}.r-legende{--r:#2dd4bf}.r-or{--r:#f5c731}.r-argent{--r:#dfe5ec}.r-bronze{--r:#d08a55}
+.sq-list.alb .sq-item{position:relative}
+.sq-list.alb .kc{cursor:pointer;touch-action:pan-y}
+.sq-iinfo .ok{color:#6ee7a0}.sq-iinfo .usd{color:#ffd84d}.sq-list.alb .sq-iinfo{opacity:1;color:#c9c0ec}
+.alb-ok{position:absolute;top:-4px;right:0;z-index:2;width:22px;height:22px;box-sizing:border-box;border:2px solid #0b0818;border-radius:50%;background:#2fd070;color:#05260f;font:900 12px/18px Nunito,sans-serif;text-align:center;pointer-events:none}
+.sq-buy .alb-nat{display:flex;align-items:center;gap:6px}
+.alb-own{margin:4px 0 0!important;font-weight:800;color:#6ee7a0}.alb-own i{font-style:normal}.alb-own small{color:#fff}
+.alb-pks{display:flex;gap:8px}
+.alb-pk{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 4px 9px;border:2px solid rgba(255,255,255,.14);border-radius:14px;background:rgba(255,255,255,.06);color:#fff;font:inherit;cursor:pointer}
+.alb-pk b{margin-top:4px;font-size:12px;font-weight:800;text-align:center;white-space:nowrap}.alb-pk>small{font-size:13px;font-weight:800;color:#ffd84d;text-align:center;white-space:nowrap}
+.alb-odds{margin:9px 0 0;line-height:1.4}
+@media (max-width:820px){
+  .sq-stabs button{padding:7px 8px}
+  .sq-tools .sq-filt{order:2;flex:none;margin-left:auto;padding:6px 11px;font-size:12.5px;white-space:nowrap}
+  .sq-tools .sq-seg button{padding:6px 11px;font-size:12.5px}
+  /* La liste prend tout l'écran : le terrain est caché, elle seule défile */
+  .sq.all{overflow:hidden}
+  .sq.all .sq-left{display:none}
+  .sq.all .sq-main,.sq.all .sq-side{flex:1 1 0;min-height:0}
+  .sq.all .sq-list{flex:1 1 0;min-height:0;grid-auto-flow:row;grid-auto-columns:auto;grid-template-columns:repeat(auto-fill,minmax(var(--albw,76px),1fr));gap:11px 2px;align-content:start;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:5px 0 10px}
+  .sq.all .sq-list.isempty{display:block}
+  .sq.all .sq-pickbar{margin:9px 0 7px;gap:7px 6px}.sq.all .sq-pickbar .sq-btn{flex:1 1 auto}
+  .sq.all .sq-pickhint{flex:1 1 0;font-size:14px;opacity:1}.sq.all .sq-pickbar .sq-filt{flex:none;padding:7px 12px}
+  .sq-br{flex-basis:100%;height:0}
+  .sq.all .sq-pickgo{flex:none;margin:7px 0 0}.sq.all .sq-pickgo .sq-btn{padding:12px 10px;font-size:15px}
+  .sq.all .sq-list .kc{--w:var(--albw,76px)!important}
+}

@@ -22,8 +22,7 @@ function frame(t, id) {
     or: `<g opacity=".32" transform="translate(66 38)">${Array.from({ length: 24 }, (_, k) => `<path d="M0 0 L${Math.cos(k / 24 * 6.283) * 160} ${Math.sin(k / 24 * 6.283) * 160} L${Math.cos((k + 0.45) / 24 * 6.283) * 160} ${Math.sin((k + 0.45) / 24 * 6.283) * 160} Z" fill="#fff"/>`).join('')}</g>`,
     legende: `<g opacity=".55" stroke="#2dd4bf" stroke-width=".6" fill="none">${Array.from({ length: 9 }, (_, k) => `<path d="M${5 + k * 11} 140 V${100 - (k % 3) * 14} L${12 + k * 11} ${92 - (k % 3) * 14} V${40 + (k % 4) * 8}"/><circle cx="${12 + k * 11}" cy="${40 + (k % 4) * 8}" r="1.2" fill="#5eead4"/>`).join('')}</g><radialGradient id="lg${id}" cx=".68" cy=".26" r=".7"><stop offset="0" stop-color="#2dd4bf" stop-opacity=".45"/><stop offset="1" stop-color="#2dd4bf" stop-opacity="0"/></radialGradient><rect width="100" height="140" fill="url(#lg${id})"/>`,
     icone: `<radialGradient id="ig${id}" cx=".66" cy=".28" r=".75"><stop offset="0" stop-color="#7aa2ff" stop-opacity=".85"/><stop offset=".5" stop-color="#3b5bdb" stop-opacity=".25"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient><rect width="100" height="140" fill="url(#ig${id})"/>
-      <g fill="#fff">${Array.from({ length: 38 }, (_, k) => { const x = (k * 37.7) % 100, y = (k * 53.3) % 140, r = 0.25 + ((k * 7) % 5) * 0.12; return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(2)}" opacity="${0.35 + (k % 4) * 0.15}"/>`; }).join('')}</g>
-      <g opacity=".5" fill="none" stroke="#ffd76a" stroke-width=".55"><path d="M8 20 Q20 14 26 22 Q20 18 14 24"/><path d="M92 20 Q80 14 74 22 Q80 18 86 24"/><path d="M16 118 Q24 123 32 120 Q26 125 19 124"/><path d="M84 118 Q76 123 68 120 Q74 125 81 124"/></g>`,
+      <g fill="#fff">${Array.from({ length: 38 }, (_, k) => { const x = (k * 37.7) % 100, y = (k * 53.3) % 140, r = 0.25 + ((k * 7) % 5) * 0.12; if ((x < 36 && y > 12 && y < 68) || (y > 74 && y < 128 && x > 8 && x < 92)) return ''; /* pas d'étoile sous un texte : elle a l'air d'un accent */ return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(2)}" opacity="${0.35 + (k % 4) * 0.15}"/>`; }).join('')}</g>`,
     coach: `<g opacity=".25" stroke="#c4b5fd" stroke-width=".7" fill="none">${Array.from({ length: 7 }, (_, k) => `<circle cx="66" cy="38" r="${10 + k * 12}"/>`).join('')}</g>`,
   }[t];
   return `<svg class="kc-frame" viewBox="0 0 100 140" preserveAspectRatio="none" aria-hidden="true">
@@ -66,7 +65,8 @@ const SH = { icone: 'drop-shadow(0 0 5px rgba(255,215,106,.5)) drop-shadow(0 3.5
     await p.setContent(`<style>@font-face{font-family:Lilita;src:url(data:font/woff2;base64,${font})}</style><body style="margin:0;background:transparent"><div style="position:absolute;left:10px;top:6px;width:100px;height:140px;filter:${SH[t] || 'drop-shadow(0 3.5px 4px rgba(0,0,0,.38))'}">${(t === 'back' ? back() : frame(t, 'x')).replace('<svg ', '<svg style="width:100px;height:140px;overflow:visible" ')}</div></body>`);
     await p.evaluate(() => document.fonts.ready); await p.waitForTimeout(150);
     const png = path.join(os.tmpdir(), `card-${t}.png`); await p.screenshot({ path: png, omitBackground: true });
-    execFileSync('python3', ['-c', 'import sys;from PIL import Image;Image.open(sys.argv[1]).save(sys.argv[2],"WEBP",quality=86,method=6)', png, path.join(out, `${t}.webp`)]);
+    // <rareté>-m.webp : version légère (336 px) des petites cartes
+    execFileSync('python3', ['-c', 'import sys;from PIL import Image\ni=Image.open(sys.argv[1]);i.save(sys.argv[2]+".webp","WEBP",quality=86,method=6)\nif sys.argv[3]!="back": i.resize((336,round(336*i.height/i.width)),Image.LANCZOS).save(sys.argv[2]+"-m.webp","WEBP",quality=86,method=6)', png, path.join(out, t), t]);
   }
   await b.close(); console.log(fs.readdirSync(out).map(f => `${f} ${Math.round(fs.statSync(path.join(out, f)).size / 1024)} Ko`).join(' · '));
 })();

@@ -14,7 +14,7 @@
   const I = k => window.K13Icon(k);
   const mult = x => `PR ×${String(x).replace('.', ',')}`;
   const plural = (n, a, b) => `${N(n)} ${n > 1 ? b : a}`;
-  const days = ms => { const h = Math.max(0, Math.floor(ms / 36e5)); return h >= 24 ? `${Math.floor(h / 24)} ${EN ? 'd' : 'j'} ${h % 24} h` : h >= 1 ? `${h} h` : U.mins(ms); };
+  const days = ms => { const h = Math.max(0, Math.floor(ms / 36e5)); return h >= 24 ? `${Math.floor(h / 24)}\u00a0${EN ? 'd' : 'j'} ${h % 24}\u00a0h` : h >= 1 ? `${h}\u00a0h` : U.mins(ms); };
   const pips = n => `<span class="pg-pips" aria-label="${n} tickets">${Array.from({ length: E.TICKET_MAX }, (_, k) => `<i${k < n ? ' class="on"' : ''}></i>`).join('')}</span>`;
 
   // ── Une équipe : prochain tournoi, difficulté, tickets ──────────────────────────────────────────

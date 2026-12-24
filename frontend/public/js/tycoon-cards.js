@@ -89,7 +89,7 @@
   const POS = { igl: 'IGL', fragger: 'FRG', support: 'SUP', flex: 'FLX' };
   // Le fond de la carte (forme, motif, liseré, ombre) est une image par rareté, faite par scripts/card-frames.js :
   // la redessiner dans la page pour chaque carte coûtait trop cher sur téléphone.
-  const frame = t => `<img class="kc-frame" src="/img/app/cards/${t}.webp" alt="" draggable="false">`;
+  const frame = (t, mini) => `<img class="kc-frame" src="/img/app/cards/${t}${mini ? '-m' : ''}.webp" alt="" draggable="false">`; // -m : version légère des petites cartes
   // Écran tactile : pas de reflets qui suivent la souris, donc rien à préparer pour eux
   const TOUCH = !!(window.matchMedia && matchMedia('(hover: none)').matches);
 
@@ -101,17 +101,17 @@
     const tr = E.cardTraits ? { ...E.cardTraits(c), ...(c.nat ? { nat: c.nat } : {}), ...(c.role ? { role: c.role } : {}) } : c;
     const t = tierOf(ovr, coach);
     const role = E.roleOf(coach ? 'coach' : tr.role), g = E.gameOf(c.game || tr.game);
-    const look = c.look || (A.worker ? A.worker((c.id || 1) * 7 + String(c.name || '').length) : {});
+    const look = c.look || E.proLook(c.name, g.id);
     const shirt = { bronze: '#7c3f1d', argent: '#475569', or: '#7a5a06', legende: '#0f766e', icone: '#1e3a8a', coach: '#4c1d95' }[t];
     const portrait = A.portrait({ ...look, shirt, shirt2: '#0b1020', bg: 'transparent' }, 64);
-    const st = c.stats || {};
+    const st = o.mini || coach ? {} : { ...E.proStats(c.name, tr.role, ovr), ...(c.stats || {}) };
     const stats = o.mini ? '' : coach
       ? `<div class="kc-coachline"><b>+${String(E.coachLevel({ ovr })).replace('.', ',')}</b><span>niveau en cup</span></div>`
-      : `<div class="kc-stats">${E.CARD_STATS.map(([k, ab]) => `<span><b>${st[k] ?? Math.max(30, Math.min(99, ovr - 6 + ((String(c.name || '').length * (k.length + 3)) % 11)))}</b><i>${ab}</i></span>`).join('')}<span class="kc-g" title="${esc(g.name)}"><b>${g.emoji}</b><i>${GSHORT[g.id] || 'DROP'}</i></span></div>`;
+      : `<div class="kc-stats">${E.CARD_STATS.map(([k, ab]) => `<span><b>${st[k]}</b><i>${ab}</i></span>`).join('')}<span class="kc-g" title="${esc(g.name)}"><b>${g.emoji}</b><i>${GSHORT[g.id] || 'DROP'}</i></span></div>`;
     const w = o.w || 150;
-    return `<div class="kc t-${t}${o.fx ? ' fx' : ''}${o.cls ? ` ${o.cls}` : ''}" style="--w:${w}px" ${o.attrs || ''}>
+    return `<div class="kc t-${t}${o.mini ? ' mini' : ''}${o.fx ? ' fx' : ''}${o.cls ? ` ${o.cls}` : ''}" style="--w:${w}px" ${o.attrs || ''}>
       <div class="kc-in">
-        ${frame(t)}
+        ${frame(t, o.mini)}
         <div class="kc-top"><b class="kc-ovr">${ovr}</b><i class="kc-pos">${esc(coach ? 'COACH' : POS[role.id] || role.name.slice(0, 3).toUpperCase())}</i>${flag(tr.nat || 'fr', 30, 'kc-flag')}</div>
         <div class="kc-face">${portrait}</div>
         ${o.mini ? '' : `<div class="kc-tier"><span>${TIERS[t]}</span></div>`}

@@ -40,13 +40,7 @@ function rollGame() { let x = Math.random() * 100; for (const [g, w] of GAME_W) 
 // La base (tycoon_pros) vient de scripts/build-pros.py ; l'admin y corrige pays / rôle / note (edited = 1 : gardé).
 // Toutes les cartes sont des exemplaires d'un pro : comme dans FIFA, il peut y avoir plusieurs Faker.
 const PRO_DATA = require('./tycoon-pros-data');
-const STRONG = { fragger: [0, 4], igl: [3, 1], support: [1, 3], flex: [2, 0] };
-function hash(s) { let h = 2166136261; for (const ch of String(s)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
-// Stats du jeu : une stat forte selon le rôle, une faible, le reste autour de la note
-function proStats(name, role, ovr) {
-  const [a, b] = STRONG[role] || STRONG.flex, h = hash(name), weak = [0, 1, 2, 3, 4].filter(i => i !== a && i !== b)[h % 3];
-  return Object.fromEntries(E.CARD_STATS.map(([k], i) => [k, Math.max(40, Math.min(99, ovr + (i === a ? 3 : i === b ? 1 : i === weak ? -6 : ((h >> (i * 3)) % 5) - 2)))]));
-}
+const proStats = E.proStats; // même calcul que sur les cartes affichées (tycoon-engine.js)
 let prosSeeded = false;
 function seedPros() {
   if (prosSeeded) return; prosSeeded = true;
@@ -230,6 +224,22 @@ function list(userId) {
     try { return prIn(whereCard(s, r.id), now); } catch { return 0; }
   };
   return rows.map(r => { const c = parse(r), pr = prOfCard(r); return { ...c, pr, value: E.playerValue(c.ovr, pr, c.price), row: r }; }).map(({ row: r, ...c }) => ({ ...c, ...E.cardTraits(r), owner: r.owner_id ? (r.discord_username || r.username) : null, mine: r.owner_id === userId }));
+}
+
+// Tous les pros d'un jeu (écran d'équipe, « Tous les joueurs ») : ceux qui existent, les exemplaires de ce membre
+// et la carte la moins chère en vente chez les autres. Lignes courtes : [id, pseudo, pays, rôle, note, [5 stats]].
+function pros(userId, gameId) {
+  seed();
+  const game = E.GAMES.some(g => g.id === gameId) ? gameId : 'dropzone';
+  const list = dbAll('SELECT id, name, nat, role, ovr, stats FROM tycoon_pros WHERE active=1 AND game=? ORDER BY ovr DESC, COALESCE(rank, 9999), name', [game]).map(p => {
+    let st = {}; try { st = JSON.parse(p.stats || '{}'); } catch { /* stats illisibles : recalculées */ }
+    if (!Object.keys(st).length) st = proStats(p.name, p.role, p.ovr);
+    return [p.id, p.name, p.nat, p.role, p.ovr, E.CARD_STATS.map(([k]) => st[k] ?? p.ovr)];
+  });
+  const mine = {}, sale = {};
+  for (const c of dbAll('SELECT id, pro_id FROM tycoon_cards WHERE owner_id=? AND active=1 AND pro_id IS NOT NULL AND game=? ORDER BY ovr DESC, id', [userId, game])) (mine[c.pro_id] = mine[c.pro_id] || []).push(c.id);
+  for (const c of dbAll('SELECT id, pro_id, list_price FROM tycoon_cards WHERE active=1 AND list_price IS NOT NULL AND coach=0 AND pro_id IS NOT NULL AND owner_id IS NOT NULL AND owner_id<>? AND game=? ORDER BY list_price, id', [userId, game])) if (!sale[c.pro_id]) sale[c.pro_id] = [c.id, c.list_price];
+  return { game, pros: list, mine, sale };
 }
 
 // Charge une partie et l'avance jusqu'à maintenant (mêmes bonus que le jeu)
@@ -542,4 +552,4 @@ function grantPack(userId, s, packId, now) {
   s.packsOpened = (s.packsOpened || 0) + 1;
   return { pack: pk.id, cards: got };
 }
-module.exports = { grantPack, draw, needGames, _rollGame: rollGame, _pickPro: pickPro, list, act, generate, adminPros, adminSavePro, adminList, adminSaveCard, adminRemoveCard, adminGenerate, TAX, RELEASE, LIST_MIN, LIST_MAX, _seed: () => { seeded = false; prosSeeded = false; seed(); } };
+module.exports = { grantPack, draw, needGames, _rollGame: rollGame, _pickPro: pickPro, list, pros, act, generate, adminPros, adminSavePro, adminList, adminSaveCard, adminRemoveCard, adminGenerate, TAX, RELEASE, LIST_MIN, LIST_MAX, _seed: () => { seeded = false; prosSeeded = false; seed(); } };

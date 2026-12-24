@@ -78,7 +78,7 @@
       const phone = (x, y, col, k) => `<g transform="rotate(${k} ${x + 15} ${y + 26})">${box(x, y, 30, 52, 7, '#0f0a24')}<rect x="${x + 4}" y="${y + 5}" width="22" height="42" rx="4" fill="${col}"/><path d="M${x + 11} ${y + 19} l10 7 l-10 7Z" fill="#fff"/><circle cx="${x + 22}" cy="${y + 40}" r="2.6" fill="#fff"/></g>`;
       back += phone(6, 26, '#ff4d6d', -7); if (f >= 2) back += phone(38, 24, '#22d3ee', 5); if (f >= 3) back += phone(318, 26, '#ffd23f', 6);
       back += `<g transform="translate(-10 -4) scale(.7)">${screen(164, 28, 128, 48, c, `<rect x="172" y="36" width="112" height="15" rx="3" fill="#0f0a24"/>${[0, 1, 2, 3, 4].map(k => `<rect x="${174 + k * 22}" y="38" width="20" height="11" rx="2" fill="${['#ff7b9c', '#ffd23f', '#7ef29a', '#8ff0ff', '#c4b5fd'][k]}"/>`).join('')}<rect x="172" y="56" width="70" height="5" rx="2.5" fill="#ffd23f"/><rect x="172" y="64" width="96" height="5" rx="2.5" fill="#7ef29a"/><path d="M232 32 V73" stroke="#fff" stroke-width="2.5"/>`)}</g>`;
-      if (f >= 4) back += neonTxt(240, 54, '+1M', 25, '#ffd23f');
+      if (f >= 4) back += neonTxt(242, 52, 'VIRAL', 21, '#8ff0ff'); // surtout pas « +1M » : on le prenait pour un gain
       for (let k = 0; k < n; k++) ppl += sit(i * 5 + k, SEAT[k], DY, c, (x, y) => `${mon(c)(x, y)}${g[2] ? `<path d="M${x + 22} ${y - 5} l24 -3 l3 6 l-24 3Z" fill="#1f2937" stroke="${OL}" stroke-width="2"/>` : ''}`, { headset: g[0] ? 1 : 0, neon: c });
       if (g[1]) mid += at(136, 0.85, A.pcTower(136, 148, c));
       return { back, mid, ppl };

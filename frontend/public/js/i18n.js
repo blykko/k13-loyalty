@@ -6,12 +6,27 @@
   let lang = 'fr';
   try { lang = localStorage.getItem('k13-lang') || ((navigator.language || 'fr').toLowerCase().startsWith('fr') ? 'fr' : 'en'); } catch { /* stockage indisponible */ }
   window.K13_LANG = lang;
-  window.setLang = l => { try { localStorage.setItem('k13-lang', l); } catch { /* */ } location.reload(); };
+  window.setLang = l => { if (l === lang) return; try { localStorage.setItem('k13-lang', l); } catch { /* */ } location.reload(); };
   document.documentElement.lang = lang;
   if (lang !== 'en') { window.tr = s => s; return; }
 
   // Modèles : {0}, {1}… sont les parties qui changent (nombres, noms)
   const TPL = [
+    // Tous les joueurs d'un jeu, filtres (25/12/2026)
+    ['{0} victoires', '{0} wins'], ['{0} victoire', '{0} win'], ['{0} joueur', '{0} player'], ['{0} cups', '{0} cups'], ['{0} cup', '{0} cup'],
+    ['Sûr ? {0} joueurs disparaissent', 'Sure? {0} players will be gone'],
+    ['Fin dans {0} jours · cup = {1} XP, mission = {2} XP, coffre = {3} XP', 'Ends in {0} days · cup = {1} XP, mission = {2} XP, chest = {3} XP'],
+    ['Fin dans {0} jour · cup = {1} XP, mission = {2} XP, coffre = {3} XP', 'Ends in {0} day · cup = {1} XP, mission = {2} XP, chest = {3} XP'],
+    ["+{0} min de revenus en pièces · encore {1} pubs aujourd'hui", '+{0} min of coin income · {1} ads left today'],
+    ["+{0} min de revenus en pièces · encore {1} pub aujourd'hui", '+{0} min of coin income · {1} ad left today'],
+    ['🪑 {0} places libres : achète un joueur pour la remplir.', '🪑 {0} free seats: buy a player to fill them.'], ['🪑 {0} place libre : achète un joueur pour la remplir.', '🪑 {0} free seat: buy a player to fill it.'],
+    ["{0} doit encore jouer {1} cups avant d'évoluer.", '{0} must play {1} more cups before evolving.'], ["{0} doit encore jouer {1} cup avant d'évoluer.", '{0} must play {1} more cup before evolving.'],
+    ["Tu n'as encore aucun joueur {0}.", "You don't have any {0} player yet."],
+    ["Acheter au mercato · {0}", "Buy on the market · {0}"],
+    ["Chance d'avoir une carte {0}, pour chaque carte du pack. Le joueur est tiré au hasard.", "Chance for each card in the pack to be {0}. The player is picked at random."],
+    ["{0} prend sa place", "{0} takes his place"],
+    ["Aucun coach {0} en réserve.", "No {0} coach in reserve."],
+    ["Aucun joueur {0} en vente pour l'instant.", "No {0} player for sale right now."],
     // Équipe complète, premier lancement, déménagement (25/12/2026)
     ["⏳ Attends d'avoir {0} pièces (relance le live en attendant).", "⏳ Wait until you have {0} coins (restart the live in the meantime)."],
     ["⏳ Il coûte {0} pièces : améliore et relance le studio en attendant.", "⏳ They cost {0} coins: upgrade and restart the studio in the meantime."],
@@ -474,7 +489,7 @@
     'Fondateur · tous les jeux': 'Founder · every game', 'Le fondateur peut jouer à tous les jeux.': 'The founder can play every game.',
     'Vendre au mercato': 'Sell on the market', 'Mise en vente': 'Put on sale', 'Prix ($)': 'Price ($)', 'Nouveau prix ($)': 'New price ($)', 'Mettre en vente': 'Put on sale', 'Changer le prix': 'Change price', 'Retirer de la vente': 'Remove from sale',
     "Tu touches le prix moins 5 % quand un membre l'achète.": 'You get the price minus 5% when a member buys it.', 'En vente, il quitte son équipe.': 'While on sale, they leave their team.',
-    'Aucun joueur en vente.': 'No player on sale.', 'Touche un joueur (terrain ou réserve) puis « Vendre ».': 'Tap a player (pitch or reserve) then “Sell”.',
+    'Aucun joueur en vente.': 'No player on sale.', 'Touche un joueur (terrain ou réserve) puis « Vendre au mercato ».': 'Tap a player (pitch or reserve) then “Sell on the market”.',
     'En vente': 'On sale', 'Sûr ? Touche encore': 'Sure? Tap again', 'Fiche, setup, entraînement et évolution': 'Profile, setup, training and evolution',
     'Il te faut au moins un joueur dans une équipe.': 'You need at least one player in a team.',
     'au prix des gemmes': 'at gem prices', 'Jouer': 'Play', 'JOUER': 'PLAY', 'À faire': 'To do', 'Facile': 'Easy', 'Équilibré': 'Even', 'Difficile': 'Hard', 'Ton niveau': 'Your level', 
@@ -876,6 +891,16 @@
     "Achat": "Buy",
     "Plus de PR = des tournois plus gros, et un joueur qui vaut plus cher": "More PR = bigger tournaments, and a player worth more",
     // ── Jouer, rivale, matchs animés, rappels
+    'Remplacer un joueur': 'Replace a player', 'Touche le joueur à remplacer': 'Tap the player to replace', 'Tu peux en trouver dans les packs.': 'You can find some in packs.',
+    'Dans « Équipe », la liste complète de chaque jeu : ceux que tu as, ceux en vente, et dans quels packs trouver les autres.': 'In “Team”, the full list for each game: the ones you own, the ones for sale, and which packs have the others.',
+    'Sûr ? 1 joueur disparaît': 'Sure? 1 player will be gone', '1 garanti': '1 guaranteed', "Aucun joueur en vente pour l'instant.": 'No player for sale right now.', 'Les cartes que les autres joueurs vendent apparaissent ici.': 'Cards sold by other players show up here.', 'Tous les joueurs': 'All players', 'Filtres': 'Filters', 'Jeu': 'Game', 'Toutes': 'All', 'Trier par': 'Sort by', 'Voir les joueurs': 'See players', 'Tous les jeux': 'All games', '💸 Vendre': '💸 Sell',
+    'Chargement des joueurs…': 'Loading players…', "La liste n'a pas pu être chargée.": 'The list could not be loaded.', 'Réessayer': 'Try again', 'Pseudo': 'Name', 'À moi': 'Mine', 'Ton équipe': 'Your team', 'Autre pays': 'Other country',
+    'Aucun joueur avec ces filtres.': 'No player matches these filters.', 'Tout voir': 'See all', 'Il joue dans ton équipe': 'Plays in your team', "C'est ton coach": 'Your coach', 'Il est dans ta réserve': 'In your reserve',
+    "Tu l'as mis en vente": 'You put him up for sale', "Il est dans ton orga d'un autre pays": 'In your org in another country', 'Où le trouver': 'Where to find him', 'Voir sa fiche': 'See profile',
+    'Setup, entraînement, évolution': 'Setup, training, evolution', "Le placer dans l'équipe": 'Place in the team', 'Voir mes ventes': 'See my sales', "Ce joueur n'est plus en vente.": 'This player is no longer for sale.',
+    'Portugal': 'Portugal', 'Canada': 'Canada', 'Mexique': 'Mexico', 'Israël': 'Israel', 'Argentine': 'Argentina', 'Autriche': 'Austria', 'Koweït': 'Kuwait', 'Ukraine': 'Ukraine', 'Égypte': 'Egypt', 'Bahreïn': 'Bahrain', 'Tchéquie': 'Czechia', 'Palestine': 'Palestine',
+    'Macédoine du Nord': 'North Macedonia', 'Estonie': 'Estonia', 'Finlande': 'Finland', 'Biélorussie': 'Belarus', 'Bosnie': 'Bosnia', 'Irak': 'Iraq', 'Chili': 'Chile', 'Jordanie': 'Jordan', 'Tunisie': 'Tunisia', 'Hongrie': 'Hungary', 'Nouvelle-Zélande': 'New Zealand',
+    'Moldavie': 'Moldova', 'Philippines': 'Philippines', 'Taïwan': 'Taiwan', 'Kazakhstan': 'Kazakhstan', 'Thaïlande': 'Thailand', 'Hong Kong': 'Hong Kong', 'Croatie': 'Croatia', 'Viêt Nam': 'Vietnam', 'Porto Rico': 'Puerto Rico',
     "🎴 Packs": "🎴 Packs", "🧹 Trier": "🧹 Tidy up", "Seulement ce jeu": "This game only",
     "Sauvegarder avec Apple": "Save with Apple",
     "Ajouter Apple": "Add Apple",
@@ -1031,7 +1056,7 @@
   // Morceaux restants (dans des phrases composées)
   const FRAG = {
     'Ligue ·': 'League ·', 'équipes ·': 'teams ·', 'équipe ·': 'team ·', 'matchs': 'matches', 'Lobby de 8': 'Lobby of 8', 'Recharger ·': 'Refill ·',
-    'déménagement(s)': 'move(s)', 'pièces dans une seule ville en': 'coins in a single city in', 'pièces dans une seule ville aux': 'coins in a single city in the', 'pièces dans une seule ville au': 'coins in a single city in', ' et ': ' and ', 'déménagements en': 'moves in', ' fans · ': ' fans · ', 'pièces / s': 'coins / s', 'pièces': 'coins', 'gemmes': 'gems', 'joueurs': 'players', 'joueur': 'player', 'Recruter': 'Recruit', 'Améliorer': 'Upgrade',
+    'déménagements': 'moves', 'déménagement': 'move', 'pièces dans une seule ville en': 'coins in a single city in', 'pièces dans une seule ville aux': 'coins in a single city in the', 'pièces dans une seule ville au': 'coins in a single city in', ' et ': ' and ', 'déménagements en': 'moves in', ' fans · ': ' fans · ', 'pièces / s': 'coins / s', 'pièces': 'coins', 'gemmes': 'gems', 'joueurs': 'players', 'joueur': 'player', 'Recruter': 'Recruit', 'Améliorer': 'Upgrade',
     'Fais ': 'Make ', 'Lier ': 'Link ', 'Ajouter mon': 'Add my', 'tickets / joueur': 'tickets / player', ' · prochain dans ': ' · next in ', 'Prochain ticket dans': 'Next ticket in', 'Prêt dans': 'Ready in', 'Il manque': 'Missing', 'Il faut': 'You need', 'Il coûte': 'It costs', 'Ouvrir ·': 'Open ·', 'Recruter ·': 'Recruit ·',
     'pôles ouverts (tu en as': 'open rooms (you have', 'pôles requis': 'rooms needed', 'pôles': 'rooms', 'pôle': 'room', 'niveau': 'level', 'Niv.': 'Lv.', 'en vente': 'for sale', 'en stock': 'in stock', 'jours': 'days', 'jour': 'day',
     'Équipe': 'Team', 'Ville de départ': 'Starting city', 'Tu as': 'You have', 'au prix des gemmes': 'at gem prices', 'Vaut': 'Worth', 'soit ×': "that's ×", 'tes coins': 'your coins', 'Gagne': 'Earn', 'Ouvre': 'Open', 'Monte': 'Upgrade',
@@ -1047,7 +1072,18 @@
   });
   const fragKeys = Object.keys(FRAG).sort((a, b) => b.length - a.length);
   const L = 'A-Za-zÀ-ÿ';
-  const fragRx = new RegExp(fragKeys.map(k => `${/^[A-Za-zÀ-ÿ]/.test(k) ? `(?<![${L}])` : ''}${esc(k)}${/[A-Za-zÀ-ÿ]$/.test(k) ? `(?![${L}])` : ''}`).join('|'), 'g');
+  const fragRx = new RegExp(fragKeys.map(k => `${esc(k)}${/[A-Za-zÀ-ÿ]$/.test(k) ? `(?![${L}])` : ''}`).join('|'), 'g');
+  // Morceau en plein milieu d'un mot : on passe. Vérifié ici, car « (?<!…) » n'existe pas avant iOS 16.4 (tout le jeu s'arrêtait)
+  const isL = c => /[A-Za-zÀ-ÿ]/.test(c || '');
+  function frags(s) {
+    let out = '', i = 0, m; fragRx.lastIndex = 0;
+    while ((m = fragRx.exec(s))) {
+      const at = m.index, k = m[0];
+      if (isL(k[0]) && at > 0 && isL(s[at - 1])) { fragRx.lastIndex = at + 1; continue; }
+      out += s.slice(i, at) + FRAG[k]; i = at + k.length; fragRx.lastIndex = i;
+    }
+    return out + s.slice(i);
+  }
   const exact = s => (Object.prototype.hasOwnProperty.call(D, s) ? D[s] : null);
   const cache = new Map();
   function tr(text) {
@@ -1069,7 +1105,7 @@
       // Morceaux connus (les phrases du dictionnaire d'abord, puis les petits morceaux)
       out = core;
       for (const k of LONG) if (out.includes(k)) out = out.split(k).join(D[k]);
-      out = out.replace(fragRx, m => FRAG[m]);
+      out = frags(out);
     }
     out = lead + out + trail;
     if (cache.size > 5000) cache.clear();

@@ -139,8 +139,8 @@ body.in-app .tg-cupres.fn .tp-fnbtns{padding-bottom:6px}
 /* ═══ 4. Résultats ════════════════════════════════════════════════════════════════════════════ */
 .tg .rs .tp-fnhead{padding-bottom:4px}
 .tg .rs.all .tp-fntitle{font-size:32px;margin:6px 0 2px}
-.rs-chips{display:flex;flex-wrap:wrap;gap:5px}
-.rs-chips .tp-fnbadge{flex:1 1 38px;max-width:64px;min-width:0;padding:4px 2px;font-size:13.5px;line-height:1.15;box-sizing:border-box;animation:rsPop .26s var(--d) cubic-bezier(.2,1.5,.4,1) backwards}
+.rs-chips{display:grid;grid-template-columns:repeat(8,minmax(0,64px));gap:4px}
+.rs-chips .tp-fnbadge{min-width:0;padding:4px 0;font-size:12.5px;line-height:1.2;white-space:nowrap;text-align:center;box-sizing:border-box;animation:rsPop .26s var(--d) cubic-bezier(.2,1.5,.4,1) backwards}
 @keyframes rsPop{from{opacity:0;transform:scale(.4)}}
 .tp-fnbadge{color:#fff}.tp-fnbadge.p1{color:#2a2040}
 .rs-game{margin-bottom:9px;border-radius:15px;background:rgba(255,255,255,.07);border:2px solid rgba(255,255,255,.12);border-left:5px solid var(--c);padding:8px 10px;animation:rsRow .3s var(--d) ease-out backwards}

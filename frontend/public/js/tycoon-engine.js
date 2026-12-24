@@ -232,6 +232,8 @@
   const HAIRS = ['#1f1611', '#4a2f1d', '#a0522d', '#e6c27a', '#111827', '#7c3aed'];
   const hash = str => { let h = 2166136261; for (const ch of String(str)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0; return h; };
   function lookFor(seed) { const h = hash(seed); return { skin: h % SKINS.length, hair: (h >>> 3) % 4, hairColor: (h >>> 6) % HAIRS.length }; }
+  // Un pro a toujours le même visage, partout (pack, album, équipe, QG), quel que soit l'exemplaire
+  const proLook = (name, game) => lookFor(`pro-${game || 'dropzone'}-${String(name || '').toLowerCase()}`);
   // ── Nationalité et rôle (alchimie, comme le collectif de FIFA) ───────────────────────────
   // Tirés une fois pour toutes à partir de la carte (ou du joueur) : le mercato les affiche avant l'achat.
   const NATIONS = [
@@ -950,6 +952,11 @@
     });
     for (const p of [...s.players, ...s.bench]) { delete p.tickets; delete p.ticketAt; }
     if (!s.startGame && (s.stats.cups || 0) > 0) s.startGame = 'dropzone';
+    // Une fois : les pros prennent leur visage (avant, il changeait d'un exemplaire à l'autre et entre le pack et l'équipe)
+    if (!s.faces) {
+      s.faces = 1;
+      for (const b of [s, ...Object.values(s.lands || {})]) for (const p of [...(b.players || []), ...(b.bench || []), ...(b.forSale || []), ...(b.teams || []).map(x => x.coach).filter(Boolean)]) if (p.card > 0) p.look = proLook(p.name, p.game);
+    }
     // Une équipe doit être complète pour jouer : celles qui jouaient déjà sont complétées une fois (réserve, puis recrues gratuites),
     // pour que personne ne perde une équipe. Ensuite, c'est au joueur de recruter.
     { const land = s.land || 'fr'; if (!s.fullRule[land]) { s.fullRule[land] = 1; s.teams.forEach((_, t) => { if (teamPlayers(s, t).length) fillTeam(s, t, now, true); }); } }
@@ -1063,6 +1070,13 @@
   const roomIdx = (s, x) => { const i = Number(x); if (!Number.isInteger(i) || !s.rooms[i]) fail('Pôle inconnu.'); return i; };
   // ── Mercato : cartes de joueurs façon FIFA (note /99 → talent de départ) ──────────
   const CARD_STATS = [['vis', 'VIS', 'Visée'], ['con', 'CON', 'Construction'], ['edt', 'EDT', 'Edit'], ['qi', 'QI', 'Game sense'], ['clt', 'CLT', 'Clutch']];
+  // Stats d'une carte : une forte selon le rôle, une faible, le reste autour de la note. Le serveur et l'écran font le même
+  // calcul : une carte a les mêmes chiffres dans le pack, l'équipe, la réserve et la liste des joueurs.
+  const STRONG = { fragger: [0, 4], igl: [3, 1], support: [1, 3], flex: [2, 0] };
+  function proStats(name, role, ovr) {
+    const [a, b] = STRONG[role] || STRONG.flex, h = hash(name), weak = [0, 1, 2, 3, 4].filter(i => i !== a && i !== b)[h % 3];
+    return Object.fromEntries(CARD_STATS.map(([k], i) => [k, Math.max(40, Math.min(99, ovr + (i === a ? 3 : i === b ? 1 : i === weak ? -6 : ((h >> (i * 3)) % 5) - 2)))]));
+  }
   // Icônes (95+) : cartes spéciales, seulement dans les packs (Pack Icône, rare dans le Pack Légende)
   const cardRarity = ovr => (ovr >= 95 ? 'icone' : ovr >= 90 ? 'legende' : ovr >= 80 ? 'or' : ovr >= 70 ? 'argent' : 'bronze');
   const ICON_PRIZE_X = 1.5; // une Icône touche +50 % d'earnings en cup
@@ -1212,7 +1226,7 @@
     if (!Array.isArray(s.bench)) s.bench = [];
     const p = newPlayer(0, now, card.name);
     p.card = card.id; p.name = card.name; p.talent = cardTalent(card.ovr); p.ovr = card.ovr;
-    p.look = lookFor(`card-${card.id}-${card.name}`); p.team = 0;
+    p.look = proLook(card.name, card.game); p.team = 0;
     Object.assign(p, cardTraits(card));
     s.bench.push(p);
     return p;
@@ -1285,7 +1299,7 @@
     if (!p) fail('Joueur inconnu.');
     const e = evoInfo(p);
     if (!e) fail(`${p.name} est déjà au maximum (${EVO_MAX}).`);
-    if (e.have < e.need) fail(`${p.name} doit encore jouer ${e.need - e.have} cup(s) avant d'évoluer.`);
+    if (e.have < e.need) fail(`${p.name} doit encore jouer ${e.need - e.have} cup${e.need - e.have > 1 ? 's' : ''} avant d'évoluer.`);
     if ((s.earnings || 0) < e.cost) fail(`Il te faut ${usd(e.cost)} d'earnings.`);
     // Sacrifices : des cartes de la réserve de la même couleur (rareté) que le joueur
     const col = cardRarity(playerOvr(p));
@@ -1322,9 +1336,26 @@
     if (s.teams[team] && (s.teams[team].game || 'dropzone') !== p.game) fail(`${card.name} joue à ${gameOf(p.game).name} : place-le dans une équipe de ce jeu.`);
     p.name = card.name;
     p.talent = cardTalent(card.ovr); p.ovr = card.ovr;
-    if (!moved) p.look = lookFor(`card-${card.id}-${card.name}`);
+    p.look = proLook(card.name, card.game);
     unpin(p); s.players.push(p); pinPrices(s, p); // arrivée dans l'orga : ses prix sont fixés maintenant
     return p;
+  }
+  // Remplacement : la carte de la réserve prend la place d'un titulaire, qui prend la sienne (même avec une réserve pleine).
+  // Tout est vérifié avant de toucher à la partie.
+  function replacePlayer(s, cardId, oi, now) {
+    const o = s.players[oi], k = (s.bench || []).findIndex(p => p.card === cardId);
+    if (k < 0) fail('Ce joueur n\'est pas dans ta réserve.');
+    const p = ensureTraits(s.bench[k]), team = o.team || 0, slot = o.slot, g = teamGame(s, team);
+    if (p.role === 'coach') fail(`${p.name} est un coach : mets-le à la place de coach du roster ${g.name}.`);
+    if (!p.founder && (p.game || 'dropzone') !== g.id) fail(`${p.name} joue à ${gameOf(p.game).name}, pas à ${g.name}.`);
+    if (!o.card) fail('Seuls les joueurs du mercato (cartes) vont en réserve.');
+    s.bench.splice(k, 1);
+    const enter = () => { p.game = g.id; p.team = team; p.id = s.players.length; p.slot = slot; unpin(p); s.players.push(p); pinPrices(s, p); };
+    const alone = s.players.length <= 1; // seul joueur de l'orga : l'autre entre avant qu'il sorte
+    if (alone) enter();
+    const gone = removePlayer(s, oi); if (!gone.rookie) s.bench.push(gone);
+    if (!alone) enter();
+    return { placed: s.players.indexOf(p), team, out: gone.name, benched: gone.rookie ? null : gone.card };
   }
   // Retire un joueur (vendu) : renumérote et nettoie ce qui pointait sur lui
   function removePlayer(s, idx) {
@@ -1462,6 +1493,7 @@
         return { name: pl.name };
       }
       case 'place': {
+        if (a.out !== undefined && a.out !== null) return replacePlayer(s, Number(a.card), playerIdx(s, a.out), now);
         const p = placeFromBench(s, Number(a.card), a.team, now, a.slot);
         return { placed: p.id, team: p.team };
       }
@@ -1702,7 +1734,7 @@
 
   return {
     ROOMS, SETUP, SETUP_MAX, TRAIN, CUPS, PR_TABLE, PR_CUPS, cupName, cupsFor, prDropNext, defaultCup, PR_MAX, PR_DAYS, TICKET_MS, TICKET_MAX, SPEED_AT, PROFIT_AT, TIER_AT, TIER_NAMES, TIER_X, TIER_GEMS, tierOf, nextTier, tierRewards, eventInfo, eventPoints, EVENT_REWARDS, EVENT_THEMES, eventRewardFor, evPlays, playEventRound, EVENT_PLAYS, EVENT_MS, GAMES, gameOf, FOUNDER_CARD, RAR_NAME, lookup, FORMATIONS, formationOf, defaultTeams, teamIdxOf, coachLevel, freeSlot, toRosters, moveSlot, setCoach, unsetCoach, COACH_ROLE, gameOfPlayer, gamePR, NATIONS, ROLES, natOf, regionOf, roleOf, traitsFor, cardTraits, ensureTraits, chemistry, CHEM_MAX, playSession, teamGame, gameUnlocked, bestOf, lineup, playMatch, playMatches, FURNI_AT, MAX_LEVEL, SHIFT_MS, ABILITY, GameError,
-    GEAR_MAX, GEAR_X, gearCost, stageX, HQ_X, SETUP_HOURS, repGain, moveNeed, WORLDS, worldName, WORLD_PERKS, worldPerk, REP_X, repMult, PLAYER_MAX, TEAM_MAX, TEAMS_NEW, newTeamInfo, teamPlayers, seatsOf, missingIn, fullTeam, fillTeam, fillPlan, canRookies, eventPlayers, totalSeats, freeSeats, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, TUTO_DONE, COUNTRIES, CITIES, LAND_MOVES, LAND_NEED, landNeed, landRec, landMoves, LAND_KEYS, landOf, landUnlocked, bestEarned, allPlayers, switchLand, decayFans, ASSET_SLOTS, CARD_STATS, cardRarity, cardTalent, cardPrice, EVO_STEP, EVO_MAX, ICON_GEMS, ovrFromTalent, playerOvr, evoInfo, evolve, makeIcon, freeTeam, addCardPlayer, removePlayer, newPlayer,
+    GEAR_MAX, GEAR_X, gearCost, stageX, HQ_X, SETUP_HOURS, repGain, moveNeed, WORLDS, worldName, WORLD_PERKS, worldPerk, REP_X, repMult, PLAYER_MAX, TEAM_MAX, TEAMS_NEW, newTeamInfo, teamPlayers, seatsOf, proLook, proStats, missingIn, fullTeam, fillTeam, fillPlan, canRookies, eventPlayers, totalSeats, freeSeats, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, TUTO_DONE, COUNTRIES, CITIES, LAND_MOVES, LAND_NEED, landNeed, landRec, landMoves, LAND_KEYS, landOf, landUnlocked, bestEarned, allPlayers, switchLand, decayFans, ASSET_SLOTS, CARD_STATS, cardRarity, cardTalent, cardPrice, EVO_STEP, EVO_MAX, ICON_GEMS, ovrFromTalent, playerOvr, evoInfo, evolve, makeIcon, freeTeam, addCardPlayer, removePlayer, newPlayer,
     VERSION, LAND_DAYS, landDays, playDays, migrate, create, clone, view, settle, act, playCup, cupFor, prOf, bestCup, meanPR, targetPR, playerValue, tickets, syncTickets, addTickets, fillTickets, teamTk, readyTeams, nextTicketAt, ticketsFullAt, refillCost, playRound, playTicket, playAllGames, RIVALS, DUEL_PTS, duelPoints, duelAdd, weekInfo, rivalOf, rivalReward, rivalPace, rivalInfo, syncRival, sessionPoints, rating, setupCost, setupTierName, trainCost, trainMax, SETUP_MIN, pinPrices, PACKS, BENCH_MAX, RAR_RANGE, packOf, packPrice, packCurs, packWallet, PR_IDLE_DAYS, PR_IDLE_FADE, idleFactor, bakeIdle, STREAK, STREAK_SAVE, streakReward, streakInfo, streakClaim, PACK_DEALS, dealOf, dealBase, dealPrice, dealOffPct, dealCards, dealLive, maybeDeal, payDeal, DEAL_MIN, ICON_PRIZE_X, rollPack, payPack, benchCard, placeFromBench,
     cost, maxBuy, nextMilestone, unlocked, furniture, cycle, payout, ratePerSec, incomePerSec, globalMult, gearMult, working,
     fillMissions, missionProgress, missionLabel, claimMission, warp, earn,

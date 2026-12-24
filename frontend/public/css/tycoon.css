@@ -802,9 +802,9 @@ html.lite .tp-pkshine{display:none}
 .tg-evbtn{background:linear-gradient(180deg,#ff7a45,#ef4b2b)!important}
 .tp-evtabs button{position:relative;display:flex;align-items:center;justify-content:center;gap:2px;font-size:14px}
 .tp-tabdot{position:absolute;top:-5px;right:-5px;width:12px;height:12px;border-radius:50%;background:#ff3b30;border:2px solid var(--ol)}
-.tp-evhero{display:flex;align-items:center;gap:12px;padding:12px;border-radius:16px;border:3px solid var(--ol);background:linear-gradient(135deg,#2a2040,#6d1f4f 60%,#ff5a36);color:#fff;margin:4px 0 8px}
+.tp-evhero{display:flex;align-items:center;gap:12px;padding:12px;border-radius:16px;border:3px solid var(--ol);background:linear-gradient(120deg,#5a1a4a,#a32a45 62%,#d9502f);color:#fff;margin:4px 0 8px}
 .tp-evhero b{font-family:'Lilita One',sans-serif;font-weight:400;font-size:21px;display:block}
-.tp-evhero small{opacity:.9;font-size:12.5px}
+.tp-evhero small{font-size:12.5px}
 .tp-evemo{font-size:38px;filter:drop-shadow(0 2px 0 rgba(0,0,0,.35))}
 .tp-evlive{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:12px;background:#ffe4e1;border:2px solid #ff3b30;color:#b91c1c;font-size:14px}
 .tp-evlive span{margin-left:auto}
@@ -821,7 +821,7 @@ html.lite .tp-pkshine{display:none}
 .tp-evp{display:flex;align-items:center;gap:10px;background:#fff;border:2px solid var(--ol);border-radius:14px;padding:6px 8px}
 .tp-evp>span{flex:1;display:flex;flex-direction:column;min-width:0}
 .tp-evp small{color:#4a4363;font-size:12px}
-.tp-evrw{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.tp-evrw{display:grid;grid-template-columns:1fr 1fr;gap:6px}.tp-evrw>div:last-child:nth-child(odd){grid-column:1/-1}
 .tp-evrw>div{background:#fff8ec;border:2px solid #e7dcc8;border-radius:12px;padding:6px 8px;display:flex;flex-direction:column;font-size:13px}
 .tp-evrw>div:first-child{background:linear-gradient(135deg,#fff3c4,#ffd23f);border-color:var(--ol)}
 .tp-evtop>div{display:grid;grid-template-columns:28px 1fr auto;gap:8px;padding:6px 8px;border-bottom:2px dashed #e7dcc8;font-size:14px}
@@ -1143,6 +1143,7 @@ html.calm .tp-deal{animation:none}
 .tp-pod em{font-style:normal;font-family:'Lilita One',sans-serif;font-size:20px;color:var(--violet)}
 .tp-podav{display:flex;align-items:center;justify-content:center}
 .tp-podav .tp-av,.tp-podav .tp-avl{width:40px;height:40px}
+.tp-podav .kflag{margin:7px 0 3px}
 .tp-avl{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;flex:none;border-radius:50%;background:var(--violet);color:#fff;font-weight:900;border:2px solid var(--ol)}
 .tp-rows{display:flex;flex-direction:column;gap:5px;margin-bottom:10px}
 .tp-row{display:flex;align-items:center;gap:10px;padding:7px 10px;border:2px solid var(--ol);border-radius:12px;background:#fff}
