@@ -11,6 +11,8 @@ let TYU = null; // { user, state, defs, summary, history }
 const tyNum = v => { const n = Number(String(v).replace(/\s/g, '').replace(',', '.')); return Number.isFinite(n) ? n : 0; };
 const tyShow = n => (Math.abs(n) >= 1e15 ? Number(n).toExponential(3) : String(Math.round(Number(n) * 100) / 100));
 const tyPR = p => (p.cups || []).reduce((t, c) => t + (Number(c.pr) || 0), 0);
+// Tickets d'une équipe maintenant (1 toutes les 15 min)
+const tyTk = (t, D, now) => (t.tickets === undefined ? D.ticketMax : Math.min(D.ticketMax, t.tickets + Math.floor((now - (t.ticketAt || now)) / 9e5)));
 const tyIn = (id, v, w = 110, extra = '') => `<input class="fi" id="${id}" value="${esc(v)}" style="min-width:0;width:${w}px" ${extra}/>`;
 
 async function openTycoonEditor(userId) {
@@ -59,7 +61,7 @@ function renderTycoonEditor() {
 
     <div class="section-title">Équipes</div>
     <div style="${grid}">
-      ${s.teams.map((t, i) => field(`Équipe ${i + 1}`, tyIn(`tyu-team-${i}`, t.name, 150, 'maxlength="16"'))).join('')}
+      ${s.teams.map((t, i) => field(`Équipe ${i + 1} · nom et tickets (${D.ticketMax} max)`, `<span style="display:flex;gap:6px">${tyIn(`tyu-team-${i}`, t.name, 150, 'maxlength="16"')}${tyIn(`tyu-ttk-${i}`, tyTk(t, D, now), 50)}</span>`)).join('')}
     </div>
     <div class="toolbar" style="margin-top:6px">
       ${s.teams.length < D.teamMax ? '<button class="btn-sm" type="button" id="tyu-addteam">+ Ajouter une équipe</button>' : ''}
@@ -67,13 +69,12 @@ function renderTycoonEditor() {
     </div>
 
     <div class="section-title">Joueurs</div>
-    <p class="muted" style="font-size:12px;margin:0 0 6px">PR : changer la valeur remplace ses cups par une seule cup qui vaut ce PR. Tickets : ${D.ticketMax} max. Entraînement : ${D.trainMax} max. Setup : ${D.setupMax} max par objet.</p>
-    <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Pseudo</th><th>Équipe</th><th>PR</th><th>Tickets</th><th>Entr.</th>${D.setup.map(x => `<th title="${esc(x.name)}">${x.emoji}</th>`).join('')}<th>Earnings $</th><th></th></tr></thead>
+    <p class="muted" style="font-size:12px;margin:0 0 6px">PR : changer la valeur remplace ses cups par une seule cup qui vaut ce PR. Entraînement : ${D.trainMax} max. Setup : ${D.setupMax} max par objet.</p>
+    <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Pseudo</th><th>Équipe</th><th>PR</th><th>Entr.</th>${D.setup.map(x => `<th title="${esc(x.name)}">${x.emoji}</th>`).join('')}<th>Earnings $</th><th></th></tr></thead>
     <tbody>${s.players.map((p, k) => `<tr>
       <td>${tyIn(`tyu-pn-${k}`, p.name, 120, 'maxlength="16"')}</td>
       <td><select class="fi" id="tyu-pt-${k}" style="min-width:130px">${teamOpts(p.team || 0)}</select></td>
       <td>${tyIn(`tyu-ppr-${k}`, tyPR(p), 90)}</td>
-      <td>${tyIn(`tyu-ptk-${k}`, Math.min(D.ticketMax, (p.tickets || 0) + Math.floor((now - (p.ticketAt || now)) / 9e5)), 50)}</td>
       <td>${tyIn(`tyu-ptr-${k}`, p.train || 0, 50)}</td>
       ${D.setup.map(x => `<td>${tyIn(`tyu-ps-${k}-${x.id}`, p.setup?.[x.id] || 0, 42)}</td>`).join('')}
       <td>${tyIn(`tyu-pe-${k}`, tyShow(p.earnings || 0), 90)}</td>
@@ -81,7 +82,7 @@ function renderTycoonEditor() {
     </tr>`).join('')}</tbody></table></div>
     <div class="toolbar" style="margin-top:6px">
       ${s.players.length < D.playerMax * s.teams.length ? '<button class="btn-sm" type="button" id="tyu-addp">+ Ajouter un joueur</button>' : ''}
-      <button class="btn-sm" type="button" id="tyu-fulltk">Tickets pleins pour tous</button>
+      <button class="btn-sm" type="button" id="tyu-fulltk">Tickets pleins pour toutes les équipes</button>
       <button class="btn-sm" type="button" id="tyu-maxp">Setup + entraînement au max pour tous</button>
     </div>
 
@@ -131,7 +132,7 @@ function renderTycoonEditor() {
     if (t.id === 'tyu-delteam') { draft(); TYU.state.teams.pop(); TYU.state.players.forEach(p => { if (p.team >= TYU.state.teams.length) p.team = 0; }); return renderTycoonEditor(); }
     if (t.id === 'tyu-addp') { draft(); TYU.state.players.push({ name: `Joueur ${TYU.state.players.length + 1}`, team: 0 }); return renderTycoonEditor(); }
     if (t.dataset.tyuDelp !== undefined) { draft(); TYU.state.players.splice(Number(t.dataset.tyuDelp), 1); return renderTycoonEditor(); }
-    if (t.id === 'tyu-fulltk') { TYU.state.players.forEach((_, k) => { el(`tyu-ptk-${k}`).value = D.ticketMax; }); return; }
+    if (t.id === 'tyu-fulltk') { TYU.state.teams.forEach((_, k) => { const f = el(`tyu-ttk-${k}`); if (f) f.value = D.ticketMax; }); return; }
     if (t.id === 'tyu-maxp') { TYU.state.players.forEach((_, k) => { el(`tyu-ptr-${k}`).value = D.trainMax; D.setup.forEach(x => { el(`tyu-ps-${k}-${x.id}`).value = D.setupMax; }); }); return; }
     if (t.id === 'tyu-rallbtn') { const v = tyNum(el('tyu-rall').value); s.rooms.forEach((r, i) => { const f = el(`tyu-r-${i}`); if (f && tyNum(f.value) > 0) f.value = v; }); return; }
     if (t.id === 'tyu-save') {
@@ -158,16 +159,16 @@ function readTycoonEditor() {
   let t0 = 0; while (t0 < D.passTiers && D.passNeeds[t0 + 1] <= (s.pass.xp || 0)) t0++;
   if (tier !== t0) s.pass.xp = D.passNeeds[tier];
   s.pass.premium = !!el('tyu-prem')?.checked;
-  s.teams.forEach((t, i) => { if (el(`tyu-team-${i}`)) t.name = v(`tyu-team-${i}`).trim() || t.name; });
+  s.teams.forEach((t, i) => {
+    if (el(`tyu-team-${i}`)) t.name = v(`tyu-team-${i}`).trim() || t.name;
+    if (el(`tyu-ttk-${i}`)) { const tk = Math.round(tyNum(v(`tyu-ttk-${i}`))); if (tk !== tyTk(t, D, now)) { t.tickets = tk; t.ticketAt = Date.now(); } }
+  });
   s.players.forEach((p, k) => {
     if (!el(`tyu-pn-${k}`)) return;
     p.name = v(`tyu-pn-${k}`).trim() || p.name;
     p.team = Number(v(`tyu-pt-${k}`)) || 0;
     const pr = Math.max(0, Math.round(tyNum(v(`tyu-ppr-${k}`))));
     if (pr !== tyPR(p)) p.cups = pr > 0 ? [{ t: Date.now(), cup: 'final', place: 1, pr, prize: 0 }] : [];
-    const tk = Math.round(tyNum(v(`tyu-ptk-${k}`)));
-    const tk0 = Math.min(D.ticketMax, (p.tickets || 0) + Math.floor((now - (p.ticketAt || now)) / 9e5));
-    if (tk !== tk0) { p.tickets = tk; p.ticketAt = Date.now(); }
     p.train = Math.round(tyNum(v(`tyu-ptr-${k}`)));
     p.setup = p.setup || {};
     D.setup.forEach(x => { p.setup[x.id] = Math.round(tyNum(v(`tyu-ps-${k}-${x.id}`))); });

@@ -11,6 +11,7 @@
   "android": { "allowMixedContent": false },
   "plugins": {
     "SplashScreen": { "launchShowDuration": 1200, "backgroundColor": "#2a2040", "showSpinner": false },
-    "StatusBar": { "overlaysWebView": true, "style": "DARK" }
+    "StatusBar": { "overlaysWebView": true, "style": "DARK" },
+    "LocalNotifications": { "smallIcon": "ic_stat_cup", "iconColor": "#6d4aff", "presentationOptions": [] }
   }
 }

@@ -4,6 +4,7 @@
  * - login('apple')     : connexion Apple → jeton d'identité (vérifié par le serveur)
  * - webLogin(provider) : connexion Discord / Google par le navigateur sécurisé du téléphone → code de retour
  * - secret()           : secret de l'invité, gardé sur le téléphone (Preferences)
+ * - notify             : rappels programmés sur le téléphone (absent si l'app installée est trop ancienne)
  * Les clés publiques (RevenueCat, AdMob, Google) viennent du serveur : GET /api/app/config.
  */
 (function () {
@@ -132,5 +133,22 @@
     } catch { /* */ }
   }
 
-  window.K13Native = { platform, purchase, rewardedAd, login, webLogin, haptic, secret, config };
+  // ── Rappels (notifications locales) : programmés par le téléphone, sans serveur ──
+  const LN = P.LocalNotifications;
+  const notify = LN ? {
+    async status() { const r = await LN.checkPermissions(); return /^prompt/.test(r.display) ? 'prompt' : r.display; }, // 'granted' | 'denied' | 'prompt'
+    async ask() { return (await LN.requestPermissions()).display; },
+    // Remplace tous les rappels programmés par cette liste : [{ id, at (ms), title, body, open }]
+    async set(list) {
+      await LN.cancelAll();
+      if (!list.length || (await this.status()) !== 'granted') return false; // schedule() demanderait l'autorisation de lui-même
+      if (platform === 'android') await LN.createChannel({ id: 'rappels', name: window.K13_LANG === 'en' ? 'Game reminders' : 'Rappels du jeu', importance: 3 }).catch(() => {});
+      // isExactNotification: false → sinon Android ouvre l'écran de réglage « Alarmes et rappels »
+      await LN.schedule({ notifications: list.map(n => ({ id: n.id, title: n.title, body: n.body, channelId: 'rappels', isExactNotification: false, schedule: { at: new Date(n.at), allowWhileIdle: true }, extra: { open: n.open } })) });
+      return true;
+    },
+    onTap(fn) { LN.addListener('localNotificationActionPerformed', ev => { if (ev && ev.actionId !== 'dismiss') fn(ev.notification && ev.notification.extra && ev.notification.extra.open); }); },
+  } : null;
+
+  window.K13Native = { platform, purchase, rewardedAd, login, webLogin, haptic, secret, config, notify };
 })();

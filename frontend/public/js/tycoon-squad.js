@@ -87,11 +87,11 @@
     const at = {}; for (const p of ps) at[p.slot] = p;
     const w = cardW(), small = w < 84, compact = (root.querySelector('#sq-pitch')?.clientWidth || 400) < 560;
     const lines = c.links.map(l => { const [x1, y1] = F.pos[l.a], [x2, y2] = F.pos[l.b]; return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="${l.ok ? 'ok' : l.reg ? 'reg' : l.on ? 'ko' : 'off'}"/>`; }).join('');
-    const tk = p => E.tickets(p, U.now()).n;
+    const tk = E.tickets(s.teams[t], U.now()).n;
     const slots = F.pos.map(([x, y], k) => {
       const p = at[k];
       const inner = p
-        ? `${K.card(cardData(p), { w, cls: `hov${small ? ' mini' : ''}`, attrs: `data-drag="p" data-pid="${p.id}"` })}${small ? '' : `<span class="sq-plinfo"><b>Niv. ${E.ratingOf(p).toFixed(0)}</b> · ${tk(p)}🎟️${p.founder ? ' · <span>fondateur</span>' : ''}</span>`}`
+        ? `${K.card(cardData(p), { w, cls: `hov${small ? ' mini' : ''}`, attrs: `data-drag="p" data-pid="${p.id}"` })}${small ? '' : `<span class="sq-plinfo"><b>Niv. ${E.ratingOf(p).toFixed(0)}</b>${p.founder ? ' · <span>fondateur</span>' : ''}</span>`}`
         : `<div class="sq-empty${w < 76 ? ' tiny' : ''}" style="--w:${w}px"><b>+</b><small>Place libre</small></div>`;
       return `<div class="sq-slot${pickSlot === k ? ' pick' : ''}${p ? '' : ' free'}" data-slot="${k}" style="left:${x}%;top:${y}%">${inner}</div>`;
     }).join('');
@@ -99,7 +99,7 @@
     const cw = compact ? 44 : Math.round(Math.max(76, w * 0.78));
     const coachSlot = `<div class="sq-slot sq-coach${compact ? ' chip' : ''}${co ? '' : ' free'}${pickSlot === 'coach' ? ' pick' : ''}" data-slot="coach">${co ? K.card(cardData(co), { w: cw, cls: `hov${cw < 84 ? ' mini' : ''}`, attrs: 'data-drag="coach"' }) : `<div class="sq-empty" style="--w:${cw}px"><b>📋</b><small>Coach</small></div>`}${compact ? `<span class="sq-coachtxt"><b>${co ? esc(co.name) : 'Coach'}</b><small>${co ? `+${String(E.coachLevel(co)).replace('.', ',')} niveau` : 'place libre'}</small></span>` : ''}</div>`;
     root.querySelector('#sq-chem').innerHTML = chemHTML(c, base) + (compact ? coachSlot : '');
-    root.querySelector('#sq-pitch').innerHTML = `<div class="sq-arena" style="--c:${g.color}"><div class="sq-floor"></div><span class="sq-gamebig">${g.emoji}</span><b class="sq-gamelbl">${esc(g.name)}</b><small class="sq-fmt">${g.seats} ${g.seats > 1 ? 'joueurs' : 'joueur'} · ${esc(g.genre)}</small>
+    root.querySelector('#sq-pitch').innerHTML = `<div class="sq-arena" style="--c:${g.color}"><div class="sq-floor"></div><span class="sq-gamebig">${g.emoji}</span><b class="sq-gamelbl">${esc(g.name)}</b><small class="sq-fmt">${g.seats} ${g.seats > 1 ? 'joueurs' : 'joueur'} · ${esc(g.genre)}</small><span class="sq-tk">🎟️ ${tk}/${E.TICKET_MAX}</span>
       <svg class="sq-links" viewBox="0 0 100 100" preserveAspectRatio="none">${lines}</svg>${slots}${compact ? '' : coachSlot}</div>`;
     const n = ps.length;
     root.querySelector('#sq-tip').innerHTML = n === 0

@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="/css/tycoon-squad.css"/>
   <link rel="stylesheet" href="/css/tycoon-pack.css"/>
   <link rel="stylesheet" href="/css/tycoon-night.css"/>
+  <link rel="stylesheet" href="/css/tycoon-play.css"/>
   <script>try{var d=localStorage.getItem('k13-dark');if(d==='1'||(d===null&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('dark')}catch(e){}</script>
 </head>
 <body>
@@ -219,7 +220,7 @@
       <nav class="tg-dock">
         <button data-open="team" data-tip="Tes équipes : un roster par jeu, réserve et mercato"><span data-ico="team"></span><small>Équipe</small><i class="tg-dot hidden" id="dot-team"></i></button>
         <button data-open="shop" data-tab="packs" data-tip="Boutique : packs de joueurs, gemmes, boosts et skins"><span data-ico="shop"></span><small>Boutique</small><i class="tg-dot hidden" id="dot-packs"></i></button>
-        <button class="tg-cupbtn" id="tg-cupbtn" data-tip="Jouer : cups et tournois de tes équipes (PR et earnings)"><span data-ico="cup"></span><b>JOUER</b><em id="tg-cupn">0</em></button>
+        <button class="tg-cupbtn" id="tg-cupbtn" data-tip="Jouer : les tournois de tes équipes (PR et earnings). La pastille = équipes prêtes"><span data-ico="cup"></span><b>JOUER</b><em class="hidden" id="tg-cupn"></em></button>
         <button class="tg-evbtn" data-open="events" data-tip="Event du soir à 18 h 30, réseaux et pass saison"><span data-ico="event"></span><small>Events</small><i class="tg-dot hidden" id="dot-defis"></i><i class="tg-evpill hidden" id="tg-evpill"></i></button>
         <button data-open="top" data-tip="Classement : les meilleures orgas, ton rang et tes paliers"><span data-ico="top"></span><small>Classement</small></button>
       </nav>
@@ -293,6 +294,9 @@
 <script src="/js/tycoon-squad.js"></script>
 <script src="/js/tycoon-pack.js"></script>
 <script src="/js/tycoon-ads.js"></script>
+<script src="/js/tycoon-match.js"></script>
+<script src="/js/tycoon-play.js"></script>
+<script src="/js/tycoon-notif.js"></script>
 <script src="/js/tycoon.js"></script>
 </body>
 </html>

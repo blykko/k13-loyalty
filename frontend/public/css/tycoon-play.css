@@ -1,0 +1,160 @@
+/* Tournois : fenêtre « Jouer », rivale de la semaine, matchs animés, résultats (tycoon-play.js, tycoon-match.js).
+   Couleurs de places partout pareilles : or = 1er, violet = top 10, bleu = top 100, sarcelle = top 1000, gris = le reste.
+   Ce qui bouge n'utilise que transform et opacity (voir tycoon-match.js). */
+
+/* ═══ 1. Fenêtre « Jouer » ════════════════════════════════════════════════════════════════════ */
+.tg .tp-big{display:flex;align-items:center;justify-content:space-between;gap:10px}.tg .tp-big>span{line-height:1.15}
+.tg .tp-big>span small{display:block;font:800 12.5px/1.25 Nunito,sans-serif;opacity:.85}
+.tg .pg-all{width:100%;min-height:66px;margin:2px 0 10px;padding:8px 16px}
+.tg .pg-all>span{font-size:23px;text-align:left}.tg .pg-all b .tg-svgi{width:36px;height:36px;display:block}
+.tg .pg-refill{width:100%;margin:-2px 0 10px}
+.pg-list{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.pg-card{position:relative;display:flex;align-items:center;gap:10px;padding:9px 10px 9px 14px;border-radius:16px;overflow:hidden;cursor:pointer;color:#fff;background:linear-gradient(100deg,color-mix(in srgb,var(--c) 34%,#2a2054),#2a2054 62%);border:2px solid rgba(255,255,255,.13);box-shadow:0 3px 0 rgba(0,0,0,.3)}
+.pg-card::before{content:'';position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--c)}
+.pg-card:active{transform:translateY(2px)}
+.pg-ico{flex:none;width:46px;height:46px;display:flex;align-items:center;justify-content:center;font-size:26px;border-radius:13px;background:rgba(0,0,0,.32)}
+.pg-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.pg-main>b{font:18px/1.1 'Lilita One',sans-serif;font-weight:400}
+.pg-main>small{font-size:12.5px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pg-row{display:flex;align-items:center;gap:8px}
+.pg-pips{display:inline-flex;gap:3px}.pg-pips i{width:8px;height:12px;border-radius:3px;background:rgba(0,0,0,.45);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
+.pg-pips i.on{background:linear-gradient(180deg,#ffe066,#ffac1c);box-shadow:none}
+.pg-lv{font-size:11.5px;font-weight:800;line-height:1;padding:3px 7px;border-radius:8px;color:#10240f;background:#5ce08a}.pg-lv.even{background:#ffc44d;color:#3a2100}.pg-lv.hard{background:#ff8f86;color:#3d0a08}
+.tg .pg-go{flex:none;min-width:78px;height:46px;font-size:17px}
+.pg-wait{flex:none;max-width:84px;font-size:12px;font-weight:800;text-align:right;line-height:1.2;color:#d8ceff}
+.pg-card.off{opacity:.9;background:rgba(255,255,255,.04);border-style:dashed;box-shadow:none}.pg-card.off::before{opacity:.4}.pg-card.off .pg-ico{opacity:.6}
+.tg .pg-card.off .tp-btn{flex:none}
+.pg-back{display:flex;justify-content:space-between;gap:8px;margin-bottom:8px}
+.pg-tk{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0;padding:9px 12px;border-radius:14px;background:#120c28;border:1px solid rgba(255,255,255,.12)}
+.pg-tk>div{display:flex;align-items:center;flex-wrap:wrap;gap:4px 9px}.pg-tk b{display:inline-flex;align-items:center;gap:4px;font:18px/1 'Lilita One',sans-serif;font-weight:400;color:#ffd23f}.pg-tk b .tg-svgi{width:20px;height:20px}
+.pg-tk small{font-size:12.5px;width:100%}
+.pg-btns{display:grid;grid-template-columns:1.7fr 1fr;gap:8px;margin:8px 0}.pg-btns .tp-big{margin:0;width:100%}.pg-btns .tp-big:only-child{grid-column:1/-1}
+.tg .pg-btns .tp-big>span{font-size:17px;text-align:left}
+.tg .tp-pcard[data-open]{cursor:pointer}
+.tg .tp-warn a{color:#ffd23f}
+.tg .tp-ghead small{color:#fff}
+/* choix de la cup d'un joueur : lisible en style nuit */
+.tg .tp-sel{color:#fff;-webkit-text-fill-color:#fff;background-color:#120c28;border:2px solid rgba(255,255,255,.18);font-weight:800;opacity:1}.tg .tp-sel option{color:#1f1840;background:#fff}
+/* pastille « équipes prêtes » et tickets de l'équipe affichée au QG */
+.tg-cupbtn em.hidden{display:none}
+.tg-stripnav .tg-sttk{flex:none;width:auto!important;min-width:62px;padding:0 9px;display:inline-flex;align-items:center;justify-content:center;gap:3px;font:14.5px/1 'Lilita One',sans-serif!important;background:linear-gradient(180deg,#ffe066,#ffac1c)!important;color:#3a2100!important}
+.tg-stripnav .tg-sttk .tg-svgi{width:17px;height:17px}.tg-stripnav .tg-sttk.off{background:#120c28!important;color:#b8addf!important}.tg-stripnav .tg-sttk:empty{display:none}
+.sq-tk{position:absolute;right:14px;top:10px;font:15px/1 'Lilita One',sans-serif;color:#ffd23f}
+
+/* ═══ 2. Rivale de la semaine ═════════════════════════════════════════════════════════════════ */
+.rv-emb{flex:none;display:block}
+.rv-mini,.rs-rival,.rv-hero{color:#fff;background:linear-gradient(105deg,var(--b),#2a2054 78%);border:2px solid var(--a);border-radius:16px;box-shadow:0 3px 0 rgba(0,0,0,.3)}
+.rv-mini{width:100%;display:flex;align-items:center;gap:10px;padding:9px 11px;font:inherit;text-align:left;cursor:pointer}
+.rv-mini>span{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.rv-mini b{font:17px/1.1 'Lilita One',sans-serif;font-weight:400}
+.tg .rv-mini small{color:#efe8ff;font-size:12px}.rv-mini.due{border-color:#ffd23f}.rv-mini.due small:last-child{color:#ffd23f;font-weight:900}
+.rv-race{position:relative;padding:2px 0 0;margin:3px 0}
+.rv-lane{position:relative;height:15px;border-radius:8px;background:rgba(9,5,24,.62);margin-bottom:4px}
+.rv-lane i{position:absolute;left:0;top:0;bottom:0;min-width:15px;border-radius:8px;background:linear-gradient(90deg,#ffac1c,#ffe066);transform-origin:0 50%}
+.rv-lane.it i{background:linear-gradient(90deg,color-mix(in srgb,var(--c) 70%,#120c28),var(--c))}
+.rv-lane b{position:absolute;left:8px;top:0;font:11.5px/15px 'Lilita One',sans-serif!important;color:#fff;text-shadow:0 1px 2px #120c28,0 0 3px #120c28,0 0 2px #120c28}
+.rv-goal{position:absolute;right:6px;top:11px;padding:2px 7px;border-radius:8px;background:#120c28;font:12px/1.2 'Lilita One',sans-serif;color:#ffd23f}
+.rs-rival .rv-lane.me i{animation:rvGo .9s .25s cubic-bezier(.3,.6,.3,1) backwards}
+@keyframes rvGo{from{transform:scaleX(.55)}}
+.rv-hero{display:flex;align-items:center;gap:14px;padding:14px 16px}.rv-hero>div{display:flex;flex-direction:column;gap:3px}.rv-hero b{font:25px/1.05 'Lilita One',sans-serif;font-weight:400}.tg .rv-hero small{color:#f3ecff;font-size:13px}.rv-hero span{font-size:13.5px;font-weight:800;color:#ffd23f}
+.rv-cap{display:flex;align-items:center;gap:11px;margin:11px 0}.rv-cap svg{flex:none;border-radius:50%}
+.rv-cap p{position:relative;flex:1;margin:0;padding:9px 13px;border-radius:14px;background:#f5f0ff;color:#241a4d;display:flex;flex-direction:column}.rv-cap p::before{content:'';position:absolute;left:-8px;top:18px;border:8px solid transparent;border-left:0;border-right-color:#f5f0ff}
+.rv-cap p b{font-size:12px;color:#6a45c9}.rv-cap p span{font-weight:800;font-size:15px;line-height:1.25}
+.rv-box{padding:12px 13px;border-radius:16px;background:#2a2054;border:2px solid rgba(255,255,255,.12)}.rv-box p{margin:8px 0 0;font-size:13.5px;line-height:1.35;color:#e4dcff}.rv-box p b{color:#ffd23f}
+.rv-box .rv-lane{height:24px;border-radius:12px}.rv-box .rv-lane i{border-radius:12px;min-width:24px}.rv-box .rv-lane b{font-size:15px!important;line-height:24px!important;left:11px}.rv-box .rv-goal{top:19px;font-size:14px;padding:4px 9px}
+.rv-legend{display:flex;justify-content:space-between;gap:10px;margin-bottom:5px;font-size:13px;font-weight:800}.rv-legend .me{color:#ffd23f}.rv-legend .it{color:color-mix(in srgb,var(--c) 60%,#fff)}
+#rv-claim.tp-big,.tg .tg-mbody #tp-playall{width:100%;margin:10px 0}
+.rv-pts{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}.rv-pts span{display:flex;flex-direction:column;align-items:center;gap:4px}.rv-pts .tp-fnbadge{min-width:0;width:100%;box-sizing:border-box;color:#fff}.rv-pts .tp-fnbadge.p1{color:#2a2040}.tg .rv-pts small{font-size:11.5px}
+.rv-rew{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}.rv-rew>div{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 4px;border-radius:14px;background:#2a2054;border:2px solid rgba(255,255,255,.12);text-align:center}
+.rv-rew b{display:flex;align-items:center;gap:3px;font:14px/1 'Lilita One',sans-serif;font-weight:400}.rv-rew b .tg-svgi{width:15px;height:15px}.tg .rv-rew small{font-size:11px;line-height:1.15}
+.rv-rew .cur{border-color:#ffd23f;background:#4a3b8c}.rv-rew .done{opacity:.55}
+
+/* ═══ 3. Le direct (matchs animés) ════════════════════════════════════════════════════════════ */
+.tg .mt{margin:0}
+.mt{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 10px 10px;box-sizing:border-box;color:#fff;background:linear-gradient(180deg,color-mix(in srgb,var(--c) 42%,#1b1438),#150e30 46%);overflow:hidden}
+.mt>*{width:min(560px,100%);box-sizing:border-box}
+.mt-head{display:grid;grid-template-columns:1fr auto;align-items:center;gap:1px 10px;padding:0 4px}
+.mt-head b{font:22px/1.1 'Lilita One',sans-serif;font-weight:400}.mt-head small{grid-column:1;font-size:13.5px;font-weight:800;color:#e7deff}
+.mt-live{grid-column:2;grid-row:1/3;display:flex;align-items:center;gap:6px;padding:5px 10px;border-radius:9px;background:#e6294b;font:13px/1 'Lilita One',sans-serif;letter-spacing:.4px}.mt-live i{width:8px;height:8px;border-radius:50%;background:#fff;animation:mtBlink 1s steps(2) infinite}
+@keyframes mtBlink{50%{opacity:.25}}
+.mt-stage{position:relative;aspect-ratio:360/250;border-radius:18px;overflow:hidden;background:#120c28;box-shadow:0 0 0 3px #0d0820,0 0 0 5px color-mix(in srgb,var(--c) 70%,#fff),0 8px 0 5px rgba(0,0,0,.3);margin:5px 5px 6px;width:min(550px,calc(100% - 10px));flex:none}
+.mt-bg,.mt-bg svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.mt-a{position:absolute;left:0;top:0;will-change:transform;pointer-events:none}.mt-a>svg{width:100%;height:100%;display:block;overflow:visible}
+.mt-face{display:block;width:100%;height:100%;border-radius:50%;box-shadow:0 0 0 2.5px var(--r),0 0 0 4.5px #1b1033,0 4px 0 4px rgba(0,0,0,.28)}.mt-face svg{width:100%;height:100%;display:block;border-radius:50%}
+.mt-me{z-index:3}
+.mt-a.out{opacity:.3!important}.mt-me.out::after{content:'✕';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:900 22px/1 Nunito,sans-serif;color:#ff5a4d;text-shadow:0 0 3px #1b1033,0 0 3px #1b1033}
+.mt-shot{border-radius:2px;z-index:4}
+.mt-cap i{display:block;width:100%;height:100%;border-radius:50%;background:rgba(61,169,255,.6);box-shadow:inset 0 0 0 3px #bfe3ff}.mt-cap.red i{background:rgba(255,90,77,.55);box-shadow:inset 0 0 0 3px #ffc9c4}
+.mt-hp{position:absolute;left:-4px;right:-4px;bottom:-11px;height:7px;border-radius:4px;background:#0d0820;padding:1.5px;box-sizing:border-box}.mt-hp i{display:block;height:100%;border-radius:3px;background:#5ce08a;transform-origin:0 50%;transition:transform .22s}.mt-hp i.low{background:#ff5a4d}
+.mt-say{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;z-index:6;pointer-events:none}.mt-say b{font:italic 40px/1 'Lilita One',sans-serif;font-weight:400;color:#fff;text-shadow:0 3px 0 #1b1033,0 0 5px #1b1033,0 0 5px #1b1033;text-align:center}.mt-say.gold b{color:#ffd23f}.mt-say b.sm{font-size:29px;max-width:88%}
+.mt-end{position:absolute;inset:0;z-index:8;display:flex;align-items:center;justify-content:center;background:rgba(13,8,32,.62)}
+.mt-end b{font:italic 58px/1 'Lilita One',sans-serif;font-weight:400;padding:8px 20px;border-radius:16px;color:#fff;background:#3a3063;border:4px solid #fff}
+.mt-end b.sm{font-size:42px;padding:8px 16px}.mt-end.p1 b{background:#ffd23f;color:#2a1240}.mt-end.p10 b{background:#a855f7}.mt-end.p100 b{background:#3b82f6}.mt-end.p1k b{background:#0f766e}
+.mt-card{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;background:radial-gradient(90% 90% at 50% 30%,color-mix(in srgb,var(--c) 60%,#241552),#160d36)}
+.mt-card>span{font-size:58px;line-height:1.1}.mt-card b{font:30px/1.05 'Lilita One',sans-serif;font-weight:400}.mt-card small{font-weight:800;font-size:14.5px;color:#efe8ff}
+.mt-dots{display:flex;gap:7px;margin-top:9px}.mt-dots i{width:9px;height:9px;border-radius:50%;background:#fff;animation:mtDot .9s infinite}.mt-dots i:nth-child(2){animation-delay:.15s}.mt-dots i:nth-child(3){animation-delay:.3s}
+@keyframes mtDot{0%,60%,100%{opacity:.3;transform:none}30%{opacity:1;transform:translateY(-5px)}}
+.mt-top{min-height:46px;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:13px;background:rgba(9,5,24,.55);opacity:0}.mt-top.on{opacity:1}
+.mt-top span{font-size:12px;font-weight:900;letter-spacing:.4px;color:#d8ceff}.mt-top b{font:22px/1.1 'Lilita One',sans-serif;font-weight:400;font-variant-numeric:tabular-nums}.mt-top em{font-style:normal;font-size:15px;opacity:.9}.mt-top b.w{color:#7ef29a}.mt-top b.l{color:#ff9d92}
+.mt-path{display:flex;gap:5px;justify-content:center}.mt-path:empty{display:none}
+.mt-path span{flex:1 1 0;max-width:84px;padding:5px 2px;border-radius:10px;background:rgba(9,5,24,.5);text-align:center;box-shadow:inset 0 0 0 2px rgba(255,255,255,.1)}.mt-path small{display:block;font-size:11px;font-weight:800;color:#cfc4f5;line-height:1.2}.mt-path b{font:16px/1.1 'Lilita One',sans-serif;font-weight:400}
+.mt-path .cur{box-shadow:inset 0 0 0 2px #fff}.mt-path .w{background:#1c9437}.mt-path .l{background:#b52a3c}.mt-path :is(.w,.l) small{color:#fff}
+.mt-mates{display:flex;justify-content:center;gap:8px;padding-top:12px}
+.mt-mate{position:relative;flex:1 1 0;max-width:92px;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px}
+.mt-mate svg{width:48px;height:48px;border-radius:50%;box-shadow:0 0 0 2.5px rgba(255,255,255,.3)}.mt-mate b{max-width:100%;font-size:12.5px;line-height:1.1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mt-mate em{position:absolute;top:31px;padding:2px 7px;border-radius:8px;font:13px/1 'Lilita One',sans-serif;background:#4a3d80;box-shadow:0 0 0 2px #150e30}.mt-mate em:empty{display:none}
+.mt-mate.out svg{opacity:.45}.mt-mate.win svg{box-shadow:0 0 0 3px #ffd23f}.mt-mate.win em{background:#ffd23f;color:#2a1240}
+.mt-pop{position:absolute;left:50%;top:-10px;z-index:2;padding:3px 9px;border-radius:9px;background:#fff;color:#2a1240;font:13px/1.1 'Lilita One',sans-serif;white-space:nowrap;opacity:0;transform:translate(-50%,0);pointer-events:none}
+.mt-feed{flex:1 1 0;min-height:0;display:flex;flex-direction:column;justify-content:flex-start;gap:5px;overflow:hidden;padding:4px 4px 0}
+.mt-feed p{margin:0;padding:6px 12px;border-radius:10px;background:rgba(9,5,24,.45);font-weight:800;font-size:14px;line-height:1.2}.mt-feed p:nth-child(2){opacity:.75}.mt-feed p:nth-child(n+3){opacity:.45}
+.mt-btns{display:flex;align-items:center;gap:10px;flex:none}
+.tg .mt-skip{flex:1;margin:0;min-height:52px}.tg .mt-skip>span{font-size:19px}
+.mt-never{flex:none;border:0;background:none;color:#cfc4f5;font:800 13px/1.2 Nunito,sans-serif;padding:12px 6px;text-decoration:underline;cursor:pointer}
+/* ordinateur : le terrain rétrécit avec la hauteur de la fenêtre pour que tout tienne */
+@media (min-width:721px){
+  .tg .tg-cupres.fn{container-type:size}.mt{justify-content:center;padding-top:18px}.mt-feed{flex:0 0 104px}.mt-stage{width:min(550px,calc((100cqh - 480px)*1.44))}
+  @container (max-height:720px){.mt-feed{display:none}.mt-stage{width:min(550px,calc((100cqh - 372px)*1.44))}}
+}
+@media (max-height:640px){.mt-mates{padding-top:8px}.mt-mate svg{width:38px;height:38px}.mt-mate em{top:23px}.mt{gap:5px}}
+
+/* rien ne passe par-dessus un match */
+body:has(#tg-cupres .mt) .toast{opacity:0!important}
+/* le QG ne réapparaît jamais entre le match et les résultats */
+.tg .tg-cupres.fn{background:#150e30}.tg .mt+.tp-fn,.tg .tp-fn.rs{animation:none}
+/* app : le match et les résultats vont d'un bord à l'autre de l'écran, le contenu reste hors de l'encoche */
+body.in-app .tg-cupres.fn{position:fixed;inset:0;padding:0}
+body.in-app .tg-cupres.fn :is(.mt,.tp-fn){padding-top:calc(10px + env(safe-area-inset-top));padding-bottom:calc(8px + env(safe-area-inset-bottom));box-sizing:border-box}
+body.in-app .tg-cupres.fn .tp-fnbtns{padding-bottom:6px}
+.rs-evo{font-weight:800;font-size:12px;margin-left:5px;white-space:nowrap}.rs-evo.up{color:#7ef29a}.rs-evo.dn{color:#ffbdb5}
+
+/* carte « On te prévient ? » */
+.nt-bell{font-size:58px;line-height:1.15;animation:ntBell 1.6s ease-in-out infinite;transform-origin:50% 10%}
+@keyframes ntBell{0%,55%,100%{transform:rotate(0)}10%{transform:rotate(16deg)}22%{transform:rotate(-13deg)}34%{transform:rotate(8deg)}44%{transform:rotate(-4deg)}}
+.tp-offer .nt-note{display:block;margin-top:8px;font-size:12.5px}
+@media (prefers-reduced-motion:reduce){.nt-bell{animation:none}}
+
+/* classement de l'event : ta ligne bien lisible */
+.tg .tp-evtop>div{border-bottom-color:rgba(255,255,255,.14)}.tg .tp-evtop>div.me{background:#ffd23f;color:#2a1240;border-bottom-color:transparent}
+
+/* ═══ 4. Résultats ════════════════════════════════════════════════════════════════════════════ */
+.tg .rs .tp-fnhead{padding-bottom:4px}
+.tg .rs.all .tp-fntitle{font-size:32px;margin:6px 0 2px}
+.rs-chips{display:flex;flex-wrap:wrap;gap:5px}
+.rs-chips .tp-fnbadge{flex:1 1 38px;max-width:64px;min-width:0;padding:4px 2px;font-size:13.5px;line-height:1.15;box-sizing:border-box;animation:rsPop .26s var(--d) cubic-bezier(.2,1.5,.4,1) backwards}
+@keyframes rsPop{from{opacity:0;transform:scale(.4)}}
+.tp-fnbadge{color:#fff}.tp-fnbadge.p1{color:#2a2040}
+.rs-game{margin-bottom:9px;border-radius:15px;background:linear-gradient(100deg,color-mix(in srgb,var(--c) 30%,rgba(255,255,255,.06)),rgba(255,255,255,.07) 65%);border:2px solid rgba(255,255,255,.12);padding:8px 10px;animation:rsRow .3s var(--d) ease-out backwards}
+@keyframes rsRow{from{opacity:0;transform:translateY(12px)}}
+.rs-game summary{list-style:none;cursor:pointer}.rs-game summary::-webkit-details-marker{display:none}
+.rs-gh{display:flex;align-items:center;gap:8px;margin-bottom:6px}.rs-gh span{font-size:20px}.rs-gh b{flex:1;font:17px/1.1 'Lilita One',sans-serif;font-weight:400}.rs-gh em{font:16px/1 'Lilita One',sans-serif;font-style:normal;color:#ffd23f}.rs-gh em::after{content:'▾';margin-left:7px;color:#cfc4f5;font-size:13px}.rs-game[open] .rs-gh em::after{content:'▴'}
+.rs-game[open] .tp-fnplayers{margin:9px 0}
+.rs-news{display:flex;align-items:center;gap:9px;margin:4px 0 8px;padding:9px 12px;border-radius:14px;background:linear-gradient(100deg,#1d7f3f,#145c33);border:2px solid #6fe39a;font-weight:800;font-size:15px}.rs-news i{font-style:normal;font-size:19px}.rs-news>div{display:flex;flex-wrap:wrap;gap:2px 16px}.rs-news .tg-svgi{width:19px;height:19px;vertical-align:-4px}
+.rs-more{margin-top:10px}.rs-more summary,.tg .rs-more summary{cursor:pointer;padding:9px 12px;border-radius:12px;background:rgba(255,255,255,.08);font-weight:800;font-size:14px;margin-bottom:8px}
+.rs-rival{display:flex;align-items:center;gap:10px;padding:8px 11px;margin:4px 0 8px}.rs-rival>span{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.rs-rival>span>b{font:15.5px/1.1 'Lilita One',sans-serif;font-weight:400}.rs-rival small{font-size:12.5px;opacity:.95}
+.rs-rival em{flex:none;font:21px/1 'Lilita One',sans-serif;font-style:normal;color:#ffd23f}
+.rs-rival.won{background:linear-gradient(105deg,#8a6318,#3b2458);border-color:#ffd23f}
+.tg .rs .tp-evgain{background:rgba(255,125,92,.22);color:#ffd9cc;border:1px solid rgba(255,140,110,.5)}
+.tg .rs .tp-fnnote{margin:8px 0}
+.tg .rs .tp-bracket{gap:5px;margin:7px 0}.tg .rs .tp-bracket span{flex:1 1 0;min-width:0;max-width:84px;background:#1c9437;border:0;padding:5px 2px}.tg .rs .tp-bracket span.l{background:#b52a3c}.tg .rs .tp-bracket small{color:#fff}
+.rs-load{align-items:center;justify-content:center}.rs-load>div{text-align:center}.rs-load b{font:italic 42px/1 'Lilita One',sans-serif;font-weight:400;letter-spacing:1px}.rs-load small{display:block;margin:6px 0 18px;font-weight:800;font-size:15px;color:#e7deff}
+.rs-lg{display:flex;justify-content:center;gap:9px}.rs-lg span{width:48px;height:48px;display:flex;align-items:center;justify-content:center;font-size:26px;border-radius:14px;background:var(--c);box-shadow:0 0 0 3px #0d0820;animation:mtDot .8s calc(var(--k)*.09s) infinite}
+@media (prefers-reduced-motion:reduce){.rs-chips .tp-fnbadge,.rs-game,.rs-rival .rv-lane.me i{animation:none}}

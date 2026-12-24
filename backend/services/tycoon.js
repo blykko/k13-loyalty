@@ -36,7 +36,7 @@ const DEFAULTS = {
     warp_2h: { label: 'Sac de pièces', gems: 50, kind: 'warp', hours: 2 },
     warp_8h: { label: 'Coffre de pièces', gems: 150, kind: 'warp', hours: 8 },
     coins_24h: { label: 'Montagne de pièces', gems: 400, kind: 'warp', hours: 24 },
-    tickets_team: { label: 'Tickets pleins pour toute l\'équipe', gems: 12, kind: 'tickets', hours: 0 }, // prix par joueur
+    tickets_team: { label: 'Tickets pleins', gems: 12, kind: 'tickets', hours: 0 }, // prix par joueur des équipes rechargées
   },
   exchange: { points: 0, gems: 0, dailyGems: 0 }, // plus d'échange : les points n'existent plus pour les joueurs
   gemsForSale: true,
@@ -342,7 +342,7 @@ function megaValue(s, m) {
   const perHourBoost = (g.x2_4h?.gems || 0) / 4, perHourWarp = (g.warp_2h?.gems || 0) / 2;
   const ips = Math.max(1, E.incomePerSec(s, {}, Date.now()));
   const coinHours = m.coins ? m.coins / ips / 3600 : 0;
-  const gemsEq = (m.gems || 0) + (m.packs || []).reduce((t, [id, k]) => t + E.packOf(id).price.gems * k, 0) + (m.tickets ? (g.tickets_team?.gems || 0) * s.players.length : 0) + m.boost * perHourBoost + (m.warp + coinHours) * perHourWarp + (m.cos ? E.COS_BY_ID[m.cos]?.gems || 0 : 0);
+  const gemsEq = (m.gems || 0) + (m.packs || []).reduce((t, [id, k]) => t + E.packOf(id).price.gems * k, 0) + (m.tickets ? E.refillCost(s, g.tickets_team?.gems || 0, Date.now()).gems : 0) + m.boost * perHourBoost + (m.warp + coinHours) * perHourWarp + (m.cos ? E.COS_BY_ID[m.cos]?.gems || 0 : 0);
   const rate = Math.max(...c.packs.map(p => p.price / p.gems), 0.0001);
   return Math.round(gemsEq * rate);
 }
@@ -461,7 +461,7 @@ function creditNow(session) {
   }
   if (m.pack === 'starter') { const st = settings().starter; lines.push(`Tenue ${E.COS_BY_ID[st.cos]?.name || 'Rookie'} (équipée)`); equip(s, st.cos); }
   if (m.flash || m.mega) {
-    if (m.f_tickets) { for (const p of s.players) { p.tickets = E.TICKET_MAX; p.ticketAt = now; } lines.push('Tickets pleins pour toute l\'équipe'); }
+    if (m.f_tickets) { E.fillTickets(s, now); lines.push('Tickets pleins pour toutes tes équipes'); }
     if (Number(m.f_boost) > 0) { s.boostUntil = Math.max(s.boostUntil || 0, now) + Number(m.f_boost) * 3600e3; lines.push(`Boost ×2 pendant ${m.f_boost} h (actif maintenant)`); }
     if (Number(m.f_coins) > 0) {
       // Les pièces du jackpot vont dans le pays où l'offre est apparue
@@ -547,12 +547,24 @@ const starterTaken = (userId, s, c) => s.cos.owned.includes(c.starter.cos);
 
 // Version du site (le jeu affiche « mise à jour dispo » quand elle change)
 const APP_VERSION = (() => { try { return require('fs').readFileSync(require('path').join(__dirname, '../../VERSION'), 'utf8').split('|')[0].trim() || String(Date.now()); } catch { return String(Date.now()); } })();
-// Un joueur d'une équipe d'un autre jeu ne joue pas les cash cups Drop Royale
-function noTeamGame(s, pi) {
-  const p = s.players[pi]; if (!p) return;
-  const g = E.teamGame(s, p.team || 0);
-  if (g.format !== 'cups') throw new E.GameError(`${p.name} joue à ${g.name} : lance un match de son équipe.`);
+// ── Jouer : une équipe ou toutes, un tournoi ou tous les tickets ────────────────
+// a.team absent = toutes les équipes, tous les jeux. a.one = un seul tournoi. Résultat unique pour tous les écrans.
+function play(s, now, a, opts) {
+  const before = s.rival ? { pts: s.rival.pts, won: s.rival.won } : null;
+  let games;
+  if (a.team === undefined || a.team === null) games = E.playAllGames(s, now, opts);
+  else {
+    const t = Number(a.team); if (!s.teams[t]) throw new E.GameError('Équipe inconnue.');
+    const g = E.teamGame(s, t), o = { ...opts, team: t }, n = E.teamTk(s, t, now);
+    if (!E.teamPlayers(s, t).length) throw new E.GameError('Place d\'abord un joueur dans cette équipe.');
+    if (!n) throw new E.GameError('Plus de ticket : le prochain arrive bientôt.');
+    games = [{ team: t, game: g.id, played: a.one ? 1 : n, ...(g.format === 'cups' ? { rounds: a.one ? [E.playRound(s, now, o)] : E.playSession(s, now, o) } : { matches: a.one ? E.playTicket(s, now, o) : E.playMatches(s, now, o) }) }];
+  }
+  const r = s.rival;
+  return { games, rival: r && before ? { id: r.id, gained: r.pts - before.pts, pts: r.pts, goal: r.goal, won: r.won, now: !!(r.won && !before.won) } : null };
 }
+// Cups jouées par joueur : 15 XP du pass chacune
+const playXp = games => 15 * games.reduce((n, g) => n + (g.rounds ? g.rounds.flat().length : g.matches.reduce((k, m) => k + m.players.length, 0)), 0);
 // ── Event du soir : classement, récompenses ─────────────────────────────────────
 const evCache = new Map();
 function eventView(userId, now) {
@@ -601,7 +613,7 @@ function view(userId, s, b, h, passLive, extra = {}) {
   return {
     ok: true, version: APP_VERSION, state: s, now, bonuses: b, mods: modsFor(b, c, h.bonus),
     hype: { ...h, sources: hypeSources(userId) },
-    pr, cup: E.cupFor(pr), nextCup: E.CUPS.find(x => x.minPR > pr) || null, rating: E.rating(s), tickets: { n: E.teamTickets(s, now) },
+    pr, cup: E.cupFor(pr), nextCup: E.CUPS.find(x => x.minPR > pr) || null, rating: E.rating(s), tickets: { n: E.teamTickets(s, now) }, rival: E.rivalInfo(s, now),
     event: (() => { try { return eventView(userId, now); } catch (e) { console.warn('[Tycoon] event :', e.message); return null; } })(),
     prTable: c.prTable, k13: k13Shop(userId, s, b, h),
     assetsV: assets().v,
@@ -631,6 +643,7 @@ async function state(userId) {
   const s = load(userId, now);
   const before = s.last;
   const gained = E.settle(s, now, mods);
+  E.syncRival(s, now);
   const passLive = syncPass(userId, s, h);
   const unlocked = await grantRewards(userId, s, b);
   s.peakIps = peakIps(s, b, h);
@@ -659,6 +672,7 @@ async function action(userId, a = {}) {
   const mods = modsFor(b, c, h.bonus);
   const s = load(userId, now);
   E.settle(s, now, mods);
+  E.syncRival(s, now);
   const passLive = syncPass(userId, s, h);
   let result = {};
   switch (a.type) {
@@ -686,10 +700,13 @@ async function action(userId, a = {}) {
       E.settle(s, now, mods);
       break;
     }
-    case 'match': {
-      // Jeux d'équipe (Turbo Ball, Bomb Squad…) : toute l'équipe joue un tournoi dans le format du jeu
-      result = E.playMatch(s, now, { team: Number(a.team) || 0, p: a.p === undefined ? undefined : Number(a.p), hypeBonus: h.bonus, table: c.prTable });
-      if (passLive) s.pass.xp += 15 * result.players.length;
+    case 'play': case 'cup': case 'cupall': case 'match': case 'matchall': {
+      // « play » : l'action du jeu. Les autres noms viennent d'une page ouverte avant la mise à jour : même règles, ancien format.
+      const T0 = a.type === 'play' ? a : a.type === 'cupall' ? { team: E.teamIdxOf(s, 'dropzone') } : a.type === 'cup' ? { team: (s.players[Number(a.p) || 0] || s.players[0]).team || 0, one: true } : { team: Number(a.team) || 0, one: a.type === 'match' };
+      const r = play(s, now, T0, { hypeBonus: h.bonus, table: c.prTable });
+      if (passLive) s.pass.xp += playXp(r.games);
+      const g0 = r.games[0], flat = g0.rounds ? g0.rounds.flat() : g0.matches;
+      result = a.type === 'play' ? r : a.type === 'cupall' ? { rounds: g0.rounds, results: flat } : a.type === 'matchall' ? { matches: g0.matches } : { ...(a.type === 'cup' ? flat.find(x => x.p === (Number(a.p) || 0)) || flat[0] : flat[0]) };
       break;
     }
     case 'social': {
@@ -702,40 +719,30 @@ async function action(userId, a = {}) {
       result = { gems: c.socialGems, id };
       break;
     }
-    case 'matchall': {
-      // Tous les tickets de l'équipe d'un coup : les tournois s'enchaînent, un seul écran de résultats
-      const list = E.playMatches(s, now, { team: Number(a.team) || 0, hypeBonus: h.bonus, table: c.prTable });
-      if (passLive) s.pass.xp += 15 * list.reduce((t, m) => t + m.players.length, 0);
-      result = { matches: list };
+    case 'event': case 'evcup': {
+      // Event du soir : une manche avec tous les joueurs placés (a.all : toutes les manches qui restent)
+      const rounds = [];
+      do rounds.push(E.playEventRound(s, now, { hypeBonus: h.bonus, table: c.prTable })); while (a.all && rounds[rounds.length - 1].evLeft > 0);
+      const list = rounds.flatMap(r => r.round), last = rounds[rounds.length - 1], pts = rounds.reduce((t, r) => t + r.evPoints, 0);
+      dbRun(`INSERT INTO tycoon_event_scores (day, user_id, points, cups, best, at) VALUES (?,?,?,?,?,?)
+             ON CONFLICT(day, user_id) DO UPDATE SET points=points+excluded.points, cups=cups+excluded.cups, best=MIN(COALESCE(best, 999999), excluded.best), at=excluded.at`,
+        [last.evDay, userId, pts, list.length, Math.min(...list.map(r => r.place)), now]);
+      evCache.clear();
+      if (passLive) s.pass.xp += 15 * list.length;
+      result = { ...(a.type === 'evcup' ? list[0] : {}), rounds: rounds.map(r => r.round), evPoints: pts, evDay: last.evDay, evLeft: last.evLeft };
       break;
     }
-    case 'evcup': {
-      const p = Number(a.p) || 0;
-      result = E.playEventCup(s, now, { p, hypeBonus: h.bonus, table: c.prTable });
-      dbRun(`INSERT INTO tycoon_event_scores (day, user_id, points, cups, best, at) VALUES (?,?,?,?,?,?)
-             ON CONFLICT(day, user_id) DO UPDATE SET points=points+excluded.points, cups=cups+1, best=MIN(COALESCE(best, 999999), excluded.best), at=excluded.at`,
-        [result.evDay, userId, result.evPoints, 1, result.place, now]);
-      evCache.clear();
-      if (passLive) s.pass.xp += 15;
+    case 'rivalclaim': {
+      // Récompense d'une rivale battue : un pack et des gemmes (plus la série est longue, mieux c'est)
+      const due = s.rivalDue || [];
+      if (!due.length) throw new E.GameError('Rien à récupérer pour l\'instant.');
+      const d = due[0], rw = E.rivalReward(d.n);
+      s.gems += rw.gems; s.rivalDue = due.slice(1);
+      result = { id: d.id, n: d.n, gems: rw.gems, pack: require('./tycoon-market').grantPack(userId, s, rw.pack, now) };
       break;
     }
     case 'evclaim': {
       result = await claimEvent(userId, s, now);
-      break;
-    }
-    case 'cup': {
-      const p = Number(a.p) || 0;
-      noTeamGame(s, p);
-      result = E.playCup(s, now, { p, cup: a.cup || E.defaultCup(s.players[p] || s.players[0], now), hypeBonus: h.bonus, table: c.prTable });
-      if (passLive) s.pass.xp += 15;
-      break;
-    }
-    case 'cupall': {
-      // Toute l'équipe Drop Royale joue tous ses tickets, manche par manche : les joueurs d'une même cup sont
-      // dans le même lobby (jamais deux fois la même place). Les autres jeux gardent leurs tickets pour leurs matchs.
-      const rounds = E.playSession(s, now, { hypeBonus: h.bonus, table: c.prTable, each: () => { if (passLive) s.pass.xp += 15; } });
-      if (!rounds.length) throw new E.GameError('Plus de ticket : le prochain arrive bientôt.');
-      result = { rounds, results: rounds.flat() };
       break;
     }
     case 'offer': {
@@ -827,29 +834,19 @@ async function action(userId, a = {}) {
     case 'gemshop': {
       const item = c.gemShop[a.item];
       if (!item) throw new E.GameError('Article introuvable.');
+      if (item.kind === 'tickets') {
+        // Une équipe (a.team) ou toutes celles qui ne sont pas pleines : prix par joueur de l'équipe
+        const t = a.team !== undefined && a.team !== null ? Number(a.team) : a.player !== undefined && a.player !== null ? (s.players[Number(a.player)] || {}).team || 0 : undefined;
+        const r = E.refillCost(s, item.gems, now, t);
+        if (!r.teams.length) throw new E.GameError('Tous les tickets sont déjà pleins.');
+        if (s.gems < r.gems) throw new E.GameError(`Il te faut ${r.gems} 💎.`);
+        s.gems -= r.gems;
+        for (const k of r.teams) { s.teams[k].tickets = E.TICKET_MAX; s.teams[k].ticketAt = now; }
+        result = { tickets: r.tickets, team: t === undefined ? null : s.teams[t].name };
+        break;
+      }
       if (s.gems < item.gems) throw new E.GameError(`Il te faut ${item.gems} 💎.`);
       if (item.kind === 'x2' && s.boostUntil > now) throw new E.GameError('Un boost ×2 est déjà actif.');
-      if (item.kind === 'tickets' && a.player !== undefined && a.player !== null) {
-        // Un seul joueur : ses tickets repassent au max, au prix d'un joueur
-        const p = s.players[Number(a.player)];
-        if (!p) throw new E.GameError('Joueur inconnu.');
-        const miss = E.TICKET_MAX - E.tickets(p, now).n;
-        if (!miss) throw new E.GameError(`${p.name} a déjà tous ses tickets.`);
-        s.gems -= item.gems;
-        p.tickets = E.TICKET_MAX; p.ticketAt = now;
-        result = { tickets: miss, player: p.name };
-        break;
-      }
-      if (item.kind === 'tickets') {
-        const missing = s.players.reduce((t, p) => t + E.TICKET_MAX - E.tickets(p, now).n, 0);
-        if (!missing) throw new E.GameError('Tous les tickets sont déjà pleins.');
-        const price = item.gems * s.players.length;
-        if (s.gems < price) throw new E.GameError(`Il te faut ${price} 💎.`);
-        s.gems -= price;
-        for (const p of s.players) { p.tickets = E.TICKET_MAX; p.ticketAt = now; }
-        result = { tickets: missing };
-        break;
-      }
       s.gems -= item.gems;
       if (item.kind === 'x2') { s.boostUntil = now + item.hours * 3600e3; result = { boostUntil: s.boostUntil }; }
       else result = { gained: E.warp(s, item.hours * 3600, now, mods) };
@@ -869,7 +866,7 @@ async function action(userId, a = {}) {
     default: throw new E.GameError('Action inconnue.');
   }
   // Moments clés → offre mega de 10 min
-  if ((a.type === 'cup' || a.type === 'cupall') && E.teamTickets(s, now) === 0) maybeMega(userId, s, 'tickets', now);
+  if (['play', 'cup', 'cupall', 'match', 'matchall'].includes(a.type) && E.teamTickets(s, now) === 0) maybeMega(userId, s, 'tickets', now);
   if (a.type === 'move') maybeMega(userId, s, 'move', now);
   else if (a.type !== 'bonus' && a.type !== 'offer') playMega(userId, s, now);
   const unlocked = await grantRewards(userId, s, b);
@@ -897,7 +894,8 @@ function cheat(q, kind, value) {
     case 'coins': E.earn(s, need()); msg = `+${E.fmt(n)} pièces`; break;
     case 'hours': { const g = Math.max(1000, E.incomePerSec(s, {}, now) * need() * 3600); E.earn(s, g); msg = `+${E.fmt(g)} pièces (${n} h de revenus)`; break; }
     case 'gems': s.gems = Math.max(0, s.gems + need()); msg = `Gemmes : ${s.gems}`; break;
-    case 'tickets': for (const p of s.players) { p.tickets = E.TICKET_MAX; p.ticketAt = now; } msg = 'Tickets pleins pour toute l\'équipe'; break;
+    case 'tickets': E.fillTickets(s, now); msg = 'Tickets pleins pour toutes ses équipes'; break;
+    case 'rival': { E.syncRival(s, now); if (!s.rival) throw new E.GameError('Pas encore de rivale : il faut finir le tuto et jouer une cup.'); E.duelAdd(s, now, Number.isFinite(n) && n > 0 ? n : s.rival.goal); msg = `Rivale : ${s.rival.pts} / ${s.rival.goal} points${s.rival.won ? ' (battue)' : ''}`; break; }
     case 'pr': { const p = s.players[0]; p.cups.push({ t: now, cup: 'final', place: 1, pr: need(), prize: 0 }); if (p.cups.length > E.PR_CUPS) p.cups = p.cups.slice(-E.PR_CUPS); p.stats.peakPR = Math.max(p.stats.peakPR, E.prOf(p, now)); s.stats.peakPR = Math.max(s.stats.peakPR, p.stats.peakPR); msg = `PR de ${p.name} : ${E.prFmt(E.prOf(p, now))}`; break; }
     case 'maxteam': for (const p of s.players) { for (const it of E.SETUP) p.setup[it.id] = E.SETUP_MAX; p.train = E.TRAIN.max; p.stats.cups = Math.max(p.stats.cups, 1200); } msg = 'Setup, entraînement et expérience au max'; break;
     case 'poles': s.rooms.forEach((r, i) => { r.lvl = Math.max(r.lvl, Number.isFinite(n) && n > 0 ? Math.min(E.MAX_LEVEL, n) : 1); r.mgr = true; }); msg = 'Tous les pôles ouverts avec leur staff'; break;
@@ -948,11 +946,11 @@ function sanitize(s, now) {
   for (const k of ['coins', 'gems', 'rep', 'moves', 'earnings', 'earnedTotal', 'runEarned', 'boostUntil']) s[k] = Math.max(0, finite(s[k]));
   s.gems = Math.round(s.gems); s.rep = Math.round(s.rep); s.moves = Math.round(s.moves);
   s.teams = Array.isArray(s.teams) && s.teams.length ? s.teams.slice(0, E.TEAM_MAX).map((t, i) => ({ ...t, name: String(t?.name || `Équipe ${i + 1}`).slice(0, 16) })) : [{ name: 'K13 Esport' }];
+  for (const x of s.teams) if (x.tickets !== undefined) { x.tickets = Math.min(E.TICKET_MAX, Math.max(0, Math.round(finite(x.tickets, E.TICKET_MAX)))); x.ticketAt = finite(x.ticketAt, now) || now; }
   s.players.forEach((p, i) => {
     p.id = i; p.name = String(p.name || `Joueur ${i + 1}`).slice(0, 16);
     p.team = Math.min(s.teams.length - 1, Math.max(0, Math.round(finite(p.team))));
     p.train = Math.min(E.TRAIN.max, Math.max(0, Math.round(finite(p.train))));
-    p.tickets = Math.min(E.TICKET_MAX, Math.max(0, Math.round(finite(p.tickets, E.TICKET_MAX)))); p.ticketAt = finite(p.ticketAt, now) || now;
     p.setup = p.setup && typeof p.setup === 'object' ? p.setup : {};
     for (const it of E.SETUP) p.setup[it.id] = Math.min(E.SETUP_MAX, Math.max(0, Math.round(finite(p.setup[it.id]))));
     p.cups = Array.isArray(p.cups) ? p.cups.slice(-E.PR_CUPS) : [];

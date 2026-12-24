@@ -64,7 +64,7 @@
   const N = n => 440 * Math.pow(2, (n - 69) / 12); // note MIDI → Hz
 
   // ── Bruitages ───────────────────────────────────────────────────────────
-  let lastCoin = 0, lastTap = 0;
+  let lastCoin = 0, lastTap = 0, lastShot = 0;
   const SFX = {
     tap(t) { if (t - lastTap < 0.04) return; lastTap = t; tone(1400, t, 0.05, { type: 'triangle', vol: 0.07, slide: 0.6 }); },
     coin(t) { if (t - lastCoin < 0.07) return; lastCoin = t; tone(N(88), t, 0.08, { type: 'square', vol: 0.05, filter: 5000 }); tone(N(93), t + 0.06, 0.16, { type: 'square', vol: 0.05, filter: 5000 }); },
@@ -88,6 +88,9 @@
     // Ouverture pro : montée, impacts, souffle, étincelles
     riser(t, dur = 1.4) { noise(t, dur, { vol: 0.09, from: 300, to: 9000, type: 'bandpass', q: 1.4 }); tone(N(48), t, dur, { type: 'sawtooth', vol: 0.04, slide: 4, filter: 2500 }); },
     impact(t, k = 1) { tone(90, t, 0.9, { type: 'sine', vol: 0.45 * k, slide: 0.3 }); noise(t, 0.35, { vol: 0.16 * k, from: 2500, to: 200, type: 'lowpass' }); noise(t, 0.08, { vol: 0.1 * k, from: 7000, to: 9000, type: 'highpass' }); },
+    // Matchs animés : tir ou frappe, et but / manche gagnée (corne + foule)
+    shot(t) { if (t - lastShot < 0.05) return; lastShot = t; noise(t, 0.07, { vol: 0.1, from: 3800, to: 700, q: 0.8 }); tone(210, t, 0.07, { type: 'triangle', vol: 0.1, slide: 0.35 }); },
+    goal(t) { [58, 62, 65].forEach(n => tone(N(n), t, 0.42, { type: 'sawtooth', vol: 0.05, filter: 1500 })); noise(t, 0.75, { vol: 0.1, from: 700, to: 1700, q: 0.5 }); tone(N(82), t + 0.05, 0.25, { type: 'triangle', vol: 0.07 }); },
     whoosh(t) { noise(t, 0.4, { vol: 0.12, from: 600, to: 5000, q: 0.9 }); },
     sparkle(t) { for (let k = 0; k < 6; k++) tone(N(96 + ((k * 7) % 12)), t + k * 0.045, 0.12, { type: 'sine', vol: 0.03 }); },
     slam(t, rar = 'or') { SFX.impact(t, 1.2); const r = { or: 76, legende: 81, icone: 84, argent: 74, bronze: 72 }[rar] || 76; [r - 12, r - 5, r].forEach(n => tone(N(n), t, 1.2, { type: 'sawtooth', vol: 0.045, filter: 3500 })); },
