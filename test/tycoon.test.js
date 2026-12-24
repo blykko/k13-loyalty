@@ -1226,7 +1226,7 @@ test('vrais joueurs : base des pros, plusieurs exemplaires, packs de la bonne ra
   assert.ok(DATA.every(p => E.NATIONS.some(n => n.id === p[2]) && E.ROLES.some(r => r.id === p[3])), 'pays et rôles connus');
   const faker = db.dbGet("SELECT * FROM tycoon_pros WHERE name='Faker'");
   // Plusieurs exemplaires : 3 packs icône de Lanes donnent 3 cartes, plusieurs fois le même pro possible
-  const ids = M.generate(40, { ovrs: Array(40).fill(98), owner: uid, game: 'lanes' });
+  const ids = M.generate(200, { ovrs: Array(200).fill(98), owner: uid, game: 'lanes' });
   const got = ids.map(id => db.dbGet('SELECT * FROM tycoon_cards WHERE id=?', [id]));
   assert.ok(got.every(c => c.game === 'lanes' && c.ovr >= 95 && c.nat), 'icônes de Lanes');
   const fk = got.filter(c => c.pro_id === faker.id);
