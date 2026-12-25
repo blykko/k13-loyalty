@@ -21,6 +21,24 @@ function preview() {
   const open = require('./ouverture').at();
   return { players: dbGet('SELECT COUNT(*) AS n FROM tycoon').n, buyers: [...by.values()].sort((a, b) => b.cents - a.cents), done, open, locked: !!open && Date.now() >= open, confirm: CONFIRM };
 }
+// Déconnecte les membres (jamais les admins). keepApp : garde ceux qui jouent dans l'app (compte app_accounts)
+function logoutAll({ keepApp = false } = {}) {
+  let app = new Set(), n = 0;
+  if (keepApp) try { app = new Set(dbAll('SELECT user_id FROM app_accounts').map(r => r.user_id)); } catch { /* table absente : aucun compte de l'app */ }
+  for (const r of dbAll('SELECT sid, data FROM sessions')) {
+    let d = {}; try { d = JSON.parse(r.data); } catch { /* session illisible : supprimée */ }
+    if (d.isAdmin || (keepApp && (!d.userId || app.has(d.userId)))) continue;
+    dbRun('DELETE FROM sessions WHERE sid=?', [r.sid]); n++;
+  }
+  return n;
+}
+// Fermeture du site avant l'ouverture : une seule déconnexion générale, au premier démarrage
+function logoutOnClose() {
+  if (!require('./ouverture').closed() || dbGet("SELECT 1 AS x FROM app_settings WHERE key='site_closed_logout'")) return;
+  const n = logoutAll({ keepApp: true });
+  dbRun("INSERT INTO app_settings (key,value) VALUES ('site_closed_logout',?)", [JSON.stringify({ at: Date.now(), n })]);
+  console.log(`[Fermeture] ${n} membre(s) déconnecté(s) du site`);
+}
 function run(confirmText, now = Date.now()) {
   if (confirmText !== CONFIRM) throw new Error(`Tape ${CONFIRM} pour confirmer.`);
   const p = preview();
@@ -41,9 +59,10 @@ function run(confirmText, now = Date.now()) {
     s.delivered = [{ t: now, title: 'Merci d\'avoir soutenu la bêta !', lines, tuto: true }]; // montré après le tuto
     T.save(b.user_id, s);
   }
-  const out = { at: now, backup: require('path').basename(backup), players: p.players, buyers: p.buyers.length, gems };
+  const loggedOut = logoutAll();
+  const out = { at: now, loggedOut, backup: require('path').basename(backup), players: p.players, buyers: p.buyers.length, gems };
   dbRun('INSERT INTO app_settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', [KEY, JSON.stringify(out)]);
   console.log('[Reset] Tycoon, ouverture :', JSON.stringify(out));
   return out;
 }
-module.exports = { preview, run, worth, CONFIRM };
+module.exports = { preview, run, worth, logoutAll, logoutOnClose, CONFIRM };

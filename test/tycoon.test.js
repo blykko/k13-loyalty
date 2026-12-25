@@ -1798,3 +1798,14 @@ test('reset d\'ouverture : parties à zéro, achats rendus en gemmes, sauvegarde
   process.env.SITE_OPEN_AT = new Date(t0 - 1000).toISOString(); assert.throws(() => R.run('RESET BETA'), /ouvert/);
   if (before === undefined) delete process.env.SITE_OPEN_AT; else process.env.SITE_OPEN_AT = before;
 });
+
+test('déconnexion générale : admins gardés, app gardée si demandé', () => {
+  const R = require('../backend/services/tycoon-reset'); require('../backend/services/app-store').init();
+  const add = (sid, d) => db.dbRun('INSERT OR REPLACE INTO sessions (sid,data,expire) VALUES (?,?,?)', [sid, JSON.stringify(d), 9e9]);
+  db.dbRun('DELETE FROM sessions'); db.dbRun('DELETE FROM app_accounts');
+  db.dbRun("INSERT INTO app_accounts (user_id, guest_hash, created_at) VALUES (9001,'h',1)");
+  add('site', { userId: 5 }); add('app', { userId: 9001 }); add('adm', { isAdmin: true, userId: 5 });
+  const left = () => db.dbAll('SELECT sid FROM sessions ORDER BY sid').map(r => r.sid);
+  assert.equal(R.logoutAll({ keepApp: true }), 1); assert.deepEqual(left(), ['adm', 'app']);
+  assert.equal(R.logoutAll(), 1); assert.deepEqual(left(), ['adm']);
+});

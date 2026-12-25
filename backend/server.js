@@ -82,6 +82,7 @@ initDb().then(() => {
   setInterval(() => { try { dbRun('DELETE FROM sessions WHERE expire<?', [now()]); } catch {} }, 3600000);
 
   const ouverture = require('./services/ouverture');
+  try { require('./services/tycoon-reset').logoutOnClose(); } catch (e) { console.warn('[Fermeture]', e.message); }
   // index.html jamais mis en cache pour que /auth/me soit toujours rappelé après l'OAuth
   const sendIndex = (req, res) => {
     // Lien de parrainage : /?ref=CODE (gardé en session jusqu'à l'inscription)
