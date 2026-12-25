@@ -65,13 +65,14 @@ Et dans l'admin Tycoon : « Pubs récompensées » → Activer (l'identifiant ca
 | `gg_gems_p2` | 9,99 € | 1 100 gemmes |
 | `gg_gems_p3` | 19,99 € | 2 400 gemmes |
 | `gg_gems_p4` | 49,99 € | 6 500 gemmes |
+| `gg_gems_starter` | 1,99 € | pack de départ : 300 gemmes + tenue Rookie (une fois par compte) |
 | `gg_offer_199` | 1,99 € | offre du moment à 1,99 € (contenu fixé par le serveur) |
 | `gg_offer_299` | 2,99 € | offre du moment à 2,99 € |
 | `gg_offer_499` | 4,99 € | offre du moment à 4,99 € |
 
 2. Accord « Apps payantes » signé et coordonnées bancaires remplies (App Store Connect → Business), sinon les achats ne marchent pas.
 3. RevenueCat (gratuit jusqu'à 2 500 $/mois) : nouveau projet, ajouter l'app iOS (Bundle ID + clé « In-App Purchase » .p8
-   d'App Store Connect), puis Android plus tard. Importer les 7 produits.
+   d'App Store Connect), puis Android plus tard. Importer les 8 produits (créés dans App Store Connect le 25/12/2026).
 4. RevenueCat → Integrations → Webhooks : URL `https://loyalty.k13-esport.com/api/app/revenuecat`,
    en-tête Authorization = la valeur de `REVENUECAT_WEBHOOK_SECRET`.
 
