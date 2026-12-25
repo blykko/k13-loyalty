@@ -107,7 +107,8 @@
     const r = await api('GET', '/api/user/tycoon/assets');
     if (r.ok) { ASSETS = r.assets || {}; assetsV = V.assetsV; document.querySelectorAll('#tg [data-ico]').forEach(el => { el.innerHTML = I(el.dataset.ico); }); }
   }
-  function apply(r) { if (r.ads !== undefined) window.K13Ads?.init(r.ads); patchCheck(r); if (r.mega && r.mega.id !== megaShown && r.mega.endsAt > r.now) setTimeout(() => { if (V?.mega?.id === r.mega.id && $('tg-cupres').classList.contains('hidden') && !fullscreen()) showMega(r.mega); else megaPending = r.mega; }, 900); V = r; rev++; offset = r.now - Date.now(); if (window.K13Match?.running() || $('tg-cupres').querySelector('.rs-load')) later.push(...(r.unlocked || [])); else for (const u of r.unlocked || []) celebrate(u); if (typeof updateBalance === 'function' && r.balance !== undefined) updateBalance(r.balance); window.K13Notif?.sync(); if (window.K13Squad) setTimeout(() => window.K13Squad.render(), 0); }
+  let saleSeen = false;
+  function apply(r) { if (!saleSeen) { saleSeen = true; setTimeout(() => window.K13Native?.warmStore?.(), 1500); } if (window.K13Native?.noSale) Object.assign(r, { packs: [], starter: null, flash: null, mega: null }); if (r.ads !== undefined) window.K13Ads?.init(r.ads); patchCheck(r); if (r.mega && r.mega.id !== megaShown && r.mega.endsAt > r.now) setTimeout(() => { if (V?.mega?.id === r.mega.id && $('tg-cupres').classList.contains('hidden') && !fullscreen()) showMega(r.mega); else megaPending = r.mega; }, 900); V = r; rev++; offset = r.now - Date.now(); if (window.K13Match?.running() || $('tg-cupres').querySelector('.rs-load')) later.push(...(r.unlocked || [])); else for (const u of r.unlocked || []) celebrate(u); if (typeof updateBalance === 'function' && r.balance !== undefined) updateBalance(r.balance); window.K13Notif?.sync(); if (window.K13Squad) setTimeout(() => window.K13Squad.render(), 0); }
   // Écran d'équipe ou ouverture de pack : aucune offre ne vient par-dessus (elle attend le retour au QG)
   const fullscreen = () => document.body.classList.contains('sq-open') || !!window.K13Pack?.isOpen?.() || !!window.K13Start?.isOpen();
   setInterval(() => { if (megaPending && V && !fullscreen() && ['tg-cupres', 'tg-offer'].every(id => $(id).classList.contains('hidden'))) { const m = megaPending; megaPending = null; if (m.endsAt > now() + 30e3) showMega(m); } }, 2500);
@@ -2175,6 +2176,7 @@
       return r;
     },
   });
+  window.addEventListener('k13-sale', () => { closeOffer(); resync(); }); // pays sans vente en euros (Belgique) : la boutique se redessine
   window.Tycoon = {
     // Aperçus pour les tests d'affichage
     _preview: {

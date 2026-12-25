@@ -96,5 +96,5 @@ Et dans l'admin Tycoon : « Pubs récompensées » → Activer (l'identifiant ca
 ## État au 25/12/2026 (envoi App Store)
 - Prod à jour ; les versions compilées chargent la prod (variable de dépôt `APP_URL` pour viser dev). Version 14 rattachée à la 1.0.
 - RevenueCat : l'avertissement d'achat pointe sur la prod. App iPhone seulement (pas d'iPad).
-- Fiche remplie : textes, 6 captures (2 tailles), Jeux > Simulation / Stratégie, 13+, gratuit, 172 pays (sans Belgique, Brésil, Chine : packs payants au hasard ou licence de jeu), publication manuelle.
+- Fiche remplie : textes, 6 captures (2 tailles), Jeux > Simulation / Stratégie, 13+, gratuit, 173 pays (sans Brésil ni Chine) ; Belgique ouverte SANS achats : fermés chez Apple sur les 8 produits et masqués dans la boutique (`NO_SALE` dans native.js), publication manuelle.
 - Avant l'envoi : clés RevenueCat dans le `.env` prod, test d'achat TestFlight, puis `ADMOB_TEST=0`. Laisser `IAP_ALLOW_SANDBOX` absent pendant la vérification (Apple achète en bac à sable).

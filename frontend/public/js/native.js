@@ -48,7 +48,21 @@
       rcUser = String(userId);
     })().catch(e => { rcReady = null; throw e; }); // un échec ne bloque pas les essais suivants
     await rcReady;
+    checkSale();
     if (rcUser !== String(userId)) { await P.Purchases.logIn({ appUserID: String(userId) }); rcUser = String(userId); }
+  }
+  // Belgique : la vente de packs au hasard contre de l'argent y est interdite → même jeu, sans aucun achat en euros.
+  // Le pays est celui du compte App Store / Google Play (les 8 achats y sont aussi fermés chez Apple).
+  const NO_SALE = ['BEL', 'BE'];
+  let saleAsked = false;
+  async function checkSale() {
+    if (saleAsked || !P.Purchases || !P.Purchases.getStorefront) return;
+    saleAsked = true;
+    try {
+      const c = await P.Purchases.getStorefront(), no = NO_SALE.includes(String(c && c.countryCode || '').toUpperCase());
+      try { no ? localStorage.setItem('k13-nosale', '1') : localStorage.removeItem('k13-nosale'); } catch { /* */ }
+      if (no !== window.K13Native.noSale) { window.K13Native.noSale = no; window.dispatchEvent(new Event('k13-sale')); }
+    } catch { saleAsked = false; } // pays inconnu : on redemandera
   }
   async function loadProducts(ids) {
     await purchases(window.K13App?.me?.id);
@@ -169,5 +183,5 @@
     onTap(fn) { LN.addListener('localNotificationActionPerformed', ev => { if (ev && ev.actionId !== 'dismiss') fn(ev.notification && ev.notification.extra && ev.notification.extra.open); }); },
   } : null;
 
-  window.K13Native = { platform, purchase, warmStore, rewardedAd, login, webLogin, haptic, secret, config, notify };
+  window.K13Native = { noSale: (() => { try { return localStorage.getItem('k13-nosale') === '1'; } catch { return false; } })(), platform, purchase, warmStore, rewardedAd, login, webLogin, haptic, secret, config, notify };
 })();
