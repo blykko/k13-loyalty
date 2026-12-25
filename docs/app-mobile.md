@@ -73,7 +73,8 @@ Et dans l'admin Tycoon : « Pubs récompensées » → Activer (l'identifiant ca
 2. Accord « Apps payantes » signé et coordonnées bancaires remplies (App Store Connect → Business), sinon les achats ne marchent pas.
 3. RevenueCat (gratuit jusqu'à 2 500 $/mois) : nouveau projet, ajouter l'app iOS (Bundle ID + clé « In-App Purchase » .p8
    d'App Store Connect), puis Android plus tard. Importer les 8 produits (créés dans App Store Connect le 25/12/2026).
-4. RevenueCat → Integrations → Webhooks : URL `https://loyalty.k13-esport.com/api/app/revenuecat`,
+4. RevenueCat → Integrations → Webhooks : URL `https://loyalty.k13-esport.com/api/app/revenuecat` (pendant les tests :
+   `https://dev.loyalty.k13-esport.com/api/app/revenuecat`, valeurs dans `~/k13-loyalty-dev/.env.dev.local`),
    en-tête Authorization = la valeur de `REVENUECAT_WEBHOOK_SECRET`.
 
 ## 5. Android (Play Store)

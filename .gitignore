@@ -7,3 +7,5 @@ ngrok.exe
 VERSION
 backups/
 /undefined
+.env.dev
+.env.dev.local

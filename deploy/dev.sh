@@ -39,6 +39,8 @@ ENV="$DEV/.env.dev"
   echo "NODE_ENV=production"
   # Stripe en mode TEST seulement (facultatif) : mettre les clés sk_test_… dans ~/k13-loyalty-dev/.env.dev.local
   [ -f "$DEV/.env.dev.local" ] && grep -E '^(STRIPE_SECRET_KEY=sk_test_|STRIPE_WEBHOOK_SECRET=)' "$DEV/.env.dev.local" || true
+  # Achats de l'app (RevenueCat, clés publiques + phrase du webhook), à mettre dans le même fichier
+  [ -f "$DEV/.env.dev.local" ] && grep -E '^(REVENUECAT_IOS_KEY=appl_|REVENUECAT_ANDROID_KEY=goog_|REVENUECAT_WEBHOOK_SECRET=)' "$DEV/.env.dev.local" || true
 } > "$ENV"
 chmod 600 "$ENV"
 if grep -q '^STRIPE_SECRET_KEY=sk_live' "$ENV"; then echo "✖ Clé Stripe réelle refusée sur le site de test"; exit 1; fi
