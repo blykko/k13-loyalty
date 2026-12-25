@@ -81,11 +81,13 @@ const PORT = process.env.PORT || 3000;
 initDb().then(() => {
   setInterval(() => { try { dbRun('DELETE FROM sessions WHERE expire<?', [now()]); } catch {} }, 3600000);
 
+  const ouverture = require('./services/ouverture');
   // index.html jamais mis en cache pour que /auth/me soit toujours rappelé après l'OAuth
   const sendIndex = (req, res) => {
     // Lien de parrainage : /?ref=CODE (gardé en session jusqu'à l'inscription)
     if (typeof req.query.ref === 'string' && /^[A-Za-z0-9]{6}$/.test(req.query.ref) && !req.session.userId) req.session.ref = req.query.ref.toUpperCase();
     res.setHeader('Cache-Control', 'no-store');
+    if (ouverture.closed(req)) return res.type('html').send(ouverture.page()); // compte à rebours jusqu'à l'ouverture
     res.sendFile(path.join(PUBLIC, 'index.html'));
   };
   app.get('/', sendIndex);

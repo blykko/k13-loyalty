@@ -165,6 +165,11 @@ router.post('/delete', (req, res) => {
 const tycoon = require('../services/tycoon');
 // Tout le jeu sait s'il est ouvert dans l'app (achats Apple / Google, pubs AdMob), quel que soit le chemin appelé
 router.use('/tycoon', (req, res, next) => tycoon.withApp(req.get('X-App'), next));
+// Site fermé jusqu'à l'ouverture : un onglet resté ouvert ne peut plus jouer (l'app envoie X-App et n'est pas concernée)
+router.all('/tycoon', (req, res, next) => {
+  if (req.get('X-App') || !require('../services/ouverture').closed(req)) return next();
+  res.json({ ok: false, message: 'Esport Tycoon ouvre le 16 janvier : recharge la page pour voir le compte à rebours.' });
+});
 const tycoonErr = (res, e) => (e instanceof require('../../frontend/public/js/tycoon-engine').GameError
   ? res.json({ ok: false, message: e.message }) : (console.warn('[Tycoon]', e.message), res.status(500).json({ ok: false, message: 'Erreur du jeu, réessaie.' })));
 router.get('/tycoon', async (req, res) => { try { res.json(await tycoon.state(req.session.userId)); } catch (e) { tycoonErr(res, e); } });

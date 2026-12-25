@@ -459,11 +459,14 @@
   // PR d'un joueur (ses 90 dernières cups) ; pour l'équipe : le meilleur joueur
   // Inactivité : un joueur qui ne joue plus perd son PR petit à petit (rien pendant 7 jours, puis -1/30 par jour : tout est perdu
   // après 37 jours). La perte devient définitive à sa cup suivante (bakeIdle) : revenir ne rend pas le PR d'avant.
+  // Site fermé jusqu'à l'ouverture du 16 janvier 2027 (services/ouverture.js) : ces jours-là ne comptent pas comme de l'inactivité
+  const PAUSE = [Date.UTC(2026, 11, 25, 22), Date.UTC(2027, 0, 15, 23)], PAUSE_DAYS = ['2026-12-24', '2027-01-15'], PAUSE_BACK = ['2027-01-16', '2027-01-17'];
+  const awake = (a, b) => (b - a) - Math.max(0, Math.min(b, PAUSE[1]) - Math.max(a, PAUSE[0])); // temps écoulé, pause déduite
   const PR_IDLE_DAYS = 7, PR_IDLE_FADE = 30;
   const lastCupAt = p => (p.cups.length ? p.cups[p.cups.length - 1].t || 0 : 0);
   function idleFactor(p, now) {
     const t = lastCupAt(p); if (!t || !now) return 1;
-    const d = (now - t) / 86400e3 - PR_IDLE_DAYS;
+    const d = awake(t, now) / 86400e3 - PR_IDLE_DAYS;
     return d <= 0 ? 1 : Math.max(0, 1 - d / PR_IDLE_FADE);
   }
   function bakeIdle(p, now) {
@@ -1036,9 +1039,11 @@
   // Les fans partent si l'orga ne joue plus : −5 % par jour au-delà de 24 h sans cup
   function decayFans(s, now) {
     if (!(s.fans > 0) || !s.lastPlay) return;
-    const from = Math.max(s.lastPlay + 864e5, s.fanDecayAt || 0);
+    let from = Math.max(s.lastPlay + 864e5, s.fanDecayAt || 0);
+    if (from >= PAUSE[0] && from < PAUSE[1]) from = PAUSE[1] + 864e5; // un jour pour revenir après l'ouverture
     if (now <= from) return;
-    const days = (now - from) / 864e5;
+    const days = awake(from, now) / 864e5;
+    if (days <= 0) return;
     s.fans = Math.floor(s.fans * Math.pow(0.95, days));
     s.fanDecayAt = now;
   }
@@ -1166,7 +1171,8 @@
   function streakInfo(s, today, yest, before) {
     const n = s.streak || 0, last = s.streakDay;
     if (last === today) return { claimed: true, streak: n, next: n + 1, risk: false };
-    const alive = last === yest, risk = !alive && last === before && n >= 3;
+    // De retour à l'ouverture : la série d'avant la fermeture continue
+    const alive = last === yest || (PAUSE_BACK.includes(today) && last >= PAUSE_DAYS[0] && last <= PAUSE_DAYS[1]), risk = !alive && last === before && n >= 3;
     return { claimed: false, streak: alive || risk ? n : 0, next: alive ? n + 1 : 1, saveNext: n + 1, risk, lost: !alive && !risk && n > 1 ? n : 0 };
   }
   function streakClaim(s, today, yest, before, keep) {

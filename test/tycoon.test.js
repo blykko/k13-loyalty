@@ -690,7 +690,7 @@ test('stats du jeu : sessions, tuto, offres, ventes', () => {
 
 test('pays : parties séparées, pièces à part, retour avec gain hors ligne ; fans et classement par pays', async () => {
   const E = require('../frontend/public/js/tycoon-engine.js');
-  const t = Date.now();
+  const t = Date.parse('2027-03-01T12:00:00Z');
   const s = E.create(t, 'Moi'); s.tuto = E.TUTO_DONE;
   assert.throws(() => E.switchLand(s, 'us', t), /Pour ouvrir/);
   s.earnedTotal = 2e30; s.moves = 2; s.runEarned = 5e14;
@@ -1409,7 +1409,7 @@ test('série journalière : 7 jours qui montent, jour raté = remise à 1, sauve
 
 test('PR : un joueur inactif perd son PR de façon glissante, définitivement à son retour', () => {
   const E = require('../frontend/public/js/tycoon-engine.js');
-  const t0 = Date.parse('2027-01-01T12:00:00Z'), day = 86400e3;
+  const t0 = Date.parse('2027-03-01T12:00:00Z'), day = 86400e3;
   const p = { cups: [{ t: t0 - day, pr: 600 }, { t: t0, pr: 400 }] };
   assert.equal(E.prOf(p, t0 + 7 * day), 1000, 'rien pendant 7 jours');
   assert.equal(E.prOf(p, t0 + 22 * day), 500, 'moitié après 15 jours de plus');
@@ -1762,4 +1762,15 @@ test('app : tout le code tient dans un fichier, mais une panne dans un module n\
   assert.deepEqual(bare, ['/js/app-shell.js'], 'seul app-shell partage ses variables');
   // « (?<!…) » n'existe pas avant iOS 16.4 : interdit dans le jeu
   for (const f of fs.readdirSync(path.join(dir, 'js'))) if (/^(tycoon|i18n|app-|native|errlog)/.test(f)) assert.ok(!/\(\?<[!=]/.test(fs.readFileSync(path.join(dir, 'js', f), 'utf8').replace(/«[^»]*»/g, '')), f);
+});
+
+test('site fermé avant l\'ouverture : ni PR, ni fans, ni série perdus', () => {
+  const day = 864e5, a = Date.UTC(2026, 11, 25, 20), open = Date.UTC(2027, 0, 16, 10);
+  const p = { cups: [{ t: a, pr: 100 }] };
+  assert.equal(E.prOf(p, open), 100); assert.equal(E.prOf(p, open + 5 * day), 100); assert.ok(E.prOf(p, open + 15 * day) < 100, 'l\'inactivité reprend après');
+  const s = E.create(a, 'x'); s.fans = 1000; s.lastPlay = a; E.decayFans(s, open); assert.equal(s.fans, 1000);
+  E.decayFans(s, open + 4 * day); assert.ok(s.fans < 1000);
+  s.streak = 5; s.streakDay = '2026-12-25';
+  assert.equal(E.streakInfo(s, '2027-01-16', '2027-01-15', '2027-01-14').next, 6);
+  assert.equal(E.streakInfo(s, '2027-01-18', '2027-01-17', '2027-01-16').next, 1);
 });

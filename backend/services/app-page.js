@@ -33,7 +33,7 @@ function build(publicDir) {
   const index = path.join(publicDir, 'index.html');
   const src = cache ? null : fs.readFileSync(index, 'utf8');
   const watch = cache ? cache.watch : (() => { const f = files(src); return ['/index.html', ...f.css, ...f.js, ...INLINE_JS, '/css/app-load.css']; })();
-  const key = watch.map(f => fs.statSync(path.join(publicDir, f)).mtimeMs).join();
+  const key = watch.map(f => fs.statSync(path.join(publicDir, f)).mtimeMs).join() + !!require('./ouverture').guard(); // la page change à l'ouverture
   if (cache && cache.key === key) return cache.html;
   if (cache) { cache = null; return build(publicDir); } // un fichier a changé : tout est relu
   const f = files(src), css = pack(publicDir, f.css, 'css'), js = pack(publicDir, f.js, 'js');
@@ -57,7 +57,7 @@ function build(publicDir) {
   <style>${read('/css/fonts.css').split('\n').filter(l => /lilita-one\.woff2|nunito-(800|900)\.woff2/.test(l)).join('')}${read('/css/app-load.css')}</style>
 </head>
 <body class="in-app booting">
-<script>${INLINE_JS.slice(0, 2).map(read).join('\n;\n')}</script>
+${require('./ouverture').guard()}<script>${INLINE_JS.slice(0, 2).map(read).join('\n;\n')}</script>
 <div id="app-load" class="al" role="status" aria-label="Chargement d'Esport Tycoon">
   <img class="al-rays" src="/img/app/pack/rays-base.webp" alt=""/>
   <div class="al-rain" aria-hidden="true"></div>
