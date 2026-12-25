@@ -1719,12 +1719,32 @@ test('rivale : l\'estimation des points colle à ce qu\'on marque vraiment', () 
   const est = E.sessionPoints(s, 0); let sum = 0; for (let k = 0; k < 60; k++) sum += run();
   assert.ok(Math.abs(sum / 60 / est - 1) < 0.15, `estimé ${est.toFixed(0)}, réel ${(sum / 60).toFixed(0)}`);
 });
+test('rivale : suit la progression de l\'orga et le rythme du joueur', () => {
+  const mon = E.weekInfo(Date.parse('2026-12-24T14:00:00Z')).start + 3600e3, week = 7 * 864e5;
+  const s = E.create(mon, 'x'); E.migrate(s, mon, 'x'); full(s, 0, mon); s.tuto = E.TUTO_DONE; s.stats.cups = 3;
+  E.syncRival(s, mon); const g0 = s.rival.goal; assert.ok(Math.abs(g0 / E.sessionPoints(s, mon) - 12) < 1.5, 'environ 12 sessions');
+  // Rien ne change tant que l'orga ne change pas
+  E.syncRival(s, mon + 60e3); assert.equal(s.rival.goal, g0);
+  // Trois équipes de plus : l'objectif monte, mais il reste le même nombre de sessions à jouer
+  s.rival.pts = Math.round(g0 / 2); s.rival.played = s.rival.need / 2;
+  let id = 7000; for (const g of ['nitro', 'board', 'clutch']) for (let k = 0; k < E.gameOf(g).seats; k++) E.addCardPlayer(s, { id: ++id, name: `R${id}`, ovr: 85, game: g }, E.teamIdxOf(s, g), mon);
+  E.syncRival(s, mon + 2 * 3600e3); const u = E.sessionPoints(s, mon + 2 * 3600e3);
+  assert.ok(s.rival.goal > g0 * 1.5); assert.ok(Math.abs((s.rival.goal - s.rival.pts) / u - s.rival.need / 2) < 0.3);
+  // Battue : l'objectif ne bouge plus
+  s.rival.won = true; const g1 = s.rival.goal; s.rival.unit = 1; E.syncRival(s, mon + 3 * 3600e3); assert.equal(s.rival.goal, g1);
+  // La semaine suivante suit le rythme : gros joueur → bien plus dur (plafonné), joueur tranquille → le minimum
+  const next = (played, won) => { const c = E.clone(s); Object.assign(c.rival, { played, won }); c.rivalRec = { w: 0, l: 0, streak: won ? 1 : 0 }; E.syncRival(c, mon + week); return c.rival.need; };
+  assert.ok(Math.abs(next(40, true) - 34) < 1); assert.ok(next(200, true) <= 60 && next(200, true) > 55); assert.ok(Math.abs(next(5, false) - 12) < 0.5); assert.ok(Math.abs(next(13, true) - 16) < 0.5);
+  // Ancienne partie (sans ces champs) avec un objectif ridicule : remis à niveau
+  const old = E.clone(s); old.rival = { week: s.rival.week, id: s.rival.id, goal: 300, pts: 100, from: mon, won: false }; E.syncRival(old, mon + 4 * 3600e3);
+  assert.ok(old.rival.goal > 300 && old.rival.need > 11);
+});
 test('serveur : rivale battue → un pack et des gemmes, une seule fois', async () => {
   const s = saved(); s.tuto = E.TUTO_DONE; s.stats.cups = Math.max(5, s.stats.cups); s.bench = []; delete s.rival; delete s.rivalDue; delete s.rivalRec; E.fillTickets(s, Date.now()); put(full(s, undefined, Date.now()));
   const v = await tycoon.state(uid);
   assert.ok(v.rival && v.rival.goal >= 60 && v.rival.pts === 0 && v.rival.name);
   await assert.rejects(() => tycoon.action(uid, { type: 'rivalclaim' }), /Rien à récupérer/);
-  const s1 = saved(); s1.rival.goal = 1; put(s1);
+  const s1 = saved(); s1.rival.goal = 1; s1.rival.unit = 1e9; put(s1);
   const r = await tycoon.action(uid, { type: 'play' });
   assert.equal(r.result.rival.now, true); assert.ok(r.result.rival.gained > 0); assert.equal(r.rival.won, true); assert.equal(r.rival.due.length, 1);
   const g0 = saved().gems, c = await tycoon.action(uid, { type: 'rivalclaim' });

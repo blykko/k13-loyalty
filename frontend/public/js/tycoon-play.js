@@ -109,7 +109,7 @@
       <h4>Points par tournoi</h4><div class="rv-pts">${[['p1', '1er'], ['p10', 'Top 10'], ['p100', 'Top 100'], ['p1k', 'Top 1 000'], ['', 'Autre']].map(([c, l], k) => `<span><i class="tp-fnbadge ${c}">+${E.DUEL_PTS[k]}</i><small>${l}</small></span>`).join('')}</div>
       <p class="tp-note">Jeux d'équipe : même principe, selon le tour atteint. Seul ton meilleur joueur compte dans chaque tournoi.</p>
       <h4>Récompenses</h4><div class="rv-rew">${[1, 2, 3, 4].map(k => { const x = E.rivalReward(k); return `<div class="${k === Math.min(4, n) && !r.won ? 'cur' : ''}${k <= r.rec.streak && (k < 4 || r.rec.streak >= 4) ? ' done' : ''}"><small>${k === 4 ? '4e et plus' : k === 1 ? '1re battue' : `${k} d'affilée`}</small>${U.packArt(E.packOf(x.pack), 'sm')}<b>+${x.gems} ${I('gem')}</b></div>`; }).join('')}</div>
-      <p class="tp-note"><span>Série en cours : ${plural(r.rec.streak, 'rivale battue', 'rivales battues')}.</span> <span>Chaque victoire d'affilée rend la suivante plus forte, et mieux récompensée.</span></p>
+      <p class="tp-note"><span>Série en cours : ${plural(r.rec.streak, 'rivale battue', 'rivales battues')}.</span> <span>Chaque victoire d'affilée rend la suivante plus forte, et mieux récompensée.</span> <span>Elle s'adapte à ton orga et à ton rythme : si tu progresses, elle progresse aussi.</span></p>
       ${lastR ? `<p class="tp-note">Semaine dernière : ${esc(lastR.name)}, ${last.won ? 'battue' : 'perdu'} (${N(last.pts)} / ${N(last.goal)}).</p>` : ''}`;
   }
   async function claimRival() {

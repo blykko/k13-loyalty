@@ -803,7 +803,9 @@
   const DUEL_PTS = [25, 15, 10, 6, 3];
   const duelCuts = of => (of > 100 ? [1, 10, 100, 1000] : [1, of / 8, of / 4, of / 2]);
   const duelPoints = (place, of) => { const k = duelCuts(of).findIndex(m => place <= m); return DUEL_PTS[k < 0 ? 4 : k]; };
-  const RIVAL_SESSIONS = 8, RIVAL_STEP = 2; // objectif = 8 sessions complètes (tous les tickets) dans la semaine, +2 par rivale battue d'affilée
+  // Objectif compté en sessions complètes (tous les tickets) : 12 dans la semaine (≈ 2 par jour), +4 par rivale battue d'affilée,
+  // ou 85 % de ce que tu as joué la semaine d'avant si c'est plus (un gros joueur a une rivale à sa taille), 60 au maximum.
+  const RIVAL_SESSIONS = 12, RIVAL_STEP = 4, RIVAL_PACE = 0.85, RIVAL_CAP = 60;
   const RIVAL_REWARDS = [{ pack: 'or', gems: 20 }, { pack: 'p85', gems: 20 }, { pack: 'p85', gems: 30 }, { pack: 'legende', gems: 30 }];
   const rivalReward = n => RIVAL_REWARDS[Math.min(RIVAL_REWARDS.length, Math.max(1, n)) - 1];
   // Semaine en cours, du lundi 00 h 00 au dimanche minuit, heure de Paris
@@ -843,21 +845,31 @@
   function syncRival(s, now) {
     if ((s.tuto || 0) < TUTO_DONE || !(s.stats.cups > 0)) return null;
     const w = weekInfo(now);
-    if (s.rival && s.rival.week === w.key) return null;
-    const rec = s.rivalRec = s.rivalRec || { w: 0, l: 0, streak: 0 };
+    if (s.rival && s.rival.week === w.key) { rivalGrow(s, now, w); return null; }
+    const rec = s.rivalRec = s.rivalRec || { w: 0, l: 0, streak: 0 }, unit = sessionPoints(s, now);
+    let pace = 0; // sessions jouées la semaine d'avant (ramenées à une semaine entière)
     if (s.rival) {
-      const o = s.rival;
+      const o = s.rival, ow = weekInfo(Date.parse(`${o.week}T12:00:00Z`));
+      if (ow.end === w.start) pace = (o.played !== undefined ? o.played : unit > 0 ? o.pts / unit : 0) / weekLeft(ow, o.from || ow.start);
       s.rivalLast = { id: o.id, week: o.week, pts: o.pts, goal: o.goal, won: !!o.won };
       if (!o.won) { rec.streak = 0; if (o.pts > 0) rec.l++; } else if (w.start - Date.parse(`${o.week}T00:00:00Z`) > 9 * 864e5) rec.streak = 0; // semaine(s) sautée(s)
     }
-    const left = Math.max(0.3, Math.min(1, (w.end - now) / (w.end - w.start)));
-    const goal = Math.max(60, Math.round(sessionPoints(s, now) * (RIVAL_SESSIONS + RIVAL_STEP * Math.min(6, rec.streak)) * left / 10) * 10);
-    s.rival = { week: w.key, id: rivalOf(w.n).id, goal, pts: 0, from: now, won: false };
+    const need = Math.min(RIVAL_CAP, Math.max(RIVAL_SESSIONS + RIVAL_STEP * Math.min(6, rec.streak), pace * RIVAL_PACE)) * weekLeft(w, now);
+    s.rival = { week: w.key, id: rivalOf(w.n).id, goal: Math.max(60, Math.round(unit * need / 10) * 10), pts: 0, from: now, won: false, need, unit, played: 0 };
     return s.rival;
+  }
+  const weekLeft = (w, at) => Math.max(0.3, Math.min(1, (w.end - at) / (w.end - w.start)));
+  // Ton orga progresse pendant la semaine (nouvelle équipe, meilleurs joueurs) : la rivale aussi. Il reste toujours le même
+  // nombre de sessions à jouer, seuls les points suivent ; l'objectif ne baisse jamais, et ne bouge plus une fois battue.
+  function rivalGrow(s, now, w) {
+    const r = s.rival; if (r.won) return;
+    const unit = sessionPoints(s, now); if (!(unit > (r.need === undefined ? 0 : (r.unit || 0) * 1.03))) return;
+    if (r.need === undefined) { r.need = RIVAL_SESSIONS * weekLeft(w, r.from || w.start); r.played = r.pts / unit; } // rivale d'avant cette règle
+    r.unit = unit; r.goal = Math.max(r.goal, Math.round((r.pts + Math.max(0, r.need - r.played) * unit) / 10) * 10);
   }
   function duelAdd(s, now, pts) {
     const r = s.rival; if (!r || r.week !== weekInfo(now).key) return;
-    r.pts += pts;
+    r.pts += pts; if (r.unit > 0) r.played = (r.played || 0) + pts / r.unit;
     if (r.won || r.pts < r.goal) return;
     r.won = true; r.wonAt = now;
     const rec = s.rivalRec = s.rivalRec || { w: 0, l: 0, streak: 0 };

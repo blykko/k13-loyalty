@@ -1041,7 +1041,7 @@
   }
 
   // ── Panneaux ─────────────────────────────────────────────────────────────────────
-  function openPanel(kind, arg) { track('panel', { kind }); openPanel_(kind, arg); if (kind === 'shop' && shopTab === 'packs') dealPeek(); }
+  function openPanel(kind, arg) { track('panel', { kind }); openPanel_(kind, arg); if (kind === 'shop') { window.K13Native?.warmStore?.(); if (shopTab === 'packs') dealPeek(); } }
   function openPanel_(kind, arg) {
     if (kind === 'market' && window.K13Squad) { closePanel(); return window.K13Squad.open(undefined, 'market'); }
     if (kind === 'team' && window.K13Squad) { closePanel(); return window.K13Squad.open(typeof arg === 'string' ? arg : undefined); }
@@ -1997,7 +1997,7 @@
   // Offre mega : grande carte, valeur barrée, compte à rebours à la seconde
   let megaShown = null, megaTimer = null, megaPending = null;
   function showMega(m) {
-    megaShown = m.id;
+    megaShown = m.id; window.K13Native?.warmStore?.();
     track('offer_show', { id: 'mega', reason: m.reason });
     const box = $('tg-offer');
     const have = V?.state?.coins || 0;
@@ -2015,7 +2015,7 @@
   }
   function showOffer(o) {
     if (o.mega) return showMega(V.mega);
-    track('offer_show', { id: o.id });
+    track('offer_show', { id: o.id }); window.K13Native?.warmStore?.();
     ls.set('k13t-offer', Date.now()); ls.set(`k13t-offer-${o.id}`, Date.now());
     const box = $('tg-offer');
     box.innerHTML = `<div class="tp-offer${o.flash ? ' flash' : ''}"><div class="tp-offer-rib">${o.flash ? `OFFRE ÉCLAIR · ENCORE <span data-flashleft="${o.endsAt}">${left(o.endsAt - Date.now())}</span>` : 'OFFRE SPÉCIALE'}</div><div class="tp-offer-ico">${I(o.icon, 'big')}</div><b class="tp-offer-t">${esc(o.title)}</b>
@@ -2026,6 +2026,7 @@
   }
   // Achat livré : on montre exactement ce qui est arrivé dans le jeu
   function showDelivered(list) {
+    if (paying) { paying.done = true; paying = null; }
     const box = $('tg-offer');
     box.innerHTML = `<div class="tp-offer"><div class="tp-offer-rib">C'EST LIVRÉ !</div><div class="tp-offer-ico">${I('chest', 'big')}</div>
       ${list.map(d => `<b class="tp-offer-t">${esc(d.title)}</b><ul>${d.lines.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`).join('')}
@@ -2034,22 +2035,43 @@
     if (btn) btn.onclick = () => { closeOffer(); const packs = list.flatMap(d => (d.packs || []).map(p => ({ ...p, title: d.title }))); if (!packs.length) return draw(); window.K13Pack.open({ packs: packs.map(p => ({ pack: E.packOf(p.pack), cards: p.cards, title: esc(p.title) })), S, again: null, onTeam: best => window.K13Squad && window.K13Squad.open(best && best.game), onClose: () => draw() }); };
     box.classList.remove('hidden'); boom();
   }
-  function closeOffer() { $('tg-offer')?.classList.add('hidden'); }
+  function closeOffer() { paying = null; $('tg-offer')?.classList.add('hidden'); }
+  // Écran d'attente d'un achat : affiché dès l'appui, jusqu'à la fenêtre d'Apple / Google puis jusqu'à la livraison
+  let paying = null;
+  function payWait(title, sub) {
+    const box = $('tg-offer');
+    box.innerHTML = `<div class="tp-offer tp-pay"><div class="tp-payring">${I('gem', 'big')}</div><b class="tp-offer-t">${esc(title)}</b><p>${esc(sub)}</p><button class="tp-later hidden" data-later="1">Fermer</button></div>`;
+    box.classList.remove('hidden');
+    const btn = box.querySelector('.tp-later'); // sortie de secours si le téléphone ne répond plus
+    setTimeout(() => btn.classList.remove('hidden'), 30e3);
+  }
+  async function buyInApp(pack) {
+    if (paying) return;
+    const me = paying = {}, mine = () => paying === me, store = window.K13Native.platform === 'ios' ? 'Apple' : 'Google';
+    const stop = msg => { if (!mine()) return; closeOffer(); if (msg) soft(msg); };
+    payWait('Ouverture du paiement…', `${store} prépare ton achat, un instant.`);
+    try {
+      const it = await api('POST', '/api/app/iap/intent', { pack });
+      if (!it.ok) return stop(it.message || 'Achat indisponible.');
+      if (!mine()) return; // fermé entre-temps
+      const res = await window.K13Native.purchase(it.product);
+      if (res === 'cancelled') return stop();
+      if (res === 'unset') return stop('Les achats ne sont pas encore activés sur cette version de test.');
+      if (res !== 'ok') return stop('Achat impossible pour le moment, réessaie.');
+      if (me.done) return; // déjà livré pendant que la fenêtre se fermait
+      paying = me; payWait('Paiement validé !', 'On prépare ta livraison…');
+      // La livraison remplace cet écran (showDelivered) dès que le serveur a reçu la confirmation
+      for (const ms of [800, 1200, 1500, 2000, 2500, 3000, 4000, 5000]) { await sleep(ms); if (!mine()) return; await resync().catch(() => {}); if (!mine()) return; }
+      stop(); toast('✅ Achat validé ! Ta livraison arrive dans quelques secondes.', 'success');
+      [10e3, 30e3, 60e3].forEach(ms => setTimeout(() => resync(), ms));
+    } catch { stop('Achat impossible pour le moment, réessaie.'); }
+    finally { if (mine()) paying = null; }
+  }
   // Paiement Stripe : nouvel onglet (ouvert tout de suite pour ne pas être bloqué par le navigateur)
   async function buyPack(pack) {
     track('buy_click', { pack });
     // Dans l'app mobile : achat intégré Apple / Google (Stripe est interdit dans les apps pour les biens virtuels)
-    if (window.K13Native?.purchase) {
-      const it = await api('POST', '/api/app/iap/intent', { pack });
-      if (!it.ok) return soft(it.message || 'Achat indisponible.');
-      const res = await window.K13Native.purchase(it.product);
-      if (res === 'cancelled') return;
-      if (res === 'unset') return soft('Les achats ne sont pas encore activés sur cette version de test.');
-      if (res !== 'ok') return soft('Achat impossible pour le moment, réessaie.');
-      toast('✅ Achat validé ! Ta livraison arrive dans quelques secondes.', 'success');
-      [3e3, 8e3, 20e3, 60e3].forEach(ms => setTimeout(() => resync(), ms));
-      return;
-    }
+    if (window.K13Native?.purchase) return buyInApp(pack);
     const w = window.open('about:blank', '_blank');
     const r = await req('POST', { type: 'buygems', pack });
     if (r.ok && r.url) {
@@ -2208,7 +2230,7 @@
       if (window.K13Pack?.isOpen()) { window.K13Pack.back(); return true; }
       const box = $('tg-cupres');
       if (!box.classList.contains('hidden')) { if (window.K13Match?.running()) window.K13Match.stop(); else (box.querySelector('[data-cupok]') || box.querySelector('[data-revclose]'))?.click(); return true; }
-      if (!$('tg-offer').classList.contains('hidden')) { closeOffer(); return true; }
+      if (!$('tg-offer').classList.contains('hidden')) { if (!paying) closeOffer(); return true; }
       if (window.K13Squad?.isOpen() && !panel) { window.K13Squad.back(); return true; }
       if (panel) { if (panel.kind === 'cup' && window.K13Play.game) { window.K13Play.open(); renderPanel(true); } else closePanel(); return true; }
       return false;

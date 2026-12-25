@@ -353,6 +353,12 @@ button.tg-res{cursor:pointer}
 .tp-offer-rib{position:absolute;top:-18px;left:50%;transform:translateX(-50%) rotate(-2deg);background:#ff4d6d;color:#fff;border:3px solid var(--ol);border-radius:12px;padding:5px 16px;font-family:'Lilita One',sans-serif;font-size:18px;white-space:nowrap}
 .tp-offer-ico .tg-svgi{width:96px;height:96px;animation:tgBob2 1.6s ease-in-out infinite}
 .tp-offer-t{display:block;font-family:'Lilita One',sans-serif;font-weight:400;font-size:28px;margin:4px 0}
+.tp-pay{padding-top:26px}
+.tp-pay p{margin:4px 0 12px;font-size:15px}
+.tp-payring{position:relative;width:104px;height:104px;margin:0 auto 8px;display:flex;align-items:center;justify-content:center}
+.tp-payring::before{content:'';position:absolute;inset:0;border-radius:50%;border:8px solid rgba(255,255,255,.22);border-top-color:#ffd23f;animation:tpPay .8s linear infinite}
+.tp-payring .tg-svgi{width:52px;height:52px}
+@keyframes tpPay{to{transform:rotate(360deg)}}
 .tp-offer ul{list-style:none;padding:0;margin:8px 0;text-align:left;font-size:15px}
 .tp-offer li{padding:5px 0 5px 28px;position:relative}
 .tp-offer li::before{content:'';position:absolute;left:4px;top:8px;width:16px;height:16px;border-radius:50%;background:var(--green);border:2px solid var(--ol)}

@@ -29,7 +29,6 @@ KNOWN_ROLE = {'Boaster':'igl','Ethan':'igl','valyn':'igl','stax':'igl','MaKo':'s
  'Peterbot':'fragger','Pollo':'igl','Queasy':'fragger','Merstach':'igl','Scroll':'fragger','Sky':'igl','Japko':'igl','MrSavage':'fragger','Clix':'fragger','Bugha':'fragger','Acorn':'support','Cooper':'support','Ajerss':'igl'}
 POS = {'Top':'flex','Jungle':'igl','Mid':'fragger','Bot':'fragger','Support':'support'}
 TFT = [['Dishsoap','us','igl',100],['Huanmie','cn','fragger',99],['Setsuko','us','fragger',98],['Flancy','cn','igl',98],['LituChuan','cn','flex',97],['k3soju','us','igl',97],['Binteum','kr','fragger',97],['XunGe','cn','support',96],['Ningli','cn','fragger',96],['Milala','us','flex',96],['Dr Oh','kr','igl',96],['LiShao','cn','support',95],['Rereplay','us','fragger',95],['Dmen','kr','flex',95],['Jip Pok','kr','support',94],['Vclf','br','igl',93],['GVidigal','br','fragger',93],['DobZ','br','support',92],['Korumau7','jp','flex',92],['Socks','us','fragger',94],['Robinsongz','us','flex',93],['Kurumx','br','igl',93]]
-K13 = {'pruzen','firen','zuki','freqs'}   # cartes K13 à part (club K13)
 def ovr_of(r, n):  # rang 1..n -> 98..52
   return round(98 - 40 * (((r - 1) / max(1, n - 1)) ** 0.75))
 out = []
@@ -37,7 +36,7 @@ def finish(game, rows):  # rows: [name, nat, role, score, region]
   rows.sort(key=lambda x: -x[3]); n = len(rows); seen = set()
   for i, (name, nat, role, score, reg) in enumerate(rows):
     k = name.lower()
-    if k in seen or k in K13 or not nat: continue
+    if k in seen or not nat: continue
     seen.add(k)
     ovr = min(98, PIN.get((game, name), ovr_of(i + 1, n)))
     out.append([name, game, nat, role, ovr, i + 1, reg])

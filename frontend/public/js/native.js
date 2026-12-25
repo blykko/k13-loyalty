@@ -1,5 +1,6 @@
 /* Pont vers l'app native (Capacitor, iOS / Android). Absent dans un navigateur : window.K13Native reste indéfini.
  * - purchase(product)  : achat intégré Apple / Google via RevenueCat → 'ok' | 'cancelled' | 'error'
+ * - warmStore()        : prépare la boutique (connexion + prix) pour que la fenêtre de paiement s'ouvre sans attendre
  * - rewardedAd(name)   : pub récompensée AdMob → 'viewed' | 'dismissed' | 'unavailable'
  * - login('apple')     : connexion Apple → jeton d'identité (vérifié par le serveur)
  * - webLogin(provider) : connexion Discord / Google par le navigateur sécurisé du téléphone → code de retour
@@ -16,7 +17,8 @@
   async function config() {
     if (cfg) return cfg;
     const r = await fetch('/api/app/config', { credentials: 'same-origin' }).then(x => x.json()).catch(() => ({}));
-    cfg = r.ok ? r.config : {};
+    if (!r.ok) return {}; // réseau coupé : on redemandera la prochaine fois
+    cfg = r.config;
     return cfg;
   }
   // Secret de l'invité : 48 caractères aléatoires, créés une fois et gardés dans l'app
@@ -33,7 +35,10 @@
 
   // ── Achats (RevenueCat) ─────────────────────────────────────────────────────────────────────────────
   // L'identifiant RevenueCat = l'id du compte du jeu : le webhook sait à qui livrer
-  let rcUser = null;
+  let rcUser = null, warming = null;
+  const IAP = ['gg_gems_p1', 'gg_gems_p2', 'gg_gems_p3', 'gg_gems_p4', 'gg_gems_starter', 'gg_offer_199', 'gg_offer_299', 'gg_offer_499'];
+  const stock = new Map(); // produits déjà chargés chez Apple / Google
+  const within = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('délai dépassé')), ms))]);
   async function purchases(userId) {
     if (!userId) throw new Error('pas connecté');
     if (!rcReady) rcReady = (async () => {
@@ -41,16 +46,27 @@
       if (!key || !P.Purchases) throw new Error('achats non configurés');
       await P.Purchases.configure({ apiKey: key, appUserID: String(userId) });
       rcUser = String(userId);
-    })();
+    })().catch(e => { rcReady = null; throw e; }); // un échec ne bloque pas les essais suivants
     await rcReady;
     if (rcUser !== String(userId)) { await P.Purchases.logIn({ appUserID: String(userId) }); rcUser = String(userId); }
   }
+  async function loadProducts(ids) {
+    await purchases(window.K13App?.me?.id);
+    const { products } = await P.Purchases.getProducts({ productIdentifiers: ids, type: 'NON_SUBSCRIPTION' });
+    for (const p of products || []) stock.set(p.identifier, p);
+  }
+  function warmStore() {
+    if (stock.size || !window.K13App?.me?.id) return;
+    if (!warming) warming = loadProducts(IAP).catch(e => console.warn('[Achat] préparation', e && e.message)).finally(() => { warming = null; });
+    return warming;
+  }
   async function purchase(product) {
     try {
-      await purchases(window.K13App?.me?.id);
-      const { products } = await P.Purchases.getProducts({ productIdentifiers: [product], type: 'NON_SUBSCRIPTION' });
-      if (!products || !products.length) return 'error';
-      await P.Purchases.purchaseStoreProduct({ product: products[0] });
+      if (warming) await within(warming, 20000);
+      if (!stock.has(product)) await within(loadProducts([product]), 20000);
+      else await purchases(window.K13App?.me?.id);
+      if (!stock.has(product)) return 'error';
+      await P.Purchases.purchaseStoreProduct({ product: stock.get(product) });
       return 'ok';
     } catch (e) {
       if (e && /non configurés/.test(e.message || '')) return 'unset';
@@ -153,5 +169,5 @@
     onTap(fn) { LN.addListener('localNotificationActionPerformed', ev => { if (ev && ev.actionId !== 'dismiss') fn(ev.notification && ev.notification.extra && ev.notification.extra.open); }); },
   } : null;
 
-  window.K13Native = { platform, purchase, rewardedAd, login, webLogin, haptic, secret, config, notify };
+  window.K13Native = { platform, purchase, warmStore, rewardedAd, login, webLogin, haptic, secret, config, notify };
 })();
