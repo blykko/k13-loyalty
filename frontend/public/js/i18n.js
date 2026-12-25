@@ -187,6 +187,8 @@
     ['{0} × {1}', '{0} × {1}'],
     ['Fin dans {0} jour(s) · cup = 15 XP, mission = 100 XP, coffre = 100 XP', 'Ends in {0} day(s) · cup = 15 XP, mission = 100 XP, chest = 100 XP'],
     ["{0} joueurs · 1 garanti {1} · {2} d'Icône", '{0} players · 1 guaranteed {1} · {2} Icon'],
+    ['{0} joueurs · 1 garanti {1}', '{0} players · 1 guaranteed {1}'],
+    ['1 joueur · 1 garanti {0}', '1 player · 1 guaranteed {0}'],
     ['{0} jour d\'affilée', '{0} day in a row'],
     ['{0} jours d\'affilée', '{0} days in a row'],
     ['Reviens demain pour le jour {0} : {1}.', 'Come back tomorrow for day {0}: {1}.'],
@@ -1026,6 +1028,7 @@
     'Chaque joueur existe en un seul exemplaire. Libre : tu l\'achètes au jeu. Chez un membre : seulement s\'il le met en vente (il touche le prix moins 5 %). Le joueur part avec ses cups et son PR. Tout se paie en earnings, jamais en gemmes.': 'Each player exists only once. Free agent: you buy them from the game. Owned by a member: only if they put them up for sale (they get the price minus 5%). The player leaves with their cups and PR. Everything is paid in earnings, never gems.',
     'Les joueurs du mercato gardent leur pseudo.': 'Market players keep their name.', 'Joueur introuvable au mercato.': 'Player not found on the market.', 'Carte introuvable.': 'Card not found.', 'Ce joueur est déjà dans ton orga.': 'This player is already in your org.', 'Ce joueur n\'est pas dans ton orga.': "This player isn't in your org.",
     // ── Compte
+    'Une Icône garantie pour bien démarrer.': 'A guaranteed Icon to get you started.',
     'Mon compte': 'My account', 'Réglages': 'Settings', 'Comptes liés': 'Linked accounts', 'Se déconnecter': 'Log out', 'Lier Discord': 'Link Discord', 'Lier Twitch': 'Link Twitch', 'Lier Epic Games': 'Link Epic Games', 'Lier ton compte Twitch': 'Link your Twitch account',
     '🤝 Parrainage': '🤝 Referrals', '⚙️ Paramètres': '⚙️ Settings', '📦 Télécharger mes données': '📦 Download my data', '🗑️ Supprimer mon compte': '🗑️ Delete my account', 'Mode sombre': 'Dark mode', 'Pseudo Epic Games': 'Epic Games name', 'Ton @ Instagram': 'Your Instagram @', 'Ton @ X (Twitter)': 'Your X (Twitter) @',
     '🔔 Recevoir les nouveaux défis et les résultats de validation en MP Discord': '🔔 Get new challenges and validation results by Discord DM', '🔔 Tu recevras les nouveaux défis en MP Discord.': "🔔 You'll get new challenges by Discord DM.", '🔕 MP Discord désactivés.': '🔕 Discord DMs disabled.',

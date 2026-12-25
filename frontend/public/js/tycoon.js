@@ -1491,6 +1491,9 @@
       <div class="tp-ladder">${V.rewards.map(r => `<div class="tp-rung${r.done ? ' done' : ''}"><span class="tp-rung-lvl">${E.prFmt(r.pr)}</span><span>${text(r)}<div class="tp-bar"><i style="width:${Math.min(100, best / r.pr * 100)}%"></i></div></span><span>${r.done ? '✅' : '🔒'}</span></div>`).join('')}</div>
 `;
   }
+  // Contenu et taux d'un pack : montrés dans la boutique et dans les offres en euros (Apple exige les taux avant l'achat)
+  const packSub = pk => [pk.n === 1 ? '1 joueur' : `${pk.n} joueurs`, pk.min ? `1 garanti ${pk.min}${pk.max && pk.max < 95 ? `-${pk.max}` : '+'}` : '', pk.iconChance ? `${pct(pk.iconChance)} d'Icône` : ''].filter(Boolean).join(' · ');
+  const packOdds = pk => `<div class="tp-pkodds">${RAR_ORDER.filter(r => pk.odds[r]).map(r => `<span class="${r}">${RAR_LBL[r]} <b>${pct(pk.odds[r])}</b></span>`).join('')}</div>`;
   // ── Packs : façon FIFA (taux affichés), cartes rangées dans la réserve ─────────────
   const pct = x => `${(x * 100).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} %`;
   const curLbl = (cur, pr) => (cur === 'earn' ? `${I('usd')} ${E.usd(pr)}` : `${N(pr)} ${I('gem')}`);
@@ -1548,9 +1551,9 @@
       <div class="tp-pkl">${E.PACKS.slice().reverse().map(pk => {
         const full = n + pk.n > E.BENCH_MAX;
         const btns = E.packCurs(pk).map(cur => { const pr = E.packPrice(s, pk, cur), poor = E.packWallet(s, cur) < pr; return `<button class="tp-btn ${cur === 'gems' ? 'gold' : 'green'}${poor ? ' poor' : ''}" data-openpack="${pk.id}" data-cur="${cur}" ${full || (poor && cur === 'earn') ? 'disabled' : ''}>${curLbl(cur, pr)}</button>`; }).join('');
-        const sub = [pk.n === 1 ? '1 joueur' : `${pk.n} joueurs`, pk.min ? `1 garanti ${pk.min}${pk.max && pk.max < 95 ? `-${pk.max}` : '+'}` : '', pk.iconChance ? `${pct(pk.iconChance)} d'Icône` : ''].filter(Boolean).join(' · ');
+        const sub = packSub(pk);
         return `<div class="tp-pkr ${pk.id}">${packArt(pk, 'sm')}<div class="tp-pkinfo"><b>${esc(pk.name)}</b><small>${sub}</small>
-          <div class="tp-pkodds">${RAR_ORDER.filter(r => pk.odds[r]).map(r => `<span class="${r}">${RAR_LBL[r]} <b>${pct(pk.odds[r])}</b></span>`).join('')}</div>${full ? '<small class="tp-pkwarn">Réserve pleine</small>' : ''}</div>
+          ${packOdds(pk)}${full ? '<small class="tp-pkwarn">Réserve pleine</small>' : ''}</div>
           <div class="tp-pkbtns">${btns}</div></div>`;
       }).join('')}</div>
       <p class="tp-note">Les joueurs tirés arrivent dans ta réserve (menu Équipe). Les taux sont ceux de chaque carte ; la carte garantie remplace la moins bonne du pack. Une Icône (95+) touche +50 % d'earnings en cup.</p>`;
@@ -2005,6 +2008,7 @@
       ${m.value > m.price * 1.5 ? `<div class="tp-megatag">×${(m.value / m.price).toFixed(1).replace('.0', '').replace('.', ',')} de valeur</div>` : ''}
       ${(m.packs || []).length ? `<div class="tp-megapacks">${m.packs.map(([id, k]) => `<span class="tp-dealpk">${packArt(E.packOf(id))}${k > 1 ? `<i>×${k}</i>` : ''}</span>`).join('')}</div>` : m.coins ? `<div class="tp-megacoins"><small>Tu as ${F(have)}</small><b>+${F(m.coins)}</b><span>${have > 0 ? `soit ×${N(Math.max(2, Math.round(m.coins / have)))} tes pièces` : 'pièces d\'un coup'}</span></div>` : `<div class="tp-offer-ico">${I('chest', 'big')}</div>`}<b class="tp-offer-t">${esc(m.name)}</b><small class="tp-megawhy">${esc(m.why)}</small>
       <ul>${flashPerks(m).map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+      ${(m.packs || []).length ? `<div class="tp-megaodds">${m.packs.map(([id]) => E.packOf(id)).map(pk => `<div><b>${esc(pk.name)}</b><small>${packSub(pk)}</small>${packOdds(pk)}</div>`).join('')}</div>` : ''}
       <div class="tp-megaprice"><small><span>Vaut</span> ${eur(m.value)} <span>au prix des gemmes</span></small><b>${eur(m.price)}</b></div>
       <button class="tp-big gold" data-offer="${m.id}"><span>J'en profite</span><b>${eur(m.price)}</b></button>
       <button class="tp-later" data-later="1">Non merci</button></div>`;
