@@ -41,10 +41,10 @@ footer{margin-top:20px;font-size:13px;font-weight:700}footer a{color:#cfc4f5;mar
 <div class="art" aria-hidden="true"><img class="a" src="/img/app/load/card-o.webp" alt=""/><img class="b" src="/img/app/load/card-i.webp" alt=""/><img class="p" src="/img/app/load/pro.webp" alt=""/></div>
 <h2 id="t">Ouverture le 16 janvier</h2>
 <div class="c" id="c" role="timer"><div><b>–</b><small>jours</small></div><div><b>–</b><small>heures</small></div><div><b>–</b><small>minutes</small></div><div><b>–</b><small>secondes</small></div></div>
-<p id="p">Monte ton orga esport, ouvre des packs et gagne des tournois. Tu jouais déjà ? Ta partie t'attend, rien n'est perdu.</p>
+<p id="p">Monte ton orga esport, ouvre des packs et gagne des tournois.</p>
 <footer><a href="/app/aide" id="h">Aide</a><a href="/app/confidentialite" id="v">Confidentialité</a></footer></main>
 <script>(function(){var end=Date.now()+${T - Date.now()},$=function(i){return document.getElementById(i)},b=$('c').querySelectorAll('b'),s=$('c').querySelectorAll('small'),en=!/^fr/i.test(navigator.language||'fr'),L=en?['day','hour','minute','second']:['jour','heure','minute','seconde'];
-if(en){document.documentElement.lang='en';document.title='Esport Tycoon · opens January 16';$('t').textContent='Opening January 16';$('p').textContent='Build your esports org, open packs and win tournaments. Already playing? Your save is waiting, nothing is lost.';$('h').textContent='Help';$('v').textContent='Privacy'}
+if(en){document.documentElement.lang='en';document.title='Esport Tycoon · opens January 16';$('t').textContent='Opening January 16';$('p').textContent='Build your esports org, open packs and win tournaments.';$('h').textContent='Help';$('v').textContent='Privacy'}
 function f(){var d=end-Date.now();if(d<=0){clearInterval(i);[0,1,2,3].forEach(function(k){b[k].textContent='0'});setTimeout(function(){location.reload()},1500+Math.random()*6000);return}
 var x=Math.floor(d/1000);[Math.floor(x/86400),Math.floor(x/3600)%24,Math.floor(x/60)%60,x%60].forEach(function(n,k){b[k].textContent=k?('0'+n).slice(-2):n;s[k].textContent=L[k]+(n>1||(en&&n!==1)?'s':'')})}
 var i=setInterval(f,1000);f()})()</script></body></html>`;

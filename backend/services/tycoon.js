@@ -647,7 +647,9 @@ async function state(userId) {
   s.peakIps = peakIps(s, b, h);
   const gift = s.hypeGift ? { coins: s.hypeGift, hype: s.hypeGiftPts || 0 } : null;
   delete s.hypeGift; delete s.hypeGiftPts;
-  const delivered = s.delivered || null; delete s.delivered;
+  // Cadeau du reset d'ouverture : attend la fin du tuto pour s'afficher
+  const wait = (s.delivered || []).filter(d => d.tuto && (s.tuto || 0) < E.TUTO_DONE), show = (s.delivered || []).filter(d => !wait.includes(d));
+  const delivered = show.length ? show : null; if (wait.length) s.delivered = wait; else delete s.delivered;
   if ((s.tuto || 0) >= E.TUTO_DONE && s.lastDay !== T.parisDate()) { s.lastDay = T.parisDate(); if (Math.random() < 0.5) maybeMega(userId, s, 'daily', now); }
   playMega(userId, s, now);
   const away = now - before;

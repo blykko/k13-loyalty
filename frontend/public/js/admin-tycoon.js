@@ -3,8 +3,27 @@
 LOADERS.tycoon = loadTycoonAdmin;
 let tya = null;
 
+// Reset d'ouverture : toutes les parties à zéro, achats de la bêta rendus en gemmes
+async function loadLaunchReset() {
+  const r = await api('GET', '/api/admin/tycoon/launch-reset'), box = el('tya-reset');
+  if (!box) return; if (!r.ok) { box.textContent = r.message; return; }
+  const h = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]), eur = c => `${(c / 100).toFixed(2).replace('.', ',')} €`, n = x => Number(x).toLocaleString('fr-FR');
+  const when = t => new Date(t).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'long', timeStyle: 'short' });
+  box.innerHTML = `<p class="muted" style="font-size:13px;margin:0 0 8px">Remet à zéro les <b>${n(r.players)}</b> parties du jeu. Les comptes et les points K13 restent. Une sauvegarde est faite avant. À lancer juste avant de publier l'app : impossible après l'ouverture (${r.open ? when(r.open) : 'date non réglée'}).</p>
+    ${r.done ? `<p style="font-size:13px">✅ Dernier reset : ${when(r.done.at)} · ${n(r.done.players)} parties, ${n(r.done.gems)} gemmes rendues à ${r.done.buyers} acheteur(s).</p>` : ''}
+    <div class="card-title" style="margin-top:10px">Achats de la bêta rendus en gemmes (${r.buyers.length})</div>
+    ${r.buyers.length ? `<table style="width:100%;font-size:13px;border-collapse:collapse"><tr style="text-align:left"><th>Joueur</th><th>Achats</th><th>Payé</th><th>Reçoit</th></tr>${r.buyers.map(b => `<tr><td>${h(b.name)}</td><td>${b.n}</td><td>${eur(b.cents)}</td><td>${n(b.gems)} 💎${b.starter ? ' + tenue Rookie' : ''}</td></tr>`).join('')}</table>` : '<p class="muted" style="font-size:13px">Aucun vrai paiement enregistré (les achats de test ne comptent pas).</p>'}
+    <button class="btn-sm danger" type="button" id="tya-reset-go" style="margin-top:10px" ${r.locked ? 'disabled' : ''}>${r.locked ? 'Le jeu est ouvert : reset bloqué' : 'Tout remettre à zéro'}</button>`;
+  el('tya-reset-go').onclick = async () => {
+    const typed = await promptDialog('Reset d\'ouverture', `Toutes les parties seront effacées. Tape ${r.confirm} pour confirmer.`);
+    if (typed !== r.confirm) return toast('Annulé.');
+    const x = await api('POST', '/api/admin/tycoon/launch-reset', { confirmText: typed });
+    if (!x.ok) return toast(x.message, 'error');
+    toast(`Reset fait : ${n(x.players)} parties, ${n(x.gems)} gemmes rendues à ${x.buyers} acheteur(s).`, 'success'); loadTycoonAdmin();
+  };
+}
 async function loadTycoonAdmin() {
-  loadCardsAdmin(); loadProsAdmin(); loadAnalytics();
+  loadCardsAdmin(); loadProsAdmin(); loadAnalytics(); loadLaunchReset();
   const r = await api('GET', '/api/admin/tycoon');
   if (!r.ok) return toast(r.message, 'error');
   tya = r;

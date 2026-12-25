@@ -718,6 +718,11 @@ router.get('/tycoon', (req, res) => {
   const t = require('../services/tycoon'), E = require('../../frontend/public/js/tycoon-engine');
   res.json({ ok: true, settings: t.settings(), stats: t.stats(), stripe: !!process.env.STRIPE_SECRET_KEY, assets: t.assets().map, slots: E.ASSET_SLOTS });
 });
+// Reset d'ouverture : aperçu (qui reçoit combien), puis reset confirmé à la main
+router.get('/tycoon/launch-reset', (req, res) => { try { res.json({ ok: true, ...require('../services/tycoon-reset').preview() }); } catch (e) { res.status(500).json({ ok: false, message: e.message }); } });
+router.post('/tycoon/launch-reset', (req, res) => {
+  try { res.json({ ok: true, ...require('../services/tycoon-reset').run(req.body?.confirmText) }); } catch (e) { res.status(400).json({ ok: false, message: e.message }); }
+});
 // Menu de triche (tests) : donner des pièces, des gemmes, du PR, remplir les tickets…
 router.post('/tycoon/cheat', (req, res) => {
   try { res.json({ ok: true, ...require('../services/tycoon').cheat(req.body?.user, req.body?.kind, req.body?.value) }); }

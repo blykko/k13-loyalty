@@ -1774,3 +1774,27 @@ test('site fermé avant l\'ouverture : ni PR, ni fans, ni série perdus', () => 
   assert.equal(E.streakInfo(s, '2027-01-16', '2027-01-15', '2027-01-14').next, 6);
   assert.equal(E.streakInfo(s, '2027-01-18', '2027-01-17', '2027-01-16').next, 1);
 });
+
+test('reset d\'ouverture : parties à zéro, achats rendus en gemmes, sauvegarde, bloqué après l\'ouverture', async () => {
+  const R = require('../backend/services/tycoon-reset'), t0 = Date.now(), before = process.env.SITE_OPEN_AT;
+  db.dbRun('DELETE FROM tycoon_purchases');
+  const add = (id, u, gems, cents, flash = null, status = 'paid') => db.dbRun('INSERT INTO tycoon_purchases (session_id, user_id, gems, amount_cents, flash, status) VALUES (?,?,?,?,?,?)', [id, u, gems, cents, flash, status]);
+  add('r1', uid, 6500, 4999); add('r2', uid, 0, 499, 'mega-x'); add('r3', uid, 300, 199); add('r4', uid, 1100, 999, null, 'refunded'); add('r5', uid, 500, 0);
+  assert.equal(R.worth({ gems: 150, amount_cents: 199 }), 200);
+  const want = 6500 + 500 + 300, pv = R.preview();
+  assert.deepEqual([pv.buyers.length, pv.buyers[0].gems, pv.buyers[0].n, pv.buyers[0].starter], [1, want, 3, true]);
+  process.env.SITE_OPEN_AT = new Date(t0 + 36e5).toISOString();
+  assert.throws(() => R.run('oui'), /RESET BETA/);
+  const s0 = saved(); s0.coins = 1e9; s0.tuto = E.TUTO_DONE; put(s0);
+  const o = R.run('RESET BETA'); assert.equal(o.gems, want); assert.ok(fs.existsSync(path.join(tmp, 'backups', o.backup)));
+  const base = E.create(t0, 'x').gems || 0, s = saved();
+  assert.equal(s.gems, base + want); assert.ok(s.coins < 1e6); assert.ok(s.cos.owned.includes(tycoon.settings().starter.cos));
+  assert.equal(db.dbGet('SELECT COUNT(*) AS n FROM tycoon_cards WHERE owner_id IS NOT NULL').n, 0);
+  assert.equal(db.dbGet('SELECT COUNT(*) AS n FROM tycoon_purchases').n, 5, 'historique des paiements gardé');
+  assert.equal((await tycoon.state(uid)).delivered, null, 'pas pendant le tuto');
+  const s1 = saved(); s1.tuto = E.TUTO_DONE; put(s1);
+  assert.match((await tycoon.state(uid)).delivered[0].title, /bêta/); assert.equal((await tycoon.state(uid)).delivered, null, 'une seule fois');
+  R.run('RESET BETA'); assert.equal(saved().gems, base + want, 'relancé : jamais crédité deux fois');
+  process.env.SITE_OPEN_AT = new Date(t0 - 1000).toISOString(); assert.throws(() => R.run('RESET BETA'), /ouvert/);
+  if (before === undefined) delete process.env.SITE_OPEN_AT; else process.env.SITE_OPEN_AT = before;
+});
