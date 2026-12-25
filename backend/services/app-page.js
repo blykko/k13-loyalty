@@ -128,9 +128,9 @@ function bundle(publicDir, req, res) {
 }
 module.exports = { build, page, bundle };
 
-// Pages légales de l'app (sans K13) : éditeur = le développeur inscrit sur l'App Store / Google Play
+// Pages légales de l'app (sans K13) : éditeur = le vendeur affiché sur l'App Store et Google Play
 function legal(kind) {
-  const who = process.env.APP_PUBLISHER || 'Mao Lesimple', mail = process.env.APP_CONTACT_EMAIL || 'contact@k13-esport.com';
+  const who = process.env.APP_PUBLISHER || 'K13 Esport', mail = process.env.APP_CONTACT_EMAIL || 'contact@k13-esport.com';
   const date = '22 décembre 2026';
   const page = (title, body) => `<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
 <title>${title} · Esport Tycoon</title><style>body{margin:0;background:#f6efe2;color:#2a2040;font:16px/1.6 -apple-system,system-ui,Segoe UI,Roboto,sans-serif}
@@ -138,7 +138,7 @@ main{max-width:760px;margin:0 auto;padding:calc(24px + env(safe-area-inset-top))
 .muted{color:#6b6280;font-size:14px}a{color:#6d28d9}ul{padding-left:20px}</style></head><body><main>
 <p><a href="/app">← Retour au jeu</a></p><h1>${title}</h1><p class="muted">Esport Tycoon (iOS, Android et web) · mise à jour le ${date}</p>${body}</main></body></html>`;
   if (kind === 'privacy') return page('Politique de confidentialité', `
-<h2>Qui est responsable</h2><p>${who}, développeur indépendant (France), éditeur d'Esport Tycoon. Contact : <a href="mailto:${mail}">${mail}</a>.</p>
+<h2>Qui est responsable</h2><p>${who}, association (Upie, France), éditeur d'Esport Tycoon. Responsable : Mao Lesimple. Contact : <a href="mailto:${mail}">${mail}</a>.</p>
 <h2>Ce que nous collectons</h2><ul>
 <li><b>Compte invité</b> : un identifiant aléatoire créé par l'app et gardé sur ton téléphone. Aucune donnée personnelle.</li>
 <li><b>Connexion Apple, Discord ou Google</b> (si tu sauvegardes ta partie) : l'identifiant de compte fourni par Apple, Discord ou Google (avec ton pseudo et ton avatar Discord) et, si tu l'acceptes, ton adresse e-mail (éventuellement masquée par Apple).</li>
@@ -151,6 +151,12 @@ main{max-width:760px;margin:0 auto;padding:calc(24px + env(safe-area-inset-top))
 <h2>Durée de conservation</h2><p>Tant que ton compte existe. Les données d'achat sont gardées le temps exigé par la loi comptable.</p>
 <h2>Tes droits</h2><p>Tu peux supprimer ton compte et ta partie à tout moment dans le jeu : « Mon compte » → « Supprimer mon compte ». Pour toute autre demande (accès, rectification), écris à <a href="mailto:${mail}">${mail}</a>. Tu peux aussi contacter la CNIL (cnil.fr).</p>
 <h2>Mineurs</h2><p>Le jeu est ouvert à tous. Les achats d'un mineur demandent l'accord d'un parent ; les achats peuvent être bloqués avec le contrôle parental du téléphone.</p>`);
+  if (kind === 'help') return page('Aide', `
+<p>Une question, un bug, un achat qui n'arrive pas ? Écris-nous à <a href="mailto:${mail}">${mail}</a>. <span lang="en">Need help? Email us at the same address, in English or French.</span></p>
+<h2>Un achat n'est pas arrivé</h2><p>Attends une minute, puis ferme et rouvre le jeu. S'il manque toujours, écris-nous avec ton pseudo dans le jeu et l'heure de l'achat. Les remboursements se demandent à Apple (reportaproblem.apple.com) ou à Google Play.</p>
+<h2>Sauvegarder ta partie</h2><p>Dans le jeu, ouvre « Mon compte » et connecte-toi avec Apple, Google ou Discord. Tu retrouveras ta partie sur un autre téléphone.</p>
+<h2>Supprimer ton compte</h2><p>Dans le jeu : « Mon compte » → « Supprimer mon compte ». Tout est effacé tout de suite.</p>
+<p><a href="/app/confidentialite">Confidentialité</a> · <a href="/app/conditions">Conditions</a></p>`);
   return page("Conditions d'utilisation", `
 <h2>Le jeu</h2><p>Esport Tycoon est un jeu gratuit édité par ${who}. Les noms de joueurs professionnels servent à représenter la scène esport ; le jeu n'est affilié à aucune équipe, aucun joueur ni aucun éditeur de jeu vidéo. Le jeu peut évoluer, être rééquilibré ou mis en pause à tout moment.</p>
 <h2>Ton compte</h2><p>Un compte par personne. La triche (scripts, bots, multi-comptes, exploitation de bugs) peut entraîner la remise à zéro ou la suppression du compte. Une partie invitée non sauvegardée est perdue si tu supprimes l'app.</p>

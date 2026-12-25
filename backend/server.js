@@ -114,6 +114,7 @@ initDb().then(() => {
   });
   app.get('/app/confidentialite', (req, res) => res.type('html').send(require('./services/app-page').legal('privacy')));
   app.get('/app/conditions', (req, res) => res.type('html').send(require('./services/app-page').legal('terms')));
+  app.get('/app/aide', (req, res) => res.type('html').send(require('./services/app-page').legal('help')));
   // ads.txt exigé par Google pour les pubs récompensées du Tycoon (identifiant réglé dans l'admin)
   app.get('/ads.txt', (req, res) => {
     const cl = (require('./services/tycoon').settings().ads || {}).client || '';
