@@ -99,7 +99,7 @@
     draw(true);
     if (pendingPanel) { const [k, tab] = pendingPanel; pendingPanel = null; if (tab) shopTab = tab; openPanel(k); }
     clearTimeout(offerT); offerT = setTimeout(() => offer('load'), 40e3);
-    setTimeout(() => { if (!r.delivered && $('tg-offer').classList.contains('hidden') && $('tg-modal').classList.contains('hidden')) showPatch(); }, 1500);
+    setTimeout(() => { if (!r.delivered && $('tg-offer').classList.contains('hidden') && $('tg-modal').classList.contains('hidden')) showEarly() || showPatch(); }, 1500);
     return true;
   }
   async function loadAssets() {
@@ -111,6 +111,8 @@
   function apply(r) { if (!saleSeen) { saleSeen = true; setTimeout(() => window.K13Native?.warmStore?.(), 1500); } if (window.K13Native?.noSale) Object.assign(r, { packs: [], starter: null, flash: null, mega: null }); if (r.ads !== undefined) window.K13Ads?.init(r.ads); patchCheck(r); if (r.mega && r.mega.id !== megaShown && r.mega.endsAt > r.now) setTimeout(() => { if (V?.mega?.id === r.mega.id && $('tg-cupres').classList.contains('hidden') && !fullscreen()) showMega(r.mega); else megaPending = r.mega; }, 900); V = r; rev++; offset = r.now - Date.now(); if (window.K13Match?.running() || $('tg-cupres').querySelector('.rs-load')) later.push(...(r.unlocked || [])); else for (const u of r.unlocked || []) celebrate(u); if (typeof updateBalance === 'function' && r.balance !== undefined) updateBalance(r.balance); window.K13Notif?.sync(); if (window.K13Squad) setTimeout(() => window.K13Squad.render(), 0); }
   // Écran d'équipe ou ouverture de pack : aucune offre ne vient par-dessus (elle attend le retour au QG)
   const fullscreen = () => document.body.classList.contains('sq-open') || !!window.K13Pack?.isOpen?.() || !!window.K13Start?.isOpen();
+  // Fin du tuto en cours de partie : le message d'accès anticipé arrive au premier moment calme
+  setInterval(() => { if (V?.early && !fullscreen() && ['tg-cupres', 'tg-offer', 'tg-modal'].every(id => $(id).classList.contains('hidden'))) showEarly(); }, 4000);
   setInterval(() => { if (megaPending && V && !fullscreen() && ['tg-cupres', 'tg-offer'].every(id => $(id).classList.contains('hidden'))) { const m = megaPending; megaPending = null; if (m.endsAt > now() + 30e3) showMega(m); } }, 2500);
   const later = []; // nouvelles reçues pendant un match : annoncées avec les résultats
   const newsTxt = u => (u.type === 'promo' ? `${N(u.pr)} PR atteints !` : `${u.pr ? `${N(u.pr)} PR : ` : ''}${u.text}`);
@@ -268,6 +270,18 @@
       $('tg').appendChild(b);
     }
     version = version || r.version;
+  }
+  // Accès anticipé (avant l'ouverture du 16 janvier) : on prévient que les parties repartiront de zéro. Une fois par appareil.
+  function showEarly() {
+    if (!V?.early || (V.state.tuto || 0) < E.TUTO_DONE) return false;
+    try { if (localStorage.getItem('k13t-early')) return false; localStorage.setItem('k13t-early', '1'); } catch { return false; }
+    const box = $('tg-offer');
+    box.innerHTML = `<div class="tp-offer patch"><div class="tp-offer-rib">ACCÈS ANTICIPÉ</div><b class="tp-offer-t">Tu joues avant tout le monde !</b>
+      <ul class="tp-patch"><li><span>🔄</span><span><b>Remise à zéro le 16 janvier</b><small>À l'ouverture, toutes les parties repartent de zéro.</small></span></li>
+      <li><span>💎</span><span><b>Achats rendus en gemmes</b><small>Tes achats te seront rendus en gemmes dans ta nouvelle partie.</small></span></li></ul>
+      <button class="tp-big gold" data-later="1"><span>J'ai compris</span></button></div>`;
+    box.classList.remove('hidden');
+    return true;
   }
   function showPatch(force) {
     const last = PATCHNOTES[0];
@@ -1479,6 +1493,7 @@
     }
     return tabs + `<div class="tp-gembal">${I('gem')} ${N(s.gems)} gemmes</div>${gemGoal > (s.gems || 0) ? `<p class="tp-gemmiss"><span>Il te manque ${N(gemGoal - (s.gems || 0))}</span> ${I('gem')}</p>` : ''}
       ${V.flash && !V.flash.bought ? `<button class="tp-starter flash" data-pack="flash"><span class="tp-emo">${I('boost')}</span><span><b>⚡ ${esc(V.flash.name)} · offre éclair</b><small>${flashPerks(V.flash).map(x => `<span>${esc(x)}</span>`).join(' · ')}</small><small class="tp-flashleft" data-flashleft="${V.flash.endsAt}">Encore ${left(V.flash.endsAt - Date.now())}</small></span><b class="tp-price">${eur(V.flash.price)}</b></button>` : V.flash?.bought ? `<p class="tp-note">⚡ Offre éclair déjà prise : la suivante arrive dans ${left(V.flash.endsAt - Date.now())}.</p>` : ''}
+      ${V.early && (V.starter || V.packs.length) ? '<p class="tp-note early">Accès anticipé : les parties repartent de zéro le 16 janvier. Tes achats te seront rendus en gemmes.</p>' : ''}
       ${V.starter ? `<button class="tp-starter" data-pack="starter"><span class="tp-emo">${I('chest')}</span><span><b>Pack de départ</b><small>${V.starter.gems} 💎 + tenue Rookie exclusive · une seule fois</small></span><b class="tp-price">${(V.starter.price / 100).toFixed(2).replace('.', ',')} €</b></button>` : ''}
       ${V.packs.length ? `<div class="tp-packs">${V.packs.map((p, gi) => `<button class="tp-pack" data-pack="${p.id}">${p.tag ? `<em>${esc(p.tag)}</em>` : ''}<span class="tp-gemico gx">${I('gem').repeat(Math.min(5, gi * 2 + 1))}</span><b>${N(p.gems)}</b><span class="tp-price">${(p.price / 100).toFixed(2).replace('.', ',')} €</span></button>`).join('')}</div>` : ''}
       <p class="tp-note">Les gemmes sont rares en jeu : paliers de PR, pass, et parfois le coffre du jour.</p>
@@ -2001,6 +2016,7 @@
   // Offre mega : grande carte, valeur barrée, compte à rebours à la seconde
   let megaShown = null, megaTimer = null, megaPending = null;
   function showMega(m) {
+    if (showEarly()) { megaPending = m; return; } // l'accès anticipé d'abord, l'offre ensuite
     megaShown = m.id; window.K13Native?.warmStore?.();
     track('offer_show', { id: 'mega', reason: m.reason });
     const box = $('tg-offer');
@@ -2010,6 +2026,7 @@
       ${(m.packs || []).length ? `<div class="tp-megapacks">${m.packs.map(([id, k]) => `<span class="tp-dealpk">${packArt(E.packOf(id))}${k > 1 ? `<i>×${k}</i>` : ''}</span>`).join('')}</div>` : m.coins ? `<div class="tp-megacoins"><small>Tu as ${F(have)}</small><b>+${F(m.coins)}</b><span>${have > 0 ? `soit ×${N(Math.max(2, Math.round(m.coins / have)))} tes pièces` : 'pièces d\'un coup'}</span></div>` : `<div class="tp-offer-ico">${I('chest', 'big')}</div>`}<b class="tp-offer-t">${esc(m.name)}</b><small class="tp-megawhy">${esc(m.why)}</small>
       <ul>${flashPerks(m).map(x => `<li>${esc(x)}</li>`).join('')}</ul>
       ${(m.packs || []).length ? `<div class="tp-megaodds">${m.packs.map(([id]) => E.packOf(id)).map(pk => `<div><b>${esc(pk.name)}</b><small>${packSub(pk)}</small>${packOdds(pk)}</div>`).join('')}</div>` : ''}
+      ${V.early ? '<p class="tp-note early">Accès anticipé : les parties repartent de zéro le 16 janvier. Tes achats te seront rendus en gemmes.</p>' : ''}
       <div class="tp-megaprice"><small><span>Vaut</span> ${eur(m.value)} <span>au prix des gemmes</span></small><b>${eur(m.price)}</b></div>
       <button class="tp-big gold" data-offer="${m.id}"><span>J'en profite</span><b>${eur(m.price)}</b></button>
       <button class="tp-later" data-later="1">Non merci</button></div>`;

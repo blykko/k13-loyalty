@@ -609,7 +609,8 @@ function view(userId, s, b, h, passLive, extra = {}) {
   const c = settings(), now = Date.now();
   const pr = E.prOf(s, now);
   return {
-    ok: true, version: APP_VERSION, state: s, now, bonuses: b, mods: modsFor(b, c, h.bonus),
+    ok: true, version: APP_VERSION, state: s, now, bonuses: b, early: now < require('./ouverture').at(), // accès anticipé : parties remises à zéro à l'ouverture
+    mods: modsFor(b, c, h.bonus),
     hype: { ...h, sources: hypeSources(userId) },
     pr, cup: E.cupFor(pr), nextCup: E.CUPS.find(x => x.minPR > pr) || null, rating: E.rating(s), tickets: { n: E.teamTickets(s, now) }, rival: E.rivalInfo(s, now),
     event: (() => { try { return eventView(userId, now); } catch (e) { console.warn('[Tycoon] event :', e.message); return null; } })(),
