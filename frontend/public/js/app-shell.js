@@ -152,10 +152,12 @@ function logout() { window.K13App?.logout(); }
     box.innerHTML = `<h4>Compte</h4>
       <p class="tp-note">Pseudo : <b>${esc(me.name || '')}</b></p>
       <div class="tp-appsign row"><button class="tp-btn danger" data-appdel="1">Supprimer mon compte</button></div>
-      <p class="tp-note"><a href="/app/confidentialite" target="_blank">Confidentialité</a> · <a href="/app/conditions" target="_blank">Conditions</a></p>`;
+      <p class="tp-note"><a href="/app/confidentialite" target="_blank">Confidentialité</a> · <a href="/app/conditions" target="_blank">Conditions</a></p>
+      ${N?.adPrivacy ? '<div class="tp-appsign row"><button class="tp-btn" data-adprivacy="1">Mes choix de pub</button></div>' : ''}`;
     save.onclick = box.onclick = async e => {
       const t = e.target.closest('button'); if (!t) return;
       if (t.dataset.appsign) return signIn(t.dataset.appsign);
+      if (t.dataset.adprivacy) { t.disabled = true; const ok = await N.adPrivacy(); t.disabled = false; if (!ok) toast('Aucun choix à régler pour le moment.'); return; }
       if (t.dataset.appdel) {
         const v = prompt('Supprimer ton compte efface ta partie, tes joueurs et tes gemmes, pour toujours.\nTape SUPPRIMER pour confirmer.');
         if (v === null) return;

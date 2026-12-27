@@ -743,6 +743,7 @@
     '3h de vocal cette semaine': '3h in voice this week', 'Passe 3h en vocal sur le Discord K13 cette semaine.': 'Spend 3h in voice on the K13 Discord this week.',
     '3h de live cette semaine': '3h of live this week', 'Regarde 3h de live K13 cette semaine.': 'Watch 3h of K13 live this week.',
     'Inviter 2 amis cette semaine': 'Invite 2 friends this week', 'Invite 2 amis sur le Discord K13 cette semaine.': 'Invite 2 friends to the K13 Discord this week.',
+    'Mes choix de pub': 'My ad choices', 'Aucun choix à régler pour le moment.': 'Nothing to set for now.',
     'ACCÈS ANTICIPÉ': 'EARLY ACCESS', 'Tu joues avant tout le monde !': 'You are playing before everyone else!', 'Remise à zéro le 16 janvier': 'Reset on January 16',
     "À l'ouverture, toutes les parties repartent de zéro.": 'At launch, every save starts again from zero.', 'Achats rendus en gemmes': 'Purchases returned as gems',
     'Tes achats te seront rendus en gemmes dans ta nouvelle partie.': 'Your purchases will be returned as gems in your new save.', "J'ai compris": 'Got it',

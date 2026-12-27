@@ -95,15 +95,25 @@
     if (!adReady) adReady = (async () => {
       if (!P.AdMob) throw new Error('AdMob absent');
       const c = await config();
+      // Europe : choix du joueur sur ses données (message Google créé dans AdMob › Confidentialité et messages), avant toute pub
+      if (P.AdMob.requestConsentInfo) {
+        let i = await P.AdMob.requestConsentInfo().catch(e => { console.warn('[Consentement]', e && e.message); return null; });
+        if (i && i.status === 'REQUIRED' && i.isConsentFormAvailable) i = await P.AdMob.showConsentForm().catch(() => i);
+        window.K13Native.adChoices = !!i && i.privacyOptionsRequirementStatus === 'REQUIRED';
+        // Sans réponse utilisable, pas de vraie pub (les pubs de test restent possibles)
+        if (!(c.admob && c.admob.test) && !(i && i.canRequestAds)) throw new Error('consentement manquant');
+      }
       await P.AdMob.initialize({ initializeForTesting: !!(c.admob && c.admob.test) });
       // iOS : demande d'autorisation de suivi (ATT) avant la première pub, une seule fois
       if (platform === 'ios' && P.AdMob.trackingAuthorizationStatus) {
         const st = await P.AdMob.trackingAuthorizationStatus().catch(() => null);
         if (st && st.status === 'notDetermined') await P.AdMob.requestTrackingAuthorization().catch(() => {});
       }
-    })();
+    })().catch(e => { adReady = null; throw e; }); // redemandé à la prochaine pub
     return adReady;
   }
+  // « Mes choix de pub » (Mon compte) : le joueur peut changer d'avis à tout moment
+  async function adPrivacy() { try { await admob(); await P.AdMob.showPrivacyOptionsForm(); return true; } catch (e) { console.warn('[Consentement]', e && e.message); return false; } }
   async function rewardedAd() {
     try {
       await admob();
@@ -183,5 +193,5 @@
     onTap(fn) { LN.addListener('localNotificationActionPerformed', ev => { if (ev && ev.actionId !== 'dismiss') fn(ev.notification && ev.notification.extra && ev.notification.extra.open); }); },
   } : null;
 
-  window.K13Native = { noSale: (() => { try { return localStorage.getItem('k13-nosale') === '1'; } catch { return false; } })(), platform, purchase, warmStore, rewardedAd, login, webLogin, haptic, secret, config, notify };
+  window.K13Native = { noSale: (() => { try { return localStorage.getItem('k13-nosale') === '1'; } catch { return false; } })(), platform, purchase, warmStore, rewardedAd, adPrivacy, login, webLogin, haptic, secret, config, notify };
 })();

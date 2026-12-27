@@ -123,6 +123,11 @@ initDb().then(() => {
     const cl = (require('./services/tycoon').settings().ads || {}).client || '';
     res.type('text/plain').send(cl ? `google.com, ${cl.replace(/^ca-/, '')}, DIRECT, f08c47fec0942fa0\n` : '');
   });
+  // app-ads.txt : même chose pour l'app (AdMob vérifie qu'on est bien l'éditeur ; identifiant public)
+  app.get('/app-ads.txt', (req, res) => {
+    const id = /pub-\d{10,20}/.exec(process.env.ADMOB_IOS_REWARDED || 'ca-app-pub-9959280082054448');
+    res.type('text/plain').send(id ? `google.com, ${id[0]}, DIRECT, f08c47fec0942fa0\n` : '');
+  });
   // JS/CSS/HTML : le navigateur revalide à chaque chargement (ETag → 304 si inchangé),
   // sinon après une mise à jour il mélange une page neuve avec un ancien script.
   // Images : cache 1 jour.
