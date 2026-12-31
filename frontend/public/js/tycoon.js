@@ -1091,7 +1091,7 @@
     const me = (typeof STATE !== 'undefined' && STATE.user) || {};
     body.innerHTML = `<div class="tp-acc-head"><span class="nav-avatar" id="tp-acc-av"><span>${esc((me.discord_username || me.username || '?')[0] || '?')}</span></span><div><b>${esc(me.discord_username || me.username || '')}</b><small>${window.K13App ? (window.K13App.me?.guest ? 'Invité' : 'Partie sauvegardée') : 'Membre'}</small></div><button class="tp-btn" data-acc="logout">Se déconnecter</button></div>
       ${window.K13App ? '<div id="tp-acc-save"></div>' : ''}
-      <h4>Langue</h4><div class="tp-tabs tp-lang"><button data-setlang="fr" class="${window.K13_LANG !== 'en' ? 'on' : ''}">Français</button><button data-setlang="en" class="${window.K13_LANG === 'en' ? 'on' : ''}">English</button></div>
+      <h4>Langue</h4><div class="tp-langs">${Object.entries(window.K13_LANGS || { fr: 'Français', en: 'English' }).map(([k, l]) => `<button data-setlang="${k}" class="${(window.K13_LANG || 'fr') === k ? 'on' : ''}">${l}</button>`).join('')}</div>
       <h4>Son</h4><div class="tp-tabs tp-lang"><button data-audio="sfx" class="${window.K13Audio?.get('sfx') ? 'on' : ''}">🔊 Bruitages</button><button data-audio="music" class="${window.K13Audio?.get('music') ? 'on' : ''}">🎵 Musique</button></div>
       <h4>Graphismes</h4><div class="tp-tabs tp-lang">${[['auto', 'Auto'], ['low', 'Fluides'], ['high', 'Complets']].map(([k, l]) => `<button data-setgfx="${k}" class="${window.K13Gfx?.mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>
       <h4>Matchs animés</h4><div class="tp-tabs tp-lang"><button data-setmatch="1" class="${window.K13Match?.on() ? 'on' : ''}">Montrer</button><button data-setmatch="0" class="${window.K13Match?.on() ? '' : 'on'}">Résultat direct</button></div>

@@ -14,7 +14,7 @@ body.booting #app{visibility:hidden}
 @keyframes alRays{0%{transform:scale(5) rotate(0)}100%{transform:scale(5) rotate(360deg)}}
 .al-rain i{position:absolute;top:-40px;width:var(--s);height:var(--s);background:url(/img/app/load/coin.webp) center/contain no-repeat;opacity:.8;animation:alRain var(--t) linear var(--w) infinite}
 @keyframes alRain{0%{transform:translate3d(0,0,0) rotate(0) scaleX(1)}25%{transform:translate3d(0,29vh,0) rotate(60deg) scaleX(.25)}50%{transform:translate3d(0,58vh,0) rotate(120deg) scaleX(1)}75%{transform:translate3d(0,87vh,0) rotate(180deg) scaleX(.25)}100%{transform:translate3d(0,116vh,0) rotate(240deg) scaleX(1)}}
-.al-title{position:relative;z-index:2;margin:4px 0 0;text-align:center;font-family:'Lilita One',sans-serif;font-weight:400;line-height:.9;letter-spacing:2px;font-size:46px;font-size:clamp(40px,12vw,66px)}
+.al-title{position:relative;z-index:2;margin:4px 0 0;text-align:center;font-family:'Lilita One',var(--fj,sans-serif);font-weight:400;line-height:.9;letter-spacing:2px;font-size:46px;font-size:clamp(40px,12vw,66px)}
 .al-title i,.al-title b{display:inline-block;font-style:normal;font-weight:400}
 .al .al-title i,.al .al-title b{animation:alDrop .55s cubic-bezier(.2,1.6,.4,1) both;animation-delay:calc((.1s + var(--i) * 45ms) * var(--k))}
 .al-title i{color:#fff;text-shadow:0 5px 0 #2a2040,3px 0 0 #2a2040,-3px 0 0 #2a2040,0 -3px 0 #2a2040}
@@ -30,7 +30,7 @@ body.booting #app{visibility:hidden}
 .al-room.r2{left:5.9%;top:51.9%}.al-room.r3{left:52.9%;top:51.9%}
 .al-room.r4{left:5.9%;top:77%}.al-room.r5{left:52.9%;top:77%}
 .al-floats{position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:none}
-.al-fl{position:absolute;width:90px;margin-left:-45px;text-align:center;font-family:'Lilita One',sans-serif;font-size:17px;color:#fff;white-space:nowrap;text-shadow:0 2px 0 #2a2040,2px 0 0 #2a2040,-2px 0 0 #2a2040,0 -2px 0 #2a2040;animation:alFloat 1.3s ease-out forwards}
+.al-fl{position:absolute;width:90px;margin-left:-45px;text-align:center;font-family:'Lilita One',var(--fj,sans-serif);font-size:17px;color:#fff;white-space:nowrap;text-shadow:0 2px 0 #2a2040,2px 0 0 #2a2040,-2px 0 0 #2a2040,0 -2px 0 #2a2040;animation:alFloat 1.3s ease-out forwards}
 .al-fl::before{content:'';display:inline-block;width:.95em;height:.95em;margin-right:3px;vertical-align:-.12em;background:url(/img/app/load/coin.webp) center/contain no-repeat}
 .al-prow{position:absolute;left:-4%;bottom:0;width:53%;transform-origin:50% 100%;animation:alBreath 2.4s ease-in-out 2.6s infinite}
 .al-pro{width:100%;transform-origin:50% 100%;animation:alSpring .7s cubic-bezier(.2,1.5,.35,1) both;animation-delay:calc(1.45s * var(--k))}
@@ -41,12 +41,12 @@ body.booting #app{visibility:hidden}
 .c1 .al-card{animation-delay:calc(2.18s * var(--k))}.c2 .al-card{animation-delay:calc(2.38s * var(--k))}
 .al-money{position:absolute;right:0;top:0;z-index:3;display:flex;align-items:center;gap:6px;padding:5px 14px 5px 6px;border-radius:999px;background:#2a1f4d;border:3px solid #ffd23f;box-shadow:0 5px 0 #8a5a06;animation:alPop .45s cubic-bezier(.2,1.8,.4,1) both;animation-delay:calc(.9s * var(--k))}
 .al-coin{width:28px;height:28px;background:url(/img/app/load/coin.webp) center/contain no-repeat;animation:alSpin 1.4s linear infinite}
-.al-cash{font-family:'Lilita One',sans-serif;font-weight:400;font-size:20px;color:#ffd23f;min-width:4.2em}
+.al-cash{font-family:'Lilita One',var(--fj,sans-serif);font-weight:400;font-size:20px;color:#ffd23f;min-width:4.2em}
 .al-cup{position:absolute;left:-3%;top:22%;width:23%;animation:alPop .5s cubic-bezier(.2,1.8,.4,1) both;animation-delay:calc(2.7s * var(--k))}
 /* Le slogan qui vend le jeu */
 .al-pitch{position:relative;z-index:2;margin:10px 0 0;min-height:52px;display:flex;align-items:center;justify-content:center}
 .al-pitch div{transform:rotate(-2deg)}.al-pitch div.p1{transform:rotate(2deg)}
-.al-pitch span{display:inline-block;font-family:'Lilita One',sans-serif;font-size:22px;letter-spacing:.5px;color:#fff;padding:7px 18px;border-radius:16px;background:linear-gradient(#ff5a7a,#d1294f);border:3px solid #2a2040;box-shadow:0 5px 0 #7a1230;text-shadow:0 2px 0 #2a2040;opacity:0}
+.al-pitch span{display:inline-block;font-family:'Lilita One',var(--fj,sans-serif);font-size:22px;letter-spacing:.5px;color:#fff;padding:7px 18px;border-radius:16px;background:linear-gradient(#ff5a7a,#d1294f);border:3px solid #2a2040;box-shadow:0 5px 0 #7a1230;text-shadow:0 2px 0 #2a2040;opacity:0}
 .al-pitch .on{animation:alPitch .45s cubic-bezier(.2,1.7,.4,1) both}
 .al-pitch .p1 span{background:linear-gradient(#38bdf8,#1d6fd8);box-shadow:0 5px 0 #123f80}
 .al-pitch .p2 span{background:linear-gradient(#ffe36e,#f5a50c);color:#2a2040;text-shadow:none;box-shadow:0 5px 0 #8a5a06}
@@ -54,7 +54,7 @@ body.booting #app{visibility:hidden}
 .al-bottom{position:relative;z-index:2;width:min(88vw,420px);margin-top:auto;display:flex;flex-direction:column;align-items:center;gap:8px}
 .al-bar{position:relative;width:100%;height:28px;box-sizing:border-box;border-radius:999px;background:#140b33;border:3px solid #2a2040;box-shadow:0 0 0 3px rgba(255,255,255,.14);overflow:hidden}
 .al-fill{position:absolute;left:0;top:0;bottom:0;width:100%;border-radius:999px;background:repeating-linear-gradient(115deg,rgba(255,255,255,.26) 0 10px,transparent 10px 22px),linear-gradient(#ffe878,#ffc21a 55%,#e69a0c);transform:translateX(-96%);transition:transform .16s linear;will-change:transform}
-.al-pct{position:absolute;left:0;top:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;font-family:'Lilita One',sans-serif;font-size:16px;letter-spacing:1px;color:#fff;text-shadow:0 2px 0 #2a2040,1px 0 0 #2a2040,-1px 0 0 #2a2040}
+.al-pct{position:absolute;left:0;top:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;font-family:'Lilita One',var(--fj,sans-serif);font-size:16px;letter-spacing:1px;color:#fff;text-shadow:0 2px 0 #2a2040,1px 0 0 #2a2040,-1px 0 0 #2a2040}
 .al-status{margin:0;font-weight:900;font-size:14px;letter-spacing:.5px;color:#e9e3ff}
 .al-tip{margin:0;min-height:38px;max-width:100%;text-align:center;font-weight:700;font-size:13.5px;line-height:1.4;color:#c9bff0;opacity:0;transition:opacity .25s}
 .al-tip.on{opacity:1}
@@ -85,7 +85,7 @@ body.booting #app{visibility:hidden}
 .aw-sub{margin:0 4px 12px;font-weight:800;font-size:15.5px;line-height:1.35;color:#e4dcff}
 .aw button{font:900 16px/1.15 Nunito,sans-serif;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .aw-play{position:relative;width:100%;height:64px;border-radius:18px;border:2px solid #0d0820;background:linear-gradient(180deg,#ffe066,#ffac1c);box-shadow:inset 0 -5px 0 #d98200;color:#2a1240}
-.aw .aw-play{font:27px/1 'Lilita One',sans-serif;letter-spacing:1px}
+.aw .aw-play{font:27px/1 'Lilita One',var(--fj,sans-serif);letter-spacing:1px}
 .aw-play:active,.aw-btn:active{transform:translateY(2px)}
 .aw-or{display:flex;align-items:center;gap:10px;margin:13px 2px 9px;font-weight:800;font-size:13px;color:#b8addf}
 .aw-or::before,.aw-or::after{content:'';flex:1;height:2px;border-radius:2px;background:rgba(255,255,255,.12)}

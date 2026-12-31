@@ -9,6 +9,14 @@
 	<array>
 		<string>en</string>
 		<string>fr</string>
+		<string>es</string>
+		<string>pt-BR</string>
+		<string>pt-PT</string>
+		<string>de</string>
+		<string>ja</string>
+		<string>ko</string>
+		<string>zh-Hans</string>
+		<string>zh-Hant</string>
 	</array>
 	<key>CFBundleDisplayName</key>
         <string>Esport Tycoon</string>

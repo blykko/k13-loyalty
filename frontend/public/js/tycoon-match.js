@@ -18,7 +18,7 @@
   const on = () => { let v = null; try { v = localStorage.getItem(KEY); } catch { /* */ } return v === null ? !calm() : v !== '0'; };
   const set = v => { try { localStorage.setItem(KEY, v ? '1' : '0'); } catch { /* */ } };
   const rand = (a, b) => a + Math.random() * (b - a), pick = l => l[Math.floor(Math.random() * l.length)];
-  const WL = window.K13_LANG === 'en' ? ['W', 'L'] : ['V', 'D'];
+  const WL = /^(fr|es|pt)$/.test(window.K13_LANG || 'fr') ? ['V', 'D'] : ['W', 'L'];
   const N = n => (typeof fmtNum === 'function' ? fmtNum(Math.round(n)) : String(Math.round(n)));
   const svg = (w, h, b) => `<svg viewBox="0 0 ${w} ${h}" aria-hidden="true">${b}</svg>`;
   const st = (w = 2.5) => `stroke="${OL}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"`;

@@ -8,7 +8,7 @@ function el(id) { return document.getElementById(id); }
 function show(e) { (typeof e === 'string' ? el(e) : e)?.classList.remove('hidden'); }
 function hide(e) { (typeof e === 'string' ? el(e) : e)?.classList.add('hidden'); }
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
-function fmtNum(n) { return Number(n || 0).toLocaleString(window.K13_LANG === 'en' ? 'en-US' : 'fr-FR'); }
+function fmtNum(n) { return Number(n || 0).toLocaleString(window.K13_LOCALE || 'fr-FR'); }
 function fmtSecs(s) { s = Math.max(0, Math.round(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h} h ${m} min` : `${m} min`; }
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 function updateBalance() {}

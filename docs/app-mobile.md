@@ -107,3 +107,4 @@ Et dans l'admin Tycoon : « Pubs récompensées » → Activer (l'identifiant ca
 - Langues de l'app déclarées : anglais et français (`CFBundleLocalizations` + `fr.lproj` / `en.lproj`). La 1.0 n'affichait que « Anglais » sur l'App Store.
 - Fiche en deux langues (français, anglais) avec des images par langue ; adresse marketing `https://loyalty.k13-esport.com` (lue par AdMob pour app-ads.txt).
 - Jeu : matériel par salle (partagé par l'équipe), note du joueur plus importante, pannes à réparer. Les anciennes parties gardent le meilleur niveau de chaque objet par équipe.
+- 9 langues : français, anglais, espagnol, portugais, allemand, japonais, coréen, chinois simplifié et traditionnel. Le jeu suit la langue du téléphone (`frontend/public/js/lang.js`), réglable dans « Mon compte ». Traductions : `frontend/public/js/lang/<code>.js` (texte anglais → texte traduit) ; ce qui manque s'affiche en anglais. iOS ne donne au jeu que les langues déclarées dans `Info.plist`.

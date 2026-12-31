@@ -12,7 +12,8 @@ const zlib = require('zlib');
 const crypto = require('crypto');
 const LOGO = require('../../frontend/public/js/tycoon-logos.js');
 
-const INLINE_JS = ['/js/errlog.js', '/js/tycoon-gfx.js', '/js/app-load.js'];
+const INLINE_JS = ['/js/errlog.js', '/js/lang.js', '/js/tycoon-gfx.js', '/js/app-load.js'];
+const LANGS = ['es', 'pt', 'de', 'ja', 'ko', 'zh', 'zht'].map(l => `/js/lang/${l}.js`);
 let cache = null;
 
 // Fichiers du jeu, dans l'ordre de index.html (les scripts du site K13 n'y sont pas)
@@ -32,12 +33,14 @@ function pack(dir, list, type) {
 function build(publicDir) {
   const index = path.join(publicDir, 'index.html');
   const src = cache ? null : fs.readFileSync(index, 'utf8');
-  const watch = cache ? cache.watch : (() => { const f = files(src); return ['/index.html', ...f.css, ...f.js, ...INLINE_JS, '/css/app-load.css']; })();
+  const watch = cache ? cache.watch : (() => { const f = files(src); return ['/index.html', ...f.css, ...f.js, ...INLINE_JS, ...LANGS, '/css/app-load.css']; })();
   const key = watch.map(f => fs.statSync(path.join(publicDir, f)).mtimeMs).join() + !!require('./ouverture').guard(); // la page change à l'ouverture
   if (cache && cache.key === key) return cache.html;
   if (cache) { cache = null; return build(publicDir); } // un fichier a changé : tout est relu
   const f = files(src), css = pack(publicDir, f.css, 'css'), js = pack(publicDir, f.js, 'js');
   const read = p => fs.readFileSync(path.join(publicDir, p), 'utf8');
+  // Traductions : une seule est chargée, celle du joueur (gardée par le téléphone tant qu'elle ne change pas)
+  const vers = crypto.createHash('sha1').update(LANGS.map(read).join('')).digest('hex').slice(0, 10);
   const a = src.indexOf('<main class="page" id="page-tycoon">');
   const b = src.indexOf('</main>', a) + '</main>'.length;
   if (a < 0 || b < a) throw new Error('index.html : bloc du jeu introuvable');
@@ -57,7 +60,7 @@ function build(publicDir) {
   <style>${read('/css/fonts.css').split('\n').filter(l => /lilita-one\.woff2|nunito-(800|900)\.woff2/.test(l)).join('')}${read('/css/app-load.css')}</style>
 </head>
 <body class="in-app booting">
-${require('./ouverture').guard()}<script>${INLINE_JS.slice(0, 2).map(read).join('\n;\n')}</script>
+${require('./ouverture').guard()}<script>${INLINE_JS.slice(0, 3).map(read).join('\n;\n')}</script>
 <div id="app-load" class="al" role="status" aria-label="Chargement d'Esport Tycoon">
   <img class="al-rays" src="/img/app/pack/rays-base.webp" alt=""/>
   <div class="al-rain" aria-hidden="true"></div>
@@ -76,7 +79,7 @@ ${require('./ouverture').guard()}<script>${INLINE_JS.slice(0, 2).map(read).join(
     <p class="al-tip"></p>
   </div>
 </div>
-<script>${read(INLINE_JS[2])}</script>
+<script>${read(INLINE_JS[3])}</script>
 <div id="app-welcome" class="aw hidden">
   <img class="al-rays" src="/img/app/pack/rays-base.webp" alt=""/>
   <div class="aw-top"><h1 class="al-title" aria-label="Esport Tycoon"><i>ESPORT</i><br/><b>TYCOON</b></h1></div>
@@ -98,6 +101,7 @@ ${require('./ouverture').guard()}<script>${INLINE_JS.slice(0, 2).map(read).join(
   ${game}
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>if(!/^(fr|en)$/.test(K13_LANG))document.write('<script src="/js/lang/'+K13_LANG+'.js?v=${vers}"><\\/script>')</script>
 <script src="/app/b/${js.name}"></script>
 <script>window.K13App && window.K13App.start();</script>
 </body>

@@ -134,7 +134,7 @@ initDb().then(() => {
   app.use(express.static(PUBLIC, {
     index: false,
     setHeaders: (res, file) => {
-      res.setHeader('Cache-Control', /\.(js|css|html)$/.test(file) ? 'no-cache' : (isProduction ? 'public, max-age=86400' : 'no-cache'));
+      res.setHeader('Cache-Control', /[\\/]lang[\\/]\w+\.js$/.test(file) && res.req.query.v ? 'public, max-age=31536000, immutable' : /\.(js|css|html)$/.test(file) ? 'no-cache' : (isProduction ? 'public, max-age=86400' : 'no-cache'));
     },
   }));
   app.use('/auth',      require('./routes/auth'));

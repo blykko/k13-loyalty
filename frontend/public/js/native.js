@@ -185,7 +185,7 @@
     async set(list) {
       await LN.cancelAll();
       if (!list.length || (await this.status()) !== 'granted') return false; // schedule() demanderait l'autorisation de lui-même
-      if (platform === 'android') await LN.createChannel({ id: 'rappels', name: window.K13_LANG === 'en' ? 'Game reminders' : 'Rappels du jeu', importance: 3 }).catch(() => {});
+      if (platform === 'android') await LN.createChannel({ id: 'rappels', name: window.K13_LANG === 'fr' ? 'Rappels du jeu' : 'Game reminders', importance: 3 }).catch(() => {});
       // isExactNotification: false → sinon Android ouvre l'écran de réglage « Alarmes et rappels »
       await LN.schedule({ notifications: list.map(n => ({ id: n.id, title: n.title, body: n.body, channelId: 'rappels', isExactNotification: false, schedule: { at: new Date(n.at), allowWhileIdle: true }, extra: { open: n.open } })) });
       return true;

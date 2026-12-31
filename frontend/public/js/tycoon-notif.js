@@ -18,7 +18,7 @@
   // Jamais la nuit (heure du téléphone) : un rappel de tickets attend 9 h, un event de nuit est sauté
   const night = t => { const h = new Date(t).getHours(); return h >= 23 || h < 9; };
   const morning = t => { const d = new Date(t); if (d.getHours() >= 23) d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); return d.getTime(); };
-  const hour = t => { const d = new Date(t); return window.K13_LANG === 'en' ? d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : `${d.getHours()} h ${String(d.getMinutes()).padStart(2, '0')}`; };
+  const hour = t => { const d = new Date(t); return window.K13_LANG && window.K13_LANG !== 'fr' ? d.toLocaleTimeString(window.K13_LOCALE, { hour: 'numeric', minute: '2-digit' }) : `${d.getHours()} h ${String(d.getMinutes()).padStart(2, '0')}`; };
   function plan(s, now, p) {
     const out = [], teams = (s.teams || []).filter((_, t) => E.fullTeam(s, t)).length; // une équipe incomplète ne joue pas : rien à rappeler
     if (!teams || (s.tuto || 0) < E.TUTO_DONE) return out;

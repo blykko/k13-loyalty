@@ -9,12 +9,12 @@
   const $ = id => document.getElementById(id);
   const F = n => E.fmt(n), N = n => fmtNum(Math.floor(n));
   const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const EN = window.K13_LANG === 'en', WL = EN ? ['W', 'L'] : ['V', 'D'];
+  const LG = window.K13_LANG || 'fr', WL = /^(fr|es|pt)$/.test(LG) ? ['V', 'D'] : ['W', 'L'], DH = { fr: ['\u00a0j', '\u00a0h'], de: ['\u00a0T', '\u00a0Std.'], ja: ['日', '時間'], ko: ['일', '시간'], zh: ['天', '小时'], zht: ['天', '小時'] }[LG] || ['\u00a0d', '\u00a0h'];
   let U = null, game = null, busy = false; // game = null : tous les jeux ; sinon la fiche d'un jeu
   const I = k => window.K13Icon(k);
   const mult = x => `PR ×${String(x).replace('.', ',')}`;
   const plural = (n, a, b) => `${N(n)} ${n > 1 ? b : a}`;
-  const days = ms => { const h = Math.max(0, Math.floor(ms / 36e5)); return h >= 24 ? `${Math.floor(h / 24)}\u00a0${EN ? 'd' : 'j'} ${h % 24}\u00a0h` : h >= 1 ? `${h}\u00a0h` : U.mins(ms); };
+  const days = ms => { const h = Math.max(0, Math.floor(ms / 36e5)); return h >= 24 ? `${Math.floor(h / 24)}${DH[0]} ${h % 24}${DH[1]}` : h >= 1 ? `${h}${DH[1]}` : U.mins(ms); };
   const pips = n => `<span class="pg-pips" aria-label="${n} tickets">${Array.from({ length: E.TICKET_MAX }, (_, k) => `<i${k < n ? ' class="on"' : ''}></i>`).join('')}</span>`;
 
   // ── Une équipe : prochain tournoi, difficulté, tickets ──────────────────────────────────────────

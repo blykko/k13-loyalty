@@ -3,15 +3,30 @@
 // (phrases entières, modèles avec des nombres, puis morceaux de phrase).
 (function () {
   'use strict';
-  let lang = 'fr';
-  try { lang = localStorage.getItem('k13-lang') || ((navigator.language || 'fr').toLowerCase().startsWith('fr') ? 'fr' : 'en'); } catch { /* stockage indisponible */ }
-  window.K13_LANG = lang;
+  const lang = window.K13_LANG || 'fr';
   window.setLang = l => { if (l === lang) return; try { localStorage.setItem('k13-lang', l); } catch { /* */ } location.reload(); };
-  document.documentElement.lang = lang;
-  if (lang !== 'en') { window.tr = s => s; return; }
+  if (lang === 'fr') { window.tr = s => s; return; }
 
   // Modèles : {0}, {1}… sont les parties qui changent (nombres, noms)
   const TPL = [
+    // Version internationale (31/12/2026)
+    ["{0} équipes", "{0} teams"],
+    ["{0} jeux", "{0} games"],
+    ["{0} matchs", "{0} matches"],
+    ["{0} tournois", "{0} tournaments"],
+    ["{0} joueurs sur {1}", "{0} players out of {1}"],
+    ["PR ({0} cups)", "PR ({0} cups)"],
+    ["Auto : {0}", "Auto: {0}"],
+    ["{0} 💎 + tenue Rookie exclusive", "{0} 💎 + exclusive Rookie outfit"],
+    ["{0} 💎 + {1} min de revenus", "{0} 💎 + {1} min of income"],
+    ["{0} min de revenus, tout de suite", "{0} min of income, right now"],
+    ["{0} h de revenus, tout de suite", "{0} h of income, right now"],
+    ["{0} min de revenus", "{0} min of income"],
+    ["{0} fans", "{0} fans"],
+    ["{0} déménagement", "{0} move"],
+    ["{0} déménagements", "{0} moves"],
+    ["{0} top 1", "{0} top 1"],
+    ["{0} tickets", "{0} tickets"],
     // Matériel par salle, pannes (31/12/2026)
     ["Améliore {0} {1} de la salle {2} (niveau {3})", "Upgrade {0} {1} in the {2} room (level {3})"],
     ["Répare {0} {1} : salle {2}", "Fix {0} {1}: {2} room"], ["Répare {0} {1}", "Fix {0} {1}"],
@@ -703,6 +718,74 @@
     'Plus de tickets ? Toute ton équipe rejoue tout de suite, avec 3 packs en plus.': 'Out of tickets? Your whole team plays again right away, with 3 extra packs.',
     '10 joueurs, dont 2 Légende garantis.': '10 players, including 2 guaranteed Legends.', "PR s'efface.": 'PR fades away.', "s'efface.": 'fades away.',
     "Alchimie (un petit plus, la note et le matériel comptent davantage) : d'abord des rôles variés avec un IGL, puis les liens du terrain (vert = même pays, orange = même région). Un coach du même pays ajoute de l'alchimie, et sa note donne du niveau en cup.": 'Chemistry (a small bonus: rating and gear matter more): varied roles with an IGL first, then the links on the pitch (green = same country, orange = same region). A coach from the same country adds chemistry, and their rating gives extra level in cups.',
+    // ── Chargement, accueil, couleurs et skins (version internationale)
+    "Boosts": "Boosts",
+    "Skins": "Skins",
+    "Bracket": "Bracket",
+    "Recharger": "Refill",
+    "Joueur pro": "Pro player",
+    "Néons": "Neons",
+    "Paliers": "Milestones",
+    "Orgas": "Orgs",
+    "Patron": "Boss",
+    "Nouvelle ère": "New era",
+    "Qualifs": "Qualifiers",
+    "Grande finale": "Grand final",
+    "Connexion au serveur…": "Connecting to the server…",
+    "Chargement de ton QG…": "Loading your HQ…",
+    "On installe tes salles…": "Setting up your rooms…",
+    "Tes joueurs arrivent…": "Your players are on their way…",
+    "Monte ton orga esport, recrute de vrais pros et gagne des cash cups.": "Build your esports org, recruit real pros and win cash cups.",
+    "Déjà une partie ?": "Already playing?",
+    "Continuer avec Apple": "Continue with Apple",
+    "Continuer avec Google": "Continue with Google",
+    "Continuer avec Discord": "Continue with Discord",
+    "Sauvegarder avec Apple": "Save with Apple",
+    "Sauvegarder avec Google": "Save with Google",
+    "Sauvegarder avec Discord": "Save with Discord",
+    "Ajouter Apple": "Add Apple",
+    "Ajouter Google": "Add Google",
+    "Ajouter Discord": "Add Discord",
+    "En jouant, tu acceptes les": "By playing, you accept the",
+    "politique de confidentialité": "privacy policy",
+    "Apple prépare ton achat, un instant.": "Apple is preparing your purchase, one moment.",
+    "Google prépare ton achat, un instant.": "Google is preparing your purchase, one moment.",
+    "Tournois en cours…": "Tournaments in progress…",
+    "offre éclair": "flash offer",
+    "tout de suite": "right now",
+    "une seule fois": "one time only",
+    "earnings": "earnings",
+    "Manager": "Manager",
+    "En pause": "Paused",
+    "Micro": "Mic",
+    "Webcam": "Webcam",
+    "Vert": "Green",
+    "Rose": "Pink",
+    "Violet": "Purple",
+    "Orange": "Orange",
+    "Cyan": "Cyan",
+    "Neige": "Snow",
+    "Camo": "Camo",
+    "Cyber": "Cyber",
+    "Rookie": "Rookie",
+    "Streamer": "Streamer",
+    "Capitaine": "Captain",
+    "Classique": "Classic",
+    "Chalet": "Chalet",
+    "Palace": "Palace",
+    "Aucune": "None",
+    "Robot": "Robot",
+    "Renard": "Fox",
+    "Dragon": "Dragon",
+    "Turquoise": "Turquoise",
+    "rare": "rare",
+    "commun": "common",
+    "Renommer": "Rename",
+    "Retour": "Back",
+    "Aide": "Help",
+    "Séoul": "Seoul",
+    "Pièces": "Coins",
+    "dont 1 garantie": "including 1 guaranteed",
     // ── Matériel des salles
     'chaise': 'chair', 'souris': 'mouse', 'clavier': 'keyboard', 'casque': 'headset', 'écran': 'screen', 'ambiance': 'lighting', 'micro et cam': 'mic and cam',
     'Matériel de la salle': 'Room gear', 'En panne': 'Broken', 'Sa note': 'Rating', "D'où vient son niveau": 'Where the level comes from', 'Entraînement et expérience': 'Training and experience',
@@ -1094,6 +1177,26 @@
     'Équipe': 'Team', 'Ville de départ': 'Starting city', 'Tu as': 'You have', 'au prix des gemmes': 'at gem prices', 'Vaut': 'Worth', 'soit ×': "that's ×", 'tes coins': 'your coins', 'Gagne': 'Earn', 'Ouvre': 'Open', 'Monte': 'Upgrade',
   };
 
+  // Autres langues : chaque texte anglais est remplacé par sa traduction ; ce qui manque reste en anglais
+  const X = window.K13_DICT, miss = X && window.K13_MISS;
+  const untr = new Set(); // repérage (tests) : textes restés en anglais
+  if (X) {
+    if (miss) { for (const k in D) if (X.d[D[k]] === undefined) untr.add(k); for (const t of TPL) if (X.t[t[1]] === undefined) untr.add(t[1]); }
+    const had = new Set();
+    for (const k in D) if (X.d[D[k]] !== undefined) { D[k] = X.d[D[k]]; had.add(k); }
+    for (const t of TPL) if (X.t[t[1]] !== undefined) { t[1] = X.t[t[1]]; had.add(t[0]); }
+    for (const k in FRAG) if (X.f[k] !== undefined) FRAG[k] = X.f[k];
+    // Textes composés (« 🎮 Joueurs », « a · b ») sans traduction toute faite : retirés, ils sont traduits morceau par morceau
+    for (const k in D) if ((/ · /.test(k) || /^[^A-Za-zÀ-ÿ0-9]+\s/.test(k)) && !had.has(k)) delete D[k];
+    for (let i = TPL.length; i--;) if (/ · /.test(TPL[i][0]) && !had.has(TPL[i][0])) TPL.splice(i, 1);
+    // Noms de pays : ceux du téléphone
+    try {
+      const a = new Intl.DisplayNames(['fr'], { type: 'region' }), b = new Intl.DisplayNames([window.K13_LOCALE], { type: 'region' });
+      for (const c of 'FR BE ES DE GB CH IT PT NL PL MA SE BR US CA KR CN JP DK NO GR SI RO RS LV LT RU TR SA AU ID MY SG MX IL AR AT KW UA EG BH CZ PS MK EE FI BY BA IQ CL JO TN HU NZ MD PH TW KZ TH HK HR VN PR'.split(' ')) {
+        const f = c === 'HK' ? 'Hong Kong' : c === 'PS' ? 'Palestine' : c === 'BA' ? 'Bosnie' : a.of(c), t = b.of(c); D[f] = t; if (D[f.toUpperCase()] !== undefined) D[f.toUpperCase()] = t.toUpperCase();
+      }
+    } catch { /* vieux téléphone : noms anglais */ }
+  }
   // ── Moteur de traduction ─────────────────────────────────────────────────────────
   const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const tpls = TPL.map(([fr, en]) => {
@@ -1118,26 +1221,35 @@
   }
   const exact = s => (Object.prototype.hasOwnProperty.call(D, s) ? D[s] : null);
   const cache = new Map();
-  function tr(text) {
+  function tr(text, depth = 0) {
     if (!text || !/[A-Za-zÀ-ÿ]{2}/.test(text)) return text;
     if (cache.has(text)) return cache.get(text);
     const lead = text.match(/^\s*/)[0], trail = text.match(/\s*$/)[0], core = text.trim();
     let out = exact(core);
+    if (miss && out !== null && untr.has(core)) miss.add(`EN ${core} => ${out}`);
     if (out === null) {
       for (const t of tpls) {
         const m = core.match(t.rx);
         if (!m) continue;
         const vals = {};
         t.order.forEach((k, i) => { const v = m[i + 1]; vals[k] = exact(v.trim()) ?? v; });
+        if (miss && untr.has(t.en)) miss.add(`EN ${core} => ${t.en}`);
         out = t.en.replace(/\{(\d)\}/g, (_, k) => vals[k] ?? '');
         break;
       }
+    }
+    // « 📺 Studio stream » : l'emoji reste, le texte est traduit ; « a · b » : chaque morceau à part
+    if (out === null && depth < 3) {
+      const e = core.match(/^([^A-Za-zÀ-ÿ0-9+×{(-]+)([A-Za-zÀ-ÿ0-9].*)$/s);
+      if (e) out = e[1] + tr(e[2], depth + 1);
+      else if (core.includes(' · ')) out = core.split(' · ').map(t => tr(t, depth + 1)).join(' · ');
     }
     if (out === null) {
       // Morceaux connus (les phrases du dictionnaire d'abord, puis les petits morceaux)
       out = core;
       for (const k of LONG) if (out.includes(k)) out = out.split(k).join(D[k]);
       out = frags(out);
+      if (miss) miss.add(`${core} => ${out}`);
     }
     out = lead + out + trail;
     if (cache.size > 5000) cache.clear();
