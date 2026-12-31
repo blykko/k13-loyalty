@@ -105,6 +105,7 @@ html:not(.lite) .tw-floor.vis:not(.idle) .tw-pp{animation:twBreath 2.6s ease-in-
 .tg.portrait .tg-round.boost.on{background:linear-gradient(180deg,#ffb04a,#ff7a1c)}
 .tg.portrait .tg-offerbtn{background:linear-gradient(180deg,#ff7d5c,#ff3d68)}.tg.portrait .tg-offerbtn .tg-offt{display:none}
 .tg.portrait .tg-offerbtn::after{content:'Offre';font:10.5px/1 'Lilita One',sans-serif;color:#fff}
+html[lang=en] .tg.portrait .tg-offerbtn::after{content:'Deal'}
 .tg.portrait .tg-adbub{background:linear-gradient(180deg,#2db14a,#16812f)}.tg.portrait .tg-adbub span{font-size:17px;line-height:1}.tg.portrait .tg-adbub b{font:10px/1 'Lilita One',sans-serif;color:#fff}.tg.portrait .tg-adbub small{display:none}
 .tg.portrait .tg-passbtn{background:linear-gradient(180deg,#ffe066,#ffac1c)}.tg.portrait .tg-passbtn small{color:#3a2100}.tg.portrait .tg-passbtn em{display:none}
 .tg.portrait .tg-landbtn span{font-size:0}.tg.portrait .tg-landbtn svg{width:24px;height:17px;border-radius:3px}
