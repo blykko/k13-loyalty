@@ -115,6 +115,7 @@
   // « Mes choix de pub » (Mon compte) : le joueur peut changer d'avis à tout moment
   async function adPrivacy() { try { await admob(); await P.AdMob.showPrivacyOptionsForm(); return true; } catch (e) { console.warn('[Consentement]', e && e.message); return false; } }
   async function rewardedAd() {
+    window.K13Native.adError = '';
     try {
       await admob();
       const c = await config(), id = c.admob && c.admob[platform];
@@ -125,7 +126,10 @@
       const h = await P.AdMob.addListener('onRewardedVideoAdReward', () => { rewarded = true; });
       try { await P.AdMob.showRewardVideoAd(); } finally { h.remove(); window.K13Audio?.duck(false); }
       return rewarded ? 'viewed' : 'dismissed';
-    } catch (e) { console.warn('[Pub]', e && e.message); return 'unavailable'; }
+    } catch (e) { // raison exacte gardée pour les stats (consentement, pas de pub, compte AdMob…)
+      window.K13Native.adError = String((e && (e.message || e.code)) || 'inconnue').slice(0, 60);
+      console.warn('[Pub]', e && e.message); return 'unavailable';
+    }
   }
 
   // ── Connexion Apple (Capgo Social Login) ────────────────────────────────────────────────────────────

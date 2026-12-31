@@ -1550,7 +1550,7 @@
     adBusy = true; track('ad_show', { kind });
     const res = await window.K13Ads.reward(kind);
     adBusy = false; adBubbleAt = Date.now() + 6 * 60e3;
-    if (res === 'unavailable') { track('ad_skip', { kind, why: 'none' }); return soft('Pas de pub disponible pour le moment, réessaie un peu plus tard.'); }
+    if (res === 'unavailable') { track('ad_skip', { kind, why: window.K13Native?.adError || 'none' }); return soft('Pas de pub disponible pour le moment, réessaie un peu plus tard.'); }
     if (res !== 'viewed') { track('ad_skip', { kind, why: 'dismissed' }); return soft('Pub fermée avant la fin : pas de récompense.'); }
     track('ad_done', { kind });
     const r = await call({ type: 'ad', kind });
