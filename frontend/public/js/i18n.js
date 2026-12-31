@@ -1203,8 +1203,8 @@
     const parts = fr.split(/\{(\d)\}/), order = [];
     let rx = '';
     parts.forEach((p, i) => { if (i % 2) { rx += '(.+?)'; order.push(Number(p)); } else rx += esc(p); });
-    return { rx: new RegExp(`^${rx}$`), order, en };
-  });
+    return { rx: new RegExp(`^${rx}$`), order, en, len: fr.replace(/\{\d\}/g, '').length };
+  }).sort((a, b) => b.len - a.len); // le modèle le plus précis d'abord (« Tout jouer · {0} équipes » avant « {0} équipes »)
   const fragKeys = Object.keys(FRAG).sort((a, b) => b.length - a.length);
   const L = 'A-Za-zÀ-ÿ';
   const fragRx = new RegExp(fragKeys.map(k => `${esc(k)}${/[A-Za-zÀ-ÿ]$/.test(k) ? `(?![${L}])` : ''}`).join('|'), 'g');

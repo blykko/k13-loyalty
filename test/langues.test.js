@@ -23,5 +23,6 @@ test('traductions complètes et variables conservées', () => {
     assert.notEqual(w.tr('Jouer'), 'Play', l); assert.notEqual(w.tr('Jouer'), 'Jouer', l);
     assert.ok(w.tr('Joue tes 8 tickets').includes('8'), l); assert.ok(!/joueur|player/i.test(w.tr('🎮 Joueurs')), l + ' ' + w.tr('🎮 Joueurs'));
   }
+  assert.equal(run(['es-ES']).tr('Tout jouer · 6 équipes'), 'Jugar todo · 6 equipos'); assert.equal(run(['ko']).tr('6 équipes · 48 tournois'), '6팀 · 대회 48회');
   assert.equal(run(['en-US']).tr('🎮 Joueurs'), '🎮 Players'); assert.equal(run(['fr']).tr('Jouer'), 'Jouer');
 });
