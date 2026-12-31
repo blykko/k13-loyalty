@@ -63,13 +63,13 @@
     { text: 'Boost du staff : 10 min au lieu de 5', abilityMs: 2 },
     { text: 'Équipements : +20 % par niveau (au lieu de +15 %)', gearX: 1.2 },
     { text: 'Cash cups : 2× plus de pièces', cupCoins: 2 },
-    { text: 'Setup des joueurs : -25 %', setupDisc: 0.25 },
+    { text: 'Matériel des salles : -25 %', setupDisc: 0.25 },
     { text: 'Entraînement : -40 %', trainDisc: 0.4 },
     { text: 'Boost du staff : ×4 au lieu de ×3', abilityX: 4 },
     { text: 'Toutes les pièces : ×1,5', coins: 1.5 },
     { text: 'Cash cups : 3× plus de pièces', cupCoins: 3 },
     { text: 'Équipements : +25 % par niveau', gearX: 1.25 },
-    { text: 'Setup des joueurs : -40 %', setupDisc: 0.4 },
+    { text: 'Matériel des salles : -40 %', setupDisc: 0.4 },
     { text: 'Toutes les pièces : ×2', coins: 2 },
   ];
   const worldPerk = s => (s && s.moves ? WORLD_PERKS[s.moves % WORLD_PERKS.length] : WORLD_PERKS[0]);
@@ -89,7 +89,8 @@
   const GEAR_MAX = 5, GEAR_X = 1.15;
   const gearCost = (i, j, lvl) => ROOMS[i].cost * 2000 * Math.pow(10, j) * Math.pow(40, lvl);
 
-  // ── Le setup d'un joueur (niveau 0 → 10 par objet) ────────────────────────────
+  // ── Le matériel d'une salle (niveau 0 → 10 par objet) ─────────────────────────
+  // Une salle par équipe : le matériel sert à tous ses joueurs et reste là quand un joueur part ou arrive.
   const SETUP = [
     { id: 'chair', name: 'Chaise', emoji: '🪑', base: 40, w: 1.0, tiers: ['Tabouret', 'Chaise de bureau', 'Chaise gaming', 'Chaise gaming RGB', 'Fauteuil pro'] },
     { id: 'mouse', name: 'Souris', emoji: '🖱️', base: 80, w: 1.4, tiers: ['Souris basique', 'Souris gaming', 'Souris légère', 'Souris pro 8 kHz'] },
@@ -101,6 +102,7 @@
     { id: 'mic', name: 'Micro et cam', emoji: '🎙️', base: 1200, w: 0.4, tiers: ['Micro du casque', 'Micro USB', 'Micro + webcam', 'Micro studio + cam 4K'] },
   ];
   const SETUP_MAX = 10;
+  const noSetup = () => Object.fromEntries(SETUP.map(x => [x.id, 0]));
   const SETUP_GROWTH = 30;
   // Prix pour passer de lvl à lvl+1 : le plus haut entre un prix fixe et quelques heures de revenus de l'orga (hors boosts).
   // Les pièces montent très vite : sans ça, on maxait le setup en un jour (et le PR avec).
@@ -128,14 +130,41 @@
     if (!p) return;
     if (!(p.ipx > 0)) p.ipx = Math.max(1, baseIps(s));
     if (!(p.psx > 0)) p.psx = stageX(s);
+    pinRoom(s, p.team || 0);
   }
   const unpin = p => { if (p) { delete p.ipx; delete p.psx; } };
   const pIps = (s, pIdx) => { const p = s && s.players && s.players[pIdx]; return p && p.ipx > 0 ? p.ipx : baseIps(s); };
   const pStage = (s, pIdx) => { const p = s && s.players && s.players[pIdx]; return p && p.psx > 0 ? p.psx : stageX(s); };
-  const setupFloor = (item, lvl, s, pIdx) => SETUP_MIN[lvl] * (0.5 + item.base / 2000) * 60 * pIps(s, pIdx) * floorX(pIdx);
+  // Prix d'une salle : fixés quand son premier joueur arrive (et à chaque déménagement). La 1re salle est la moins chère.
+  function pinRoom(s, t) {
+    const x = s.teams && s.teams[t]; if (!x || x.ipx > 0) return;
+    x.ord = s.teams.filter(y => y.ipx > 0).length; x.ipx = Math.max(1, baseIps(s)); x.psx = stageX(s);
+  }
+  const roomOf = (s, t) => ((s && s.teams) || [])[Number(t) || 0] || {};
+  const roomOrd = (s, t) => { const x = roomOf(s, t); return x.ipx > 0 ? x.ord || 0 : ((s && s.teams) || []).filter(y => y.ipx > 0).length; };
+  const roomIps = (s, t) => { const x = roomOf(s, t); return x.ipx > 0 ? x.ipx : baseIps(s); };
+  const roomStage = (s, t) => { const x = roomOf(s, t); return x.psx > 0 ? x.psx : stageX(s); };
+  const setupOf = (s, t) => roomOf(s, t).setup || {};
+  const setupLvl = (s, t, id) => setupOf(s, t)[id] || 0;
+  const setupFloor = (item, lvl, s, t) => SETUP_MIN[lvl] * (0.5 + item.base / 2000) * 60 * roomIps(s, t) * floorX(roomOrd(s, t));
   const trainFloor = (lvl, s, pIdx) => TRAIN_MIN * Math.pow(TRAIN_MIN_R, lvl) * 60 * pIps(s, pIdx) * floorX(pIdx);
-  const setupCost = (item, lvl, s, pIdx = 0) => Math.round((1 - (worldPerk(s).setupDisc || 0)) * Math.max(item.base * Math.pow(SETUP_GROWTH, lvl) * playerX(pIdx) * pStage(s, pIdx), setupFloor(item, lvl, s, pIdx)));
+  const setupCost = (item, lvl, s, t = 0) => Math.round((1 - (worldPerk(s).setupDisc || 0)) * Math.max(item.base * Math.pow(SETUP_GROWTH, lvl) * playerX(roomOrd(s, t)) * roomStage(s, t), setupFloor(item, lvl, s, t)));
+  const itemLow = it => (it.id === 'pc' ? 'PC' : it.name.toLowerCase());
   const setupTierName = (item, lvl) => item.tiers[Math.min(item.tiers.length - 1, Math.floor(lvl / (SETUP_MAX / item.tiers.length + 0.01)))];
+  // Pannes : à force de jouer, un objet de la salle tombe en panne (un seul à la fois). Il ne compte plus tant qu'il n'est pas
+  // réparé ; la réparation est immédiate et coûte quelques minutes de revenus. Jamais au début du jeu.
+  const WEAR_MIN = 30, WEAR_VAR = 20, WEAR_FROM = 40, REPAIR_MIN = 4;
+  const brokenOf = (s, t) => { const x = roomOf(s, t); return x.broken && setupLvl(s, t, x.broken) > 0 ? SETUP.find(i => i.id === x.broken) || null : null; };
+  const repairCost = s => Math.max(100, Math.round(REPAIR_MIN * 60 * baseIps(s)));
+  const brokenRooms = s => ((s && s.teams) || []).map((_, t) => t).filter(t => brokenOf(s, t) && s.players.some(p => (p.team || 0) === t));
+  function wearRoom(s, t) {
+    const x = s.teams[t]; if (!x || (s.stats.cups || 0) < WEAR_FROM || brokenOf(s, t)) return;
+    const own = SETUP.filter(i => setupLvl(s, t, i.id) > 0); if (!own.length) return;
+    x.wear = (x.wear || 0) + 1;
+    const n = x.brk || 0, h = hash(`${x.game}-${n}-${s.moves || 0}`);
+    if (x.wear < WEAR_MIN + h % WEAR_VAR) return;
+    x.broken = own[(h >>> 8) % own.length].id; x.brk = n + 1; x.wear = 0;
+  }
   const TRAIN = { base: 40, r: 1.38, max: 100 };
   const trainCost = (lvl, s, pIdx = 0) => Math.round((1 - (worldPerk(s).trainDisc || 0)) * Math.max(TRAIN.base * Math.pow(TRAIN.r, lvl) * playerX(pIdx) * pStage(s, pIdx), trainFloor(lvl, s, pIdx)));
   // Combien de niveaux d'entraînement on peut se payer d'un coup (bouton « Max »), et pour combien
@@ -319,7 +348,7 @@
   function newPlayer(n, now, name) {
     return {
       id: n, team: 0, name: name || NAMES[(hash(now) + n) % NAMES.length], look: lookFor(`${now}-${n}`), talent: (RECRUIT[n] || RECRUIT[RECRUIT.length - 1]).talent,
-      setup: Object.fromEntries(SETUP.map(x => [x.id, 0])), train: 0,
+      setup: {}, train: 0, // setup : ancien matériel par joueur (vide : il est maintenant dans la salle)
       cups: [], earnings: 0, stats: { cups: 0, wins: 0, top10: 0, best: null, peakPR: 0 },
     };
   }
@@ -376,7 +405,7 @@
     5: { pos: [[50, 19], [15, 48], [85, 48], [30, 80], [70, 80]], links: [[0, 1], [0, 2], [1, 2], [1, 3], [2, 4], [3, 4]] },
   };
   const formationOf = t => FORMATIONS[gameOf((t || {}).game).seats];
-  const defaultTeams = now => GAMES.map(g => ({ game: g.id, name: `${g.name.split(' ')[0]} Squad`, tickets: TICKET_MAX, ticketAt: now || 0 }));
+  const defaultTeams = now => GAMES.map(g => ({ game: g.id, name: `${g.name.split(' ')[0]} Squad`, setup: noSetup(), tickets: TICKET_MAX, ticketAt: now || 0 }));
   const teamIdxOf = (s, game) => (s.teams || []).findIndex(t => t.game === game);
   // Note d'un coach → bonus de niveau de tout le roster en cup (+1 à +5)
   const coachLevel = c => (c ? Math.round((1 + Math.max(0, Math.min(1, ((c.ovr || 60) - 50) / 49)) * 4) * 10) / 10 : 0);
@@ -397,7 +426,7 @@
       s.teams.forEach((_, k) => { const ps = teamPlayers(s, k), used = new Set(); for (const p of ps) { if (!(p.slot >= 0) || used.has(p.slot)) p.slot = undefined; else used.add(p.slot); } for (const p of ps) if (p.slot === undefined) p.slot = freeSlot(s, k); });
       return false;
     }
-    const teams = GAMES.map(g => { const o = old.find(t => (t.game || 'dropzone') === g.id); return { game: g.id, name: (o && o.name) || `${g.name.split(' ')[0]} Squad`, ...(o && o.coach ? { coach: o.coach } : {}), ...(o && Number.isFinite(o.tickets) ? { tickets: o.tickets, ticketAt: o.ticketAt } : {}) }; });
+    const teams = GAMES.map(g => { const o = old.find(t => (t.game || 'dropzone') === g.id); return { game: g.id, name: (o && o.name) || `${g.name.split(' ')[0]} Squad`, ...(o && o.coach ? { coach: o.coach } : {}), ...(o && Number.isFinite(o.tickets) ? { tickets: o.tickets, ticketAt: o.ticketAt } : {}), ...(o && o.setup ? { setup: o.setup } : {}) }; });
     const keep = new Set();
     GAMES.forEach((g, k) => {
       const ps = s.players.filter(p => p.game === g.id).sort((a, b) => (a.card > 0 ? 1 : 0) - (b.card > 0 ? 1 : 0) || ratingOf(b) - ratingOf(a));
@@ -411,20 +440,42 @@
     if (out.length) s.missions = (s.missions || []).filter(m => m.kind !== 'setup');
     return true;
   }
+  // Le matériel des joueurs (avant) passe à leur salle : pour chaque objet, le meilleur niveau de l'équipe. Personne n'y perd.
+  function toRooms(s) {
+    s.teams.forEach(x => { x.setup = { ...noSetup(), ...(x.setup || {}) }; });
+    for (const p of [...s.players, ...(s.bench || [])]) {
+      if (!p.setup || !Object.keys(p.setup).length) { p.setup = {}; continue; }
+      const x = s.teams[s.players.includes(p) ? p.team || 0 : teamIdxOf(s, p.game || 'dropzone')];
+      if (x) for (const i of SETUP) x.setup[i.id] = Math.min(SETUP_MAX, Math.max(x.setup[i.id] || 0, Number(p.setup[i.id]) || 0));
+      p.setup = {};
+    }
+    // Prix de la salle : ceux du joueur le moins cher de l'équipe
+    s.teams.forEach((x, t) => {
+      const ps = s.players.filter(p => (p.team || 0) === t && p.ipx > 0); if (x.ipx > 0 || !ps.length) return;
+      x.ord = s.teams.filter(y => y.ipx > 0).length; x.ipx = Math.min(...ps.map(p => p.ipx)); x.psx = Math.min(...ps.map(p => p.psx || 1));
+    });
+    s.missions = (s.missions || []).filter(m => m && (m.kind !== 'setup' || m.t !== undefined));
+  }
   // Pseudo unique dans l'orga (« Pruzen » deux fois → « Pruzen 2 »)
   const uniqueName = (s, n, except) => { const used = new Set(s.players.filter(p => p !== except).map(p => p.name.toLowerCase())); if (!used.has(n.toLowerCase())) return n; for (let k = 2; ; k++) { const c = `${n.slice(0, 13)} ${k}`; if (!used.has(c.toLowerCase())) return c; } };
   const openPoles = s => s.rooms.filter(r => r.lvl > 0).length;
 
-  // Niveau d'un joueur (0 → 100) : talent + setup (40) + entraînement (30) + expérience en cups (30, ça prend du temps)
+  // Niveau d'un joueur (0 → 100) : sa note d'abord (4 → 44), puis le matériel de sa salle (20), l'entraînement (18)
+  // et l'expérience en cups (18). Un 95 avec une salle moyenne reste donc devant un 60 avec une salle au max.
   const SETUP_WMAX = SETUP.reduce((t, x) => t + x.w * SETUP_MAX, 0);
-  function ratingOf(p) {
-    const setup = SETUP.reduce((t, x) => t + x.w * (p.setup[x.id] || 0), 0) / SETUP_WMAX * 40;
-    const train = (p.train || 0) / TRAIN.max * 30;
-    const exp = 30 * (1 - Math.exp(-(p.stats.cups || 0) / 3000));
-    return Math.min(100, Math.round(((p.talent || 0) + setup + train + exp) * 10) / 10);
+  const ROOM_PTS = 20, TRAIN_PTS = 18, EXP_PTS = 18;
+  const talentPts = p => Math.max(4, Math.min(44, 4 + (playerOvr(p) - 58)));
+  const roomPts = (s, t) => { const br = brokenOf(s, t); return Math.round(SETUP.reduce((a, x) => a + (br === x ? 0 : x.w * setupLvl(s, t, x.id)), 0) / SETUP_WMAX * ROOM_PTS * 10) / 10; };
+  // Ce qu'un objet apporte (ou fait perdre quand il est en panne)
+  const itemPts = (s, t, it) => Math.round(it.w * setupLvl(s, t, it.id) / SETUP_WMAX * ROOM_PTS * 10) / 10;
+  // s : la partie (sans elle, le joueur est compté sans salle : réserve, mercato)
+  function ratingOf(p, s) {
+    const train = (p.train || 0) / TRAIN.max * TRAIN_PTS;
+    const exp = EXP_PTS * (1 - Math.exp(-(p.stats.cups || 0) / 3000));
+    return Math.min(100, Math.round((talentPts(p) + (s && s.teams ? roomPts(s, p.team || 0) : 0) + train + exp) * 10) / 10);
   }
   // Compatible : un joueur, ou toute l'équipe (meilleur joueur)
-  const rating = x => (x.players ? Math.max(0, ...x.players.map(ratingOf)) : ratingOf(x));
+  const rating = (x, s) => (x.players ? Math.max(0, ...x.players.map(p => ratingOf(p, x))) : ratingOf(x, s));
 
   // ── Cash cups ──────────────────────────────────────────────────────────────────
   // PR de base (×1) : [place max, PR]. Chaque type de cup le multiplie (×1 → ×8). Réglé pour que le PR suive le niveau
@@ -498,6 +549,7 @@
     const x = s.teams[t]; syncTickets(x, now);
     if (x.tickets < 1) fail('Plus de ticket : le prochain arrive bientôt.');
     x.tickets--; if (x.tickets === TICKET_MAX - 1) x.ticketAt = now;
+    wearRoom(s, t);
   }
   function addTickets(x, n, now) { syncTickets(x, now); x.tickets = Math.min(TICKET_MAX, x.tickets + n); if (x.tickets >= TICKET_MAX) x.ticketAt = now; }
   const fillTickets = (s, now) => { for (const x of s.teams) { x.tickets = TICKET_MAX; x.ticketAt = now; } };
@@ -515,7 +567,7 @@
   }
   // Cup jouée par défaut : la préférée si le joueur y a accès, sinon celle qui rapporte le plus de PR à son niveau.
   // (Avant : toujours la plus haute débloquée, même bien trop dure : le PR retombait et restait bloqué.)
-  const defaultCup = (p, now) => { const pr = prOf(p, now), pref = CUPS.find(c => c.id === p.cupPref); return pref && pr >= pref.minPR ? pref.id : bestCup(ratingOf(p), pr).id; };
+  const defaultCup = (p, now, s) => { const pr = prOf(p, now), pref = CUPS.find(c => c.id === p.cupPref); return pref && pr >= pref.minPR ? pref.id : bestCup(ratingOf(p, s), pr).id; };
   const bestCup = (R, pr) => cupsFor(pr).reduce((b, c) => (meanPR(R, c) > meanPR(R, b) ? c : b));
   const teamTickets = (s, now) => (s.teams || []).reduce((n, _, t) => n + teamTk(s, t, now), 0);
   // Loi normale (Box-Muller) et sa fonction de répartition
@@ -554,7 +606,7 @@
   function playCup(s, now, { p: pi = 0, cup: cupId, rnd = Math.random, hypeBonus = 0, table = PR_TABLE, free = false, taken = null } = {}) {
     const i = playerIdx(s, pi), p = s.players[i];
     if (!free) { needFull(s, p.team || 0); if (tickets(s.teams[p.team || 0], now).n < 1) fail('Plus de ticket : le prochain arrive bientôt.'); }
-    const chem = chemistry(s, p.team || 0), pr0 = prOf(p, now), R = ratingOf(p) + chem.bonus + chem.coach;
+    const chem = chemistry(s, p.team || 0), pr0 = prOf(p, now), R = ratingOf(p, s) + chem.bonus + chem.coach;
     const cup = cupId ? CUPS.find(c => c.id === cupId) : bestCup(R, pr0);
     if (!cup) fail('Cup inconnue.');
     if (pr0 < cup.minPR) fail(`Il faut ${prFmt(cup.minPR)} PR pour jouer la ${cup.name}.`);
@@ -601,7 +653,7 @@
     const line = s.players.map((p, i) => ({ p, i })).filter(x => (x.p.team || 0) === team);
     needFull(s, team);
     useTicket(s, team, now);
-    const taken = {}, res = line.map(({ p, i }) => playCup(s, now, { p: i, cup: cupOf ? cupOf(p) : defaultCup(p, now), rnd, hypeBonus, table, taken, free: true })).sort((a, b) => a.place - b.place);
+    const taken = {}, res = line.map(({ p, i }) => playCup(s, now, { p: i, cup: cupOf ? cupOf(p) : defaultCup(p, now, s), rnd, hypeBonus, table, taken, free: true })).sort((a, b) => a.place - b.place);
     duelAdd(s, now, duelPoints(res[0].place, res[0].players));
     return res;
   }
@@ -636,7 +688,7 @@
   }
   // Joueurs alignés : les meilleurs de l'équipe
   function lineup(s, t, now, size) {
-    return s.players.map((p, i) => ({ p, i })).filter(x => (x.p.team || 0) === t).sort((a, b) => ratingOf(b.p) - ratingOf(a.p)).slice(0, size);
+    return s.players.map((p, i) => ({ p, i })).filter(x => (x.p.team || 0) === t).sort((a, b) => ratingOf(b.p, s) - ratingOf(a.p, s)).slice(0, size);
   }
   // Un tournoi de l'équipe = 1 ticket. Jeux solo (lobby) : chaque joueur du roster joue, dans le même lobby.
   function playTicket(s, now, { team: t = 0, ...opts } = {}) {
@@ -654,7 +706,7 @@
   const playMatch = (s, now, opts) => playTicket(s, now, opts)[0];
   function playLine(s, now, t, line, { rnd = Math.random, hypeBonus = 0, table = PR_TABLE, taken = null } = {}) {
     const g = teamGame(s, t);
-    const chem = chemistry(s, t), R = line.reduce((a, x) => a + ratingOf(x.p), 0) / line.length + chem.bonus + chem.coach;
+    const chem = chemistry(s, t), R = line.reduce((a, x) => a + ratingOf(x.p, s), 0) / line.length + chem.bonus + chem.coach;
     const prAvg = line.reduce((a, x) => a + prOf(x.p, now), 0) / line.length;
     const cup = bestCup(R, prAvg), D = cup.diff;
     // Même difficulté et même PR que les cups Drop Royale : on tire une place « virtuelle » dans une cup du même niveau
@@ -780,7 +832,7 @@
     const n = evPlays(s, ev.day);
     if (n >= EVENT_PLAYS) fail(`Tu as joué tes ${EVENT_PLAYS} manches de l'event.`);
     const taken = {};
-    const list = line.map(i => { const p = s.players[i], r = playCup(s, now, { p: i, cup: defaultCup(p, now), rnd, hypeBonus, table, taken, free: true }); r.evPoints = eventPoints(r.place); return r; }).sort((a, b) => a.place - b.place);
+    const list = line.map(i => { const p = s.players[i], r = playCup(s, now, { p: i, cup: defaultCup(p, now, s), rnd, hypeBonus, table, taken, free: true }); r.evPoints = eventPoints(r.place); return r; }).sort((a, b) => a.place - b.place);
     s.ev = { day: ev.day, n: n + 1 };
     return { round: list, evPoints: list.reduce((a, r) => a + r.evPoints, 0), evDay: ev.day, evLeft: EVENT_PLAYS - s.ev.n };
   }
@@ -829,9 +881,9 @@
       const odds = (R, cup) => { const mu = 1.9 * Math.tanh((R - cup.diff) / 20), cdf = x => (x >= 1 ? 1 : 1 - phi((phiInv(1 - x) - mu) / 0.9));
         return g.format === 'cups' ? duelCuts(cup.players).map(m => cdf(m / cup.players)) : (N => duelCuts(N).map(m => cdf(Math.pow(Math.min(1, Math.max(1, m) / N), 1 / PLACE_X))))(g.teams || g.lobby); };
       let list;
-      if (g.format === 'cups') list = line.map(({ p }) => odds(ratingOf(p) + plus, CUPS.find(c => c.id === defaultCup(p, now))));
-      else if (g.size === 1) list = line.map(({ p }) => { const R = ratingOf(p) + plus; return odds(R, bestCup(R, prOf(p, now))); });
-      else { const l = line.slice(0, g.size), R = l.reduce((a, x) => a + ratingOf(x.p), 0) / l.length + plus; list = [odds(R, bestCup(R, l.reduce((a, x) => a + prOf(x.p, now), 0) / l.length))]; }
+      if (g.format === 'cups') list = line.map(({ p }) => odds(ratingOf(p, s) + plus, CUPS.find(c => c.id === defaultCup(p, now, s))));
+      else if (g.size === 1) list = line.map(({ p }) => { const R = ratingOf(p, s) + plus; return odds(R, bestCup(R, prOf(p, now))); });
+      else { const l = line.slice(0, g.size), R = l.reduce((a, x) => a + ratingOf(x.p, s), 0) / l.length + plus; list = [odds(R, bestCup(R, l.reduce((a, x) => a + prOf(x.p, now), 0) / l.length))]; }
       // le meilleur joueur de la manche compte
       for (let k = 0; k < 4; k++) P[k] = 1 - list.reduce((a, o) => a * (1 - o[k]), 1);
       tot += TICKET_MAX * (DUEL_PTS[4] + P.reduce((a, q, k) => a + q * (DUEL_PTS[k] - DUEL_PTS[k + 1]), 0));
@@ -935,7 +987,6 @@
     for (const [n, p] of s.players.entries()) {
       const f = newPlayer(n, now);
       for (const k of Object.keys(f)) if (p[k] === undefined) p[k] = f[k];
-      for (const x of SETUP) if (p.setup[x.id] === undefined) p.setup[x.id] = 0;
       for (const k of Object.keys(f.stats)) if (p.stats[k] === undefined) p.stats[k] = f.stats[k];
     }
     for (const k of Object.keys(d.stats)) if (s.stats[k] === undefined) s.stats[k] = d.stats[k];
@@ -958,6 +1009,7 @@
     { const used = new Set([...s.players, ...s.bench].map(p => p.card)); let k = 0; for (const p of [...s.players, ...s.bench]) if (!p.card) { while (used.has(FOUNDER_CARD - k)) k++; p.founder = true; p.card = FOUNDER_CARD - k; used.add(p.card); } }
     toRosters(s);
     for (const p of s.bench) { if (!p.game) p.game = 'dropzone'; ensureTraits(p); }
+    toRooms(s);
     for (const t of s.teams) { delete t.seats; if (t.coach) ensureTraits(t.coach); }
     // Tickets : à chaque joueur avant, à l'équipe maintenant (elle garde ceux de son joueur qui en avait le plus)
     s.teams.forEach((x, t) => {
@@ -991,7 +1043,7 @@
     const minL = s.rooms.slice(0, 8).every(r => r.lvl > 0) ? Math.min(...s.rooms.slice(0, 8).map(r => r.lvl)) : 0;
     let m = Math.pow(3, countAt(minL, ALL_AT)) * repMult(s.rep) * (worldPerk(s).coins || 1);
     // Une équipe forte attire plus de monde : le meilleur joueur compte en plein, les autres un peu
-    const rs = s.players.map(ratingOf).sort((a, b) => b - a);
+    const rs = s.players.map(p => ratingOf(p, s)).sort((a, b) => b - a);
     m *= 1 + (rs[0] || 0) / 100 + rs.slice(1).reduce((a, b) => a + b, 0) / 500;
     m *= 1 + (mods.hype || 0);
     if (mods.jersey) m *= 2;
@@ -1380,7 +1432,6 @@
     if (s.players.length <= 1) fail('Il te faut au moins un joueur dans ton orga.');
     const [p] = s.players.splice(idx, 1);
     s.players.forEach((x, k) => { x.id = k; });
-    s.missions = s.missions.filter(m => m.kind !== 'setup' || m.p !== idx).map(m => (m.kind === 'setup' && m.p > idx ? { ...m, p: m.p - 1 } : m));
     fillMissions(s);
     return p;
   }
@@ -1436,15 +1487,27 @@
         return { gear: j, lvl: p.gear[j] };
       }
       case 'setup': {
-        const pi = playerIdx(s, a.p), pl = s.players[pi];
-        const item = SETUP.find(x => x.id === a.id);
+        // a.team : la salle (a.p : ancienne version du jeu encore ouverte, le joueur dont c'est la salle)
+        const t = a.team === undefined || a.team === null ? s.players[playerIdx(s, a.p)].team || 0 : Number(a.team), x = s.teams[t];
+        if (!x) fail('Salle inconnue.');
+        const item = SETUP.find(i => i.id === a.id);
         if (!item) fail('Objet inconnu.');
-        const lvl = pl.setup[item.id] || 0;
+        if (!teamPlayers(s, t).length) fail('Place d\'abord un joueur dans cette équipe.');
+        if (brokenOf(s, t) === item) fail('En panne : répare-le d\'abord.');
+        const lvl = setupLvl(s, t, item.id);
         if (lvl >= SETUP_MAX) fail('Déjà au top !');
-        const c = setupCost(item, lvl, s, pi);
+        const c = setupCost(item, lvl, s, t);
         if (c > s.coins) fail('Pas assez de pièces.');
-        s.coins -= c; pl.setup[item.id] = lvl + 1;
+        s.coins -= c; x.setup = { ...(x.setup || {}), [item.id]: lvl + 1 };
         return { item: item.id, lvl: lvl + 1, name: setupTierName(item, lvl + 1) };
+      }
+      case 'repair': {
+        const t = Number(a.team), item = brokenOf(s, t);
+        if (!item) fail('Rien à réparer ici.');
+        const c = repairCost(s);
+        if (c > s.coins) fail('Pas assez de pièces.');
+        s.coins -= c; delete s.teams[t].broken;
+        return { item: item.id };
       }
       case 'train': {
         const pi = playerIdx(s, a.p), pl = s.players[pi];
@@ -1542,7 +1605,8 @@
         if (g < 1) fail('Pas encore assez de réputation pour déménager.');
         s.rep = (s.rep || 0) + g; s.moves = (s.moves || 0) + 1; s.runEarned = 0; s.coins = 0;
         s.rooms = ROOMS.map(post); s.rooms[0].lvl = 1;
-        for (const p of s.players) { p.train = 0; for (const it of SETUP) p.setup[it.id] = 0; unpin(p); }
+        for (const p of s.players) { p.train = 0; unpin(p); }
+        for (const x of s.teams) { x.setup = noSetup(); delete x.ipx; delete x.psx; delete x.ord; delete x.broken; x.wear = 0; }
         for (const p of s.players) pinPrices(s, p); // nouvelle ville : nouveaux prix, d'après ce petit local
         s.missions = []; fillMissions(s);
         return { stars: g, rep: s.rep };
@@ -1566,9 +1630,9 @@
     if (kind === 'cups') return { id: seq, kind, goal: (s.stats.cups || 0) + 5, warp, gems };
     if (kind === 'top') return { id: seq, kind: 'top', lim: s.stats.best && s.stats.best <= 100 ? 10 : 100, goal: 1, since: s.last, warp, gems };
     if (kind === 'setup') {
-      const pi = seq % s.players.length, pl = s.players[pi];
-      const item = [...SETUP].sort((a, b) => setupCost(a, pl.setup[a.id], s, pi) - setupCost(b, pl.setup[b.id], s, pi)).find(x => pl.setup[x.id] < SETUP_MAX);
-      if (item) return { id: seq, kind, p: pi, item: item.id, goal: pl.setup[item.id] + 1, warp, gems };
+      const own = s.teams.map((_, t) => t).filter(t => teamPlayers(s, t).length), t = own[seq % own.length], L = i => setupLvl(s, t, i.id);
+      const item = SETUP.filter(i => L(i) < SETUP_MAX).sort((a, b) => setupCost(a, L(a), s, t) - setupCost(b, L(b), s, t))[0];
+      if (item) return { id: seq, kind, t, item: item.id, goal: L(item) + 1, warp, gems };
     }
     if (kind === 'gear') {
       const opts = [];
@@ -1590,7 +1654,7 @@
   // Mission impossible à finir (pôle déjà au niveau max, joueur parti, pôle fermé…) : remplacée
   function missionDead(s, m) {
     if (m.kind === 'level') return m.goal > MAX_LEVEL || !s.rooms[m.i];
-    if (m.kind === 'setup') { const p = s.players[m.p || 0]; return !p || !(m.item in (p.setup || {})) || m.goal > SETUP_MAX; }
+    if (m.kind === 'setup') return !s.teams[m.t] || !teamPlayers(s, m.t).length || !SETUP.some(i => i.id === m.item) || m.goal > SETUP_MAX;
     if (m.kind === 'gear') return !s.rooms[m.i] || !s.rooms[m.i].lvl || m.goal > GEAR_MAX;
     return false;
   }
@@ -1608,7 +1672,7 @@
   function missionProgress(s, m) {
     if (m.kind === 'level') return Math.min(m.goal, s.rooms[m.i]?.lvl || 0);
     if (m.kind === 'cups') return Math.min(m.goal, s.stats.cups || 0);
-    if (m.kind === 'setup') return Math.min(m.goal, s.players[m.p || 0]?.setup[m.item] || 0);
+    if (m.kind === 'setup') return Math.min(m.goal, setupLvl(s, m.t, m.item));
     if (m.kind === 'gear') return Math.min(m.goal, s.rooms[m.i]?.gear[m.j] || 0);
     if (m.kind === 'earn') return Math.min(m.goal, Math.max(0, m.got != null ? m.got : s.earnedTotal - m.base));
     if (m.kind === 'top') return s.players.some(p => p.cups.some(c => c.place <= m.lim && c.t >= (m.since || 0))) ? 1 : 0;
@@ -1617,7 +1681,7 @@
   function missionLabel(m, s) {
     if (m.kind === 'level') return m.goal === 1 ? `Ouvre ${ROOMS[m.i].emoji} ${ROOMS[m.i].name}` : `Monte ${ROOMS[m.i].emoji} ${ROOMS[m.i].name} au niveau ${m.goal}`;
     if (m.kind === 'cups') return 'Joue 5 cups';
-    if (m.kind === 'setup') { const it = SETUP.find(x => x.id === m.item), who = s?.players?.[m.p || 0]?.name; return `Améliore ${it.emoji} ${it.name.toLowerCase()}${who ? ` de ${who}` : ''} (niveau ${m.goal})`; }
+    if (m.kind === 'setup') { const it = SETUP.find(x => x.id === m.item), g = teamGame(s, m.t); return `Améliore ${it.emoji} ${itemLow(it)} de la salle ${g.name} (niveau ${m.goal})`; }
     if (m.kind === 'gear') return `Équipe ${ROOMS[m.i].emoji} ${ROOMS[m.i].name} : ${ROOMS[m.i].gear[m.j]} niveau ${m.goal}`;
     if (m.kind === 'top') return `Fais un top ${m.lim} en cup`;
     return `Gagne ${fmt(m.goal)} pièces`;
@@ -1752,6 +1816,7 @@
 
   return {
     ROOMS, SETUP, SETUP_MAX, TRAIN, CUPS, PR_TABLE, PR_CUPS, cupName, cupsFor, prDropNext, defaultCup, PR_MAX, PR_DAYS, TICKET_MS, TICKET_MAX, SPEED_AT, PROFIT_AT, TIER_AT, TIER_NAMES, TIER_X, TIER_GEMS, tierOf, nextTier, tierRewards, eventInfo, eventPoints, EVENT_REWARDS, EVENT_THEMES, eventRewardFor, evPlays, playEventRound, EVENT_PLAYS, EVENT_MS, GAMES, gameOf, FOUNDER_CARD, RAR_NAME, lookup, FORMATIONS, formationOf, defaultTeams, teamIdxOf, coachLevel, freeSlot, toRosters, moveSlot, setCoach, unsetCoach, COACH_ROLE, gameOfPlayer, gamePR, NATIONS, ROLES, natOf, regionOf, roleOf, traitsFor, cardTraits, ensureTraits, chemistry, CHEM_MAX, playSession, teamGame, gameUnlocked, bestOf, lineup, playMatch, playMatches, FURNI_AT, MAX_LEVEL, SHIFT_MS, ABILITY, GameError,
+    itemLow, setupLvl, setupOf, brokenOf, brokenRooms, repairCost, roomPts, itemPts, ROOM_PTS, pinRoom, talentPts,
     GEAR_MAX, GEAR_X, gearCost, stageX, HQ_X, SETUP_HOURS, repGain, moveNeed, WORLDS, worldName, WORLD_PERKS, worldPerk, REP_X, repMult, PLAYER_MAX, TEAM_MAX, TEAMS_NEW, newTeamInfo, teamPlayers, seatsOf, proLook, proStats, missingIn, fullTeam, fillTeam, fillPlan, canRookies, eventPlayers, totalSeats, freeSeats, RECRUIT, SKINS, HAIRS, recruitInfo, openPoles, ratingOf, bestPlayer, teamTickets, TUTO_DONE, COUNTRIES, CITIES, LAND_MOVES, LAND_NEED, landNeed, landRec, landMoves, LAND_KEYS, landOf, landUnlocked, bestEarned, allPlayers, switchLand, decayFans, ASSET_SLOTS, CARD_STATS, cardRarity, cardTalent, cardPrice, EVO_STEP, EVO_MAX, ICON_GEMS, ovrFromTalent, playerOvr, evoInfo, evolve, makeIcon, freeTeam, addCardPlayer, removePlayer, newPlayer,
     VERSION, LAND_DAYS, landDays, playDays, migrate, create, clone, view, settle, act, playCup, cupFor, prOf, bestCup, meanPR, targetPR, playerValue, tickets, syncTickets, addTickets, fillTickets, teamTk, readyTeams, nextTicketAt, ticketsFullAt, refillCost, playRound, playTicket, playAllGames, RIVALS, DUEL_PTS, duelPoints, duelAdd, weekInfo, rivalOf, rivalReward, rivalPace, rivalInfo, syncRival, sessionPoints, rating, setupCost, setupTierName, trainCost, trainMax, SETUP_MIN, pinPrices, PACKS, BENCH_MAX, RAR_RANGE, packOf, packPrice, packCurs, packWallet, PR_IDLE_DAYS, PR_IDLE_FADE, idleFactor, bakeIdle, STREAK, STREAK_SAVE, streakReward, streakInfo, streakClaim, PACK_DEALS, dealOf, dealBase, dealPrice, dealOffPct, dealCards, dealLive, maybeDeal, payDeal, DEAL_MIN, ICON_PRIZE_X, rollPack, payPack, benchCard, placeFromBench,
     cost, maxBuy, nextMilestone, unlocked, furniture, cycle, payout, ratePerSec, incomePerSec, globalMult, gearMult, working,

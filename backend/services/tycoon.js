@@ -489,7 +489,7 @@ function refundPurchase(charge) {
   return { status: 'refunded' };
 }
 
-const QUICK = new Set(['seen', 'tuto', 'level', 'run', 'runall', 'hire', 'ability', 'setup', 'train', 'equip', 'gear', 'recruit', 'rename', 'cuppref', 'newteam', 'teamname', 'teamgame', 'place', 'bench', 'fill', 'slot', 'coach', 'uncoach', 'startgame']);
+const QUICK = new Set(['seen', 'tuto', 'level', 'run', 'runall', 'hire', 'ability', 'setup', 'repair', 'train', 'equip', 'gear', 'recruit', 'rename', 'cuppref', 'newteam', 'teamname', 'teamgame', 'place', 'bench', 'fill', 'slot', 'coach', 'uncoach', 'startgame']);
 const quickAct = x => ({ type: x.type, free: x.free === true, out: x.out === undefined || x.out === null ? undefined : Number(x.out), i: x.i === undefined ? undefined : Number(x.i), j: x.j === undefined ? undefined : Number(x.j), p: x.p === undefined ? undefined : Number(x.p), k: x.k, id: x.id, name: x.name, step: x.step, cup: x.cup, team: x.team === undefined || x.team === null ? undefined : Number(x.team), max: x.max === true, card: x.card === undefined ? undefined : Number(x.card), game: x.game === undefined ? undefined : String(x.game).slice(0, 20), slot: x.slot === undefined || x.slot === null ? undefined : Number(x.slot) });
 const rate = new Map();
 function tooFast(userId) {
@@ -688,7 +688,7 @@ async function action(userId, a = {}) {
       result = { applied, error };
       break;
     }
-    case 'seen': case 'fill': case 'level': case 'run': case 'runall': case 'hire': case 'ability': case 'setup': case 'train': case 'equip': case 'gear': case 'recruit': case 'rename': case 'cuppref': case 'newteam': case 'teamname':
+    case 'seen': case 'fill': case 'level': case 'run': case 'runall': case 'hire': case 'ability': case 'setup': case 'repair': case 'train': case 'equip': case 'gear': case 'recruit': case 'rename': case 'cuppref': case 'newteam': case 'teamname':
       result = E.act(s, quickAct(a), now);
       break;
     case 'move':
@@ -898,7 +898,7 @@ function cheat(q, kind, value) {
     case 'tickets': E.fillTickets(s, now); msg = 'Tickets pleins pour toutes ses équipes'; break;
     case 'rival': { E.syncRival(s, now); if (!s.rival) throw new E.GameError('Pas encore de rivale : il faut finir le tuto et jouer une cup.'); E.duelAdd(s, now, Number.isFinite(n) && n > 0 ? n : s.rival.goal); msg = `Rivale : ${s.rival.pts} / ${s.rival.goal} points${s.rival.won ? ' (battue)' : ''}`; break; }
     case 'pr': { const p = s.players[0]; p.cups.push({ t: now, cup: 'final', place: 1, pr: need(), prize: 0 }); if (p.cups.length > E.PR_CUPS) p.cups = p.cups.slice(-E.PR_CUPS); p.stats.peakPR = Math.max(p.stats.peakPR, E.prOf(p, now)); s.stats.peakPR = Math.max(s.stats.peakPR, p.stats.peakPR); msg = `PR de ${p.name} : ${E.prFmt(E.prOf(p, now))}`; break; }
-    case 'maxteam': for (const p of s.players) { for (const it of E.SETUP) p.setup[it.id] = E.SETUP_MAX; p.train = E.TRAIN.max; p.stats.cups = Math.max(p.stats.cups, 1200); } msg = 'Setup, entraînement et expérience au max'; break;
+    case 'maxteam': for (const x of s.teams) { for (const it of E.SETUP) x.setup[it.id] = E.SETUP_MAX; delete x.broken; } for (const p of s.players) { p.train = E.TRAIN.max; p.stats.cups = Math.max(p.stats.cups, 1200); } msg = 'Setup, entraînement et expérience au max'; break;
     case 'poles': s.rooms.forEach((r, i) => { r.lvl = Math.max(r.lvl, Number.isFinite(n) && n > 0 ? Math.min(E.MAX_LEVEL, n) : 1); r.mgr = true; }); msg = 'Tous les pôles ouverts avec leur staff'; break;
     case 'boost': s.boostUntil = now + (Number.isFinite(n) && n > 0 ? n : 1) * 3600e3; msg = 'Boost ×2 actif'; break;
     case 'chest': s.chestDay = ''; msg = 'Coffre du jour disponible'; break;
@@ -947,13 +947,12 @@ function sanitize(s, now) {
   for (const k of ['coins', 'gems', 'rep', 'moves', 'earnings', 'earnedTotal', 'runEarned', 'boostUntil']) s[k] = Math.max(0, finite(s[k]));
   s.gems = Math.round(s.gems); s.rep = Math.round(s.rep); s.moves = Math.round(s.moves);
   s.teams = Array.isArray(s.teams) && s.teams.length ? s.teams.slice(0, E.TEAM_MAX).map((t, i) => ({ ...t, name: String(t?.name || `Équipe ${i + 1}`).slice(0, 16) })) : [{ name: 'K13 Esport' }];
+  for (const x of s.teams) { const o = x.setup && typeof x.setup === 'object' ? x.setup : {}; x.setup = {}; for (const it of E.SETUP) x.setup[it.id] = Math.min(E.SETUP_MAX, Math.max(0, Math.round(finite(o[it.id])))); }
   for (const x of s.teams) if (x.tickets !== undefined) { x.tickets = Math.min(E.TICKET_MAX, Math.max(0, Math.round(finite(x.tickets, E.TICKET_MAX)))); x.ticketAt = finite(x.ticketAt, now) || now; }
   s.players.forEach((p, i) => {
     p.id = i; p.name = String(p.name || `Joueur ${i + 1}`).slice(0, 16);
     p.team = Math.min(s.teams.length - 1, Math.max(0, Math.round(finite(p.team))));
     p.train = Math.min(E.TRAIN.max, Math.max(0, Math.round(finite(p.train))));
-    p.setup = p.setup && typeof p.setup === 'object' ? p.setup : {};
-    for (const it of E.SETUP) p.setup[it.id] = Math.min(E.SETUP_MAX, Math.max(0, Math.round(finite(p.setup[it.id]))));
     p.cups = Array.isArray(p.cups) ? p.cups.slice(-E.PR_CUPS) : [];
     p.earnings = Math.max(0, finite(p.earnings));
   });

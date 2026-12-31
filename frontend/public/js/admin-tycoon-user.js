@@ -68,15 +68,18 @@ function renderTycoonEditor() {
       ${s.teams.length > 1 ? '<button class="btn-sm" type="button" id="tyu-delteam">− Retirer la dernière équipe</button>' : ''}
     </div>
 
+    <div class="section-title">Matériel des salles (${D.setupMax} max par objet)</div>
+    <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Salle</th>${D.setup.map(x => `<th title="${esc(x.name)}">${x.emoji}</th>`).join('')}</tr></thead>
+    <tbody>${s.teams.map((t, i) => `<tr><td>${esc(t.name)}</td>${D.setup.map(x => `<td>${tyIn(`tyu-ps-${i}-${x.id}`, t.setup?.[x.id] || 0, 42)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+
     <div class="section-title">Joueurs</div>
-    <p class="muted" style="font-size:12px;margin:0 0 6px">PR : changer la valeur remplace ses cups par une seule cup qui vaut ce PR. Entraînement : ${D.trainMax} max. Setup : ${D.setupMax} max par objet.</p>
-    <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Pseudo</th><th>Équipe</th><th>PR</th><th>Entr.</th>${D.setup.map(x => `<th title="${esc(x.name)}">${x.emoji}</th>`).join('')}<th>Earnings $</th><th></th></tr></thead>
+    <p class="muted" style="font-size:12px;margin:0 0 6px">PR : changer la valeur remplace ses cups par une seule cup qui vaut ce PR. Entraînement : ${D.trainMax} max.</p>
+    <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Pseudo</th><th>Équipe</th><th>PR</th><th>Entr.</th><th>Earnings $</th><th></th></tr></thead>
     <tbody>${s.players.map((p, k) => `<tr>
       <td>${tyIn(`tyu-pn-${k}`, p.name, 120, 'maxlength="16"')}</td>
       <td><select class="fi" id="tyu-pt-${k}" style="min-width:130px">${teamOpts(p.team || 0)}</select></td>
       <td>${tyIn(`tyu-ppr-${k}`, tyPR(p), 90)}</td>
       <td>${tyIn(`tyu-ptr-${k}`, p.train || 0, 50)}</td>
-      ${D.setup.map(x => `<td>${tyIn(`tyu-ps-${k}-${x.id}`, p.setup?.[x.id] || 0, 42)}</td>`).join('')}
       <td>${tyIn(`tyu-pe-${k}`, tyShow(p.earnings || 0), 90)}</td>
       <td>${s.players.length > 1 ? `<button class="btn-sm" type="button" data-tyu-delp="${k}" style="color:var(--red)">✕</button>` : ''}</td>
     </tr>`).join('')}</tbody></table></div>
@@ -133,7 +136,7 @@ function renderTycoonEditor() {
     if (t.id === 'tyu-addp') { draft(); TYU.state.players.push({ name: `Joueur ${TYU.state.players.length + 1}`, team: 0 }); return renderTycoonEditor(); }
     if (t.dataset.tyuDelp !== undefined) { draft(); TYU.state.players.splice(Number(t.dataset.tyuDelp), 1); return renderTycoonEditor(); }
     if (t.id === 'tyu-fulltk') { TYU.state.teams.forEach((_, k) => { const f = el(`tyu-ttk-${k}`); if (f) f.value = D.ticketMax; }); return; }
-    if (t.id === 'tyu-maxp') { TYU.state.players.forEach((_, k) => { el(`tyu-ptr-${k}`).value = D.trainMax; D.setup.forEach(x => { el(`tyu-ps-${k}-${x.id}`).value = D.setupMax; }); }); return; }
+    if (t.id === 'tyu-maxp') { TYU.state.players.forEach((_, k) => { el(`tyu-ptr-${k}`).value = D.trainMax; }); TYU.state.teams.forEach((_, k) => D.setup.forEach(x => { if (el(`tyu-ps-${k}-${x.id}`)) el(`tyu-ps-${k}-${x.id}`).value = D.setupMax; })); return; }
     if (t.id === 'tyu-rallbtn') { const v = tyNum(el('tyu-rall').value); s.rooms.forEach((r, i) => { const f = el(`tyu-r-${i}`); if (f && tyNum(f.value) > 0) f.value = v; }); return; }
     if (t.id === 'tyu-save') {
       let state;
@@ -163,6 +166,7 @@ function readTycoonEditor() {
     if (el(`tyu-team-${i}`)) t.name = v(`tyu-team-${i}`).trim() || t.name;
     if (el(`tyu-ttk-${i}`)) { const tk = Math.round(tyNum(v(`tyu-ttk-${i}`))); if (tk !== tyTk(t, D, now)) { t.tickets = tk; t.ticketAt = Date.now(); } }
   });
+  s.teams.forEach((t, k) => { if (!el(`tyu-ps-${k}-${D.setup[0].id}`)) return; t.setup = {}; D.setup.forEach(x => { t.setup[x.id] = Math.round(tyNum(v(`tyu-ps-${k}-${x.id}`))); }); });
   s.players.forEach((p, k) => {
     if (!el(`tyu-pn-${k}`)) return;
     p.name = v(`tyu-pn-${k}`).trim() || p.name;
@@ -170,8 +174,6 @@ function readTycoonEditor() {
     const pr = Math.max(0, Math.round(tyNum(v(`tyu-ppr-${k}`))));
     if (pr !== tyPR(p)) p.cups = pr > 0 ? [{ t: Date.now(), cup: 'final', place: 1, pr, prize: 0 }] : [];
     p.train = Math.round(tyNum(v(`tyu-ptr-${k}`)));
-    p.setup = p.setup || {};
-    D.setup.forEach(x => { p.setup[x.id] = Math.round(tyNum(v(`tyu-ps-${k}-${x.id}`))); });
     p.earnings = tyNum(v(`tyu-pe-${k}`));
   });
   s.rooms.forEach((r, i) => { if (el(`tyu-r-${i}`)) r.lvl = Math.round(tyNum(v(`tyu-r-${i}`))); });

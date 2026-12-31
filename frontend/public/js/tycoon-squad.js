@@ -40,6 +40,7 @@
       <div class="sq-main">
         <section class="sq-left">
           <div class="sq-chem" id="sq-chem"></div>
+          <div class="sq-room" id="sq-room"></div>
           <div class="sq-pitch" id="sq-pitch"></div>
           <div class="sq-need hidden" id="sq-need"></div>
           <p class="sq-tip" id="sq-tip"></p>
@@ -78,7 +79,7 @@
     if (!s.welcomePack && U.welcomePack) U.welcomePack(); // pack de bienvenue pas encore ouvert (anciens joueurs compris)
   }
   // Fermé, l'écran est vidé : il se rouvre plus vite (rien d'ancien à remettre en page) et ne prend plus de mémoire
-  function close() { if (!root) return; cleanup(); if (side === 'all') side = 'club'; root.classList.add('hidden'); for (const id of ['#sq-pitch', '#sq-side', '#sq-chem']) root.querySelector(id).textContent = ''; { const nd = root.querySelector('#sq-need'); nd.textContent = ''; nd.dataset.h = ''; } pitchH = 0; document.body.classList.remove('sq-open'); hideSheet(); }
+  function close() { if (!root) return; cleanup(); if (side === 'all') side = 'club'; root.classList.add('hidden'); for (const id of ['#sq-pitch', '#sq-side', '#sq-chem']) root.querySelector(id).textContent = ''; { const nd = root.querySelector('#sq-need'); nd.textContent = ''; nd.dataset.h = ''; const rm = root.querySelector('#sq-room'); rm.textContent = ''; rm.dataset.h = ''; } pitchH = 0; document.body.classList.remove('sq-open'); hideSheet(); }
   const isOpen = () => root && !root.classList.contains('hidden');
   // Largeur gardée en mémoire : lire innerWidth force le téléphone à tout mettre en page
   let isPhone = false, albW = 76;
@@ -124,13 +125,14 @@
     // L'alchimie d'abord (sa hauteur change celle du terrain), puis on mesure le terrain une seule fois
     root.querySelector('#sq-chem').innerHTML = chemHTML(c, base) + (compact ? coachBox(44) : '');
     if (!preview) { const nd = root.querySelector('#sq-need'), h = swap ? swapHTML(s) : ps.length < g.seats ? needHTML(E.fillPlan(s, t), g) : ''; if (nd.dataset.h !== h) { nd.dataset.h = h; nd.innerHTML = h; nd.classList.toggle('hidden', !h); root.classList.toggle('need', !!h); } }
+    if (!preview) { const rm = root.querySelector('#sq-room'), h = U.roomLine(s, t); if (rm.dataset.h !== h) { rm.dataset.h = h; rm.innerHTML = h.replace('data-open="room"', 'data-sq="room"'); } }
     const w = cardW(), small = w < 84, mini = compact || small; pitchH = pitch.clientHeight;
     const lines = c.links.map(l => { const [x1, y1] = F.pos[l.a], [x2, y2] = F.pos[l.b]; return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="${l.ok ? 'ok' : l.reg ? 'reg' : l.on ? 'ko' : 'off'}"/>`; }).join('');
     const tk = E.tickets(s.teams[t], U.now()).n;
     const slots = F.pos.map(([x, y], k) => {
       const p = at[k];
       const inner = p
-        ? `${K.card(cardData(p), { w, mini, cls: 'hov', attrs: `data-drag="p" data-pid="${p.id}"` })}${small ? '' : `<span class="sq-plinfo"><b>Niv. ${E.ratingOf(p).toFixed(0)}</b>${p.founder ? ' · <span>fondateur</span>' : p.rookie ? ' · <span>recrue</span>' : ''}</span>`}`
+        ? `${K.card(cardData(p), { w, mini, cls: 'hov', attrs: `data-drag="p" data-pid="${p.id}"` })}${small ? '' : `<span class="sq-plinfo"><b>Niv. ${E.ratingOf(p, s).toFixed(0)}</b>${p.founder ? ' · <span>fondateur</span>' : p.rookie ? ' · <span>recrue</span>' : ''}</span>`}`
         : `<div class="sq-empty${w < 76 ? ' tiny' : ''}" style="--w:${w}px"><b>+</b><small>Place libre</small></div>`;
       return `<div class="sq-slot${pickSlot === k ? ' pick' : ''}${p ? '' : ' free'}${swap ? ' can' : ''}" data-slot="${k}" style="left:${x}%;top:${y}%">${inner}</div>`;
     }).join('');
@@ -384,9 +386,9 @@
   }
   function playerSheet(pid) {
     const s = S(), p = s.players[pid]; if (!p) return;
-    sheet(`<div class="sq-buy">${K.card(cardData(p), { w: 150, fx: true })}<div><b>${esc(p.name)}</b><small><span>Niveau ${E.ratingOf(p).toFixed(1).replace('.', ',')}</span></small><small>${E.prFmt(E.prOf(p, U.now()))}\u00a0PR</small>
+    sheet(`<div class="sq-buy">${K.card(cardData(p), { w: 150, fx: true })}<div><b>${esc(p.name)}</b><small><span>Niveau ${E.ratingOf(p, s).toFixed(1).replace('.', ',')}</span></small><small>${E.prFmt(E.prOf(p, U.now()))}\u00a0PR</small>
       <p class="sq-mut"><span>${plur(p.stats.cups || 0, 'cup')}</span><br><span>${plur(p.stats.wins || 0, 'victoire')}</span>${p.rookie ? '<br><span>Recrue gratuite : remplace-la dès que tu as mieux.</span>' : ''}</p></div></div>
-      <div class="sq-sbtns col"><button class="sq-btn gold" data-sqp="sheet" data-pid="${pid}">Voir sa fiche<small>Setup, entraînement, évolution</small></button><button class="sq-btn" data-sqp="bench" data-pid="${pid}">${p.rookie ? 'Retirer de l\'équipe' : 'Mettre en réserve'}</button>${p.card > 0 ? sellBtns(p.card, E.playerOvr(p), E.prOf(p, U.now())) : ''}<button class="sq-btn" data-sq="sheetx">Fermer</button></div>`);
+      <div class="sq-sbtns col"><button class="sq-btn gold" data-sqp="sheet" data-pid="${pid}">Voir sa fiche<small>Entraînement, évolution</small></button><button class="sq-btn" data-sqp="bench" data-pid="${pid}">${p.rookie ? 'Retirer de l\'équipe' : 'Mettre en réserve'}</button>${p.card > 0 ? sellBtns(p.card, E.playerOvr(p), E.prOf(p, U.now())) : ''}<button class="sq-btn" data-sq="sheetx">Fermer</button></div>`);
   }
   function benchSheet(card) {
     const s = S(), b = (s.bench || []).find(p => p.card === card); if (!b) return;
@@ -449,7 +451,8 @@
     const d = t.dataset;
     if (d.sq === 'close') return full() ? leaveAll() : close();
     if (d.sq === 'sheetx') return hideSheet();
-    if (d.sq === 'help') return sheet(`<div class="sq-helpbox"><b>Comment ça marche</b><ul><li><span>Chaque pays a un roster par jeu, avec le nombre de places du vrai format (Turbo Ball : 3, Bomb Squad : 5…), plus un coach.</span></li><li><span>Un joueur ne joue qu'à son jeu.</span></li><li><span>Alchimie (un petit plus, les stats et le setup comptent davantage) : d'abord des rôles variés avec un IGL, puis les liens du terrain (vert = même pays, orange = même région). Un coach du même pays ajoute de l'alchimie, et sa note donne du niveau en cup.</span></li><li><span>Glisse une carte sur une place : l'alchimie s'affiche avant de lâcher.</span></li></ul><div class="sq-sbtns"><button class="sq-btn gold" data-sq="sheetx">Compris</button></div></div>`);
+    if (d.sq === 'help') return sheet(`<div class="sq-helpbox"><b>Comment ça marche</b><ul><li><span>Chaque pays a un roster par jeu, avec le nombre de places du vrai format (Turbo Ball : 3, Bomb Squad : 5…), plus un coach.</span></li><li><span>Un joueur ne joue qu'à son jeu.</span></li><li><span>Alchimie (un petit plus, la note et le matériel comptent davantage) : d'abord des rôles variés avec un IGL, puis les liens du terrain (vert = même pays, orange = même région). Un coach du même pays ajoute de l'alchimie, et sa note donne du niveau en cup.</span></li><li><span>Glisse une carte sur une place : l'alchimie s'affiche avant de lâcher.</span></li></ul><div class="sq-sbtns"><button class="sq-btn gold" data-sq="sheetx">Compris</button></div></div>`);
+    if (d.sq === 'room') { hideSheet(); return U.openPanel('room', Number(d.arg)); }
     if (d.sq === 'packs') { hideSheet(); return U.openPanel('shop', 'packs'); } // par-dessus : en fermant, on retrouve son équipe
     if (d.sq === 'filters') return filterSheet();
     if (d.sqf) {

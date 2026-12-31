@@ -101,3 +101,9 @@ Et dans l'admin Tycoon : « Pubs récompensées » → Activer (l'identifiant ca
 - Site fermé au public jusqu'au 16/01/2027 00:00 (Paris) : `services/ouverture.js`, compte à rebours, s'ouvre tout seul. L'app n'est pas concernée ; un admin connecté garde l'accès. Changer la date : `SITE_OPEN_AT=2027-01-16T18:00:00+01:00` dans le `.env`.
 - App publiée sur l'App Store le 27/12/2026 (accès anticipé, sans annonce) ; message dans le jeu jusqu'à l'ouverture (`V.early`).
 - Reset d'ouverture : admin → Tycoon → « Reset d'ouverture » (`services/tycoon-reset.js`), le 15/01 au soir avant minuit (bloqué ensuite). Achats réels rendus en gemmes (4,99 € = 500), achats de test ignorés, sauvegarde dans `data/backups`. Puis `ADMOB_TEST=0`.
+
+## Version 1.1 (préparée le 31/12/2026)
+
+- Langues de l'app déclarées : anglais et français (`CFBundleLocalizations` + `fr.lproj` / `en.lproj`). La 1.0 n'affichait que « Anglais » sur l'App Store.
+- Fiche en deux langues (français, anglais) avec des images par langue ; adresse marketing `https://loyalty.k13-esport.com` (lue par AdMob pour app-ads.txt).
+- Jeu : matériel par salle (partagé par l'équipe), note du joueur plus importante, pannes à réparer. Les anciennes parties gardent le meilleur niveau de chaque objet par équipe.

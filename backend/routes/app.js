@@ -25,7 +25,7 @@ function signIn(req, res, userId, extra = {}) {
 router.post('/guest', (req, res) => {
   try {
     if (req.session?.userId && !req.body.force) return res.json({ ok: true, me: A.profile(req.session.userId) });
-    const { userId, created } = A.guest(req.body.secret, req.body.platform);
+    const { userId, created } = A.guest(req.body.secret, req.body.platform, /^\s*(?!fr)[a-z]{2}/i.test(req.get('accept-language') || '') ? 'Player' : 'Joueur');
     signIn(req, res, userId, { created });
   } catch (e) { fail(res, e); }
 });

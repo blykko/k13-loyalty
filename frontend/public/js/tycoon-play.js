@@ -22,9 +22,9 @@
     const ti = E.teamIdxOf(s, g.id), pl = ti < 0 ? [] : E.teamPlayers(s, ti);
     if (ti < 0 || !E.fullTeam(s, ti)) return { g, ti, pl, tk: { n: 0 }, plan: E.fillPlan(s, ti) }; // incomplète : elle ne joue pas
     const ch = E.chemistry(s, ti), pr = pl.reduce((a, p) => a + E.prOf(p, t), 0) / pl.length;
-    const R = pl.reduce((a, p) => a + E.rating(p), 0) / pl.length + ch.bonus + ch.coach; // même calcul que le moteur
+    const R = pl.reduce((a, p) => a + E.ratingOf(p, s), 0) / pl.length + ch.bonus + ch.coach; // même calcul que le moteur
     const star = pl.reduce((a, p) => (E.prOf(p, t) > E.prOf(a, t) ? p : a), pl[0]);
-    const cup = g.format === 'cups' ? E.CUPS.find(c => c.id === E.defaultCup(star, t)) : E.bestCup(R, pr), d = R - cup.diff;
+    const cup = g.format === 'cups' ? E.CUPS.find(c => c.id === E.defaultCup(star, t, s)) : E.bestCup(R, pr), d = R - cup.diff;
     return { g, ti, pl, full: true, R, cup, d, lv: d > 15 ? 'easy' : d > -5 ? 'even' : 'hard', tk: E.tickets(s.teams[ti], t) };
   }
   const LV = { easy: 'Facile', even: 'Équilibré', hard: 'Difficile' };
@@ -59,6 +59,7 @@
     }).join('');
     return `${bf ? fillBig(bf) : `<button class="tp-big gold pg-all" id="tp-playall" ${ready.length ? '' : 'disabled'}><span>${ready.length ? 'Tout jouer' : 'Plus de ticket'}<small>${ready.length ? `${plural(ready.length, 'équipe', 'équipes')} · ${plural(tk, 'tournoi', 'tournois')}` : next ? `Prochain ticket dans ${U.mins(next - t)}` : ''}</small></span><b>${I('cup')}</b></button>`}
       ${!ready.length && rf.gems ? `<button class="tp-big pg-refill" data-gemshop="tickets_team" data-gems="${rf.gems}"><span>Recharger toutes les équipes</span><b>${rf.gems} ${I('gem')}</b></button>` : ''}
+      ${E.brokenRooms(s).map(k => U.repairRow(s, k)).join('')}
       ${rivalMini(s)}
       <div class="pg-list">${cards}</div>
       <p class="tp-note">Chaque équipe a ses tickets : 1 toutes les 15 min, ${E.TICKET_MAX} au maximum. Un ticket = un tournoi joué par toute l'équipe. Une équipe joue seulement au complet.</p>`;
@@ -73,12 +74,13 @@
     const fmt = g.format === 'bracket' ? `${g.teams} équipes · BO${g.bo}` : g.format === 'league' ? `${g.teams} équipes · BO${g.bo} · 7 matchs` : g.format === 'lobby' ? `${g.lobby} joueurs` : `${N(v.cup.players)} joueurs`, rf = refill(s, t, v.ti);
     return `${head}
       <div class="tp-next"><small>Prochain tournoi</small><b>${esc(E.cupName(v.cup.id, g.id))}</b><span>${FMT[g.format]} · ${fmt} · ${mult(v.cup.mult)}</span></div>${levelBar(v)}
+      ${E.brokenOf(s, v.ti) ? U.repairRow(s, v.ti) : U.roomLine(s, v.ti)}
       <div class="pg-tk"><div><b>${v.tk.n}/${E.TICKET_MAX} ${I('ticket')}</b>${pips(v.tk.n)}<small>${esc(nextIn(v.tk, t))}</small></div>${rf.gems ? `<button class="tp-btn" data-gemshop="tickets_team" data-tkteam="${v.ti}" data-gems="${rf.gems}">Recharger · ${rf.gems} ${I('gem')}</button>` : ''}</div>
       <div class="pg-btns"><button class="tp-big gold" data-play="${v.ti}" ${v.tk.n ? '' : 'disabled'}><span>${v.tk.n ? 'Jouer tous les tickets' : 'Plus de ticket'}</span>${v.tk.n ? `<b>${v.tk.n}</b>` : ''}</button><button class="tp-big" data-play="${v.ti}" data-one="1" ${v.tk.n ? '' : 'disabled'}><span>1 tournoi</span></button></div>
       <div class="tp-sect">Ton équipe</div>
-      <div class="tp-roster">${v.pl.map(p => { const k = s.players.indexOf(p), pr = E.prOf(p, t); return `<div class="tp-pcard cup" data-open="player" data-arg="${k}">${A.portrait({ ...U.lookOf(s, p), bg: '#ffe9a8' }, 46)}<span><b>${esc(p.name)} · ${E.prFmt(pr)} PR</b><small>${U.traitTag(p)} Niveau ${E.ratingOf(p).toFixed(0)}</small>${g.format === 'cups' && E.cupsFor(pr).length > 1 ? U.cupSelect(s, k) : ''}</span></div>`; }).join('')}</div>
+      <div class="tp-roster">${v.pl.map(p => { const k = s.players.indexOf(p), pr = E.prOf(p, t); return `<div class="tp-pcard cup" data-open="player" data-arg="${k}">${A.portrait({ ...U.lookOf(s, p), bg: '#ffe9a8' }, 46)}<span><b>${esc(p.name)} · ${E.prFmt(pr)} PR</b><small>${U.traitTag(p)} Niveau ${E.ratingOf(p, s).toFixed(0)}</small>${g.format === 'cups' && E.cupsFor(pr).length > 1 ? U.cupSelect(s, k) : ''}</span></div>`; }).join('')}</div>
       ${gs ? `<p class="tp-note"><span>${plural(gs.played, 'tournoi joué', 'tournois joués')}</span> · <span>${plural(gs.wins, 'titre', 'titres')}</span> · <span>meilleure place : ${gs.best}</span></p>` : ''}
-      <details class="tp-prtable"><summary>Comment marche le PR ?</summary><p class="tp-note">Le PR d'un joueur = ses ${E.PR_CUPS} derniers tournois : les plus vieux s'effacent. Les grosses cups rapportent plus (×1 → ×8) mais le niveau est plus dur. En « Auto », chaque joueur joue la cup qui lui rapporte le plus à son niveau. Pour monter : meilleure note, setup, entraînement, alchimie et coach. PR de base par place :</p><div>${U.V.prTable.map(([pl, x]) => `<span>Top ${N(pl)}</span><b>${N(x)}</b>`).join('')}</div></details>`;
+      <details class="tp-prtable"><summary>Comment marche le PR ?</summary><p class="tp-note">Le PR d'un joueur = ses ${E.PR_CUPS} derniers tournois : les plus vieux s'effacent. Les grosses cups rapportent plus (×1 → ×8) mais le niveau est plus dur. En « Auto », chaque joueur joue la cup qui lui rapporte le plus à son niveau. Pour monter : meilleure note, matériel de la salle, entraînement, alchimie et coach. PR de base par place :</p><div>${U.V.prTable.map(([pl, x]) => `<span>Top ${N(pl)}</span><b>${N(x)}</b>`).join('')}</div></details>`;
   }
   const html = s => (game ? gameHTML(s) : listHTML(s));
 
@@ -271,7 +273,7 @@
   }
   function sig(kind, s) {
     const t = U.now(), tk = (s.teams || []).map((x, k) => [E.teamPlayers(s, k).length, E.tickets(x, t).n]), res = (s.bench || []).length;
-    if (kind === 'cup') return [game, res, tk, s.players.map(p => [p.name, p.team, p.stats.cups, p.train, p.setup]), s.rival && [s.rival.pts, s.rival.won, (s.rivalDue || []).length], Math.floor((E.nextTicketAt(s, t) || 0) / 6e4)];
+    if (kind === 'cup') return [game, res, tk, s.players.map(p => [p.name, p.team, p.stats.cups, p.train]), s.teams.map((_, k) => [E.brokenOf(s, k)?.id, E.roomPts(s, k)]), s.rival && [s.rival.pts, s.rival.won, (s.rivalDue || []).length], Math.floor((E.nextTicketAt(s, t) || 0) / 6e4)];
     if (kind === 'event') { const ev = E.eventInfo(t); return [ev.live, ev.day, JSON.stringify(U.V.event?.top), U.V.event?.me, U.V.event?.pending, E.evPlays(s, ev.day), E.eventPlayers(s).length]; }
     return [s.rival, s.rivalDue, tk.map(x => x[1] > 0)];
   }

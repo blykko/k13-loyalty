@@ -1189,3 +1189,18 @@ html.calm .tg-adbub{animation:none}
 .tg-passbtn.hidden{display:none}
 .tg-passbtn .tg-dot{position:absolute;top:-4px;right:-4px}
 .tg-flagsvg{overflow:hidden;border-radius:10%/15%}
+
+/* Matériel d'une salle (partagé par l'équipe), pannes */
+.tp-roomline{display:flex;align-items:center;gap:10px;width:100%;margin:8px 0;padding:9px 12px;border-radius:14px;border:3px solid rgba(255,255,255,.14);background:#3a2f78;color:#fff;text-align:left;cursor:pointer}
+.tp-roomline .ico{font-size:24px;line-height:1}.tp-roomline>span:nth-child(2){flex:1;min-width:0}
+.tp-roomline b{display:block;font:16px/1.15 'Lilita One',sans-serif}.tp-roomline small{display:block;font:800 12.5px/1.25 Nunito,sans-serif;color:#4ade80!important}.tp-roomline>i{font:22px 'Lilita One',sans-serif}
+.tp-roomline.ko{background:#7c2d12;border-color:#f97316}.tp-roomline.ko small{color:#fed7aa!important}
+.tp-broken{display:flex;align-items:center;gap:10px;margin:8px 0;padding:9px 12px;border-radius:14px;border:3px solid #f97316;background:#7c2d12;color:#fff}
+.tp-broken>.ic,.tp-broken>img.ic,.tp-broken .tg-svgi{width:34px;height:34px;flex:none}.tp-broken>div{flex:1;min-width:0}.tp-broken b{display:block;font:16px/1.15 'Lilita One',sans-serif;color:#fff}.tp-broken small{display:block;font:800 12px/1.25 Nunito,sans-serif;color:#fed7aa!important}
+.tp-broken .tp-btn{flex:none}
+.tp-roomtabs{display:flex;gap:6px;overflow-x:auto;margin:0 0 8px;padding-bottom:2px;scrollbar-width:none}.tp-roomtabs button{flex:none;padding:7px 11px;border-radius:12px;border:2px solid var(--ol);background:#fff;color:#2a2040;font:800 13px Nunito,sans-serif;white-space:nowrap}.tp-roomtabs button.on{background:#ffd23f}.tp-roomtabs i{font-style:normal}
+.tp-roomtop{display:flex;align-items:center;gap:12px;margin:0 0 10px;padding:10px 12px;border-radius:16px;background:var(--c);color:#fff}
+.tp-roomtop>span{font-size:30px;line-height:1}.tp-roomtop>div:nth-child(2){flex:1;min-width:0}.tp-roomtop b{display:block;font:19px/1.1 'Lilita One',sans-serif;color:#fff}.tp-roomtop small{display:block;font:800 12px/1.3 Nunito,sans-serif;color:#fff!important}.tp-roomtop .tp-bar{margin-top:6px}.tp-roomtop .pt{text-align:center;flex:none}
+.tg .tp-it.ko{border-color:#f97316;background:#5b2413}.tp-it.ko>.ic{filter:grayscale(1);opacity:.7}.tp-max.tp-max.ko{background:#f97316;color:#fff;padding:3px 10px;border-radius:9px}
+.tp-lvsrc{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 4px}.tp-lvsrc span{padding:8px 6px;border-radius:12px;background:rgba(124,92,255,.14);text-align:center}.tp-lvsrc b{display:block;font:18px 'Lilita One',sans-serif}.tp-lvsrc small{display:block;font:800 11.5px/1.2 Nunito,sans-serif;opacity:.85}
+.sq-room{flex:none}.sq-room .tp-roomline{margin:0;padding:6px 12px;border-width:0;background:rgba(255,255,255,.08);color:#fff}.sq-room .tp-roomline .ico{font-size:19px}.sq-room .tp-roomline b{font-size:14.5px}.sq-room .tp-roomline small{font-size:12px;color:#4ade80}.sq-room .tp-roomline.ko{background:#7c2d12}.sq-room .tp-roomline.ko small{color:#fed7aa}

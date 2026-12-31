@@ -4,6 +4,12 @@
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
+	<!-- Langues affichées sur l'App Store -->
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>fr</string>
+	</array>
 	<key>CFBundleDisplayName</key>
         <string>Esport Tycoon</string>
 	<key>CFBundleExecutable</key>
@@ -52,7 +58,7 @@
 	<key>GADApplicationIdentifier</key>
 	<string>$(ADMOB_IOS_APP_ID)</string>
 	<key>NSUserTrackingUsageDescription</key>
-	<string>Ton accord permet d'afficher des pubs plus adaptées. Les pubs récompensées t'offrent des pièces et des boosts.</string>
+	<string>Your permission lets us show ads that suit you better. Rewarded ads give you coins and boosts.</string>
 	<key>SKAdNetworkItems</key>
 	<array>
 		<dict><key>SKAdNetworkIdentifier</key><string>cstr6suwn9.skadnetwork</string></dict>

@@ -40,12 +40,12 @@ function newUser(base) {
   throw new AppError('Création du compte impossible, réessaie.');
 }
 // Invité : le secret (32 octets aléatoires) ne quitte jamais le téléphone en clair côté base, on n'en garde que l'empreinte
-function guest(secret, platform) {
+function guest(secret, platform, name = 'Joueur') {
   init();
   if (!/^[A-Za-z0-9_-]{32,128}$/.test(String(secret || ''))) throw new AppError('Identifiant d\'appareil invalide.');
   const h = sha(secret), row = dbGet('SELECT user_id FROM app_accounts WHERE guest_hash=?', [h]);
   if (row) return { userId: row.user_id, created: false };
-  const userId = newUser('Joueur');
+  const userId = newUser(name);
   dbRun('INSERT INTO app_accounts (user_id, guest_hash, platform, created_at) VALUES (?,?,?,?)', [userId, h, String(platform || '').slice(0, 10), Date.now()]);
   return { userId, created: true };
 }

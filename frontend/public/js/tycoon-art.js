@@ -364,7 +364,7 @@
     });
     const items = [];
     players.forEach((p, k) => {
-      const [x, y] = pos[k], L = id => p.setup[id] || 0;
+      const [x, y] = pos[k], L = id => (o.setup || {})[id] || 0;
       const look = { skin: p.look.skin, hair: p.look.hair, hairColor: p.look.hairColor, shirt: outfit[0], shirt2: outfit[1] || '#111827', cap: outfit[0], headset: L('headset') >= 6 ? 2 : L('headset') >= 1 ? 1 : 0, neon };
       const ct = L('chair') >= 8 ? 4 : L('chair') >= 5 ? 3 : L('chair') >= 2 ? 2 : L('chair') >= 1 ? 1 : 0;
       const ns = L('screen') >= 8 ? 3 : L('screen') >= 4 ? 2 : 1;
@@ -395,7 +395,7 @@
     }
     items.sort((a, b) => a.y - b.y);
     const pet = mascotId && mascotId !== 'mascot:none' ? `<g transform="translate(0 0) scale(1)">${mascot(mascotId, 50, h - 26, 1.5)}</g>` : '';
-    return `${shell({ w, h, th, floor, label: '', img: o.img, door: o.door, neon, pattern: 'tg-grid' })}${back}${rug(w / 2, h - 60, w * 0.6, 60, neon)}${plant(30, h - 14, 0.9)}${items.map(x => x.s).join('')}${pet}`;
+    return `${shell({ w, h, th, floor, label: '', img: o.img, door: o.door, neon, pattern: 'tg-grid' })}${back}${rug(w / 2, h - 60, w * 0.6, 60, neon)}${plant(30, h - 14, 0.9)}${items.map(x => x.s).join('')}${pet}${o.broken ? `<g class="tg-bob" data-open="room" data-arg="${o.team || 0}" style="cursor:pointer">${rr(w - 118, WALL + 8, 104, 34, 12, '#f97316')}${txt(w - 66, WALL + 31, 'En panne', 16, '#fff')}</g>` : ''}`;
   }
 
   // Chantier : la prochaine salle à ouvrir

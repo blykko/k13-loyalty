@@ -65,17 +65,20 @@ test('moteur : équipe (recrutement, setup et entraînement par joueur)', () => 
   E.addCardPlayer(s, { id: 900, name: 'Pruzen', ovr: 70 }, 0, 0);
   assert.equal(s.players.length, 2); assert.equal(s.players[1].slot, 1);
   delete s.players[1].card; // joueur maison : renommable
-  assert.equal(s.players[1].setup.pc, 0, 'chaque joueur a son setup');
+  assert.equal(E.setupLvl(s, 0, 'pc'), 1, 'le matériel est à la salle : le nouveau joueur en profite');
+  assert.equal(E.ratingOf(s.players[1], s), Math.round((E.ratingOf(s.players[1]) + E.roomPts(s, 0)) * 10) / 10);
+  assert.throws(() => E.act(s, { type: 'setup', team: 1, id: 'pc' }, 0), /Place d'abord/);
+  assert.throws(() => E.act(s, { type: 'setup', team: 9, id: 'pc' }, 0), /Salle inconnue/);
   assert.throws(() => E.act(s, { type: 'setup', p: 9, id: 'pc' }, 0), /Joueur inconnu/);
   E.act(s, { type: 'rename', p: 1, name: 'Kazuo' }, 0);
   assert.equal(s.players[1].name, 'Kazuo');
-  s.players[0].setup.pc = 10;
+  s.teams[0].setup.pc = 10;
   assert.throws(() => E.act(s, { type: 'setup', p: 0, id: 'pc' }, 0), /au top/);
   // Maximum : 100
   const p = s.players[0];
-  for (const x of E.SETUP) p.setup[x.id] = 10;
-  p.train = 100; p.stats.cups = 1e6;
-  assert.equal(E.ratingOf(p), 100);
+  for (const x of E.SETUP) s.teams[0].setup[x.id] = 10;
+  p.train = 100; p.stats.cups = 1e6; p.talent = 14;
+  assert.equal(E.ratingOf(p, s), 100);
   assert.equal(E.rating(s), 100, 'niveau de l\'équipe = meilleur joueur');
 });
 
@@ -98,8 +101,8 @@ test('moteur : cups ×1 → ×8, tableau de PR, tickets, PR = 90 dernières cups
 
   // Joueur au top : il gagne, avec les vrais montants du tableau ×multiplicateur
   const t = full(E.create(0)), p = t.players[0];
-  for (const x of E.SETUP) p.setup[x.id] = 10;
-  p.train = 100; p.stats.cups = 5000; t.stats.cups = 5000;
+  for (const x of E.SETUP) t.teams[0].setup[x.id] = 10;
+  p.train = 100; p.stats.cups = 5000; p.talent = 14; t.stats.cups = 5000;
   // tirage moyen : même au max, pas de victoire assurée (top 1 rare) ; tirage chanceux : victoire
   assert.ok(E.playCup(full(E.create(0)), 0, { cup: 'open', rnd: seq([0.5, 0.25]) }).place > 1);
   const w = E.playCup(t, 0, { cup: 'open', rnd: seq([1e-6, 0]) });
@@ -144,22 +147,24 @@ test('moteur : setup payé en pièces sans cadenas (prix qui suit les revenus), 
   E.act(s, { type: 'setup', p: 0, id: 'pc' }, 0);
   E.act(s, { type: 'train', p: 0 }, 0);
   E.act(s, { type: 'train', p: 0 }, 0);
-  assert.equal(p.setup.pc, 2, 'aucun cadenas : on paie et c\'est tout');
-  // Petit local : prix fixes, chaque joueur suivant coûte ×8
+  assert.equal(E.setupLvl(s, 0, 'pc'), 2, 'aucun cadenas : on paie et c\'est tout');
+  // Petit local : prix fixes, chaque salle suivante coûte ×8
   const it = E.SETUP.find(x => x.id === 'pc');
   const c0 = E.setupCost(it, 5, s);
-  assert.equal(E.setupCost(it, 5, s, 2), c0 * 64, 'joueur 3 = ×64');
+  E.pinRoom(s, 0); E.pinRoom(s, 3); E.pinRoom(s, 1);
+  assert.equal(E.setupCost(it, 5, s, 3), c0 * 8, '2e salle ouverte = ×8'); assert.equal(E.setupCost(it, 5, s, 1), c0 * 64, '3e salle = ×64');
+  delete s.teams[1].ipx; delete s.teams[3].ipx;
   assert.equal(E.trainCost(10, s, 1), E.trainCost(10, s, 0) * 8);
   // Prix fixés à l'arrivée du joueur : devenir plus riche ensuite ne les change pas
   E.pinPrices(s, p);
   const fixed = E.setupCost(it, 5, s);
   s.rooms.forEach((r, i) => { if (i < 8) { r.lvl = 1000; r.mgr = true; } });
   const ips2 = E.incomePerSec(s, {}, 0);
-  assert.equal(E.setupCost(it, 5, s), fixed, 'prix figé depuis son arrivée');
+  assert.equal(E.setupCost(it, 5, s), fixed, 'prix figé depuis l\'ouverture de la salle');
   // Un joueur qui arrive maintenant (gros revenus) : au moins ~2 h de revenus pour l'équiper, ~1 h 30 pour l'entraîner
-  const q = E.addCardPlayer(s, { id: 99, name: 'Nouveau', ovr: 80 }, 0, 0), qi = s.players.indexOf(q);
+  const q = E.addCardPlayer(s, { id: 99, name: 'Nouveau', ovr: 80, game: 'nitro' }, 1, 0), qi = s.players.indexOf(q);
   assert.ok(Math.abs(q.ipx / E.incomePerSec(s, {}, 0) - 1) < 1e-9, 'revenus du moment de son arrivée');
-  let set = 0; for (const x of E.SETUP) for (let l = 0; l < E.SETUP_MAX; l++) set += E.setupCost(x, l, s, qi);
+  let set = 0; for (const x of E.SETUP) for (let l = 0; l < E.SETUP_MAX; l++) set += E.setupCost(x, l, s, 1);
   let tr = 0; for (let l = 0; l < E.TRAIN.max; l++) tr += E.trainCost(l, s, qi);
   assert.ok(set / ips2 / 60 > 120, `setup complet = ${Math.round(set / ips2 / 60)} min de revenus`);
   assert.ok(tr / ips2 / 60 > 90, `entraînement complet = ${Math.round(tr / ips2 / 60)} min de revenus`);
@@ -182,7 +187,7 @@ test('moteur : setup payé en pièces sans cadenas (prix qui suit les revenus), 
   const r = E.act(s, { type: 'move' }, 0);
   assert.equal(r.stars, 3);
   assert.equal(s.coins, 0); assert.equal(s.rooms[3].lvl, 0); assert.equal(s.rooms[0].lvl, 1);
-  assert.equal(p.setup.pc, 0, 'setup remis à zéro'); assert.equal(p.train, 0, 'entraînement remis à zéro');
+  assert.equal(E.setupLvl(s, 0, 'pc'), 0, 'matériel remis à zéro'); assert.equal(p.train, 0, 'entraînement remis à zéro');
   s.runEarned = 1e16; assert.equal(E.repGain(s), 0, 'le déménagement suivant demande 10 000× plus');
   s.runEarned = 1e17; assert.equal(E.repGain(s), 1);
   assert.equal(s.rep, 3); void m0;
@@ -201,13 +206,13 @@ test('moteur : missions, skins, pass, migration sans perte', () => {
   E.claimPass(s, 3, 'free', 0);
   assert.ok(s.cos.owned.includes('neon:violet'));
   // Mise à jour du jeu : la partie est complétée, rien n'est perdu
-  s.coins = 4242; s.rooms[0].lvl = 77; delete s.players[0].setup.mic; s.rooms.length = 3; delete s.stats.top10; delete s.rooms[0].gear;
+  s.coins = 4242; s.rooms[0].lvl = 77; delete s.teams[0].setup.mic; s.rooms.length = 3; delete s.stats.top10; delete s.rooms[0].gear;
   E.migrate(s, 10);
   assert.equal(s.coins, 4242);
   assert.equal(s.rooms[0].lvl, 77);
   assert.deepEqual(s.rooms[0].gear, [0, 0, 0]);
   assert.equal(s.rooms.length, E.ROOMS.length);
-  assert.equal(s.players[0].setup.mic, 0);
+  assert.equal(s.teams[0].setup.mic, 0);
   assert.equal(s.stats.top10, 0);
   assert.equal(s.cos.eq.outfit, 'outfit:cyber');
 });
@@ -222,14 +227,14 @@ test('moteur : une partie v4 passe en v5 sans rien perdre', () => {
   assert.equal(s.players.filter(x => !x.rookie).length, 1); assert.ok(E.fullTeam(s, 0), 'son équipe est complétée, elle peut toujours jouer');
   const p = s.players[0];
   assert.equal(p.name, 'Mao');
-  assert.equal(p.setup.chair, 5); assert.equal(p.setup.pc, 0); assert.equal(p.train, 30);
+  assert.equal(s.teams[0].setup.chair, 5); assert.equal(s.teams[0].setup.pc, 0); assert.deepEqual(p.setup, {}); assert.equal(p.train, 30);
   assert.equal(p.cups.length, 1); assert.equal(s.teams[0].tickets, 2, 'ses tickets vont à son équipe'); assert.equal(p.earnings, 450); assert.equal(p.stats.cups, 180);
   assert.equal(E.prOf(s, 1000), 120, 'le PR est gardé');
   assert.equal(s.earnings, 450); assert.equal(s.stats.peakPR, 12000); assert.equal(s.coins, 99); assert.equal(s.gems, 12);
   assert.equal(s.rooms[0].lvl, 120); assert.equal(s.rooms[0].mgr, true); assert.deepEqual(s.rooms[1].gear, [0, 0, 0]);
   assert.equal(s.pass.premium, true); assert.equal(s.cos.eq.outfit, 'outfit:cyber'); assert.deepEqual(s.rewards, ['p2k']);
   assert.equal(s.setup, undefined, 'plus de champ v4 en double');
-  assert.equal(E.missionProgress(s, s.missions[0]), 0, 'ancienne mission setup → joueur 1');
+  assert.ok(s.missions.length === 3 && !s.missions.some(m => m.kind === 'setup' && m.t === undefined), 'ancienne mission setup remplacée');
 });
 
 test('moteur : nombres (pièces, dollars, PR)', () => {
@@ -322,7 +327,9 @@ test('serveur : Hype sans bonus en jeu, cups, PR, vraies récompenses une fois',
 test('serveur : setup, pass premium, skins, boosts, boutique K13 en pièces', async () => {
   const s = saved(); s.coins = 1e12; s.gems = 2000; s.pass.xp = 5200; put(s);
   const st = await tycoon.action(uid, { type: 'setup', p: 0, id: 'chair' });
-  assert.equal(st.state.players[0].setup.chair, 1);
+  assert.equal(st.state.teams[st.state.players[0].team].setup.chair, 1, 'ancienne version du jeu encore ouverte : le joueur désigne sa salle');
+  const st2 = await tycoon.action(uid, { type: 'setup', team: st.state.players[0].team, id: 'chair' });
+  assert.equal(st2.state.teams[st.state.players[0].team].setup.chair, 2);
   assert.ok(st.rating > 0);
   await tycoon.action(uid, { type: 'train', p: 0 });
   // Achats rapides en paquet : appliqués dans l'ordre, arrêt au premier refus
@@ -377,7 +384,7 @@ test('admin : menu de triche et tableau de PR', async () => {
   tycoon.cheat(String(uid), 'pr', 12000);
   assert.ok(saved().players[0].stats.peakPR >= 12000);
   tycoon.cheat(String(uid), 'maxteam');
-  assert.equal(saved().players[0].setup.pc, 10);
+  assert.equal(saved().teams[0].setup.pc, 10);
   tycoon.cheat(String(uid), 'tickets');
   assert.ok(saved().teams.every(t => t.tickets === 8));
   assert.throws(() => tycoon.cheat(String(uid), 'nimporte'), /inconnue/);
@@ -488,7 +495,7 @@ test('admin : modifier toute la partie d’un membre, bornes du jeu, annuler', a
   assert.equal(g.user.id, uid);
   const s = g.state, n0 = s.players.length, t0 = s.teams.length;
   s.coins = 1e20; s.gems = 777; s.moves = 3;
-  s.teams[0].tickets = 99; s.players[0].train = 9999; s.players[0].setup.pc = 50; s.players[0].name = 'Nouveau nom très très long';
+  s.teams[0].tickets = 99; s.players[0].train = 9999; s.teams[0].setup.pc = 50; s.players[0].name = 'Nouveau nom très très long';
   s.players.push({ name: 'Recrue', team: 1 });
   s.rooms[3].lvl = 40;
   s.cos.owned.push('outfit:nuit', 'pas-un-skin');
@@ -497,7 +504,7 @@ test('admin : modifier toute la partie d’un membre, bornes du jeu, annuler', a
   assert.equal(d.gems, 777); assert.equal(d.coins, 1e20); assert.equal(d.moves, 3);
   assert.equal(d.teams[0].tickets, E.TICKET_MAX);
   assert.equal(d.players[0].train, E.TRAIN.max);
-  assert.equal(d.players[0].setup.pc, E.SETUP_MAX);
+  assert.equal(d.teams[0].setup.pc, E.SETUP_MAX);
   assert.equal(d.players[0].name.length, 16);
   assert.equal(d.players.at(-1).team, 1); assert.equal(d.players.at(-1).game, 'nitro'); assert.equal(t0, 6); assert.ok(d.players.at(-1).look && d.players.at(-1).stats);
   assert.equal(d.rooms[3].lvl, 40);
@@ -839,7 +846,7 @@ test('missions impossibles remplacées (pôle au niveau max, joueur parti)', () 
 
 test('équilibrage : top 1 rare même au max, matériel plus cher quand le local grandit', () => {
   const t = full(E.create(0)), p = t.players[0];
-  for (const x of E.SETUP) p.setup[x.id] = 10;
+  for (const x of E.SETUP) t.teams[0].setup[x.id] = 10;
   p.train = 100; p.stats.cups = 5000; p.talent = 14;
   let wins = 0, n = 4000;
   p.cups = Array.from({ length: 90 }, () => ({ t: 0, cup: 'elite', place: 1, pr: 1000, prize: 0 }));
@@ -950,7 +957,7 @@ test('fuzz : 100 000 actions au hasard, la partie reste toujours valide', () => 
   const E = require('../frontend/public/js/tycoon-engine.js');
   let seed = 987654321; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
   const pick = a => a[Math.floor(rnd() * a.length)];
-  const types = ['level', 'level', 'run', 'runall', 'hire', 'ability', 'gear', 'setup', 'train', 'train', 'recruit', 'newteam', 'place', 'bench', 'cuppref', 'move'];
+  const types = ['level', 'level', 'run', 'runall', 'hire', 'ability', 'gear', 'setup', 'repair', 'train', 'train', 'recruit', 'newteam', 'place', 'bench', 'cuppref', 'move'];
   const errs = {}; let ok = 0, t = 0, cardId = 1;
   for (let run = 0; run < 10; run++) {
     const s = E.create(t); E.migrate(s, t, 'Fuzz');
@@ -971,10 +978,10 @@ test('fuzz : 100 000 actions au hasard, la partie reste toujours valide', () => 
       if (!(s.players.length >= 1)) throw new Error(`plus de joueur après ${type}`);
       if (s.bench.length > E.BENCH_MAX) throw new Error('réserve trop grande');
       s.teams.forEach((_, tt) => { if (E.teamPlayers(s, tt).length > Math.max(E.seatsOf(s, tt), 0)) throw new Error('équipe au-dessus de ses places'); });
+      s.teams.forEach((x, k) => { for (const it of E.SETUP) if (!(E.setupLvl(s, k, it.id) >= 0 && E.setupLvl(s, k, it.id) <= E.SETUP_MAX)) throw new Error('matériel hors limites'); if (!(E.ratingOf(s.players[0], s) <= 100)) throw new Error('niveau'); });
       s.players.forEach((p, i) => {
         if (p.id !== i) throw new Error(`id joueur décalé après ${type}`);
         if (!(p.train >= 0 && p.train <= E.TRAIN.max)) throw new Error('entraînement hors limites');
-        for (const it of E.SETUP) if (!(p.setup[it.id] >= 0 && p.setup[it.id] <= E.SETUP_MAX)) throw new Error('setup hors limites');
         if (!(p.ipx > 0 && p.psx > 0)) { if (type !== 'move' || !s.players.every(q => q.ipx > 0)) { /* migrate/placement fixent les prix */ } }
       });
       const cost = E.trainCost(s.players[0].train % E.TRAIN.max, s, 0);
@@ -1585,7 +1592,7 @@ test('PR : il monte avec le niveau sans palier bloquant, et la cup automatique e
   assert.equal(E.bestCup(15, 6000).id, 'open');
   assert.equal(E.bestCup(95, 90000).id, 'final');
   // Les autres jeux suivent la même courbe
-  const run = game => { const s = E.create(0), p = s.players[0]; p.game = game; s.teams[0].game = game; full(s); p.train = 100; for (const x of E.SETUP) p.setup[x.id] = 5; let q = 7; const rnd = () => (q = (q * 16807) % 2147483647) / 2147483647;
+  const run = game => { const s = E.create(0), p = s.players[0]; p.game = game; s.teams[0].game = game; full(s); p.train = 100; for (const x of E.SETUP) s.teams[0].setup[x.id] = 5; let q = 7; const rnd = () => (q = (q * 16807) % 2147483647) / 2147483647;
     for (let k = 1; k <= 120; k++) { E.fillTickets(s, k * 9e5); game === 'dropzone' ? E.playCup(s, k * 9e5, { rnd }) : E.playMatch(s, k * 9e5, { team: 0, rnd }); } return E.prOf(p, 120 * 9e5); };
   const a = run('dropzone'), b = run('board');
   assert.ok(b > a * 0.7 && b < a * 1.4, `Drop Royale ${a}, Auto Arena ${b}`);
@@ -1712,7 +1719,7 @@ test('rivale : semaine de Paris, objectif réglé sur l\'orga, points par tourno
 test('rivale : l\'estimation des points colle à ce qu\'on marque vraiment', () => {
   const s = E.create(0, 'x'); E.migrate(s, 0, 'x'); let id = 2000; s.stats.cups = 50;
   for (const g of ['nitro', 'board', 'clutch']) for (let k = 0; k < E.gameOf(g).seats; k++) E.addCardPlayer(s, { id: ++id, name: `R${id}`, ovr: 82, game: g }, E.teamIdxOf(s, g), 0);
-  for (const p of s.players) { p.train = 40; for (const x of E.SETUP) p.setup[x.id] = 5; }
+  for (const p of s.players) p.train = 40; for (const y of s.teams) for (const x of E.SETUP) y.setup[x.id] = 5;
   let q = 11; const rnd = () => (q = (q * 16807) % 2147483647) / 2147483647, W = E.weekInfo(0).key;
   const run = () => { E.fillTickets(s, 0); s.rival = { week: W, goal: 1e9, pts: 0 }; E.playAllGames(s, 0, { rnd }); return s.rival.pts; };
   for (let k = 0; k < 12; k++) run();
@@ -1808,4 +1815,31 @@ test('déconnexion générale : admins gardés, app gardée si demandé', () => 
   const left = () => db.dbAll('SELECT sid FROM sessions ORDER BY sid').map(r => r.sid);
   assert.equal(R.logoutAll({ keepApp: true }), 1); assert.deepEqual(left(), ['adm', 'app']);
   assert.equal(R.logoutAll(), 1); assert.deepEqual(left(), ['adm']);
+});
+
+test('matériel par salle : la note passe avant, anciennes parties gardées, pannes et réparation', () => {
+  const s = E.create(0), t = 0;
+  E.addCardPlayer(s, { id: 1, name: 'Fort', ovr: 95 }, 0, 0); E.addCardPlayer(s, { id: 2, name: 'Faible', ovr: 60, game: 'nitro' }, 1, 0);
+  for (const x of E.SETUP) { s.teams[0].setup[x.id] = 5; s.teams[1].setup[x.id] = 10; }
+  const [fort, faible] = [s.players[1], s.players[2]];
+  assert.ok(E.ratingOf(fort, s) > E.ratingOf(faible, s) + 15, 'un 95 avec un matériel moyen bat un 60 au max');
+  faible.train = 100; assert.ok(E.ratingOf(fort, s) > E.ratingOf(faible, s), 'même si le 60 est entraîné à fond');
+  // Ancienne partie : le meilleur niveau de chaque objet passe à la salle, réserve comprise
+  const o = E.create(0); E.addCardPlayer(o, { id: 3, name: 'A', ovr: 70 }, 0, 0); E.benchCard(o, { id: 4, name: 'B', ovr: 70, game: 'nitro' }, 0);
+  o.teams.forEach(x => { delete x.setup; delete x.ipx; }); o.players[0].setup = { pc: 3, chair: 7 }; o.players[1].setup = { pc: 6 }; o.bench[0].setup = { mouse: 4 };
+  o.players[0].ipx = 500; o.players[1].ipx = 90; E.migrate(o, 0);
+  assert.equal(o.teams[0].setup.pc, 6); assert.equal(o.teams[0].setup.chair, 7); assert.equal(o.teams[1].setup.mouse, 4); assert.equal(o.teams[0].ipx, 90, 'prix du joueur le moins cher');
+  E.migrate(o, 0); assert.equal(o.teams[0].setup.pc, 6, 'une seule fois');
+  // Pannes : jamais au début, une seule à la fois, et l'objet ne compte plus tant qu'il n'est pas réparé
+  const g = full(s); void g; let n = 0; s.stats.cups = 0;
+  const play = () => { E.fillTickets(s, 0); E.playRound(s, 0, { team: t }); };
+  for (let k = 0; k < 10; k++) { play(); assert.equal(E.brokenOf(s, t), null, 'pas de panne au début'); }
+  while (!E.brokenOf(s, t) && n < 200) { play(); n++; }
+  assert.ok(n >= 25 && n <= 60, `panne après ${n} tournois`);
+  const br = E.brokenOf(s, t), low = E.roomPts(s, t); assert.deepEqual(E.brokenRooms(s), [0]);
+  assert.throws(() => E.act(s, { type: 'setup', team: t, id: br.id }, 0), /répare/);
+  s.coins = 0; assert.throws(() => E.act(s, { type: 'repair', team: t }, 0), /Pas assez/);
+  s.coins = E.repairCost(s); E.act(s, { type: 'repair', team: t }, 0);
+  assert.equal(s.coins, 0); assert.equal(E.brokenOf(s, t), null); assert.ok(E.roomPts(s, t) > low); assert.equal(E.setupLvl(s, t, br.id), 5, 'son niveau est gardé');
+  assert.throws(() => E.act(s, { type: 'repair', team: t }, 0), /Rien à réparer/);
 });

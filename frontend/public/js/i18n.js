@@ -12,6 +12,11 @@
 
   // Modèles : {0}, {1}… sont les parties qui changent (nombres, noms)
   const TPL = [
+    // Matériel par salle, pannes (31/12/2026)
+    ["Améliore {0} {1} de la salle {2} (niveau {3})", "Upgrade {0} {1} in the {2} room (level {3})"],
+    ["Répare {0} {1} : salle {2}", "Fix {0} {1}: {2} room"], ["Répare {0} {1}", "Fix {0} {1}"],
+    ["{0} de niveau pour toute l'équipe", "{0} level for the whole team"], ["{0} en panne", "{0} broken"],
+    ["🔧 Réparer · {0}", "🔧 Fix · {0}"], ["🔧 {0} : réparé !", "🔧 {0}: fixed!"], ["Salle {0}", "{0} room"],
     // Tous les joueurs d'un jeu, filtres (25/12/2026)
     ['{0} victoires', '{0} wins'], ['{0} victoire', '{0} win'], ['{0} joueur', '{0} player'], ['{0} cups', '{0} cups'], ['{0} cup', '{0} cup'],
     ['Sûr ? {0} joueurs disparaissent', 'Sure? {0} players will be gone'],
@@ -694,7 +699,26 @@
     'Tablette graphique': 'Drawing tablet', 'Tapis de course': 'Treadmill', 'Vidéoprojecteur': 'Projector', 'Éclairage': 'Lighting', 'Appareil photo': 'Camera', 'Bandeau LED': 'LED strip',
     'Animatrice VR': 'VR host', 'Attaché de presse': 'Press officer', 'Directrice de l\'arène': 'Arena director', 'Modo Twitch': 'Twitch mod', 'Préparateur physique': 'Fitness coach',
     'Responsable boutique': 'Store manager', 'Réalisatrice': 'Director', 'Régisseur': 'Stage manager', 'Joueur pro': 'Pro player',
-    // ── Setup des joueurs
+    "Trois packs 85+ pour le prix d'un café.": 'Three 85+ packs for the price of a coffee.', 'Offre': 'Deal',
+    'Plus de tickets ? Toute ton équipe rejoue tout de suite, avec 3 packs en plus.': 'Out of tickets? Your whole team plays again right away, with 3 extra packs.',
+    '10 joueurs, dont 2 Légende garantis.': '10 players, including 2 guaranteed Legends.', "PR s'efface.": 'PR fades away.', "s'efface.": 'fades away.',
+    "Alchimie (un petit plus, la note et le matériel comptent davantage) : d'abord des rôles variés avec un IGL, puis les liens du terrain (vert = même pays, orange = même région). Un coach du même pays ajoute de l'alchimie, et sa note donne du niveau en cup.": 'Chemistry (a small bonus: rating and gear matter more): varied roles with an IGL first, then the links on the pitch (green = same country, orange = same region). A coach from the same country adds chemistry, and their rating gives extra level in cups.',
+    // ── Matériel des salles
+    'chaise': 'chair', 'souris': 'mouse', 'clavier': 'keyboard', 'casque': 'headset', 'écran': 'screen', 'ambiance': 'lighting', 'micro et cam': 'mic and cam',
+    'Matériel de la salle': 'Room gear', 'En panne': 'Broken', 'Sa note': 'Rating', "D'où vient son niveau": 'Where the level comes from', 'Entraînement et expérience': 'Training and experience',
+    "Un seul matériel pour toute l'équipe. Il reste là quand un joueur part.": 'One set of gear for the whole team. It stays when a player leaves.',
+    "Place d'abord un joueur dans cette équipe.": 'Put a player in this team first.', 'Rien à réparer ici.': 'Nothing to fix here.', "En panne : répare-le d'abord.": 'Broken: fix it first.', 'Salle inconnue.': 'Unknown room.',
+    "À force de jouer, un objet peut tomber en panne : il ne compte plus tant qu'il n'est pas réparé. Tout repart de zéro quand tu déménages.": 'As you play, an item can break: it stops counting until you fix it. Everything restarts from zero when you move.',
+    'Aim, build, stratégie : +0,2 de niveau': 'Aim, building, strategy: +0.2 level', '🪑 Joueur placé !': '🪑 Player placed!', 'Entraînement, évolution': 'Training, evolution',
+    "Ils ne jouent pas : place-les sur une place libre (leur prix d'entraînement sera fixé à ce moment-là), vends-les au mercato ou revends-les au jeu.": 'They do not play: put them on a free seat (their training price is set at that moment), sell them on the market or sell them back to the game.',
+    "+4 de note et de niveau, son prix d'entraînement ne change pas.": '+4 rating and level, the training price stays the same.',
+    "Tes étages, tes managers, tes pièces, le matériel des salles et l'entraînement.": 'Your floors, managers, coins, room gear and training.',
+    "Tes pièces : elles montent tes pôles, ton staff, le matériel des salles et l'entraînement": 'Your coins: they upgrade your rooms, staff, room gear and training',
+    'Matériel des salles : -25 %': 'Room gear: -25%', 'Matériel des salles : -40 %': 'Room gear: -40%',
+    'Une salle, un matériel': 'One room, one set of gear', 'Matériel par salle': 'Gear per room', 'La note compte plus': 'Rating matters more', 'Pannes': 'Breakdowns',
+    "PC, écrans, chaises… : tu équipes la salle une seule fois, toute l'équipe en profite. Il reste là quand un joueur part. Tes anciens achats sont gardés : le meilleur de chaque objet.": 'PCs, screens, chairs…: you equip the room once and the whole team benefits. It stays when a player leaves. Your past purchases are kept: the best of each item.',
+    "Le niveau d'un joueur vient d'abord de sa note : un 95 reste devant un 60, même avec un matériel moyen.": "A player's level comes from their rating first: a 95 stays ahead of a 60, even with average gear.",
+    "À force de jouer, un objet peut tomber en panne. Répare-le en un toucher avec tes pièces.": 'As you play, an item can break. Fix it in one tap with your coins.',
     'Chaise': 'Chair', 'Souris': 'Mouse', 'Clavier': 'Keyboard', 'Casque': 'Headset', 'Écran': 'Screen', 'Ambiance': 'Lighting', 'Micro et cam': 'Mic and cam',
     'Tabouret': 'Stool', 'Chaise de bureau': 'Office chair', 'Chaise gaming': 'Gaming chair', 'Chaise gaming RGB': 'RGB gaming chair', 'Fauteuil pro': 'Pro chair',
     'Souris basique': 'Basic mouse', 'Souris gaming': 'Gaming mouse', 'Souris légère': 'Light mouse', 'Souris pro 8 kHz': 'Pro 8 kHz mouse',
@@ -944,7 +968,7 @@
     "Badge 🏅 Nouvelle ère": "Badge 🏅 New era",
     "Badge 🏭 Patron": "Badge 🏭 Boss",
     "Badge 🚀 Magnat": "Badge 🚀 Tycoon",
-    "Le PR d'un joueur = ses 90 derniers tournois : les plus vieux s'effacent. Les grosses cups rapportent plus (×1 → ×8) mais le niveau est plus dur. En « Auto », chaque joueur joue la cup qui lui rapporte le plus à son niveau. Pour monter : meilleure note, setup, entraînement, alchimie et coach. PR de base par place :": "A player's PR = their last 90 tournaments: the oldest ones fade away. Bigger cups earn more (×1 → ×8) but the competition is tougher. On \"Auto\", each player enters the cup that earns them the most at their level. To climb: better rating, setup, training, chemistry and coach. Base PR by placement:",
+    "Le PR d'un joueur = ses 90 derniers tournois : les plus vieux s'effacent. Les grosses cups rapportent plus (×1 → ×8) mais le niveau est plus dur. En « Auto », chaque joueur joue la cup qui lui rapporte le plus à son niveau. Pour monter : meilleure note, matériel de la salle, entraînement, alchimie et coach. PR de base par place :": "A player's PR = their last 90 tournaments: the oldest ones fade away. Bigger cups earn more (×1 → ×8) but the competition is tougher. On \"Auto\", each player enters the cup that earns them the most at their level. To climb: better rating, room gear, training, chemistry and coach. Base PR by placement:",
     "Composer": "Build", "Recharger toutes les équipes": "Refill all teams", "‹ Tous les jeux": "‹ All games", "🏆 Classement": "🏆 Leaderboard",
     "Prochain tournoi": "Next tournament", "Tournoi": "Tournament", "1 tournoi": "1 tournament", "Ligue": "League",
     "Jouer tous les tickets": "Play all tickets", "Compléter l'équipe": "Fill the team", "Place d'abord un joueur dans une équipe.": "Put a player in a team first.", "Place d'abord un joueur dans cette équipe.": "Put a player in this team first.",
