@@ -103,7 +103,7 @@
     if (!list.length) return;
     O = o; Q = { list, i: 0, all: [], done: new Set() }; lite = !!(window.K13Gfx && window.K13Gfx.lite);
     // Dos et fonds des cartes : décodés pendant qu'on regarde le pack, jamais au moment où ils apparaissent
-    for (const f of new Set(['back', ...list.flatMap(p => p.cards.map(rarOf))])) { const i = new Image(); i.src = `/img/app/cards/${f}.webp`; if (i.decode) i.decode().catch(() => {}); }
+    for (const f of new Set(['back', ...list.flatMap(p => p.cards.map(rarOf))])) { const i = new Image(); i.src = `/img/app/cards/${f}.webp${f === 'back' ? '?v=2' : ''}`; if (i.decode) i.decode().catch(() => {}); }
     el.className = lite ? 'kp lite' : 'kp'; fit();
     // Pendant l'ouverture, le jeu dessous est caché et en pause (tycoon.js)
     const tg = document.getElementById('tg'); if (tg) tg.classList.add('kp-on');
@@ -130,7 +130,7 @@
     const big = pk.min ? `${pk.min}+` : esc(String(pk.name || 'Pack').replace(/^Pack\s*/i, '').toUpperCase());
     return `<div class="kp-face">
       <i class="kp-foil"></i><i class="kp-pat"></i><i class="kp-crimp t"></i><i class="kp-crimp b"></i>
-      <div class="kp-brand"><span>${pk.emo || '🏆'}</span>ESPORT TYCOON</div>
+      <div class="kp-brand"><span>${pk.emo || '🏆'}</span><img src="/img/app/logo.svg" alt="Esport Tycoon" draggable="false"></div>
       <div class="kp-big${pk.min ? '' : ' word'}">${big}</div>
       <div class="kp-name">${esc(String(pk.sub || pk.name || 'Pack').toUpperCase())}</div>
       <div class="kp-n">${n} ${n > 1 ? 'JOUEURS' : 'JOUEUR'}</div>
@@ -237,7 +237,7 @@
     const deck = document.createElement('div'); deck.className = 'kp-deck in'; deck.id = 'kp-deck';
     for (const [a, v] of [['--w', `${w}px`], ['--k', k.toFixed(3)], ['--oy', oy], ['--y0', `${(pw * 0.1275).toFixed(1)}px`], ['--y1', `${(-pw * 0.619).toFixed(1)}px`]]) deck.style.setProperty(a, v);
     deck.innerHTML = st.cards.map((c, i) => `<div class="kp-c" data-k="${i}" style="z-index:${n - i}">
-        <div class="kp-flip"><div class="kp-back"><i class="kp-aura"></i><img src="/img/app/cards/back.webp" alt="" draggable="false"></div><div class="kp-front">${K.card(c, { w })}</div></div></div>`).join('')
+        <div class="kp-flip"><div class="kp-back"><i class="kp-aura"></i><img src="/img/app/cards/back.webp?v=2" alt="" draggable="false"></div><div class="kp-front">${K.card(c, { w })}</div></div></div>`).join('')
       + `<div class="kp-count" id="kp-count"></div>`;
     deck.querySelectorAll('.kp-c').forEach((c, i) => { c.style.setProperty('--d', Math.min(i, 3)); c.classList.toggle('under', i > 0); c.classList.toggle('far', i > 2); });
     return deck;

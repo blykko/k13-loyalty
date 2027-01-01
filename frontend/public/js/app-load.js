@@ -30,8 +30,6 @@
   let shown = 0, target = 0.04, readyFn = null, isReady = false;
   const timers = [], at = (ms, fn) => timers.push(setTimeout(fn, ms * K));
 
-  // Titre lettre par lettre
-  $('.al-title').innerHTML = [...'ESPORT'].map((c, i) => `<i style="--i:${i}">${c}</i>`).join('') + '<br>' + [...'TYCOON'].map((c, i) => `<b style="--i:${i + 6}">${c}</b>`).join('');
   // Pluie de pièces
   if (!reduce && !lite) $('.al-rain').innerHTML = Array.from({ length: 9 }, (_, k) => `<i style="left:${(k * 37 + 6) % 96}%;--s:${18 + (k * 7) % 16}px;--t:${(5.5 + (k * 1.7) % 4).toFixed(1)}s;--w:-${((k * 2.3) % 7).toFixed(1)}s"></i>`).join('');
 

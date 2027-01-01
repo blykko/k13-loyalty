@@ -73,6 +73,7 @@
 .kp-crimp{position:absolute;left:0;right:0;height:5.5%;background:repeating-linear-gradient(90deg,rgba(255,255,255,.4) 0 3px,rgba(0,0,0,.12) 3px 6px)}
 .kp-crimp.t{top:0}.kp-crimp.b{bottom:0}
 .kp-brand{position:absolute;left:0;right:0;top:21%;text-align:center;font-family:'Lilita One',var(--fj,sans-serif);font-size:calc(var(--pw) * .09);letter-spacing:calc(var(--pw) * .006);color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.35)}
+.kp-brand img{display:block;width:48%;margin:0 auto;filter:brightness(0) invert(1) drop-shadow(0 1px 1px rgba(0,0,0,.35))}
 .kp-brand span{display:block;font-size:calc(var(--pw) * .13);margin-bottom:calc(var(--pw) * .01)}
 .kp-big{position:absolute;left:0;right:0;top:45%;text-align:center;font-family:'Lilita One',var(--fj,sans-serif);font-size:calc(var(--pw) * .31);line-height:1;color:#fff;text-shadow:0 calc(var(--pw) * .012) 0 rgba(0,0,0,.35),0 0 calc(var(--pw) * .08) rgba(255,255,255,.45)}
 .kp-big.word{font-size:calc(var(--pw) * .17);top:50%}

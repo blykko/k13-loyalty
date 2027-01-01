@@ -33,7 +33,7 @@ function pack(dir, list, type) {
 function build(publicDir) {
   const index = path.join(publicDir, 'index.html');
   const src = cache ? null : fs.readFileSync(index, 'utf8');
-  const watch = cache ? cache.watch : (() => { const f = files(src); return ['/index.html', ...f.css, ...f.js, ...INLINE_JS, ...LANGS, '/css/app-load.css']; })();
+  const watch = cache ? cache.watch : (() => { const f = files(src); return ['/index.html', ...f.css, ...f.js, ...INLINE_JS, ...LANGS, '/css/app-load.css', '/img/app/logo.svg']; })();
   const key = watch.map(f => fs.statSync(path.join(publicDir, f)).mtimeMs).join() + !!require('./ouverture').guard(); // la page change à l'ouverture
   if (cache && cache.key === key) return cache.html;
   if (cache) { cache = null; return build(publicDir); } // un fichier a changé : tout est relu
@@ -64,7 +64,7 @@ ${require('./ouverture').guard()}<script>${INLINE_JS.slice(0, 3).map(read).join(
 <div id="app-load" class="al" role="status" aria-label="Chargement d'Esport Tycoon">
   <img class="al-rays" src="/img/app/pack/rays-base.webp" alt=""/>
   <div class="al-rain" aria-hidden="true"></div>
-  <h1 class="al-title" aria-label="Esport Tycoon"></h1>
+  <h1 class="al-title" aria-label="Esport Tycoon">${read('/img/app/logo.svg')}</h1>
   <div class="al-stage" aria-hidden="true">
     <div class="al-tower">${img('al-twr', 'tower')}${img('al-sign', 'sign')}${[0, 1, 2, 3, 4, 5].map(k => img(`al-room r${k}`, `room${k}`, ` style="--r:${k}"`)).join('')}<div class="al-floats"></div></div>
     <div class="al-money"><i class="al-coin"></i><b class="al-cash">0</b></div>
@@ -82,7 +82,7 @@ ${require('./ouverture').guard()}<script>${INLINE_JS.slice(0, 3).map(read).join(
 <script>${read(INLINE_JS[3])}</script>
 <div id="app-welcome" class="aw hidden">
   <img class="al-rays" src="/img/app/pack/rays-base.webp" alt=""/>
-  <div class="aw-top"><h1 class="al-title" aria-label="Esport Tycoon"><i>ESPORT</i><br/><b>TYCOON</b></h1></div>
+  <div class="aw-top"><h1 class="al-title" aria-label="Esport Tycoon">${read('/img/app/logo.svg')}</h1></div>
   <div class="aw-art" aria-hidden="true">${img('c0', 'card-b')}${img('c1', 'card-i')}${img('c2', 'card-o')}${img('c3', 'card-o')}${img('pro', 'pro')}</div>
   <div class="aw-box">
     <p class="aw-sub">Monte ton orga esport, recrute de vrais pros et gagne des cash cups.</p>

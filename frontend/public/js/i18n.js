@@ -9,6 +9,8 @@
 
   // Modèles : {0}, {1}… sont les parties qui changent (nombres, noms)
   const TPL = [
+    // Pubs récompensées (01/01/2027)
+    ["Pendant {0} min", "For {0} min"], ["+{0} min · encore {1} en cours", "+{0} min · {1} still running"], ["+{0} pièces", "+{0} coins"], ["Encore {0} pubs aujourd'hui", "{0} ads left today"], ["Encore {0} pub aujourd'hui", "{0} ad left today"],
     // Version internationale (31/12/2026)
     ["{0} équipes", "{0} teams"],
     ["{0} jeux", "{0} games"],
@@ -447,6 +449,7 @@
 
   // Phrases et morceaux de phrase
   const D = {
+    "Bonus gratuits": "Free bonuses", "Regarde une courte pub et choisis ta récompense.": "Watch a short ad and pick your reward.", "Toutes tes pièces ×2": "All your coins ×2", "Tout de suite": "Right now", "Ta pub arrive…": "Your ad is coming…", "Regarde-la jusqu'au bout pour gagner ta récompense": "Watch it to the end to earn your reward", "On vérifie ta récompense…": "Checking your reward…",
     // Équipe complète, premier lancement, déménagement, graphismes (25/12/2026)
     "Équipes au complet et jeu bien plus fluide": "Full teams and a much smoother game",
     "Équipe au complet": "Full teams",

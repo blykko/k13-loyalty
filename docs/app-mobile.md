@@ -108,3 +108,9 @@ Et dans l'admin Tycoon : « Pubs récompensées » → Activer (l'identifiant ca
 - Fiche en deux langues (français, anglais) avec des images par langue ; adresse marketing `https://loyalty.k13-esport.com` (lue par AdMob pour app-ads.txt).
 - Jeu : matériel par salle (partagé par l'équipe), note du joueur plus importante, pannes à réparer. Les anciennes parties gardent le meilleur niveau de chaque objet par équipe.
 - 9 langues : français, anglais, espagnol, portugais, allemand, japonais, coréen, chinois simplifié et traditionnel. Le jeu suit la langue du téléphone (`frontend/public/js/lang.js`), réglable dans « Mon compte ». Traductions : `frontend/public/js/lang/<code>.js` (texte anglais → texte traduit) ; ce qui manque s'affiche en anglais. iOS ne donne au jeu que les langues déclarées dans `Info.plist`.
+
+## Pubs et gains (01/01/2027)
+- Bouton vert « Gratuit » toujours visible au QG tant qu'il reste des pubs (`adBubble`, `openAds` dans tycoon.js) : ×2 pendant 30 min ou 20 min de pièces.
+- `native.js` prépare la pub d'avance (`warmAd`) ; résultat donné à la fermeture, quel que soit l'ordre des signaux d'AdMob. `tycoon-ads.js` affiche l'attente. Chaque pub vue porte un numéro : le serveur la paie une seule fois, même si la réponse se perd.
+- `tycoon-pop.js` : gains sur fond transparent qui montent vers le solde, à la place des bandeaux verts.
+- Logo : `frontend/public/img/app/logo.svg` (Kanit ExtraBold Italic en tracés, licence OFL). `mobile/assets/splash*.png` refaits : visibles à la prochaine version de l'app.

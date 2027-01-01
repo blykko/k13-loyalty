@@ -51,7 +51,7 @@ function back() {
       <g opacity=".13" fill="#fff">${Array.from({ length: 16 }, (_, k) => { const a = k / 16 * 6.283, b = (k + 0.5) / 16 * 6.283; return `<path d="M50 60 L${50 + Math.cos(a) * 130} ${60 + Math.sin(a) * 130} L${50 + Math.cos(b) * 130} ${60 + Math.sin(b) * 130} Z"/>`; }).join('')}</g></g>
     <path d="${SHAPE}" fill="none" stroke="url(#be)" stroke-width="3.2"/><path d="${INNER}" fill="none" stroke="url(#be)" stroke-width=".9"/>
     <path d="M${poly(31)}Z" fill="#160d3f" stroke="url(#be)" stroke-width="2.4" stroke-linejoin="round"/><path d="M${poly(26.5)}Z" fill="none" stroke="#8d6bff" stroke-width=".8" opacity=".8"/>${cup}
-    <g font-family="Lilita" text-anchor="middle" stroke="#120a36" stroke-width="2.4" paint-order="stroke" stroke-linejoin="round"><text x="50" y="106" font-size="9.4" letter-spacing="1.6" fill="#fff">ESPORT</text><text x="50" y="118" font-size="12" letter-spacing="1" fill="#ffd23f">TYCOON</text></g>
+    <svg x="25" y="99" width="50" height="13.0" viewBox="0 -1 405 105">${fs.readFileSync(path.join(__dirname, '../frontend/public/img/app/logo.svg'), 'utf8').replace(/<\/?svg[^>]*>/g, '')}</svg>
   </svg>`;
 }
 // L'image déborde de la carte (viewBox -10 -6 120 162) pour porter son ombre : le jeu n'a plus aucun filtre à calculer

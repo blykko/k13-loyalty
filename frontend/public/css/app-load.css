@@ -14,11 +14,11 @@ body.booting #app{visibility:hidden}
 @keyframes alRays{0%{transform:scale(5) rotate(0)}100%{transform:scale(5) rotate(360deg)}}
 .al-rain i{position:absolute;top:-40px;width:var(--s);height:var(--s);background:url(/img/app/load/coin.webp) center/contain no-repeat;opacity:.8;animation:alRain var(--t) linear var(--w) infinite}
 @keyframes alRain{0%{transform:translate3d(0,0,0) rotate(0) scaleX(1)}25%{transform:translate3d(0,29vh,0) rotate(60deg) scaleX(.25)}50%{transform:translate3d(0,58vh,0) rotate(120deg) scaleX(1)}75%{transform:translate3d(0,87vh,0) rotate(180deg) scaleX(.25)}100%{transform:translate3d(0,116vh,0) rotate(240deg) scaleX(1)}}
-.al-title{position:relative;z-index:2;margin:4px 0 0;text-align:center;font-family:'Lilita One',var(--fj,sans-serif);font-weight:400;line-height:.9;letter-spacing:2px;font-size:46px;font-size:clamp(40px,12vw,66px)}
-.al-title i,.al-title b{display:inline-block;font-style:normal;font-weight:400}
-.al .al-title i,.al .al-title b{animation:alDrop .55s cubic-bezier(.2,1.6,.4,1) both;animation-delay:calc((.1s + var(--i) * 45ms) * var(--k))}
-.al-title i{color:#fff;text-shadow:0 5px 0 #2a2040,3px 0 0 #2a2040,-3px 0 0 #2a2040,0 -3px 0 #2a2040}
-.al-title b{color:#ffd23f;font-size:1.16em;text-shadow:0 6px 0 #8a5a06,3px 0 0 #2a2040,-3px 0 0 #2a2040,0 -3px 0 #2a2040,0 9px 0 #2a2040}
+/* Logo : img/app/logo.svg (lettres en tracés, aucune police à attendre) */
+.al-title{position:relative;z-index:2;margin:10px 0 6px;line-height:0}
+.al-title svg{width:min(62vw,270px);height:auto;overflow:visible}
+.al .al-title path{animation:alLetter .5s cubic-bezier(.2,.9,.3,1) both;animation-delay:calc((.08s + var(--i) * 32ms) * var(--k))}
+@keyframes alLetter{0%{opacity:0;transform:translateY(16px)}100%{opacity:1;transform:none}}
 /* La scène */
 .al-stage{position:relative;z-index:1;flex:0 0 auto;width:var(--sw);height:calc(var(--sw) * 1.436);margin-top:6px}
 .al-stage img{display:block;max-width:none}
@@ -59,7 +59,6 @@ body.booting #app{visibility:hidden}
 .al-tip{margin:0;min-height:38px;max-width:100%;text-align:center;font-weight:700;font-size:13.5px;line-height:1.4;color:#c9bff0;opacity:0;transition:opacity .25s}
 .al-tip.on{opacity:1}
 .al-tip::before{content:'💡 '}
-@keyframes alDrop{0%{opacity:0;transform:translateY(-110px) scale(1.4) rotate(-10deg)}100%{opacity:1;transform:none}}
 @keyframes alRise{0%{opacity:0;transform:translateY(30%) scaleY(.3)}100%{opacity:1;transform:none}}
 @keyframes alPop{0%{opacity:0;transform:scale(0)}100%{opacity:1;transform:none}}
 @keyframes alSpring{0%{opacity:0;transform:translateY(70%) scale(.8)}100%{opacity:1;transform:none}}
@@ -68,14 +67,14 @@ body.booting #app{visibility:hidden}
 @keyframes alFloat{0%{opacity:0;transform:translateY(8px) scale(.6)}20%{opacity:1;transform:translateY(0) scale(1.08)}100%{opacity:0;transform:translateY(-46px) scale(1)}}
 @keyframes alSpin{0%,100%{transform:scaleX(1)}50%{transform:scaleX(.2)}}
 @keyframes alPitch{0%{opacity:0;transform:scale(.3) rotate(-12deg)}100%{opacity:1;transform:none}}
-@media (max-height:700px){.al-title{font-size:36px}.al-tip{display:none}.al-pitch span{font-size:19px}}
+@media (max-height:700px){.al-title svg{width:min(54vw,230px)}.al-tip{display:none}.al-pitch span{font-size:19px}}
 .lite .al-rain,.lite .al-floats{display:none}.lite .al-prow,.lite .al-rays{animation:none}.lite .al-rays{transform:scale(5)}
 
 /* ── Accueil (première ouverture, ou après une déconnexion) : même décor, on joue en un toucher ─────────────── */
 .aw{z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:calc(env(safe-area-inset-top) + 18px) 18px calc(env(safe-area-inset-bottom) + 14px);transition:opacity .3s}
 .aw.hidden{display:none}.aw.out{opacity:0;pointer-events:none}
 .aw-top{position:relative;z-index:1;text-align:center}
-.aw-top .al-title{font-size:46px;font-size:clamp(40px,12.5vw,60px)}
+.aw-top .al-title{margin-top:16px}
 .aw-art{position:relative;z-index:1;flex:1 1 0;min-height:0;width:100%;max-width:420px;margin:2px 0 -14px}
 .aw-art img{position:absolute;max-width:none}
 .aw-art .c0,.aw-art .c1,.aw-art .c2,.aw-art .c3{height:52%;top:8%;left:50%;transform-origin:50% 130%}
@@ -101,5 +100,5 @@ body.booting #app{visibility:hidden}
 .aw.busy .aw-play{color:transparent}
 .aw.busy .aw-play::after{content:'';position:absolute;left:50%;top:50%;width:30px;height:30px;margin:-18px 0 0 -18px;border-radius:50%;border:5px solid rgba(42,18,64,.25);border-top-color:#2a1240;animation:awSpin .8s linear infinite}
 @keyframes awSpin{to{transform:rotate(360deg)}}
-@media (max-height:640px){.aw-top .al-title{font-size:36px}.aw-sub{display:none}}
+@media (max-height:640px){.aw-top .al-title svg{width:min(54vw,230px)}.aw-sub{display:none}}
 @media (prefers-reduced-motion:reduce){.al *,.aw *{animation-duration:.01s!important;animation-iteration-count:1!important}}

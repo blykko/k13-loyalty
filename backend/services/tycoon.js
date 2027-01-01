@@ -774,11 +774,15 @@ async function action(userId, a = {}) {
       // Pub récompensée regardée jusqu'au bout (le client ne l'envoie qu'après la fin de la pub) : limites côté serveur
       const A = c.ads;
       if (!adsOn(c)) throw new E.GameError('Pas de pub pour le moment.');
+      // Même pub renvoyée (réponse perdue au retour dans l'app) : on redonne le même résultat, sans payer deux fois
+      const adId = String(a.id || '').slice(0, 40);
+      if (adId && s.adDone && s.adDone.id === adId) { result = s.adDone.result; break; }
       if (adCount(s) >= A.perDay) throw new E.GameError('Plus de pub aujourd\'hui : reviens demain !');
-      if (s.adLast && now - s.adLast < A.gapSec * 1000) throw new E.GameError('Attends quelques secondes avant la pub suivante.');
+      // Une pub vue en entier est toujours payée : 5 s d'écart suffisent à bloquer les appels en rafale
+      if (s.adLast && now - s.adLast < Math.min(A.gapSec, 5) * 1000) throw new E.GameError('Attends quelques secondes avant la pub suivante.');
       const kind = String(a.kind || 'shop');
       if (kind === 'triple') {
-        if (!s.adOffer || s.adOffer.until < now) throw new E.GameError('Cette offre est terminée.');
+        if (!s.adOffer || s.adOffer.until + 3 * 60e3 < now) throw new E.GameError('Cette offre est terminée.');
         const n = s.adOffer.coins; E.earn(s, n); delete s.adOffer;
         result = { kind, gained: n };
       } else if (kind === 'x2') {
@@ -788,6 +792,7 @@ async function action(userId, a = {}) {
         result = { kind, gained: E.warp(s, A.shopMinutes * 60, now, mods) };
       } else throw new E.GameError('Pub inconnue.');
       s.adLog = { day: T.parisDate(), n: adCount(s) + 1 }; s.adLast = now;
+      if (adId) s.adDone = { id: adId, result };
       try { dbRun('INSERT INTO tycoon_events (user_id, name, data, session, at) VALUES (?,?,?,?,?)', [userId, 'ad_reward', JSON.stringify({ kind }), '', now]); } catch {}
       break;
     }

@@ -124,7 +124,8 @@
   let lastSoft = 0, poorHits = [];
   // Petit message du jeu. ok : bonne nouvelle (pas de son d'erreur, bord vert)
   function soft(msg, ok) {
-    if (!ok) S('error');
+    if (ok && window.K13Pop) return window.K13Pop.msg(msg); // bonne nouvelle : texte flottant, sans bandeau
+    S('error');
     if (/Pas assez de pièces/.test(msg)) { poorHits = poorHits.filter(t => Date.now() - t < 30e3).concat(Date.now()); if (poorHits.length >= 4) { poorHits = []; offer('poor'); } } if (Date.now() - lastSoft < 1200) return; lastSoft = Date.now(); const o = $('tg-soft'); if (/[🪙💎]/u.test(msg)) o.innerHTML = esc(msg).replace(/🪙/gu, I('coin')).replace(/💎/gu, I('gem')); else o.textContent = msg; o.classList.toggle('ok', !!ok); o.classList.remove('hidden'); clearTimeout(soft.t); soft.t = setTimeout(() => o.classList.add('hidden'), Math.min(4200, 1100 + String(msg).length * 32)); } // le temps de lire
 
   // Achats rapides : appliqués tout de suite, envoyés en paquet ; jamais de blocage
@@ -1543,28 +1544,63 @@
     return `<div class="tp-pkart ${pk.id} ${size}"><i class="tp-pkshine"></i><span class="tp-pkbrand">PRO</span><b class="${pk.min ? '' : 'word'}">${pk.min ? `${pk.min}+` : esc(pk.name.replace('Pack ', ''))}</b><small>${pk.n === 1 ? '1 joueur' : `${pk.n} joueurs`}</small></div>`;
   }
   // ── Pubs récompensées : pièces ×3 au retour, boost ×2 gratuit, pièces dans la boutique ──
-  let adBusy = false, adBubbleAt = Date.now() + 90e3;
+  let adBusy = false, adSeen = '';
+  // Le ×2 arrive au compteur de boost, les pièces au solde : rien d'autre par-dessus le jeu
   async function watchAd(kind) {
     if (adBusy || !V?.ads) return;
     if (!V.ads.left) return soft('Plus de pub aujourd\'hui : reviens demain !');
-    adBusy = true; track('ad_show', { kind });
-    const res = await window.K13Ads.reward(kind);
-    adBusy = false; adBubbleAt = Date.now() + 6 * 60e3;
-    if (res === 'unavailable') { track('ad_skip', { kind, why: window.K13Native?.adError || 'none' }); return soft('Pas de pub disponible pour le moment, réessaie un peu plus tard.'); }
-    if (res !== 'viewed') { track('ad_skip', { kind, why: 'dismissed' }); return soft('Pub fermée avant la fin : pas de récompense.'); }
-    track('ad_done', { kind });
-    const r = await call({ type: 'ad', kind });
-    if (!r) return;
-    const x = r.result; boom(); S('top1');
-    toast(x.kind === 'x2' ? `🚀 Boost ×2 pendant ${x.minutes} min, merci !` : `📺 +${F(x.gained)} 🪙, merci !`, 'success');
-    $('tg-cupres').classList.add('hidden');
-    if (panel) renderPanel(true);
+    adBusy = true; track('ad_show', { kind }); closeAds();
+    try {
+      const res = await window.K13Ads.reward(kind);
+      if (res === 'cancelled') return track('ad_skip', { kind, why: 'cancel' });
+      if (res === 'unavailable') { track('ad_skip', { kind, why: window.K13Native?.adError || 'none' }); return soft('Pas de pub disponible pour le moment, réessaie un peu plus tard.'); }
+      if (res !== 'viewed') { track('ad_skip', { kind, why: 'dismissed' }); return soft('Pub fermée avant la fin : pas de récompense.'); }
+      track('ad_done', { kind });
+      const r = await adReward(kind);
+      if (!r) return;
+      const x = r.result; apply(r); draw(); S('top1'); window.K13Native?.haptic?.('success');
+      $('tg-cupres').classList.add('hidden');
+      if (panel) renderPanel(true);
+      window.K13Ads.done();
+      window.K13Pop.win([x.kind === 'x2' ? { k: 'boost', n: `×2 · ${x.minutes} min` } : { k: 'coin', n: F(x.gained) }]);
+    } finally { adBusy = false; window.K13Ads.done(); }
   }
-  // Bulle « pièces ×2 gratuites » : revient souvent (toutes les ~6 min) tant qu'il reste des pubs et qu'aucun boost ne tourne
+  // Pub vue = récompense due. Au retour dans l'app le réseau met parfois une seconde à revenir : on insiste.
+  // Le même numéro est renvoyé à chaque essai, le serveur ne paie donc qu'une fois.
+  async function adReward(kind) {
+    const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`; let r = null;
+    clearTimeout(Q.t);
+    for (let k = 0; k < 60 && (Q.busy || Q.list.length); k++) { if (!Q.busy) await flush(); else await sleep(80); }
+    for (let k = 0; k < 6; k++) {
+      r = await req('POST', { type: 'ad', kind, id });
+      if (r.ok || !/Connexion perdue|Réponse invalide|Doucement|quelques secondes/.test(r.message || '')) break;
+      await sleep(600 + k * 700);
+    }
+    if (r.ok) return r;
+    track('ad_skip', { kind, why: `serveur ${String(r.message || '').slice(0, 40)}` }); soft(r.message || 'Action impossible.'); return null;
+  }
+  const adCoins = () => E.incomePerSec(V.state, V.mods, now()) * V.ads.shopMinutes * 60;
+  // Petit bouton toujours visible au QG tant qu'il reste des pubs : ×2, ou des pièces quand le ×2 tourne déjà
   function adBubble(s, t) {
     const b = $('tg-adbub'); if (!b) return;
-    const on = !!(V.ads && V.ads.left && (s.tuto || 0) >= E.TUTO_DONE && !(s.boostUntil > t) && Date.now() > adBubbleAt && !panel && $('tg-offer').classList.contains('hidden'));
-    if (b.classList.contains('hidden') === on) { b.classList.toggle('hidden', !on); if (on) track('ad_offer', { kind: 'x2' }); }
+    const on = !!(V.ads && V.ads.left && (s.tuto || 0) >= E.TUTO_DONE && window.K13Ads?.ready()), kind = s.boostUntil > t ? 'shop' : 'x2';
+    b.classList.toggle('hidden', !on);
+    if (!on) return;
+    if (adSeen !== kind) { adSeen = kind; $('tg-adtxt').innerHTML = kind === 'x2' ? '×2' : `+${I('coin')}`; track('ad_offer', { kind }); }
+  }
+  const closeAds = () => { const x = $('tg-adsheet'); if (!x) return false; x.remove(); return true; };
+  function openAds() {
+    if (!V?.ads?.left || adBusy) return;
+    closeAds(); S('tap');
+    const s = live(), t = now(), A2 = V.ads, left = s.boostUntil > t ? mins(s.boostUntil - t) : '';
+    const el = document.createElement('div'); el.id = 'tg-adsheet'; el.className = 'ad-sheet';
+    const row = (kind, ic, title, sub) => `<button class="ad-row ${kind}" data-ad="${kind}">${I(ic)}<span><b>${title}</b><small>${sub}</small></span><em><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6a1 1 0 0 0 1.5.86l11-6.8a1 1 0 0 0 0-1.72l-11-6.8A1 1 0 0 0 8 5.2z"/></svg></em></button>`;
+    el.innerHTML = `<div class="ad-box"><button class="tg-x" data-adclose="1" aria-label="Fermer">✕</button><h3>Bonus gratuits</h3><p>Regarde une courte pub et choisis ta récompense.</p>
+      ${row('x2', 'boost', 'Toutes tes pièces ×2', left ? `+${A2.boostMinutes} min · encore ${left} en cours` : `Pendant ${A2.boostMinutes} min`)}
+      ${row('shop', 'coin', `+${F(adCoins())} pièces`, 'Tout de suite')}
+      <small class="ad-left">Encore ${plur(A2.left, 'pub')} aujourd'hui</small></div>`;
+    el.addEventListener('click', e => { if (e.target === el || e.target.closest('[data-adclose]')) closeAds(); });
+    $('tg').appendChild(el);
   }
   // Achat trop cher en gemmes : on ouvre les gemmes, avec ce qu'il manque écrit sous le solde (pas de message par-dessus l'écran)
   let gemGoal = 0;
@@ -1914,6 +1950,7 @@
     if (d.openpack) return openPack(d.openpack, d.cur);
     if (d.deal) return buyDeal();
     if (d.ad) return watchAd(d.ad);
+    if (d.adopen) return openAds();
     if (d.revagain) { if (lastPack) { track('pack_again', lastPack); return openPack(lastPack.id, lastPack.cur); } return; }
     if (d.revclose) return closeReveal();
     if (d.revteam) { closeReveal(); return openPanel('team'); }
@@ -2141,7 +2178,7 @@
   setInterval(() => document.querySelectorAll('[data-flashleft]').forEach(el => { const ms = Number(el.dataset.flashleft) - Date.now(); el.textContent = el.classList.contains('tp-flashleft') ? `Encore ${left(ms)}` : left(ms); if (ms <= 0 && V) { el.removeAttribute("data-flashleft"); resync(); } }), 30e3);
   // Retour sur l'onglet (après un paiement par exemple) : on se recale et on montre ce qui a été livré
   let lastVis = 0;
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && V && Date.now() - lastVis > 5000) { lastVis = Date.now(); resync(); } });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && V && !adBusy && Date.now() - lastVis > 5000) { lastVis = Date.now(); resync(); } });
   document.addEventListener('pointerdown', onDown);
   document.addEventListener('pointermove', onMove);
   document.addEventListener('pointerup', onUp);
@@ -2277,6 +2314,7 @@
     // « Retour » d'Android : ferme ce qui est au-dessus, une couche à la fois (faux = il n'y a plus rien à fermer)
     back() {
       if (!V) return false;
+      if (adBusy || closeAds()) return true;
       if (window.K13Pack?.isOpen()) { window.K13Pack.back(); return true; }
       const box = $('tg-cupres');
       if (!box.classList.contains('hidden')) { if (window.K13Match?.running()) window.K13Match.stop(); else (box.querySelector('[data-cupok]') || box.querySelector('[data-revclose]'))?.click(); return true; }

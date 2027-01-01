@@ -809,6 +809,7 @@ function fmtUntil(iso) {
 let toastT;
 function toast(msg, type = 'info') {
   if (!msg) return;
+  if (type === 'success' && window.K13Pop && el('page-tycoon')?.classList.contains('active')) return window.K13Pop.msg(msg);
   const t = el('toast');
   // Icônes du jeu à la place des emoji pièce / gemme (l'emoji 🪙 est gris sur iPhone)
   if (window.K13Icon && /[🪙💎]/u.test(msg)) t.innerHTML = String(msg).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/🪙/gu, window.K13Icon('coin', 'tst')).replace(/💎/gu, window.K13Icon('gem', 'tst'));

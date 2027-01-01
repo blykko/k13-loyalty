@@ -1436,7 +1436,8 @@ test('pubs récompensées : désactivées par défaut, limites serveur, ×3 de l
   assert.equal(t.result.gained, 5000); assert.ok(saved().coins >= c0 + 5000);
   await assert.rejects(() => tycoon.action(uid, { type: 'ad', kind: 'triple' }), /terminée/, 'le ×3 ne sert qu\'une fois');
   const b = await tycoon.action(uid, { type: 'ad', kind: 'x2' }); assert.ok(b.result.boostUntil > Date.now() + 29 * 60e3);
-  const sh = await tycoon.action(uid, { type: 'ad', kind: 'shop' }); assert.ok(sh.result.gained >= 0);
+  const sh = await tycoon.action(uid, { type: 'ad', kind: 'shop', id: 'pub-1' }); assert.ok(sh.result.gained >= 0);
+  const again = await tycoon.action(uid, { type: 'ad', kind: 'shop', id: 'pub-1' }); assert.equal(again.result.gained, sh.result.gained, 'réponse perdue : même résultat'); assert.equal(saved().adLog.n, 3, 'payée une seule fois');
   await assert.rejects(() => tycoon.action(uid, { type: 'ad', kind: 'shop' }), /demain/, '3 pubs par jour max');
   assert.equal((await tycoon.state(uid)).ads.left, 0);
   tycoon.saveSettings({ ads: { enabled: false } }); tycoon._clearCache();

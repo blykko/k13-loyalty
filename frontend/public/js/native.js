@@ -1,7 +1,8 @@
 /* Pont vers l'app native (Capacitor, iOS / Android). Absent dans un navigateur : window.K13Native reste indéfini.
  * - purchase(product)  : achat intégré Apple / Google via RevenueCat → 'ok' | 'cancelled' | 'error'
  * - warmStore()        : prépare la boutique (connexion + prix) pour que la fenêtre de paiement s'ouvre sans attendre
- * - rewardedAd(name)   : pub récompensée AdMob → 'viewed' | 'dismissed' | 'unavailable'
+ * - rewardedAd(name, on) : pub récompensée AdMob → 'viewed' | 'dismissed' | 'cancelled' | 'unavailable'
+ * - warmAd()           : prépare la prochaine pub en silence pour qu'elle s'ouvre sans attendre
  * - login('apple')     : connexion Apple → jeton d'identité (vérifié par le serveur)
  * - webLogin(provider) : connexion Discord / Google par le navigateur sécurisé du téléphone → code de retour
  * - secret()           : secret de l'invité, gardé sur le téléphone (Preferences)
@@ -114,21 +115,66 @@
   }
   // « Mes choix de pub » (Mon compte) : le joueur peut changer d'avis à tout moment
   async function adPrivacy() { try { await admob(); await P.AdMob.showPrivacyOptionsForm(); return true; } catch (e) { console.warn('[Consentement]', e && e.message); return false; } }
-  async function rewardedAd() {
+  // Une pub est gardée prête d'avance : au toucher, elle s'ouvre tout de suite. Google l'oublie au bout d'1 h.
+  let adLoad = null, adAt = 0;
+  const AD_LIFE = 50 * 60e3;
+  function loadAd() {
+    if (adAt && Date.now() - adAt < AD_LIFE) return Promise.resolve();
+    if (!adLoad) adLoad = (async () => {
+      const c = await config(), id = c.admob && c.admob[platform];
+      if (!id) throw new Error('pub non configurée');
+      adAt = 0;
+      await P.AdMob.prepareRewardVideoAd({ adId: id, isTesting: !!c.admob.test });
+      adAt = Date.now();
+    })().finally(() => { adLoad = null; });
+    return adLoad;
+  }
+  // Préparation silencieuse : jamais de fenêtre (choix de pub, suivi iPhone) tant que le joueur n'a pas demandé une pub
+  async function warmAd() {
+    try {
+      if (!P.AdMob) return;
+      if (!adReady) {
+        const c = await config();
+        if (!(c.admob && c.admob[platform])) return;
+        if (P.AdMob.requestConsentInfo) { const i = await P.AdMob.requestConsentInfo(); if (!i || i.status === 'REQUIRED' || (!c.admob.test && !i.canRequestAds)) return; }
+        if (platform === 'ios' && P.AdMob.trackingAuthorizationStatus) { const st = await P.AdMob.trackingAuthorizationStatus(); if (st && st.status === 'notDetermined') return; }
+      }
+      await admob(); await loadAd();
+    } catch (e) { console.warn('[Pub] préparation', e && e.message); }
+  }
+  // on.shown : la pub est à l'écran · on.cancelled() : le joueur a fermé l'attente
+  // Le résultat n'est donné qu'une fois la pub FERMÉE. Selon le téléphone, le signal « récompense » arrive avant ou après
+  // la fin de showRewardVideoAd : on écoute les deux, l'un ou l'autre suffit.
+  async function rewardedAd(name, on = {}) {
     window.K13Native.adError = '';
+    const hs = [], stop = () => (on.cancelled && on.cancelled());
+    let ducked = false, rewarded = false;
     try {
       await admob();
-      const c = await config(), id = c.admob && c.admob[platform];
-      if (!id) return 'unavailable';
-      await P.AdMob.prepareRewardVideoAd({ adId: id, isTesting: !!c.admob.test });
-      window.K13Audio?.duck(true);
-      let rewarded = false;
-      const h = await P.AdMob.addListener('onRewardedVideoAdReward', () => { rewarded = true; });
-      try { await P.AdMob.showRewardVideoAd(); } finally { h.remove(); window.K13Audio?.duck(false); }
+      if (stop()) return 'cancelled';
+      await within(loadAd(), 20000).catch(async e => { // un raté (réseau, pas de pub sur le moment) : un seul nouvel essai
+        if (/délai/.test(e.message || '') || stop()) throw e;
+        await new Promise(r => setTimeout(r, 1200)); return within(loadAd(), 12000);
+      });
+      if (stop()) return 'cancelled'; // la pub reste prête pour la prochaine fois
+      let close, fail; const closed = new Promise((ok, no) => { close = ok; fail = no; });
+      hs.push(await P.AdMob.addListener('onRewardedVideoAdShowed', () => on.shown && on.shown()),
+        await P.AdMob.addListener('onRewardedVideoAdReward', () => { rewarded = true; }),
+        await P.AdMob.addListener('onRewardedVideoAdDismissed', () => close()),
+        await P.AdMob.addListener('onRewardedVideoAdFailedToShow', e => fail(new Error((e && e.message) || 'affichage impossible'))));
+      adAt = 0; window.K13Audio?.duck(true); ducked = true;
+      P.AdMob.showRewardVideoAd().then(() => { rewarded = true; setTimeout(close, 180e3); }, // secours : fermeture jamais signalée
+        e => (/REWARDED_AD_CANCELLED/.test(String(e && e.code)) || /before earning/i.test(String(e && e.message)) ? close() : fail(e)));
+      await closed;
+      if (!rewarded) await new Promise(r => setTimeout(r, 700)); // signal de récompense arrivé juste après la fermeture
       return rewarded ? 'viewed' : 'dismissed';
     } catch (e) { // raison exacte gardée pour les stats (consentement, pas de pub, compte AdMob…)
+      if (rewarded) return 'viewed';
       window.K13Native.adError = String((e && (e.message || e.code)) || 'inconnue').slice(0, 60);
       console.warn('[Pub]', e && e.message); return 'unavailable';
+    } finally {
+      hs.forEach(h => h && h.remove && h.remove()); if (ducked) window.K13Audio?.duck(false);
+      setTimeout(warmAd, 1500); // la suivante se prépare déjà
     }
   }
 
@@ -197,5 +243,5 @@
     onTap(fn) { LN.addListener('localNotificationActionPerformed', ev => { if (ev && ev.actionId !== 'dismiss') fn(ev.notification && ev.notification.extra && ev.notification.extra.open); }); },
   } : null;
 
-  window.K13Native = { noSale: (() => { try { return localStorage.getItem('k13-nosale') === '1'; } catch { return false; } })(), platform, purchase, warmStore, rewardedAd, adPrivacy, login, webLogin, haptic, secret, config, notify };
+  window.K13Native = { noSale: (() => { try { return localStorage.getItem('k13-nosale') === '1'; } catch { return false; } })(), platform, purchase, warmStore, warmAd, rewardedAd, adPrivacy, login, webLogin, haptic, secret, config, notify };
 })();
